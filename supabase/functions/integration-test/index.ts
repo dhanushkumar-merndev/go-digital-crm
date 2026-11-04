@@ -8,6 +8,7 @@ import {
 } from '../_shared/provider-oauth.ts';
 import { authenticatedClient, serviceClient } from '../_shared/supabase.ts';
 import { testTelecmiCredential, type TelecmiCredential } from '../_shared/telecmi.ts';
+import { testVoiceBackend, voiceBackendConfig } from '../_shared/voice-backend.ts';
 import { enqueueTriggerTask } from '../_shared/trigger-task.ts';
 
 const schema = z.object({ organization_id: z.uuid(), connection_id: z.uuid() });
@@ -60,6 +61,47 @@ Deno.serve(async (request) => {
     const isPortalProvider = ['indiamart', 'carwale', 'cardekho', 'justdial'].includes(
       connection.provider_key,
     );
+    // The voice server is a platform service: its secrets are Edge secrets, so
+    // there is no tenant credential to read and this test stands alone.
+    if (connection.provider_key === 'voice_ai') {
+      const config = voiceBackendConfig();
+      if (!config)
+        return failure(
+          'CREDENTIAL_NOT_CONFIGURED',
+          'The voice server has not been set up by Go Digital Marketing.',
+          requestId,
+          409,
+        );
+      const reachable = await testVoiceBackend(config).then(
+        () => true,
+        () => false,
+      );
+      if (!reachable)
+        return failure(
+          'CONNECTION_TEST_FAILED',
+          'The AI voice server did not respond. Contact Go Digital Marketing support.',
+          requestId,
+          502,
+        );
+      const tested_at = new Date().toISOString();
+      await admin
+        .from('connected_accounts')
+        .update({ status: 'CONNECTED', last_tested_at: tested_at, last_error_code: null })
+        .eq('id', connection.id);
+      await admin.from('audit_logs').insert({
+        organization_id: input.data.organization_id,
+        actor_id: auth.user.id,
+        action: 'integration.test_succeeded',
+        resource_type: 'connected_account',
+        resource_id: connection.id,
+        request_id: requestId,
+        metadata: { provider_key: connection.provider_key },
+      });
+      return success(
+        { connection_id: connection.id, account_label: 'AI voice server', tested_at },
+        requestId,
+      );
+    }
     if (!isOAuthProvider && connection.provider_key !== 'telecmi' && !isPortalProvider)
       return failure(
         'UNSUPPORTED_PROVIDER',

@@ -236,37 +236,6 @@ export async function startPiopiyPcmoCall(
  * agent as session metadata, so they carry only the CRM call id and its
  * context token, never customer details.
  */
-export async function startPiopiyAiCall(
-  credential: PiopiyCredential,
-  input: {
-    agentId: string;
-    toNumber: string;
-    ringTimeoutSec: number;
-    maxDurationSec: number;
-    variables: { crm_call_id: string; context_token: string };
-  },
-  fetcher: typeof fetch = fetch,
-): Promise<string> {
-  if (!/^[A-Za-z0-9-]{8,80}$/.test(input.agentId))
-    throw new PiopiyError('AI_AGENT_NOT_CONFIGURED', false, true);
-  return postCall(
-    credential,
-    '/voice/ai/call',
-    {
-      caller_id: piopiyNumber(credential.caller_id),
-      to_number: piopiyNumber(input.toNumber),
-      agent_id: input.agentId,
-      options: {
-        max_duration_sec: input.maxDurationSec,
-        ring_timeout_sec: input.ringTimeoutSec,
-        record: true,
-      },
-      variables: input.variables,
-    },
-    fetcher,
-  );
-}
-
 /** The key the customer pressed, wherever PIOPIY put it; null for silence. */
 export function pressedKey(payload: Record<string, unknown>): string | null {
   const candidates = ['digits', 'dtmf', 'input', 'result', 'value', 'key', 'Digits'];

@@ -46,6 +46,20 @@ const adminWorkspaceSchema = z.object({
       updated_at: z.string(),
     }),
   ),
+  // Defaults so this page keeps working if the app ships before the migration.
+  voice_connections: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        display_name: z.string(),
+        status: z.string(),
+        scope_mode: z.string(),
+        caller_id_label: nullableString,
+        last_error_code: nullableString,
+        updated_at: z.string(),
+      }),
+    )
+    .default([]),
   connections: z.array(
     z.object({
       id: z.uuid(),
@@ -53,7 +67,6 @@ const adminWorkspaceSchema = z.object({
       status: z.string(),
       scope_mode: z.string(),
       caller_id_label: nullableString,
-      agent_id: nullableString,
       last_error_code: nullableString,
       updated_at: z.string(),
     }),
@@ -132,7 +145,6 @@ export async function savePiopiyConnection(input: {
   callerId: string;
   defaultLanguage: string;
   defaultVoiceId: string;
-  agentId: string;
 }) {
   const { data, error } = await createClient().functions.invoke<
     EdgeEnvelope<{ connection_id: string; status_webhook_url: string }>
@@ -148,12 +160,29 @@ export async function savePiopiyConnection(input: {
       caller_id: input.callerId,
       default_language: input.defaultLanguage,
       default_voice_id: input.defaultVoiceId,
-      agent_id: input.agentId,
     },
   });
   if (error || !data?.ok || !data.data)
     throw new Error(data?.error?.message ?? 'The PIOPIY connection could not be saved.');
   return data.data;
+}
+
+/** No secret travels here: the voice server's keys are platform Edge secrets. */
+export async function saveVoiceAiConnection(input: {
+  organizationId: string;
+  connectionId?: string;
+  displayName: string;
+  callerId: string;
+}) {
+  const { error } = await createClient().rpc('save_voice_ai_connection', {
+    target_organization_id: input.organizationId,
+    target_connection_id: input.connectionId ?? null,
+    target_display_name: input.displayName,
+    target_scope_mode: 'ALL_BRANCHES',
+    target_branch_ids: [],
+    target_caller_id: input.callerId,
+  });
+  if (error) throw error;
 }
 
 // ------------------------------------------------------------ flows
@@ -501,6 +530,9 @@ const errorMessages: Record<string, string> = {
   AUTO_IVR_FLOW_NOT_PUBLISHED: 'No published question flow is set for Auto call.',
   AUTO_IVR_FLOW_REQUIRED: 'Choose a published question flow first.',
   PIOPIY_NOT_CONNECTED: 'TeleCMI PIOPIY is not connected yet.',
+  VOICE_AI_NOT_CONNECTED: 'AI calling is not switched on for this dealership yet.',
+  INVALID_VOICE_AI_CONNECTION: 'Enter a name, and a caller ID like +918012345678.',
+  BRANCH_SCOPE_DENIED: 'Only a Client Admin can change this.',
   AUTO_CALL_TELECALLER_REQUIRED: 'Auto call is for telecallers only.',
   AUTO_IVR_FLOW_IN_USE: 'This flow is the one Auto call uses. Choose another flow first.',
   AUTO_CONTACT_NOT_FROM_THIS_CALL: 'This lead was contacted on another call.',
@@ -540,5 +572,7 @@ export const pausedReasonLabels: Record<string, string> = {
   AUTO_CALL_DISABLED: 'Switched off by Client Admin',
   AI_SCRIPT_MISSING: 'No AI call script saved',
   AI_CREDITS_EXHAUSTED: 'Not enough AI credits',
-  AI_AGENT_NOT_CONFIGURED: 'PIOPIY AI agent ID is missing',
+  VOICE_AI_NOT_CONNECTED: 'AI calling is not set up for this branch',
+  VOICE_AI_NOT_CONFIGURED: 'The AI voice server is not set up',
+  VOICE_AI_AUTH_FAILED: 'The AI voice server rejected the CRM',
 };

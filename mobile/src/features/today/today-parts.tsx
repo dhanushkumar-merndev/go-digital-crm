@@ -51,26 +51,40 @@ const todayLabel = new Intl.DateTimeFormat('en-IN', {
   month: 'long',
 });
 
-export function TodayHeader({ role }: { role: 'telecaller' | 'sales' }) {
+export function TodayHeader({
+  role,
+  hero = false,
+}: {
+  role: 'telecaller' | 'sales';
+  /** White text for the blue band at the top of Sales Today. */
+  hero?: boolean;
+}) {
   const profile = useProfile();
   const [more, setMore] = useState(false);
   const first = profile?.name.split(' ')[0] ?? '';
   return (
     <View style={styles.header}>
       <View style={styles.grow}>
-        <Text style={styles.date}>{todayLabel.format(new Date())}</Text>
-        <Text style={styles.hello} numberOfLines={1}>
+        <Text style={[styles.date, hero && styles.heroDate]}>{todayLabel.format(new Date())}</Text>
+        <Text style={[styles.hello, hero && styles.heroHello]} numberOfLines={1}>
           {greeting()}
           {first ? `, ${first.charAt(0).toUpperCase()}${first.slice(1)}` : ''}
         </Text>
+        {hero ? <Text style={styles.heroTagline}>Let&apos;s close more deals today</Text> : null}
       </View>
       <RecordingSyncButton />
       <PressableScale onPress={() => setMore(true)} accessibilityLabel="More" scaleTo={0.9}>
-        <Avatar
-          name={profile?.name ?? '?'}
-          tone={{ fg: colors.onColor, bg: colors.primary }}
-          size={42}
-        />
+        <View style={hero ? styles.heroAvatarRing : undefined}>
+          <Avatar
+            name={profile?.name ?? '?'}
+            tone={
+              hero
+                ? { fg: colors.primary, bg: colors.onColor }
+                : { fg: colors.onColor, bg: colors.primary }
+            }
+            size={42}
+          />
+        </View>
       </PressableScale>
       {more ? (
         <MoreSheet role={role} email={profile?.email} onClose={() => setMore(false)} />
@@ -144,7 +158,15 @@ function MoreSheet({
 export function KpiTiles({
   items,
 }: {
-  items: Array<{ label: string; value: number; icon: IconName; tone: string; href?: Href }>;
+  items: Array<{
+    label: string;
+    value: number;
+    icon: IconName;
+    tone: string;
+    href?: Href;
+    /** A short line under the number, e.g. "Due today", in the tile's colour. */
+    hint?: string;
+  }>;
 }) {
   return (
     <View style={styles.tiles}>
@@ -158,11 +180,18 @@ export function KpiTiles({
         >
           {/* Four tiles share a phone-width row; a label beside the icon was cut
               to "Calls t…", so it sits under the number and may wrap. */}
-          <Icon name={item.icon} size={16} color={item.tone} />
+          <View style={[styles.tileIcon, { backgroundColor: `${item.tone}1a` }]}>
+            <Icon name={item.icon} size={15} color={item.tone} />
+          </View>
           <Text style={styles.tileValue}>{item.value.toLocaleString('en-IN')}</Text>
           <Text style={styles.tileLabel} numberOfLines={2}>
             {item.label}
           </Text>
+          {item.hint ? (
+            <Text style={[styles.tileHint, { color: item.tone }]} numberOfLines={1}>
+              {item.hint}
+            </Text>
+          ) : null}
         </Pressable>
       ))}
     </View>
@@ -170,6 +199,7 @@ export function KpiTiles({
 }
 
 const targetTones = [colors.primary, colors.success, colors.warning, colors.violet];
+const targetIcons: IconName[] = ['people', 'car-sport', 'calendar', 'call'];
 
 /** Progress against today's targets; renders nothing when none are set. */
 export function TargetsCard({ items }: { items: TodayTarget[] | undefined }) {
@@ -183,6 +213,9 @@ export function TargetsCard({ items }: { items: TodayTarget[] | undefined }) {
           const share = Math.min(1, item.done / item.target);
           return (
             <View key={item.key} style={styles.targetCell}>
+              <View style={[styles.targetIcon, { backgroundColor: `${tone}1a` }]}>
+                <Icon name={targetIcons[index % targetIcons.length]!} size={18} color={tone} />
+              </View>
               <Text style={styles.targetValue}>
                 {item.done}
                 <Text style={styles.targetOf}> / {item.target}</Text>
@@ -218,7 +251,12 @@ export function QuickActions({
           onPress={() => router.push(item.href)}
           style={styles.quickItem}
         >
-          <View style={[styles.quickIcon, { backgroundColor: item.tone }]}>
+          <View
+            style={[
+              styles.quickIcon,
+              { backgroundColor: item.tone, boxShadow: `0 4px 10px ${item.tone}55` },
+            ]}
+          >
             <Icon name={item.icon} size={22} color={colors.onColor} />
           </View>
           <Text style={styles.quickLabel} numberOfLines={1}>
@@ -367,21 +405,47 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     marginTop: 2,
   },
+  heroDate: { color: '#dbeafe' },
+  heroHello: { color: colors.onColor },
+  heroTagline: { color: '#e0e7ff', fontSize: font.row, fontWeight: '500', marginTop: 2 },
+  heroAvatarRing: { borderRadius: 24, borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)' },
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: {
     flex: 1,
     backgroundColor: colors.card,
-    borderRadius: radius.lg,
+    borderRadius: radius.lg + 2,
     paddingHorizontal: space.sm,
     paddingVertical: space.md,
     gap: 2,
     overflow: 'hidden',
     ...shadow,
   },
+  tileIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   tileValue: { color: colors.text, fontSize: font.display, fontWeight: '700', letterSpacing: -0.4 },
   tileLabel: { color: colors.muted, fontSize: font.label, fontWeight: '500', lineHeight: 16 },
+  tileHint: { fontSize: font.caption, fontWeight: '600', marginTop: 2 },
   section: { gap: space.sm },
-  targets: { padding: space.lg, gap: space.md },
+  targets: {
+    padding: space.lg,
+    gap: space.md,
+    borderWidth: 0,
+    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.10)',
+  },
+  targetIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   targetsTitle: { color: colors.text, fontSize: font.heading, fontWeight: '700' },
   targetRow: { flexDirection: 'row', gap: space.md },
   targetCell: { flex: 1, alignItems: 'center', gap: 4 },
@@ -397,6 +461,8 @@ const styles = StyleSheet.create({
   },
   fill: { height: 5, borderRadius: 3 },
   quick: {
+    borderWidth: 0,
+    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)',
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: space.md,

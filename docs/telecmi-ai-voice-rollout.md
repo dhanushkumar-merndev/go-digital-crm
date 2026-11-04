@@ -2,6 +2,9 @@
 
 ## Provider boundary
 
+> AI agent auto calls no longer run on TeleCMI PIOPIY; see
+> [voice-ai-rollout.md](voice-ai-rollout.md). Human calling and keypad IVR calls stay on TeleCMI.
+
 TeleCMI is the sole human telephony/IVR provider. The implementation follows TeleCMI's current
 server APIs for [app authentication](https://doc.telecmi.com/chub/docs/app-auth/),
 [click-to-call](https://doc.telecmi.com/chub/docs/click-to-call-admin/),

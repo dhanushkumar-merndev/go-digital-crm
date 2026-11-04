@@ -20,6 +20,7 @@ const dispatcher = source('supabase/functions/_shared/auto-call.ts');
 const statusWebhook = source('supabase/functions/provider-webhook-piopiy/index.ts');
 const contextFunction = source('supabase/functions/ai-agent-call-context/index.ts');
 const resultFunction = source('supabase/functions/provider-ai-agent-result/index.ts');
+const voiceEventFunction = source('supabase/functions/provider-voice-ai-event/index.ts');
 const config = source('supabase/config.toml');
 const render = source('render.yaml');
 
@@ -138,16 +139,17 @@ describe('AI agent auto call: database contract', () => {
 });
 
 describe('AI agent auto call: edge functions', () => {
-  it('dials AI jobs through the AI call API with only the call reference', () => {
+  it('dials AI jobs through the voice server, with PIOPIY left to keypad calls', () => {
     expect(dispatcher).toContain("job.mode === 'AI_AGENT'");
-    expect(dispatcher).toContain(
-      'variables: { crm_call_id: job.call_id, context_token: job.context_token }',
-    );
-    expect(dispatcher).toContain("Deno.env.get('PIOPIY_AI_AGENT_ID')");
+    expect(dispatcher).toContain('await aiCall(admin, job)');
+    expect(dispatcher).toContain('startVoiceAiCall(config, {');
+    expect(dispatcher).toContain('contextToken: job.context_token');
+    expect(dispatcher).not.toContain('startPiopiyAiCall');
+    expect(dispatcher).not.toContain('PIOPIY_AI_AGENT_ID');
   });
 
   it('signs and validates every voice-agent request', () => {
-    for (const handler of [contextFunction, resultFunction]) {
+    for (const handler of [contextFunction, resultFunction, voiceEventFunction]) {
       expect(handler).toContain('readSignedAiAgentBody(request)');
       expect(handler).toContain("{ code: 'INVALID_SIGNATURE' }");
       expect(handler).toContain('schema.safeParse(body)');
@@ -155,6 +157,7 @@ describe('AI agent auto call: edge functions', () => {
     expect(resultFunction).toContain('.max(400)');
     expect(config).toMatch(/\[functions\.ai-agent-call-context\]\nverify_jwt = false/);
     expect(config).toMatch(/\[functions\.provider-ai-agent-result\]\nverify_jwt = false/);
+    expect(config).toMatch(/\[functions\.provider-voice-ai-event\]\nverify_jwt = false/);
   });
 
   it('routes AI status events to the AI finalizer', () => {

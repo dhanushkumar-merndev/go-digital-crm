@@ -12,11 +12,12 @@ import {
   type PiopiyVoiceDefaults,
   pcmoPrompt,
   questionAction,
-  startPiopiyAiCall,
   startPiopiyPcmoCall,
 } from './piopiy.ts';
 import { serviceClient } from './supabase.ts';
 import { tigrisClient } from './tigris.ts';
+import { type AiCallContext, voiceCallBrief } from './voice-ai-script.ts';
+import { startVoiceAiCall, VoiceBackendError, voiceBackendConfig } from './voice-backend.ts';
 
 type Admin = ReturnType<typeof serviceClient>;
 
@@ -25,8 +26,6 @@ export type PiopiyConnection = {
   organizationId: string;
   credential: PiopiyCredential;
   voice: PiopiyVoiceDefaults;
-  /** The PIOPIY agent our voice-agent service connects as; the platform one by default. */
-  agentId: string | null;
 };
 
 export async function loadPiopiyConnection(
@@ -54,13 +53,7 @@ export async function loadPiopiyConnection(
     organizationId: connection.organization_id,
     credential: await decryptJson<PiopiyCredential>(secret.encrypted_payload),
     voice: defaultVoice(connection.connection_config as Record<string, unknown> | null),
-    agentId: aiAgentId(connection.connection_config as Record<string, unknown> | null),
   };
-}
-
-function aiAgentId(config: Record<string, unknown> | null) {
-  const configured = typeof config?.agent_id === 'string' ? config.agent_id.trim() : '';
-  return configured || Deno.env.get('PIOPIY_AI_AGENT_ID')?.trim() || null;
 }
 
 function edgeBase() {
@@ -204,6 +197,40 @@ async function keypadCall(
   });
 }
 
+/** AI agent calls run on our voice server; PIOPIY is not involved. */
+async function aiCall(admin: Admin, job: Extract<ClaimedJob, { mode: 'AI_AGENT' }>) {
+  const config = voiceBackendConfig();
+  if (!config) throw new VoiceBackendError('VOICE_AI_NOT_CONFIGURED', true);
+  const { data, error } = await admin.rpc('get_auto_ai_call_dispatch_context', {
+    target_job_id: job.job_id,
+    target_lease_token: job.lease_token,
+  });
+  if (error || !data) throw new VoiceBackendError('VOICE_AI_CONTEXT_FAILED', false);
+  const context = data as AiCallContext;
+  return startVoiceAiCall(config, {
+    jobId: job.job_id,
+    callId: job.call_id,
+    contextToken: job.context_token,
+    toNumber: job.to_number,
+    callerId: context.caller_id,
+    ringTimeoutSec: job.ring_timeout_sec,
+    maxDurationSec: job.max_duration_sec,
+    brief: voiceCallBrief(context, job.customer_name),
+  });
+}
+
+async function keypadJob(
+  admin: Admin,
+  connections: Map<string, PiopiyConnection | null>,
+  job: Extract<ClaimedJob, { mode: 'KEYPAD_IVR' }>,
+) {
+  if (!connections.has(job.connection_id))
+    connections.set(job.connection_id, await loadPiopiyConnection(admin, job.connection_id));
+  const connection = connections.get(job.connection_id);
+  if (!connection) throw new PiopiyError('PIOPIY_NOT_CONNECTED', false, true);
+  return keypadCall(admin, connection, job);
+}
+
 /**
  * Claims the next lead for every idle telecaller with Auto call on and dials
  * it. Runs from the minute dispatch and again whenever a call ends, so the
@@ -221,21 +248,10 @@ export async function dialNextAutoCalls(admin: Admin, workerId: string, batchSiz
 
   for (const job of jobs) {
     try {
-      if (!connections.has(job.connection_id))
-        connections.set(job.connection_id, await loadPiopiyConnection(admin, job.connection_id));
-      const connection = connections.get(job.connection_id);
-      if (!connection) throw new PiopiyError('PIOPIY_NOT_CONNECTED', false, true);
-
       const providerCallId =
         job.mode === 'AI_AGENT'
-          ? await startPiopiyAiCall(connection.credential, {
-              agentId: connection.agentId ?? '',
-              toNumber: job.to_number,
-              ringTimeoutSec: job.ring_timeout_sec,
-              maxDurationSec: job.max_duration_sec,
-              variables: { crm_call_id: job.call_id, context_token: job.context_token },
-            })
-          : await keypadCall(admin, connection, job);
+          ? await aiCall(admin, job)
+          : await keypadJob(admin, connections, job);
       const { error: markError } = await admin.rpc('mark_auto_call_dispatched', {
         target_job_id: job.job_id,
         target_lease_token: job.lease_token,
@@ -244,13 +260,14 @@ export async function dialNextAutoCalls(admin: Admin, workerId: string, batchSiz
       if (markError) throw markError;
       results.push({ job_id: job.job_id, ok: true });
     } catch (error) {
-      const piopiy = error instanceof PiopiyError ? error : null;
-      const code = piopiy?.code ?? 'AUTO_CALL_DISPATCH_FAILED';
+      const known =
+        error instanceof PiopiyError || error instanceof VoiceBackendError ? error : null;
+      const code = known?.code ?? 'AUTO_CALL_DISPATCH_FAILED';
       await admin.rpc('fail_auto_call_dispatch', {
         target_job_id: job.job_id,
         target_lease_token: job.lease_token,
         target_error_code: code,
-        target_pause_dialer: piopiy?.pauseDialer ?? false,
+        target_pause_dialer: known?.pauseDialer ?? false,
       });
       results.push({ job_id: job.job_id, ok: false, code });
     }

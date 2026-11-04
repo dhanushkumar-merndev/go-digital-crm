@@ -7,7 +7,6 @@ import {
   piopiyNumber,
   pressedKey,
   questionAction,
-  startPiopiyAiCall,
   startPiopiyPcmoCall,
 } from '../../supabase/functions/_shared/piopiy';
 
@@ -153,66 +152,5 @@ describe('PIOPIY auto-call adapter', () => {
       piopiyCallEvent({ call_id: 'p', status: 'completed', recording: 'http://insecure' })
         .recordingUrl,
     ).toBeNull();
-  });
-
-  describe('AI agent calls', () => {
-    const variables = {
-      crm_call_id: '87bfa54c-64cb-4ec7-b7d4-1c5f9be77744',
-      context_token: 'a'.repeat(64),
-    };
-    function aiCall(fetcher: typeof fetch, agentId = 'bdd32bcb-767c-40a5-be4a-5f45eeb348a6') {
-      return startPiopiyAiCall(
-        credential,
-        { agentId, toNumber: '7010006438', ringTimeoutSec: 30, maxDurationSec: 300, variables },
-        fetcher,
-      );
-    }
-
-    it('posts to the AI call endpoint with the agent id and only the call reference', async () => {
-      const fetcher = vi.fn().mockResolvedValue(Response.json({ call_id: 'pio-ai-1' }));
-      await expect(aiCall(fetcher)).resolves.toBe('pio-ai-1');
-      const [url, init] = fetcher.mock.calls[0];
-      expect(url).toBe('https://rest.piopiy.com/v3/voice/ai/call');
-      expect(init.headers.authorization).toBe('Bearer server-only-token');
-      const body = JSON.parse(init.body);
-      expect(body).toEqual({
-        caller_id: '918069000000',
-        to_number: '917010006438',
-        agent_id: 'bdd32bcb-767c-40a5-be4a-5f45eeb348a6',
-        options: { max_duration_sec: 300, ring_timeout_sec: 30, record: true },
-        variables,
-      });
-      // Customer details never travel through TeleCMI's metadata.
-      expect(Object.keys(body.variables)).toEqual(['crm_call_id', 'context_token']);
-    });
-
-    it('pauses the dialer when no AI agent is configured, without calling PIOPIY', async () => {
-      const fetcher = vi.fn();
-      await expect(aiCall(fetcher, '')).rejects.toMatchObject({
-        code: 'AI_AGENT_NOT_CONFIGURED',
-        pauseDialer: true,
-      });
-      expect(fetcher).not.toHaveBeenCalled();
-    });
-
-    it('classifies provider failures like keypad calls', async () => {
-      const failing = (status: number) => vi.fn().mockResolvedValue(new Response('{}', { status }));
-      await expect(aiCall(failing(401))).rejects.toMatchObject({
-        code: 'PIOPIY_AUTH_FAILED',
-        pauseDialer: true,
-      });
-      await expect(aiCall(failing(402))).rejects.toMatchObject({
-        code: 'PIOPIY_BALANCE_LOW',
-        pauseDialer: true,
-      });
-      await expect(aiCall(failing(429))).rejects.toMatchObject({
-        code: 'PIOPIY_RATE_LIMITED',
-        retryable: true,
-      });
-      await expect(aiCall(failing(500))).rejects.toMatchObject({ code: 'PIOPIY_UNAVAILABLE' });
-      await expect(
-        aiCall(vi.fn().mockResolvedValue(Response.json({ accepted: true }))),
-      ).rejects.toMatchObject({ code: 'PIOPIY_RESPONSE_MALFORMED' });
-    });
   });
 });

@@ -33,11 +33,14 @@ verify_jwt = false
 [functions.provider-webhook-piopiy]
 verify_jwt = false
 
-# Called by services/voice-agent, signed with AI_AGENT_SERVICE_SECRET.
+# Called by the voice server, signed with AI_AGENT_SERVICE_SECRET.
 [functions.ai-agent-call-context]
 verify_jwt = false
 
 [functions.provider-ai-agent-result]
+verify_jwt = false
+
+[functions.provider-voice-ai-event]
 verify_jwt = false
 
 [functions.mobile-link-exchange]

@@ -4,9 +4,7 @@ import { failure, preflight, requestId as getRequestId, success } from '../_shar
 import { piopiyNumber, type PiopiyCredential } from '../_shared/piopiy.ts';
 import { authenticatedClient, serviceClient } from '../_shared/supabase.ts';
 
-// Saves a TeleCMI PIOPIY connection for auto calls (keypad IVR and the AI
-// agent). The optional agent id names the PIOPIY Voice AI agent our
-// voice-agent service connects as; it is not a secret. The Bearer token is
+// Saves a TeleCMI PIOPIY connection for keypad auto calls. The Bearer token is
 // stored encrypted and never returned; an edit with an empty token keeps the
 // stored one. PIOPIY has no documented credential-test endpoint, so the first
 // auto call is the live test and a rejected token pauses the dialers with
@@ -31,14 +29,6 @@ const schema = z
       .regex(/^[a-z]{2}(-[A-Z]{2})?$/)
       .default('en-IN'),
     default_voice_id: z.string().trim().min(1).max(40).default('female'),
-    agent_id: z.preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-      z
-        .string()
-        .trim()
-        .regex(/^[A-Za-z0-9-]{8,80}$/)
-        .optional(),
-    ),
   })
   .superRefine((input, context) => {
     if (!input.token && !input.connection_id)
@@ -149,11 +139,10 @@ Deno.serve(async (request) => {
       target_external_account_id: input.app_id,
       target_connection_config: {
         connection_type: 'AUTO_CALL_PROVIDER',
-        capabilities: ['AUTO_CALL_IVR', 'AI_AGENT_CALL', 'CALL_RECORDING'],
+        capabilities: ['AUTO_CALL_IVR', 'CALL_RECORDING'],
         caller_id_label: credential.caller_id,
         default_language: input.default_language,
         default_voice_id: input.default_voice_id,
-        ...(input.agent_id ? { agent_id: input.agent_id } : {}),
       },
       target_encrypted_payload: await encryptJson(credential),
       target_cipher_version: 'AES-256-GCM-v1',

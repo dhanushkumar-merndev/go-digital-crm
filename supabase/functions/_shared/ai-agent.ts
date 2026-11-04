@@ -1,8 +1,8 @@
 import { constantTimeEqual, hmacSha256Hex } from './crypto.ts';
 
-// Shared by the two endpoints our voice-agent service (services/voice-agent)
-// calls: ai-agent-call-context and provider-ai-agent-result. Every request is
-// signed with AI_AGENT_SERVICE_SECRET over `${timestamp}.${body}`; on top of
+// Shared by the endpoints our voice server calls: provider-ai-agent-result and
+// provider-voice-ai-event (ai-agent-call-context served the older
+// services/voice-agent worker). Every request is signed with AI_AGENT_SERVICE_SECRET over `${timestamp}.${body}`; on top of
 // that each call carries its own context token, so a leaked signature still
 // reaches only an open call.
 

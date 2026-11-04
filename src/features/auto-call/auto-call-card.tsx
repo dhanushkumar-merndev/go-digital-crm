@@ -42,6 +42,7 @@ const blockedLabels: Record<string, string> = {
   AUTO_IVR_FLOW_NOT_PUBLISHED: 'No question flow is published yet.',
   AI_SCRIPT_MISSING: 'The AI call script is not written yet.',
   PIOPIY_NOT_CONNECTED: 'TeleCMI PIOPIY is not connected yet.',
+  VOICE_AI_NOT_CONNECTED: 'AI calling is not switched on for this dealership yet.',
 };
 
 const outcomeLabels: Record<string, string> = {

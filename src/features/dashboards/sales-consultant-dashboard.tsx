@@ -764,23 +764,28 @@ function RecentLeads({
   );
 }
 
-type FunnelStage = { name: string; value: number; color: string };
+type FunnelStage = { name: string; value: number; gradient: [string, string] };
 
 /**
  * The consultant's leads counted at every sales stage they have reached, so a
  * stage never holds more than the one before it. The dashboard's own pipeline
  * counts records created this month (a lead can carry several quotations), which
- * drew 81 quotations under 53 test drives. Colours follow AGENTS.md 9.8.
+ * drew 81 quotations under 53 test drives. The bands are one cool-to-warm ramp
+ * ending in green for Booked (product decision 2026-10-28), not the stage badges.
  */
 function salesFunnel(kpis: LeadWorkspaceResult['kpis']): FunnelStage[] {
   const quotationOrLater = kpis.quotation + kpis.booking;
   const testDriveOrLater = kpis.test_drive + quotationOrLater;
   return [
-    { name: 'Assigned', value: kpis.total, color: '#2563eb' },
-    { name: 'Followed up', value: kpis.follow_up + testDriveOrLater, color: '#d97706' },
-    { name: 'Test drive', value: testDriveOrLater, color: '#7c3aed' },
-    { name: 'Quotation', value: quotationOrLater, color: '#ea580c' },
-    { name: 'Booked', value: kpis.booking, color: '#059669' },
+    { name: 'Assigned', value: kpis.total, gradient: ['#60a5fa', '#4f46e5'] },
+    {
+      name: 'Followed up',
+      value: kpis.follow_up + testDriveOrLater,
+      gradient: ['#22d3ee', '#0284c7'],
+    },
+    { name: 'Test drive', value: testDriveOrLater, gradient: ['#c084fc', '#7c3aed'] },
+    { name: 'Quotation', value: quotationOrLater, gradient: ['#f472b6', '#e11d48'] },
+    { name: 'Booked', value: kpis.booking, gradient: ['#34d399', '#059669'] },
   ];
 }
 
@@ -1055,7 +1060,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                       funnelMode="staged"
                       funnelStages={funnel.length}
                       data={funnel}
-                      colors={funnel.map((stage) => stage.color)}
+                      gradients={funnel.map((stage) => stage.gradient)}
                       className="h-[235px] min-w-0 flex-1"
                     />
                     <div className="flex w-52 shrink-0 flex-col justify-center text-[11px]">
@@ -1071,7 +1076,9 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                           <span className="flex min-w-0 items-center gap-2">
                             <span
                               className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: stage.color }}
+                              style={{
+                                backgroundImage: `linear-gradient(135deg, ${stage.gradient[0]}, ${stage.gradient[1]})`,
+                              }}
                             />
                             <span className="truncate font-medium text-heading-soft">
                               {stage.name}

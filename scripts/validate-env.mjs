@@ -68,6 +68,10 @@ const optionalRuntimeNames = [
   'MSG91_API_KEYS',
   'PERSONAL_WHATSAPP_GATEWAY_URL',
   'PERSONAL_WHATSAPP_SIGNING_SECRET',
+  // Only needed once a dealership switches on AI calling (docs/voice-ai-rollout.md).
+  'VOICE_BACKEND_URL',
+  'VOICE_BACKEND_API_KEY',
+  'AI_AGENT_SERVICE_SECRET',
   'PROVIDER_EVENT_BATCH_SIZE',
   'PROVIDER_EVENT_CONCURRENCY',
   'UPSTASH_REDIS_REST_URL',

@@ -80,7 +80,7 @@ function RecordingCard({ recordings }: { recordings: AutoCallResult['recordings'
         ) : (
           <p className="text-sm text-muted-foreground">
             {recordings.length
-              ? 'The recording is still being copied from TeleCMI.'
+              ? 'The recording is still being copied.'
               : 'No recording for this call.'}
           </p>
         )}

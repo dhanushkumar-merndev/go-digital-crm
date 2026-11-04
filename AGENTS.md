@@ -1432,6 +1432,21 @@ Use:
 
 Audit the extraction run and field review.
 
+### AI agent auto calls (product decision 2026-11-04)
+
+AI agent auto calls run on our own voice server (separate repo, Plivo for the line, Sarvam for
+speech and language), not on TeleCMI PIOPIY. Human calling and keypad IVR calls stay on TeleCMI.
+The CRM keeps the dialer, scripts, credits and telecaller review: `dialNextAutoCalls` sends one
+call brief to `POST /v1/calls`, and the server reports back through `provider-ai-agent-result`
+and `provider-voice-ai-event`, signed with `AI_AGENT_SERVICE_SECRET` plus the per-call context
+token.
+
+The voice server is a platform service like Brevo. Its URL and API key are Edge secrets
+(`VOICE_BACKEND_URL`, `VOICE_BACKEND_API_KEY`), so a dealership's `voice_ai` connection holds no
+credential: it sets branch scope and an optional caller ID. Everything about cars, dealerships and
+CRM fields stays in `supabase/functions/_shared/voice-ai-script.ts`; the server stays generic.
+Setup is in `docs/voice-ai-rollout.md`.
+
 ---
 
 ## 20. Credit ledgers

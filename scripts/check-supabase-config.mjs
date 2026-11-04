@@ -17,6 +17,7 @@ const publicBoundaryFunctions = new Set([
   // Called by services/voice-agent; HMAC-signed with AI_AGENT_SERVICE_SECRET.
   'ai-agent-call-context',
   'provider-ai-agent-result',
+  'provider-voice-ai-event',
   'provider-webhook-whatsapp',
   'provider-webhook-indiamart',
   'provider-webhook-carwale',

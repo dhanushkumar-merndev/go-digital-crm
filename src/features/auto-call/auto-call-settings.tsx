@@ -39,6 +39,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
+import { testIntegrationConnection } from '@/features/integrations/integration-workspace-api';
 import { AiCallScriptDialog } from './ai-call-script-dialog';
 import { aiCallLanguageLabel, aiCallScriptSchema } from './ai-call-script-definition';
 import {
@@ -51,6 +52,7 @@ import {
   saveAutoCallSettings,
   saveAutoIvrFlowDraft,
   savePiopiyConnection,
+  saveVoiceAiConnection,
   type AutoCallAdminWorkspace,
   type AutoCallMode,
 } from './auto-call-api';
@@ -67,6 +69,179 @@ export const autoIvrLanguages = [
   { value: 'bn-IN', label: 'Bengali' },
   { value: 'gu-IN', label: 'Gujarati' },
 ] as const;
+
+function VoiceAiDialog({
+  organizationId,
+  existing,
+  onClose,
+}: {
+  organizationId: string;
+  existing: AutoCallAdminWorkspace['voice_connections'][number] | null;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    meta: { toast: false },
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return saveVoiceAiConnection({
+        organizationId,
+        connectionId: existing?.id,
+        displayName: String(data.get('displayName') ?? '').trim(),
+        callerId: String(data.get('callerId') ?? '').trim(),
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: autoCallAdminKey });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? 'Edit AI calling' : 'Switch on AI calling'}</DialogTitle>
+          <DialogDescription>
+            AI calls run on the Go Digital Marketing voice service, so there is no account or key to
+            enter. Calls use AI credits.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate(event.currentTarget);
+          }}
+        >
+          {save.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>AI calling could not be saved</AlertTitle>
+              <AlertDescription>
+                {autoCallErrorMessage(save.error, 'Try again in a moment.')}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <div className="grid gap-2">
+            <Label htmlFor="voice-ai-name">Name</Label>
+            <Input
+              id="voice-ai-name"
+              name="displayName"
+              required
+              minLength={2}
+              maxLength={120}
+              defaultValue={existing?.display_name ?? 'AI calling'}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="voice-ai-caller">Caller ID (optional)</Label>
+            <Input
+              id="voice-ai-caller"
+              name="callerId"
+              inputMode="tel"
+              placeholder="+918012345678"
+              defaultValue={existing?.caller_id_label ?? ''}
+            />
+            <p className="text-xs text-muted-foreground">
+              Leave empty to use the shared Go Digital Marketing number. Only a number added to the
+              voice service will work here.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={save.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function VoiceAiTestButton({
+  organizationId,
+  connectionId,
+}: {
+  organizationId: string;
+  connectionId: string;
+}) {
+  const test = useMutation({
+    meta: { toast: false },
+    mutationFn: () => testIntegrationConnection(organizationId, connectionId),
+    onSuccess: () => toast.add({ title: 'The AI voice server is responding.', type: 'success' }),
+    onError: (error) =>
+      toast.add({
+        title: autoCallErrorMessage(error, 'The AI voice server did not respond.'),
+        type: 'error',
+      }),
+  });
+  return (
+    <Button size="sm" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}>
+      Test
+    </Button>
+  );
+}
+
+function VoiceAiSection({
+  organizationId,
+  connections,
+}: {
+  organizationId: string;
+  connections: AutoCallAdminWorkspace['voice_connections'];
+}) {
+  const [dialog, setDialog] = useState<
+    AutoCallAdminWorkspace['voice_connections'][number] | 'new' | null
+  >(null);
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">AI calling</h3>
+        {connections.length === 0 ? (
+          <Button size="sm" onClick={() => setDialog('new')}>
+            <Plus className="size-4" /> Switch on
+          </Button>
+        ) : null}
+      </div>
+      {connections.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Off. Switch this on before choosing the AI agent below.
+        </p>
+      ) : (
+        connections.map((connection) => (
+          <div
+            key={connection.id}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+          >
+            <div className="grid gap-0.5">
+              <p className="text-sm font-medium">{connection.display_name}</p>
+              <p className="text-xs text-muted-foreground">
+                Caller ID {connection.caller_id_label ?? 'shared number'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant={connection.status === 'CONNECTED' ? 'success' : 'warning'}>
+                {connection.status === 'CONNECTED' ? 'On' : connection.status}
+              </Badge>
+              <VoiceAiTestButton organizationId={organizationId} connectionId={connection.id} />
+              <Button size="sm" variant="outline" onClick={() => setDialog(connection)}>
+                Edit
+              </Button>
+            </div>
+          </div>
+        ))
+      )}
+      {dialog ? (
+        <VoiceAiDialog
+          organizationId={organizationId}
+          existing={dialog === 'new' ? null : dialog}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+    </section>
+  );
+}
 
 function ConnectionDialog({
   organizationId,
@@ -93,7 +268,6 @@ function ConnectionDialog({
         callerId: String(data.get('callerId') ?? '').trim(),
         defaultLanguage: language,
         defaultVoiceId: String(data.get('voiceId') ?? '').trim() || 'female',
-        agentId: String(data.get('agentId') ?? '').trim(),
       });
     },
     onSuccess: async (result) => {
@@ -188,20 +362,6 @@ function ConnectionDialog({
                 required={!existing}
                 placeholder={existing ? 'Leave empty to keep the saved token' : ''}
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="piopiy-agent">AI agent ID (optional)</Label>
-              <Input
-                id="piopiy-agent"
-                name="agentId"
-                maxLength={80}
-                pattern="[A-Za-z0-9-]{8,80}"
-                defaultValue={existing?.agent_id ?? ''}
-                placeholder="Uses the platform AI agent when empty"
-              />
-              <p className="text-xs text-muted-foreground">
-                From PIOPIY Voice AI Agents. Only needed if this dealership runs its own agent.
-              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
@@ -510,10 +670,10 @@ function SettingsForm({ workspace }: { workspace: AutoCallAdminWorkspace }) {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Times are India time. Dormant leads are never called. TeleCMI bills its per-minute rate;
+        Times are India time. Dormant leads are never called.
         {settings.mode === 'AI_AGENT'
-          ? ' AI calls also use AI credits for each answered call.'
-          : ' keypad calls use no AI credits.'}
+          ? ' AI calls run between 9 AM and 9 PM and use AI credits for each answered call.'
+          : ' TeleCMI bills its per-minute rate; keypad calls use no AI credits.'}
       </p>
       <div>
         <Button type="submit" disabled={save.isPending}>
@@ -569,9 +729,8 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
             <PhoneCall className="size-4 text-primary" /> Auto call
           </CardTitle>
           <CardDescription>
-            TeleCMI calls each telecaller&apos;s new leads one by one and asks your questions,
-            through an AI agent or a keypad menu. Answers become suggestions the telecaller
-            verifies.
+            Each telecaller&apos;s new leads are called one by one and asked your questions, by an
+            AI agent or a TeleCMI keypad menu. Answers become suggestions the telecaller verifies.
           </CardDescription>
         </div>
       </CardHeader>
@@ -592,9 +751,15 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
           </Alert>
         ) : (
           <>
+            <VoiceAiSection
+              organizationId={organizationId}
+              connections={workspace.data.voice_connections}
+            />
+
+            <Separator />
             <section className="grid gap-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">TeleCMI PIOPIY connection</h3>
+                <h3 className="text-sm font-semibold">TeleCMI PIOPIY (keypad calls)</h3>
                 {workspace.data.connections.length === 0 ? (
                   <Button size="sm" onClick={() => setConnectionDialog('new')}>
                     <Plus className="size-4" /> Connect
@@ -603,7 +768,8 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
               </div>
               {workspace.data.connections.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  Not connected. You need a PIOPIY account, app ID, token and a PIOPIY number.
+                  Not connected. Only keypad calls need this: a PIOPIY account, app ID, token and a
+                  PIOPIY number.
                 </p>
               ) : (
                 workspace.data.connections.map((connection) => (
@@ -615,7 +781,6 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
                       <p className="text-sm font-medium">{connection.display_name}</p>
                       <p className="text-xs text-muted-foreground">
                         Caller ID {connection.caller_id_label ?? '—'}
-                        {connection.agent_id ? ` · AI agent ${connection.agent_id}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

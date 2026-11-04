@@ -18,6 +18,7 @@ type ExtraOptions = {
   funnelStages?: number;
   funnelLabels?: FunnelLabels;
   colors?: string[];
+  gradients?: Array<[string, string]>;
   legendPosition?: 'top' | 'bottom';
   tooltipTotals?: number[];
 };
@@ -86,14 +87,32 @@ function optionFor(
     };
   if (kind === 'funnel') {
     const side = funnelMode === 'staged' && extra.funnelLabels === 'side';
+    // A gradient band reads lighter on the left and deepens to the right, with a
+    // soft glow in its own colour instead of a grey drop shadow.
+    const bandStyle = (index: number) => {
+      const pair = extra.gradients?.[index];
+      if (!pair) return {};
+      return {
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+            { offset: 0, color: pair[0] },
+            { offset: 1, color: pair[1] },
+          ]),
+          shadowBlur: px(10),
+          shadowOffsetY: px(3),
+          shadowColor: `${pair[1]}40`,
+        },
+      };
+    };
     const funnelData =
       funnelMode === 'staged'
         ? data.slice(0, funnelStages).map((item, index, items) => ({
             name: side ? item.name : `${item.name}   ${item.value}`,
             value: items.length - index,
             count: item.value,
+            ...bandStyle(index),
           }))
-        : data.slice(0, funnelStages);
+        : data.slice(0, funnelStages).map((item, index) => ({ ...item, ...bandStyle(index) }));
     const stagedTooltip = (params: { name: string; data: { count?: number } }) =>
       side ? `${params.name}: ${params.data.count ?? 0}` : params.name;
     return {
@@ -121,7 +140,7 @@ function optionFor(
           maxSize: '100%',
           sort: funnelMode === 'staged' ? 'none' : 'descending',
           funnelAlign: 'center',
-          gap: px(2),
+          gap: px(extra.gradients ? 4 : 2),
           label: side
             ? {
                 position: 'right',
@@ -148,7 +167,7 @@ function optionFor(
           // Every label starts at the same x, so the names and counts read as one column.
           labelLayout: side ? { x: '71%', align: 'left' } : undefined,
           labelLine: { show: false },
-          itemStyle: { borderColor: '#fff', borderWidth: px(1) },
+          itemStyle: { borderColor: '#fff', borderWidth: extra.gradients ? 0 : px(1) },
           emphasis: { label: { fontSize: side ? undefined : px(11) } },
           data: funnelData,
         },
@@ -314,6 +333,7 @@ export function EChart({
   funnelStages,
   funnelLabels,
   colors,
+  gradients,
   legendPosition,
   tooltipTotals,
   onHoverIndex,
@@ -332,6 +352,8 @@ export function EChart({
   funnelLabels?: FunnelLabels;
   /** Bar/line with `series`: one colour per series. Donut and funnel: one colour per slice or band, in data order. */
   colors?: string[];
+  /** Funnel only: a [light, deep] pair per band, in data order; drawn left to right. */
+  gradients?: Array<[string, string]>;
   /** Cartesian charts only; defaults to the existing top legend. */
   legendPosition?: 'top' | 'bottom';
   /** Authoritative totals by category, independent of which legend series are visible. */
@@ -393,6 +415,7 @@ export function EChart({
             funnelStages,
             funnelLabels,
             colors,
+            gradients,
             legendPosition,
             tooltipTotals,
           }),
@@ -424,6 +447,7 @@ export function EChart({
     funnelStages,
     funnelLabels,
     colors,
+    gradients,
     legendPosition,
     tooltipTotals,
   ]);
