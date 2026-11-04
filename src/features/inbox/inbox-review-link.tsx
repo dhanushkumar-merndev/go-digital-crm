@@ -97,7 +97,7 @@ export function InboxReviewLinkButton({
         description:
           mode === 'TEXT'
             ? `Sent to ${conversation.customer_name} in this chat.`
-            : `Sent as the review template, since the 24-hour window is closed.`,
+            : 'Sent using your approved review template.',
       });
     },
     onError: (error) =>

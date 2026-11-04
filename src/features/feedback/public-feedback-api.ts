@@ -135,11 +135,17 @@ export class ReviewRephraseError extends Error {
 
 const rephraseEnvelopeSchema = z.object({
   ok: z.literal(true),
-  data: z.object({ review: z.string().min(1) }),
+  // `reviews` arrives with the three-draft function; until it is deployed the
+  // single `review` is the only draft.
+  data: z.object({
+    review: z.string().min(1),
+    reviews: z.array(z.string().min(1)).min(1).optional(),
+  }),
 });
 
 /**
- * Turns the customer's own keywords and notes into a short review. Each call
+ * Turns the customer's own keywords and notes into review drafts to pick from.
+ * Each call
  * spends one of the link's rephrases (three rounds of 10, a 10-minute pause
  * between rounds); a failed one is refunded.
  */
@@ -179,5 +185,6 @@ export async function rephrasePublicReview(input: {
         )
       : new ReviewRephraseError('REPHRASE_FAILED', 'Writing help did not work this time.');
   }
-  return rephraseEnvelopeSchema.parse(data).data.review;
+  const parsed = rephraseEnvelopeSchema.parse(data).data;
+  return parsed.reviews ?? [parsed.review];
 }

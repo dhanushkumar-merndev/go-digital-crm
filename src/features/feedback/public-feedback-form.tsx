@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Loader2, Sparkles, Star, Undo2 } from 'lucide-react';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,8 +13,19 @@ import {
   ReviewRephraseError,
   submitPublicFeedback,
   submitPublicFeedbackReview,
+  type PublicFeedbackForm as OpenFeedbackForm,
   type PublicFeedbackResult,
 } from './public-feedback-api';
+import { composeReview } from './compose-review';
+import { availableChips, REVIEW_CHIPS } from './review-chips';
+import {
+  ChipStep,
+  ChooseStep,
+  RatingStep,
+  ReadyStep,
+  StarPicker,
+  StepHeader,
+} from './review-steps';
 
 type Branding = { color: string | null; logoUrl: string | null; name: string | null };
 
@@ -198,75 +209,6 @@ function OpeningGoogle({
   );
 }
 
-function StarPicker({ rating, onChange }: { rating: number; onChange: (value: number) => void }) {
-  return (
-    <fieldset className="flex justify-center gap-1.5" aria-label="Rating out of five">
-      {[1, 2, 3, 4, 5].map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-label={`${value} star${value === 1 ? '' : 's'}`}
-          aria-pressed={rating === value}
-          onClick={() => onChange(value)}
-          className="rounded-md p-1 transition-transform hover:scale-110"
-        >
-          <Star
-            className={
-              value <= rating
-                ? 'size-9 fill-amber-400 text-amber-400'
-                : 'size-9 text-muted-foreground/40'
-            }
-          />
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
-/**
- * A review written from the customer's own words and picked keywords, for when
- * the AI rewrite is not connected or this link has used its five. Their words
- * lead; the keywords only fill in what they did not say. Nothing is invented.
- */
-export function composeReview({
-  rating,
-  keywords,
-  notes,
-  branch,
-  sender,
-}: {
-  rating: number;
-  keywords: string[];
-  notes: string;
-  branch: string;
-  sender: string | null;
-}) {
-  const sentence = (text: string) => {
-    const trimmed = text.trim().replace(/\s+/g, ' ');
-    if (!trimmed) return '';
-    const capital = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-    return /[.!?]$/.test(capital) ? capital : `${capital}.`;
-  };
-  const list = keywords.map((keyword) => keyword.toLowerCase());
-  const joined =
-    list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0];
-  const parts = [
-    rating >= 5
-      ? `Excellent experience at ${branch}!`
-      : rating === 4
-        ? `Good experience at ${branch}.`
-        : `My experience at ${branch}.`,
-    sentence(notes),
-    joined ? sentence(rating >= 4 ? `${joined} stood out` : `${joined} could be better`) : '',
-    rating >= 4 && sender ? `Thanks to ${sender} for the help.` : '',
-  ];
-  return parts.filter(Boolean).join(' ');
-}
-
-// The last four keywords in review_keyword_options describe a problem; they
-// lead the list for a low rating so the customer does not scroll past praise.
-const IMPROVEMENT_KEYWORDS = 4;
-
 // Mirrors begin_public_review_rephrase: 10 AI writes, then a 10-minute pause.
 const ROUND_SIZE = 10;
 const PAUSE_MS = 10 * 60_000;
@@ -276,21 +218,405 @@ function countdown(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function PublicFeedbackForm({ token }: { token: string }) {
+type OpenForm = Extract<OpenFeedbackForm, { status: 'OPEN' }>;
+type ReviewStep = 'rating' | 'chips' | 'details' | 'choose' | 'ready';
+
+/** The rating-and-comment form, for a link that offers no review keywords. */
+function PlainFeedback({
+  token,
+  branding,
+  open,
+}: {
+  token: string;
+  branding: Branding;
+  open: OpenForm;
+}) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [done, setDone] = useState<PublicFeedbackResult | null>(null);
+  const submit = useMutation({
+    mutationFn: () => submitPublicFeedback({ token, rating, comments: comment.trim() }),
+    onSuccess: setDone,
+  });
+  if (done?.status === 'RECORDED')
+    return (
+      <ThankYou branding={branding} branch={open.branch} result={done} comment={comment.trim()} />
+    );
+  return (
+    <Shell branding={branding}>
+      <CardHeader className="text-center">
+        <CardTitle className="text-lg">How was your experience?</CardTitle>
+        <CardDescription>
+          {open.organization} · {open.branch}
+          {open.sender_first_name ? ` · with ${open.sender_first_name}` : ''}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (rating) submit.mutate();
+          }}
+        >
+          <StarPicker rating={rating} onChange={setRating} />
+          <label className="grid gap-1.5 text-sm font-medium">
+            Anything you would like to tell us?
+            <Textarea
+              name="comments"
+              rows={5}
+              maxLength={4000}
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+          {submit.isError ? (
+            <p className="text-center text-sm text-destructive">
+              That could not be submitted. Please try again.
+            </p>
+          ) : null}
+          <Button className="w-full" disabled={!rating || submit.isPending}>
+            {submit.isPending ? 'Sending…' : 'Submit feedback'}
+          </Button>
+        </form>
+      </CardContent>
+    </Shell>
+  );
+}
+
+/**
+ * Stars, chips, the customer's own words, a choice of drafts and a ready screen.
+ * Every rating walks the same steps. Nothing is saved until the last button:
+ * the token is single use, so saving earlier would end Edit and "Choose a
+ * different review".
+ */
+function ReviewFlow({
+  token,
+  branding,
+  open,
+}: {
+  token: string;
+  branding: Branding;
+  open: OpenForm;
+}) {
+  const [step, setStep] = useState<ReviewStep>('rating');
   const [rating, setRating] = useState(0);
   const [keywords, setKeywords] = useState<string[]>([]);
+  const [notes, setNotes] = useState('');
+  const [drafts, setDrafts] = useState<string[]>([]);
+  // What the current drafts were written from, so going back and forward
+  // without changing anything spends no generation.
+  const [draftsFor, setDraftsFor] = useState<string | null>(null);
   const [review, setReview] = useState('');
-  const [beforeRephrase, setBeforeRephrase] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
   const [aiRemaining, setAiRemaining] = useState<number | null>(null);
   const [roundRemaining, setRoundRemaining] = useState<number | null>(null);
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [copied, setCopied] = useState<boolean | null>(null);
   const [done, setDone] = useState<PublicFeedbackResult | null>(null);
+  const advance = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(advance.current), []);
+
+  const happy = rating >= 4;
+  const submit = useMutation({
+    mutationFn: (input: { rating: number; review: string; keywords: string[] }) =>
+      submitPublicFeedbackReview({ token, ...input }),
+    onSuccess: setDone,
+  });
+  // AI writes left on this lead's link; 0 when the dealership has no AI at all.
+  const aiLeft = open.ai_available ? (aiRemaining ?? open.ai_remaining) : 0;
+  const lockedAt = lockedUntil ?? open.ai_locked_until;
+  const pausedMs = lockedAt ? Math.max(Date.parse(lockedAt) - now, 0) : 0;
+  useEffect(() => {
+    if (!pausedMs) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [pausedMs]);
+
+  const inputKey = JSON.stringify({ rating, keywords, notes: notes.trim() });
+  const canGenerate = keywords.length > 0 || notes.trim().length > 0;
+  const rephrase = useMutation({
+    // Always ends with something to pick: the AI drafts when this tenant has AI
+    // and the link has writes left, otherwise (or if the AI call fails) one
+    // composed locally from the customer's own words and keywords.
+    mutationFn: async (): Promise<{ list: string[]; usedAi: boolean }> => {
+      const trimmed = notes.trim().slice(0, 1500);
+      if (aiLeft > 0 && pausedMs === 0) {
+        try {
+          return {
+            list: await rephrasePublicReview({ token, rating, keywords, notes: trimmed }),
+            usedAi: true,
+          };
+        } catch (error) {
+          const code = error instanceof ReviewRephraseError ? error.code : null;
+          if (code === 'REPHRASE_LIMIT_REACHED') setAiRemaining(0);
+          if (code === 'REPHRASE_COOLDOWN') {
+            const until = error instanceof ReviewRephraseError ? error.lockedUntil : null;
+            setLockedUntil(until ?? new Date(Date.now() + PAUSE_MS).toISOString());
+            setNow(Date.now());
+          }
+          // Drafts already on screen stay; a first try still gets one to pick.
+          if (drafts.length && (code === 'REPHRASE_LIMIT_REACHED' || code === 'REPHRASE_COOLDOWN'))
+            throw error;
+        }
+      }
+      return {
+        list: [
+          composeReview({
+            rating,
+            keywords,
+            notes: trimmed,
+            branch: open.branch,
+            sender: open.sender_first_name,
+          }),
+        ],
+        usedAi: false,
+      };
+    },
+    onSuccess: ({ list, usedAi }) => {
+      setDrafts(list);
+      setDraftsFor(inputKey);
+      if (!usedAi) return;
+      const total = Math.max(aiLeft - 1, 0);
+      const round = (roundRemaining ?? open.ai_round_remaining ?? ROUND_SIZE) - 1;
+      setAiRemaining(total);
+      if (round <= 0 && total > 0) {
+        // The 10th of a round: the server has paused this link for 10 minutes.
+        setLockedUntil(new Date(Date.now() + PAUSE_MS).toISOString());
+        setNow(Date.now());
+        setRoundRemaining(ROUND_SIZE);
+      } else setRoundRemaining(round);
+    },
+  });
+
+  const copyReview = (text: string) => {
+    // Browsers only allow clipboard writes inside a tap.
+    if (!navigator.clipboard) {
+      setCopy('failed');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => setCopy('copied'),
+      () => setCopy('failed'),
+    );
+  };
+  const chooseRating = (value: number) => {
+    // Crossing between the happy and unhappy chips: a hidden pick must not be sent.
+    if (rating > 0 && value >= 4 !== happy) setKeywords([]);
+    setRating(value);
+    window.clearTimeout(advance.current);
+    advance.current = window.setTimeout(() => setStep('chips'), 700);
+  };
+  const toggleKeyword = (keyword: string) =>
+    setKeywords((current) =>
+      current.includes(keyword)
+        ? current.filter((value) => value !== keyword)
+        : [...current, keyword],
+    );
+  const writeOwn = () => {
+    setReview(notes.trim());
+    setCopy(null);
+    setEditing(true);
+    setStep('ready');
+  };
+  const continueToDrafts = () => {
+    if (!canGenerate) {
+      writeOwn();
+      return;
+    }
+    setStep('choose');
+    if (draftsFor !== inputKey) rephrase.mutate();
+  };
+
+  const submittedReview = submit.variables?.review.trim() ?? '';
+  // A happy customer goes straight to Google with the review on the clipboard.
+  // A lower rating stays with the care team first; ThankYou still offers the
+  // Google link, because withholding it is review gating (Google policy).
+  if (done?.status === 'RECORDED' && done.review_url && done.rating >= 4)
+    return (
+      <OpeningGoogle
+        branding={branding}
+        reviewUrl={done.review_url}
+        review={submittedReview}
+        copied={copy === null ? null : copy === 'copied'}
+      />
+    );
+  if (done?.status === 'RECORDED')
+    return (
+      <ThankYou branding={branding} branch={open.branch} result={done} comment={submittedReview} />
+    );
+  if (done?.status === 'EXPIRED')
+    return (
+      <Message
+        branding={branding}
+        title="This link has expired"
+        body="Ask the showroom to send a new feedback link."
+      />
+    );
+  if (done)
+    return (
+      <Message
+        branding={branding}
+        title="Thank you"
+        body="Your feedback has already been received."
+      />
+    );
+
+  if (step === 'rating')
+    return (
+      <Shell branding={branding}>
+        <RatingStep
+          rating={rating}
+          context={`${open.organization} · ${open.branch}${
+            open.sender_first_name ? ` · with ${open.sender_first_name}` : ''
+          }`}
+          onChange={chooseRating}
+        />
+      </Shell>
+    );
+
+  const praiseChips = availableChips(
+    [...REVIEW_CHIPS.experience, ...REVIEW_CHIPS.highlights],
+    open.keywords,
+  );
+  // All 30 AI writes on this link are spent: generating is over for good. (A
+  // form from before the rounds migration has no round field.)
+  const aiUsedUp =
+    aiRemaining === 0 || (open.ai_round_remaining != null && open.ai_remaining === 0);
+  const generateBlocked = aiUsedUp || pausedMs > 0;
+  const nextLabel = (picked: boolean) => (picked ? 'Next' : 'Skip');
+  const back: Record<Exclude<ReviewStep, 'rating'>, ReviewStep> = {
+    chips: 'rating',
+    details: 'chips',
+    choose: 'details',
+    ready: drafts.length ? 'choose' : 'details',
+  };
+
+  return (
+    <Shell branding={branding}>
+      <CardContent className="space-y-4 p-6">
+        <StepHeader
+          rating={rating}
+          onBack={() => {
+            setEditing(false);
+            setStep(back[step]);
+          }}
+        />
+        {step === 'chips' ? (
+          <ChipStep
+            step={2}
+            question={happy ? 'What did you enjoy most?' : 'What could have been better?'}
+            chips={
+              happy
+                ? availableChips(REVIEW_CHIPS.experience, open.keywords)
+                : availableChips(REVIEW_CHIPS.improvements, open.keywords)
+            }
+            selected={keywords}
+            onToggle={toggleKeyword}
+            action={
+              <Button type="button" className="w-full" onClick={() => setStep('details')}>
+                {nextLabel(keywords.length > 0)}
+              </Button>
+            }
+          />
+        ) : step === 'details' ? (
+          <ChipStep
+            step={3}
+            question={happy ? 'Any specific highlight?' : 'Anything that went well?'}
+            chips={happy ? availableChips(REVIEW_CHIPS.highlights, open.keywords) : praiseChips}
+            selected={keywords}
+            onToggle={toggleKeyword}
+            action={
+              <Button type="button" className="w-full" onClick={continueToDrafts}>
+                {canGenerate ? 'Continue & generate review' : 'Write my own review'}
+              </Button>
+            }
+          >
+            <label className="grid gap-1.5 text-sm font-medium">
+              {happy ? 'Add a few words of your own (optional)' : 'Tell us what happened'}
+              <Textarea
+                rows={3}
+                maxLength={1500}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder={
+                  happy ? 'In any language.' : 'What went wrong? Our team will call you.'
+                }
+              />
+            </label>
+          </ChipStep>
+        ) : step === 'choose' ? (
+          <ChooseStep
+            drafts={drafts}
+            generating={rephrase.isPending}
+            status={
+              aiUsedUp
+                ? 'You have used all the writing help for this link. Pick one or write your own.'
+                : pausedMs > 0
+                  ? 'You have generated 10 in a row. Writing help is back when the timer ends; you can still pick one or write your own.'
+                  : rephrase.isError
+                    ? rephrase.error.message
+                    : 'Written only from what you picked and typed.'
+            }
+            generateLabel={
+              aiLeft > 0
+                ? pausedMs > 0
+                  ? `Generate again in ${countdown(pausedMs)}`
+                  : 'Generate again'
+                : null
+            }
+            generateDisabled={rephrase.isPending || generateBlocked}
+            onGenerate={() => rephrase.mutate()}
+            onChoose={(draft) => {
+              setReview(draft);
+              setEditing(false);
+              setCopy(null);
+              copyReview(draft);
+              setStep('ready');
+            }}
+            onWriteOwn={writeOwn}
+          />
+        ) : (
+          <ReadyStep
+            rating={rating}
+            branch={open.branch}
+            review={review}
+            editing={editing}
+            copy={copy}
+            submitting={submit.isPending}
+            failed={submit.isError}
+            onReviewChange={(value) => {
+              setReview(value);
+              setCopy(null);
+            }}
+            onEdit={() => setEditing(true)}
+            onCopy={() => copyReview(review)}
+            onChooseAnother={() => {
+              setEditing(false);
+              setStep(back.ready);
+            }}
+            onSubmit={() => {
+              const text = review.trim();
+              // Started inside the tap; the Google page opens after the save returns.
+              if (happy && text) copyReview(text);
+              submit.mutate({ rating, review: text, keywords });
+            }}
+          />
+        )}
+      </CardContent>
+    </Shell>
+  );
+}
+
+export function PublicFeedbackForm({ token }: { token: string }) {
   const form = useQuery({
     queryKey: ['public-feedback-form', token],
     queryFn: () => fetchPublicFeedbackForm(token),
     retry: false,
+    // Submitting spends the token, so a refetch would call the thank-you page invalid.
+    refetchOnReconnect: false,
   });
   const open = form.data?.status === 'OPEN' ? form.data : null;
   // Loaded while the token is live; submission spends it. The page renders
@@ -302,75 +628,6 @@ export function PublicFeedbackForm({ token }: { token: string }) {
     retry: false,
     staleTime: 9 * 60_000,
   });
-  const reviewStep = Boolean(open?.keywords.length);
-  const submit = useMutation({
-    mutationFn: (input: { rating: number; review: string; keywords: string[] }) =>
-      reviewStep
-        ? submitPublicFeedbackReview({ token, ...input })
-        : submitPublicFeedback({ token, rating: input.rating, comments: input.review }),
-    onSuccess: setDone,
-  });
-  // AI writes left on this lead's link; 0 when the dealership has no AI at all.
-  const aiLeft = open?.ai_available ? (aiRemaining ?? open.ai_remaining) : 0;
-  const rephrase = useMutation({
-    // Generate always produces a review: the AI rewrite when this tenant has it
-    // and the link has rewrites left, otherwise (or if the AI call fails) one
-    // composed locally from the customer's own words and keywords.
-    mutationFn: async (): Promise<{ text: string; usedAi: boolean }> => {
-      // Generating again starts from the customer's own words, not the last draft.
-      const notes = (beforeRephrase ?? review).trim().slice(0, 1500);
-      const local = () =>
-        composeReview({
-          rating,
-          keywords,
-          notes,
-          branch: open?.branch ?? 'the showroom',
-          sender: open?.sender_first_name ?? null,
-        });
-      if (aiLeft > 0) {
-        try {
-          return {
-            text: await rephrasePublicReview({ token, rating, keywords, notes }),
-            usedAi: true,
-          };
-        } catch (error) {
-          // A pause or the end of the link's rounds blocks generating; any other
-          // failure still gets the review composed from their own words.
-          if (error instanceof ReviewRephraseError && error.code === 'REPHRASE_LIMIT_REACHED') {
-            setAiRemaining(0);
-            throw error;
-          }
-          if (error instanceof ReviewRephraseError && error.code === 'REPHRASE_COOLDOWN') {
-            setLockedUntil(error.lockedUntil ?? new Date(Date.now() + PAUSE_MS).toISOString());
-            setNow(Date.now());
-            throw error;
-          }
-        }
-      }
-      return { text: local(), usedAi: false };
-    },
-    onSuccess: ({ text, usedAi }) => {
-      setBeforeRephrase((current) => current ?? review);
-      setReview(text);
-      if (!usedAi) return;
-      const total = Math.max(aiLeft - 1, 0);
-      const round = (roundRemaining ?? open?.ai_round_remaining ?? ROUND_SIZE) - 1;
-      setAiRemaining(total);
-      if (round <= 0 && total > 0) {
-        // The 10th of a round: the server has paused this link for 10 minutes.
-        setLockedUntil(new Date(Date.now() + PAUSE_MS).toISOString());
-        setNow(Date.now());
-        setRoundRemaining(ROUND_SIZE);
-      } else setRoundRemaining(round);
-    },
-  });
-  const lockedAt = lockedUntil ?? open?.ai_locked_until ?? null;
-  const pausedMs = lockedAt ? Math.max(Date.parse(lockedAt) - now, 0) : 0;
-  useEffect(() => {
-    if (!pausedMs) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [pausedMs]);
 
   if (form.isPending) return <Message title="Loading" body="One moment." />;
   if (form.isError || form.data.status === 'INVALID')
@@ -387,192 +644,14 @@ export function PublicFeedbackForm({ token }: { token: string }) {
   if (form.data.status === 'ALREADY_SUBMITTED')
     return <Message title="Thank you" body="Your feedback has already been received." />;
 
-  const { branch, organization, brand_color, sender_first_name } = form.data;
   const branding: Branding = {
-    color: brand_color,
+    color: form.data.brand_color,
     logoUrl: logo.data ?? null,
-    name: organization,
+    name: form.data.organization,
   };
-  const submittedReview = submit.variables?.review.trim() ?? '';
-
-  // A happy customer goes straight to Google with the review on the clipboard.
-  // A lower rating stays with the care team first; ThankYou still offers the
-  // Google link, because withholding it is review gating (Google policy).
-  if (done?.status === 'RECORDED' && reviewStep && done.review_url && done.rating >= 4)
-    return (
-      <OpeningGoogle
-        branding={branding}
-        reviewUrl={done.review_url}
-        review={submittedReview}
-        copied={copied}
-      />
-    );
-  if (done?.status === 'RECORDED')
-    return <ThankYou branding={branding} branch={branch} result={done} comment={submittedReview} />;
-
-  const canRephrase = reviewStep && rating > 0 && (keywords.length > 0 || review.trim().length > 0);
-  // All 30 AI writes on this link are spent: generating is over for good. (A
-  // form from before the rounds migration has no round field and keeps the
-  // locally composed fallback instead.)
-  const aiUsedUp =
-    aiRemaining === 0 || (open?.ai_round_remaining != null && open.ai_remaining === 0);
-  const generateBlocked = aiUsedUp || pausedMs > 0;
-  const orderedKeywords =
-    rating > 0 && rating <= 3
-      ? [
-          ...form.data.keywords.slice(-IMPROVEMENT_KEYWORDS),
-          ...form.data.keywords.slice(0, -IMPROVEMENT_KEYWORDS),
-        ]
-      : form.data.keywords;
-
-  return (
-    <Shell branding={branding}>
-      <CardHeader className="text-center">
-        <CardTitle className="text-lg">How was your experience?</CardTitle>
-        <CardDescription>
-          {organization} · {branch}
-          {sender_first_name ? ` · with ${sender_first_name}` : ''}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!rating) return;
-            const text = review.trim();
-            // Started inside the tap: browsers only allow clipboard writes from
-            // a user gesture, and the Google page opens after the save returns.
-            if (reviewStep && text && rating >= 4) {
-              if (navigator.clipboard)
-                navigator.clipboard.writeText(text).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                );
-              else setCopied(false);
-            }
-            submit.mutate({ rating, review: text, keywords });
-          }}
-        >
-          <StarPicker rating={rating} onChange={setRating} />
-          {reviewStep && rating > 0 ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium">What stood out?</p>
-              <div className="flex flex-wrap gap-1.5">
-                {orderedKeywords.map((keyword) => {
-                  const selected = keywords.includes(keyword);
-                  return (
-                    <button
-                      key={keyword}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() =>
-                        setKeywords((current) =>
-                          selected
-                            ? current.filter((value) => value !== keyword)
-                            : [...current, keyword],
-                        )
-                      }
-                      className={
-                        selected
-                          ? 'inline-flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-medium text-primary'
-                          : 'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs text-muted-foreground hover:border-primary/50'
-                      }
-                    >
-                      {selected ? <Check className="size-3" aria-hidden /> : null}
-                      {keyword}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-          <label className="grid gap-1.5 text-sm font-medium">
-            {reviewStep ? 'Your review' : 'Anything you would like to tell us?'}
-            <Textarea
-              name="comments"
-              rows={5}
-              maxLength={4000}
-              value={review}
-              onChange={(event) => setReview(event.target.value)}
-              placeholder={
-                reviewStep
-                  ? rating > 0 && rating <= 3
-                    ? 'Tell us what went wrong. Our team will call you.'
-                    : 'Type a few words in your own language, then tap Generate review.'
-                  : 'Optional'
-              }
-              aria-label="Your review"
-            />
-          </label>
-          {canRephrase || beforeRephrase !== null || rephrase.isError ? (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                {canRephrase || rephrase.isPending ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={rephrase.isPending || generateBlocked}
-                    onClick={() => rephrase.mutate()}
-                  >
-                    {rephrase.isPending ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Sparkles className="size-4" aria-hidden />
-                    )}
-                    {pausedMs > 0
-                      ? `Generate again in ${countdown(pausedMs)}`
-                      : beforeRephrase === null
-                        ? 'Generate review'
-                        : 'Generate again'}
-                  </Button>
-                ) : null}
-                {beforeRephrase !== null ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setReview(beforeRephrase);
-                      setBeforeRephrase(null);
-                    }}
-                  >
-                    <Undo2 className="size-4" aria-hidden /> My words
-                  </Button>
-                ) : null}
-              </div>
-              <p className="text-xs text-muted-foreground" role="status">
-                {aiUsedUp
-                  ? 'You have used all the writing help for this link. Edit your review and submit.'
-                  : pausedMs > 0
-                    ? 'You have generated 10 in a row. Writing help is back when the timer ends; you can still edit and submit.'
-                    : rephrase.isError
-                      ? rephrase.error.message
-                      : beforeRephrase !== null
-                        ? 'Written from your words. Change anything before you submit.'
-                        : rating >= 4
-                          ? 'Pick what stood out, add a few words, then generate. You can edit it before you submit.'
-                          : 'Uses only the words you picked and typed.'}
-              </p>
-            </div>
-          ) : null}
-          {submit.isError ? (
-            <p className="text-center text-sm text-destructive">
-              That could not be submitted. Please try again.
-            </p>
-          ) : null}
-          <Button className="w-full" disabled={!rating || submit.isPending}>
-            {submit.isPending
-              ? 'Sending…'
-              : reviewStep && rating >= 4
-                ? 'Submit and post on Google'
-                : reviewStep
-                  ? 'Submit review'
-                  : 'Submit feedback'}
-          </Button>
-        </form>
-      </CardContent>
-    </Shell>
+  return form.data.keywords.length ? (
+    <ReviewFlow token={token} branding={branding} open={form.data} />
+  ) : (
+    <PlainFeedback token={token} branding={branding} open={form.data} />
   );
 }

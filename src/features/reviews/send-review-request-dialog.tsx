@@ -271,7 +271,7 @@ function ShareStep({
         title: 'Review link sent',
         description:
           mode === 'TEMPLATE'
-            ? 'Sent as the review template, since the 24-hour window is closed. It is in the Inbox chat.'
+            ? 'Sent on Official WhatsApp using your approved review template. It is in the Inbox chat.'
             : `Sent from ${personal ? 'My WhatsApp' : 'Official WhatsApp'}. It is in the Inbox chat.`,
       });
       onSent();

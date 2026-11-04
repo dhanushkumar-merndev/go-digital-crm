@@ -1853,8 +1853,15 @@ Reviews page, and the e-mail review invitation is refused until a customer is li
   copy stay manual, and for those the CRM records only that a link was issued.
 - The page reads only the caller's own requests (`get_my_review_requests`):
   sent, filled, awaiting, expired, average stars, five-star, sent to Google.
-- On the form the customer picks keywords and writes a line; `public-review-rephrase`
-  can rewrite it from their words only (one AI credit each, refunded on failure).
+- The form is five steps, the same for every rating (product decision 2026-11-04):
+  stars, chips, more chips plus the customer's own words, choose a draft, then a
+  ready screen. A low rating gets "what could have been better" chips and the
+  care-team message instead of the Google steps; the Google link is still offered
+  after it submits. The only write is at the end of the last step, because the
+  token is single use and Edit and "Choose a different review" need it live.
+  Do not add copy that coaches customers on passing Google's checks.
+- `public-review-rephrase` writes three drafts from their words only, for one AI
+  credit per call, refunded on failure. "Write my own" is always offered.
   Per lead's link: 10 generations, a 10-minute pause, 10 more, a pause, a last 10,
   then generating is off for good (product decision 2026-10-22), enforced by
   `begin_public_review_rephrase`. It uses the dealership's OpenRouter model when
