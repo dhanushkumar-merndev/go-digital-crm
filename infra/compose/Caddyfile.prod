@@ -1,0 +1,51 @@
+# Public entry on the main server: HTTPS (automatic certificates), routing and load
+# balancing. API_UPSTREAMS and WEB_UPSTREAMS are space-separated host:port lists written by
+# deploy.sh (this server's containers plus each app server's private address); Caddy reads
+# environment placeholders before parsing, so each entry becomes its own upstream.
+{
+	email {$ACME_EMAIL}
+}
+
+{$CRM_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Metrics stay on the private network (Prometheus scrapes them directly).
+	@private path /metrics /metrics/*
+	respond @private 404
+
+	@backend path /auth/v1/* /rest/v1/* /functions/v1/* /realtime/v1/* /health
+	handle @backend {
+		reverse_proxy {$API_UPSTREAMS} {
+			lb_policy least_conn
+			lb_try_duration 5s
+			health_uri /health
+			health_interval 10s
+			health_timeout 3s
+			fail_duration 30s
+		}
+	}
+
+	# Built-in voice server: the staff desk socket and the phone provider's callbacks only.
+	@voice path /voice/desk/ws /voice/plivo/*
+	handle @voice {
+		uri strip_prefix /voice
+		reverse_proxy voice-server:8080
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAMS} {
+			lb_policy least_conn
+			lb_try_duration 5s
+			health_uri /api/health
+			health_interval 10s
+			health_timeout 3s
+			fail_duration 30s
+		}
+	}
+}

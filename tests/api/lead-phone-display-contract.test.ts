@@ -9,7 +9,6 @@ import {
 } from '../../src/lib/phone';
 
 const leadWorkspace = readFileSync('src/features/leads/lead-workspace.tsx', 'utf8');
-const telecmi = readFileSync('supabase/functions/_shared/telecmi.ts', 'utf8');
 
 describe('dialable phone digits', () => {
   it('adds the default country code to the shapes a telecaller actually types', () => {
@@ -59,14 +58,5 @@ describe('lead workspace and provider agree on the number', () => {
   it('renders the national form with the full number on hover', () => {
     expect(leadWorkspace).toContain('formatNationalPhone(phone)');
     expect(leadWorkspace).toContain('title={formatInternationalPhone(phone)}');
-  });
-
-  it('applies the same default country code server-side before dialling', () => {
-    // customer_phone reaches the Edge Function straight from the row, so the
-    // browser-side helper alone would not make the dialled number complete.
-    expect(telecmi).toContain('raw.length === 10');
-    expect(telecmi).toContain('`91${raw}`');
-    expect(telecmi).toContain("raw.startsWith('0')");
-    expect(telecmi).toContain('PHONE_NOT_INTERNATIONAL');
   });
 });

@@ -35,12 +35,12 @@
 20. Lightweight local UI state: **Zustand** only.
 21. Web persisted non-sensitive cache: **IndexedDB**.
 22. Mobile persisted non-sensitive cache: **AsyncStorage**; test-drive route buffer: local **SQLite**.
-23. Backend/data/auth/realtime: **Supabase PostgreSQL + Auth + RLS + Edge Functions + Realtime**.
+23. Backend/data/auth/realtime: **PostgreSQL + RLS + RPC functions**, served by the **Rust `crm-api`** (`backend/`, axum), which answers the Supabase wire format the apps use (`/auth/v1`, `/rest/v1/rpc`, `/functions/v1`, `/realtime/v1`). Throughout this file, an "Edge Function" means a `crm-api` `/functions/v1` handler (`backend/crates/functions`) and "Supabase Auth/Realtime" means the `crm-api` equivalents.
 24. Large/private object storage: **Tigris Data S3-compatible object storage**. This is the current storage decision and overrides older PRD references to Supabase Storage.
 25. Transactional email: **Brevo**.
-26. Long-running/background jobs: **Trigger.dev**.
+26. Long-running/background jobs: **Rust `crm-worker`** (`backend/crates/crm-worker`, queue and schedules in Postgres). Wherever this file or an embedded PRD says Trigger.dev, read `crm-worker`.
 27. Mobile: **React Native + Expo + Expo Router** for Telecaller and Sales Consultant primary workflows only in MVP.
-28. No native Kotlin unless a required capability cannot be delivered correctly with Expo/React Native.
+28. No native Kotlin unless a required capability cannot be delivered correctly with Expo/React Native. The one approved exception is the Android incoming-call module (full-screen ringing alert and background connection for the voice server).
 29. Authentication primary factor: **email + password**. No phone-number login in MVP.
 30. Privileged roles require **TOTP MFA** before access.
 31. Code formatting: **Prettier**. TypeScript strict mode is mandatory.
@@ -122,12 +122,13 @@ Operational role names must not encode branch scope.
 
 ### Backend
 
-- Supabase PostgreSQL
-- Supabase Auth
-- Supabase Row Level Security
-- Supabase Edge Functions
-- Supabase Realtime
-- PostgreSQL RPC/functions for transactional domain operations
+- PostgreSQL 17 + pgvector, Row Level Security, RPC/functions for transactional domain operations
+- Rust services in `backend/` (axum):
+  - `crm-api`: login with TOTP, database calls, live updates and every `/functions/v1` handler
+  - `crm-worker`: background jobs, retries and schedules
+  - `crm-whatsapp`: personal WhatsApp sockets
+  - `voice-server`: AI agent calls, IVR and staff calling
+- Servers, deploys, backups and scaling: `infra/` (Docker Compose, Terraform); see `infra/README.md`
 
 ### Object storage
 
@@ -139,12 +140,12 @@ Operational role names must not encode branch scope.
 ### Email
 
 - Brevo for platform transactional email
-- Configure Supabase Auth custom SMTP through Brevo if supported by the current Supabase/Brevo configuration
+- `crm-api` sends auth email (invites, password reset) through Brevo
 - Application emails that require business logic go through an `EmailAdapter` and server-side Brevo integration
 
 ### Background work
 
-- Trigger.dev for retries, schedules, long-running jobs, exports, AI jobs, provider ingestion that exceeds request-time work, file transfer/processing and retention purge workflows
+- `crm-worker` for retries, schedules, long-running jobs, exports, AI jobs, provider ingestion that exceeds request-time work, file transfer/processing and retention purge workflows
 
 ### Mobile
 
@@ -201,11 +202,14 @@ Prefer a simple repository. Do not introduce a monorepo framework unless the pro
 │     ├─ role-presets/
 │     └─ feature-flags/
 ├─ mobile/                         # Expo app
-├─ supabase/
-│  ├─ migrations/
-│  ├─ seed.sql
-│  └─ functions/
-├─ trigger/                        # Trigger.dev jobs
+├─ backend/                        # Rust workspace: crm-api, crm-worker, crm-whatsapp, voice
+│  ├─ crates/
+│  └─ db/
+│     ├─ schema.sql                # the whole schema, one file
+│     ├─ platform/                 # realtime, jobs, cache, voice (ours)
+│     └─ migrations/               # later changes, applied once each by db-migrate.sh
+├─ infra/                          # compose, Caddy, monitoring, Terraform, deploy/backup scripts
+├─ stress-results/                 # capacity reports per server size
 ├─ tests/
 │  └─ api/                         # backend/API/provider integration tests only
 ├─ .prettierrc
@@ -447,7 +451,7 @@ Rules:
 
 - QR is a short-lived one-time backend challenge, never a password, refresh token or permanent session token
 - challenge is tied to user, tenant, expiry and nonce
-- mobile scans QR and exchanges the challenge through a Supabase Edge Function using the current supported Supabase Auth session-exchange mechanism
+- mobile scans QR and exchanges the challenge through the `mobile-link-exchange` function, which issues a normal `crm-api` session
 - challenge becomes invalid immediately after successful use
 - revoke unused challenge on expiry
 - mobile stores the resulting auth session using Expo secure storage mechanisms appropriate to Supabase Auth
@@ -1090,23 +1094,23 @@ Use PostgreSQL RPC/functions for multi-table atomic operations such as:
 
 ### 12.4 External/provider API boundary
 
-All secret-bearing external provider API calls and provider webhooks are handled through **Supabase Edge Functions** or background workers invoked from them.
+All secret-bearing external provider API calls and provider webhooks are handled through **`crm-api` function handlers** or `crm-worker` jobs started from them.
 
 Browser/mobile must never call provider APIs using provider secrets.
 
 ### 12.5 Heavy work rule
 
-Supabase Edge Function is the **ingress/orchestration boundary**, not an excuse to run unbounded work inside a request.
+The `crm-api` function handler is the **ingress/orchestration boundary**, not an excuse to run unbounded work inside a request.
 
 For long-running work:
 
 ```text
-Client/provider -> Supabase Edge Function
+Client/provider -> crm-api function handler
 -> authenticate/validate/idempotency
--> enqueue Trigger.dev job
+-> enqueue crm-worker job
 -> return quickly
--> Trigger.dev performs long job/retries
--> write final result to Supabase/Tigris
+-> crm-worker performs long job/retries
+-> write final result to Postgres/Tigris
 ```
 
 Use this for:
@@ -1120,13 +1124,16 @@ Use this for:
 - retry loops
 - retention purge
 
-This keeps the product within Edge Function execution limits while preserving Supabase as the controlled API boundary.
+This keeps request handlers fast while `crm-api` stays the controlled API boundary.
 
 ---
 
-## 13. Edge Function inventory
+## 13. Function inventory
 
-Create focused functions; do not build one giant `api` function.
+Functions are `crm-api` handlers under `/functions/v1/{name}` (`backend/crates/functions`), one
+module per domain, registered by name. Create focused functions; do not build one giant `api`
+function. Unknown names return 404; names listed public answer without a token, and every other
+function requires a valid token and fails closed.
 
 Suggested functions:
 
@@ -1434,17 +1441,19 @@ Audit the extraction run and field review.
 
 ### AI agent auto calls (product decision 2026-11-04)
 
-AI agent auto calls run on our own voice server (separate repo, Plivo for the line, Sarvam for
-speech and language), not on TeleCMI PIOPIY. Human calling and keypad IVR calls stay on TeleCMI.
-The CRM keeps the dialer, scripts, credits and telecaller review: `dialNextAutoCalls` sends one
+AI agent auto calls run on our own voice server (`backend/voice`, service `voice-server`; Plivo
+for the line, Sarvam for speech and language). Staff click-to-call and keypad IVR calls use the
+same server; TeleCMI and PIOPIY are not part of the Rust backend.
+The CRM keeps the dialer, scripts, credits and telecaller review: `dial_next_auto_calls` sends one
 call brief to `POST /v1/calls`, and the server reports back through `provider-ai-agent-result`
 and `provider-voice-ai-event`, signed with `AI_AGENT_SERVICE_SECRET` plus the per-call context
 token.
 
-The voice server is a platform service like Brevo. Its URL and API key are Edge secrets
-(`VOICE_BACKEND_URL`, `VOICE_BACKEND_API_KEY`), so a dealership's `voice_ai` connection holds no
-credential: it sets branch scope and an optional caller ID. Everything about cars, dealerships and
-CRM fields stays in `supabase/functions/_shared/voice-ai-script.ts`; the server stays generic.
+The voice server is a platform service like Brevo. Its URL and API key are server settings
+(`VOICE_BACKEND_URL`, `VOICE_BACKEND_API_KEY` on crm-api), so a dealership's `voice_ai` connection
+holds no credential: it sets branch scope and an optional caller ID. Everything about cars,
+dealerships and CRM fields stays in `backend/crates/integrations/src/voice.rs`; the server stays
+generic.
 Setup is in `docs/voice-ai-rollout.md`.
 
 ---
@@ -2703,10 +2712,12 @@ MOBILE: React Native + Expo + Expo Router
 MOBILE CACHE: AsyncStorage
 GPS BUFFER: SQLite
 
-DB/AUTH/RLS: Supabase PostgreSQL + Auth + RLS
-API/PROVIDER INGRESS: Supabase Edge Functions
-REALTIME: Supabase Realtime
-BACKGROUND: Trigger.dev
+DB/RLS: PostgreSQL 17 + RLS + RPC functions
+AUTH/API/PROVIDER INGRESS/REALTIME: Rust crm-api (axum)
+BACKGROUND: Rust crm-worker
+PERSONAL WHATSAPP: Rust crm-whatsapp
+CALLING: Rust voice-server (Plivo + Sarvam)
+SERVERS: Docker Compose on VPS, Terraform for more servers
 OBJECT STORAGE: Tigris Data (private S3-compatible)
 TRANSACTIONAL EMAIL: Brevo
 

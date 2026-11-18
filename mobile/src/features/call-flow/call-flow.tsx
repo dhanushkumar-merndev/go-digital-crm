@@ -22,6 +22,8 @@ import { findRecorderFolder, onRecordingSyncFinished } from '@/lib/recording-syn
 import { completeFollowup, isVersionConflict, setLeadNextFollowup } from '@/lib/work-actions';
 import { tick } from '@/motion/haptics';
 import { RecorderFolderOfferSheet, type RecorderFolderOffer } from './recorder-folder-offer';
+import { useVoiceDesk } from '@/features/voice-desk/voice-desk';
+import { toE164, voiceErrorMessage } from '@/lib/voice-api';
 import { colors, font, radius, space } from '@/theme';
 
 export const followupReasons = [
@@ -115,9 +117,13 @@ function tomorrowAtTen() {
 // comes back to the app ask how it went so the next step is one tap away.
 export function CallFlowProvider({ children }: PropsWithChildren) {
   const toast = useToast();
-  const pending = useRef<{ target: CallTarget; leftAt: number | null; startedAt: number }>(
-    undefined,
-  );
+  const desk = useVoiceDesk();
+  const pending = useRef<{
+    target: CallTarget;
+    leftAt: number | null;
+    startedAt: number;
+    viaDesk?: boolean;
+  }>(undefined);
   const listeners = useRef(new Set<(kind: Change) => void>());
   const [prompt, setPrompt] = useState<CallTarget>();
   const [folderOffer, setFolderOffer] = useState<RecorderFolderOffer>();
@@ -135,7 +141,8 @@ export function CallFlowProvider({ children }: PropsWithChildren) {
       }
       // First call with no recorder folder: find where the dialer saved it.
       // The recorder finishes writing a moment after the call ends.
-      if (talked) {
+      // A call through the dealership line is recorded by the voice server, not the dialer.
+      if (talked && !current.viaDesk) {
         const { startedAt, target } = current;
         setTimeout(() => {
           findRecorderFolder(startedAt, target.phone)
@@ -164,8 +171,22 @@ export function CallFlowProvider({ children }: PropsWithChildren) {
   const call = useCallback(
     (target: CallTarget) => {
       tick();
-      pending.current = { target, leftAt: null, startedAt: Date.now() };
-      void openDialer(target.phone);
+      // With built-in calling on and the person's mobile saved, the dealership line rings
+      // the person first and then the customer, so the call is recorded and logged.
+      const to = toE164(target.phone);
+      const viaDesk = Boolean(desk?.available && desk.phone && to);
+      pending.current = { target, leftAt: null, startedAt: Date.now(), viaDesk };
+      if (viaDesk && desk && to) {
+        desk.dial(to, target.name).then(
+          () => toast({ message: 'Your mobile rings first, then the customer.' }),
+          (error) => {
+            pending.current = undefined;
+            toast({ tone: 'error', message: voiceErrorMessage(error) });
+          },
+        );
+      } else {
+        void openDialer(target.phone);
+      }
       if (target.leadId) {
         recordCallContact(target.leadId)
           .then(notify)
@@ -177,7 +198,7 @@ export function CallFlowProvider({ children }: PropsWithChildren) {
           );
       }
     },
-    [notify, toast],
+    [desk, notify, toast],
   );
   const onChanged = useCallback((listener: (kind: Change) => void) => {
     listeners.current.add(listener);

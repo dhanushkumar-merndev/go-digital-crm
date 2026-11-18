@@ -1,0 +1,232 @@
+# Capacity test at a chosen server size, fully offline and free.
+#
+#   infra/scripts/stress.sh 4x16          # or 2x8, 8x32; see stress/sizes/
+#
+# The "server" containers (db, crm-api, crm-worker, caddy) are pinned together to
+# SERVER_CPUSET and capped at the size's memory, so they compete for the same cores as on
+# one VPS. The cpuset uses this machine's E-cores, which are closer to a VPS vCPU than the
+# 5.5 GHz P-cores. The load tool and the monitoring run on other cores, outside the budget.
+#
+# Network `offline` is internal: nothing in it can reach the internet, and no provider key
+# is set, so a run can never call Meta, Brevo, Plivo or any real service. Only Grafana and
+# Prometheus are also on `ui`, to publish their pages on 127.0.0.1.
+name: gdm-stress
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '2' }
+
+x-server: &server
+  restart: unless-stopped
+  logging: *logging
+  cpuset: ${SERVER_CPUSET:?pick a size in stress/sizes}
+  networks: [offline]
+
+services:
+  db:
+    <<: *server
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?written by stress.sh}
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=${DB_SHARED_BUFFERS}
+      - -c
+      - effective_cache_size=${DB_CACHE}
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - max_worker_processes=${CORES}
+      - -c
+      - max_parallel_workers=${CORES}
+      - -c
+      - wal_level=replica
+      - -c
+      - log_min_duration_statement=1000
+    volumes: [db-data:/var/lib/postgresql/data]
+    shm_size: 1g
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: ${DB_MEM}
+    memswap_limit: ${DB_MEM}
+
+  crm-api:
+    <<: *server
+    image: gdm/crm-api:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-api } }
+    # Explicit settings only: no env_file, so no provider key from local.env comes along.
+    environment:
+      DATABASE_URL: postgres://crm_api:${CRM_API_DB_PASSWORD}@db:5432/postgres
+      BIND_ADDR: 0.0.0.0:8080
+      DB_MAX_CONNECTIONS: ${DB_POOL}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?written by stress.sh}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      ANON_KEY: ${ANON_KEY:?written by stress.sh}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?written by stress.sh}
+      AUTH_PUBLIC_URL: http://crm-api:8080/auth/v1
+      SITE_URL: http://127.0.0.1:3100
+      APP_BASE_URL: http://127.0.0.1:3100
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:?a throwaway key from stress.sh}
+      RUST_LOG: warn
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: ${API_MEM}
+
+  crm-worker:
+    <<: *server
+    image: gdm/crm-worker:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-worker } }
+    environment:
+      DATABASE_URL: postgres://crm_worker:${CRM_WORKER_DB_PASSWORD}@db:5432/postgres
+      METRICS_ADDR: 0.0.0.0:9100
+      CRM_API_URL: http://crm-api:8080
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY}
+      PUBLIC_EDGE_FUNCTION_BASE_URL: http://crm-api:8080/functions/v1
+      # Placeholders on a host that does not resolve: storage jobs fail fast, nothing leaves.
+      TIGRIS_ENDPOINT: http://storage.offline.invalid
+      TIGRIS_REGION: auto
+      TIGRIS_ACCESS_KEY_ID: offline
+      TIGRIS_SECRET_ACCESS_KEY: offline
+      TIGRIS_BUCKET: offline
+      # Email and WhatsApp go to the fakes below, with a throwaway key.
+      BREVO_API_URL: http://fake-brevo:8080/v3
+      BREVO_API_KEY: ${FAKE_PROVIDER_KEY}
+      META_GRAPH_BASE_URL: http://fake-meta:8080
+      RUST_LOG: warn
+    depends_on:
+      db: { condition: service_healthy }
+      crm-api: { condition: service_healthy }
+      fake-brevo: { condition: service_started }
+      fake-meta: { condition: service_started }
+    mem_limit: ${WORKER_MEM}
+
+  # Stand-ins for Brevo and the WhatsApp Cloud API (backend/crates/fakes). On the internal
+  # network only; they keep what they receive for `GET /fake/sent`.
+  fake-brevo:
+    image: gdm/fake-brevo:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: fake-brevo } }
+    networks: [offline]
+    environment:
+      BREVO_API_KEY: ${FAKE_PROVIDER_KEY}
+      FAKE_BREVO_LISTEN: 0.0.0.0:8080
+      RUST_LOG: info
+    mem_limit: 64m
+
+  fake-meta:
+    image: gdm/fake-meta:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: fake-meta } }
+    networks: [offline]
+    environment:
+      FAKE_META_ACCESS_TOKEN: ${FAKE_PROVIDER_KEY}
+      FAKE_META_LISTEN: 0.0.0.0:8080
+      RUST_LOG: info
+    mem_limit: 64m
+
+  caddy:
+    <<: *server
+    image: caddy:2.10.2
+    volumes: ['./stress/Caddyfile:/etc/caddy/Caddyfile:ro']
+    depends_on: { crm-api: { condition: service_healthy } }
+    mem_limit: 128m
+
+  # ------------------------------------------------ outside the server budget
+
+  load:
+    profiles: [load]
+    image: gdm/crm-load:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-load } }
+    cpuset: ${LOAD_CPUSET:-0-7}
+    logging: *logging
+    environment:
+      CRM_API_URL: http://caddy:80
+      ANON_KEY: ${ANON_KEY}
+      DEMO_TEST_PASSWORD: ${DEMO_TEST_PASSWORD:?written by stress.sh}
+      METRICS_ADDR: 0.0.0.0:9200
+    networks: [offline]
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    restart: unless-stopped
+    logging: *logging
+    cpuset: ${MONITOR_CPUSET:-12-15}
+    environment:
+      DATA_SOURCE_NAME: postgres://crm_metrics:${METRICS_DB_PASSWORD}@db:5432/postgres?sslmode=disable
+    depends_on: { db: { condition: service_healthy } }
+    networks: [offline]
+    mem_limit: 64m
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:${CADVISOR_TAG:-v0.54.1}
+    restart: unless-stopped
+    logging: *logging
+    cpuset: ${MONITOR_CPUSET:-12-15}
+    privileged: true
+    command:
+      [
+        '--docker_only=true',
+        '--housekeeping_interval=5s',
+        '--store_container_labels=false',
+        '--whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project',
+      ]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks: [offline]
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    cpuset: ${MONITOR_CPUSET:-12-15}
+    command: ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.retention.time=30d']
+    volumes: ['./stress/prometheus.yml:/etc/prometheus/prometheus.yml:ro', 'prom-data:/prometheus']
+    ports: ['127.0.0.1:56190:9090']
+    networks: [offline, ui]
+    mem_limit: 1g
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *logging
+    cpuset: ${MONITOR_CPUSET:-12-15}
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/crm-capacity.json
+    volumes: ['./grafana:/etc/grafana/provisioning:ro', 'grafana-data:/var/lib/grafana']
+    ports: ['127.0.0.1:56130:3000']
+    networks: [offline, ui]
+    mem_limit: 256m
+
+networks:
+  offline: { internal: true }
+  ui: {}
+
+volumes:
+  db-data:
+  prom-data:
+  grafana-data:

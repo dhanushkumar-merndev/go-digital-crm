@@ -2,7 +2,7 @@
 -- SEED: ~100,000 dummy leads + customers, spread across every active
 -- Telecaller/BDC and Sales Consultant in the first organization found.
 --
--- NOT a migration -- do not put this in supabase/migrations/. Run it once,
+-- NOT a migration -- do not put this in backend/db/migrations/. Run it once,
 -- by hand, against the dev/staging project:
 --
 --   npx supabase db query --linked -f scripts/sql/01-seed-org-leads.sql

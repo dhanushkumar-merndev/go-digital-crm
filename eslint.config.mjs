@@ -5,12 +5,5 @@ import nextTs from 'eslint-config-next/typescript';
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([
-    '.next/**',
-    '.trigger/**',
-    'coverage/**',
-    'mobile/**',
-    'supabase/functions/**',
-    'services/whatsapp-gateway/dist/**',
-  ]),
+  globalIgnores(['.next/**', 'coverage/**', 'mobile/**', 'backend/target/**', 'stress-results/**']),
 ]);

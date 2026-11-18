@@ -1,0 +1,777 @@
+# Each TypeScript source that was ported to Rust, its Rust home, and the commit the
+# port was checked against. `infra/scripts/check-port-ledger.sh` fails when a source
+# changed on `main` after its port, so the Rust side can be brought up to date.
+# `status`: ported | proxied (still served by the Deno edge-runtime) | skipped (not part of
+# the Rust backend by owner decision: TeleCMI and PIOPIY, replaced by the own voice server).
+
+[[job]]
+source = "trigger/ai-call-processing.ts"
+rust = "backend/crates/crm-worker/src/tasks/ai_call.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/ai-image-generation.ts"
+rust = "backend/crates/crm-worker/src/tasks/ai_image.rs"
+source_commit = "36aeaffc03d1b0851dc2189885ef7abbeb249acb"
+status = "ported"
+
+[[job]]
+source = "trigger/ai-voice-escalation.ts"
+rust = "backend/crates/crm-worker/src/tasks/voice_escalation.rs"
+source_commit = "36aeaffc03d1b0851dc2189885ef7abbeb249acb"
+status = "ported"
+
+[[job]]
+source = "trigger/auto-call-dialer.ts"
+rust = "backend/crates/crm-worker/src/tasks/mod.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/bulk-campaign-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "4e4089a1e1dc09e6ca38d194ce2677b821f0bd69"
+status = "ported"
+
+[[job]]
+source = "trigger/crm-alerts.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "cd2a85360da1ce497cd6e0811f4077a449ea03e5"
+status = "ported"
+
+[[job]]
+source = "trigger/drip-auto-match.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[job]]
+source = "trigger/drip-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[job]]
+source = "trigger/lead-bulk-import.ts"
+rust = "backend/crates/crm-worker/src/tasks/mod.rs"
+source_commit = "65b77936a5c8dc202b219c730abc3fa402eb237d"
+status = "ported"
+
+[[job]]
+source = "trigger/marketing-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[job]]
+source = "trigger/minute-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/minute.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/portal-inbox-sync.ts"
+rust = "backend/crates/crm-worker/src/tasks/portal_inbox.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[job]]
+source = "trigger/provider-event-dispatch-now.ts"
+rust = "backend/crates/crm-worker/src/tasks/provider_events.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+[[job]]
+source = "trigger/provider-event-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/provider_events.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+[[job]]
+source = "trigger/provider-outbox.ts"
+rust = "backend/crates/crm-worker/src/tasks/outbox.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+[[job]]
+source = "trigger/provider-recording-ingest.ts"
+rust = "backend/crates/crm-worker/src/tasks/recording.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[job]]
+source = "trigger/report-export.ts"
+rust = "backend/crates/crm-worker/src/tasks/report.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/retention-purge.ts"
+rust = "backend/crates/crm-worker/src/tasks/retention.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/review-request-dispatch.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[job]]
+source = "trigger/social-post-publish.ts"
+rust = "backend/crates/crm-worker/src/tasks/marketing.rs"
+source_commit = "4e4089a1e1dc09e6ca38d194ce2677b821f0bd69"
+status = "ported"
+
+[[job]]
+source = "trigger/support-session-expiry.ts"
+rust = "backend/crates/crm-worker/src/tasks/mod.rs"
+source_commit = "60ebbce63b0381c65824e58a98e44c720a1499c2"
+status = "ported"
+
+[[job]]
+source = "trigger/vehicle-comparison-ai-expiry.ts"
+rust = "backend/crates/crm-worker/src/tasks/mod.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/portal-email-parser.ts"
+rust = "backend/crates/integrations/src/portal_email.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/workspace-cache.ts"
+rust = "backend/crates/functions/src/cache.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/cache-freshness.ts"
+rust = "backend/crates/functions/src/cache.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/dashboard-cache/registry.ts"
+rust = "backend/crates/functions/src/dashboard.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/website-lead.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/rate-limit.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/turnstile.ts"
+rust = "backend/crates/integrations/src/turnstile.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/website-lead-adapter.ts"
+rust = "backend/crates/functions/src/website.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/provider-oauth.ts"
+rust = "backend/crates/integrations/src/oauth.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/crypto.ts"
+rust = "backend/crates/platform/src/crypto.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/google-lead-form-adapter.ts"
+rust = "backend/crates/integrations/src/lead_forms.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/integration-oauth-authorization.ts"
+rust = "backend/crates/functions/src/oauth_flow.rs"
+source_commit = "2ed4ed763e0b5d100f8b890ff81e894111d47ac5"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/meta-oauth-reconnect.ts"
+rust = "backend/crates/functions/src/oauth_flow.rs"
+source_commit = "2ed4ed763e0b5d100f8b890ff81e894111d47ac5"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/voice-backend.ts"
+rust = "backend/crates/integrations/src/voice.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/voice-ai-script.ts"
+rust = "backend/crates/integrations/src/voice.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/auto-call.ts"
+rust = "backend/crates/functions/src/leads.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/ai-agent.ts"
+rust = "backend/crates/functions/src/voice_reports.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/stored-provider-secret.ts"
+rust = "backend/crates/functions/src/connect.rs"
+source_commit = "52978fe75b34d536c1430cfa89cf3239d340ade5"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/brevo-account-adapter.ts"
+rust = "backend/crates/functions/src/connect.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/provider-routing.ts"
+rust = "backend/crates/functions/src/provider_webhooks.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[shared]]
+source = "src/lib/providers/meta-lead-adapter.ts"
+rust = "backend/crates/functions/src/provider_webhooks.rs"
+source_commit = "52978fe75b34d536c1430cfa89cf3239d340ade5"
+status = "ported"
+
+[[shared]]
+source = "supabase/functions/_shared/personal-whatsapp.ts"
+rust = "backend/crates/integrations/src/personal_whatsapp.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[shared]]
+source = "shared"
+rust = "rust"
+source_commit = ""
+status = "ported"
+
+[[function]]
+source = "supabase/functions/ai-agent-call-context/index.ts"
+rust = ""
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/ai-image-download/index.ts"
+rust = "backend/crates/functions/src/images.rs"
+source_commit = "59e84088bcb19fd13290a268ee2e5fd48eeb83e6"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/ai-image-generate/index.ts"
+rust = "backend/crates/functions/src/ai_providers.rs"
+source_commit = "47a080ae613df6a4739184e887846d32b3d03e1a"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/ai-provider-connect/index.ts"
+rust = "backend/crates/functions/src/ai_providers.rs"
+source_commit = "52978fe75b34d536c1430cfa89cf3239d340ade5"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/ai-provider-test/index.ts"
+rust = "backend/crates/functions/src/ai_providers.rs"
+source_commit = "47a080ae613df6a4739184e887846d32b3d03e1a"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/auto-call-dispatch/index.ts"
+rust = "backend/crates/functions/src/leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/call-provider-start/index.ts"
+rust = ""
+source_commit = "291d2760eef229830c428fee531dc34c37b6eebe"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/credit-consume/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/dashboard-cache/index.ts"
+rust = "backend/crates/functions/src/dashboard.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-assets-list/index.ts"
+rust = "backend/crates/functions/src/connections.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-assets-map/index.ts"
+rust = "backend/crates/functions/src/connections.rs"
+source_commit = "52978fe75b34d536c1430cfa89cf3239d340ade5"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-brevo/index.ts"
+rust = "backend/crates/functions/src/connect.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-cardekho/index.ts"
+rust = "backend/crates/functions/src/portal_connect.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-carwale/index.ts"
+rust = "backend/crates/functions/src/portal_connect.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-indiamart/index.ts"
+rust = "backend/crates/functions/src/portal_connect.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-justdial/index.ts"
+rust = "backend/crates/functions/src/portal_connect.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-meta/index.ts"
+rust = "backend/crates/functions/src/meta_connect.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-msg91/index.ts"
+rust = "backend/crates/functions/src/connect.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-piopiy/index.ts"
+rust = ""
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-connect-portal-inbox/index.ts"
+rust = "crates/functions/src/portal_connect.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-telecmi/index.ts"
+rust = ""
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-connect-website/index.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-connect-whatsapp/index.ts"
+rust = "backend/crates/functions/src/meta_connect.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-oauth-callback/index.ts"
+rust = "backend/crates/functions/src/oauth_flow.rs"
+source_commit = "2ed4ed763e0b5d100f8b890ff81e894111d47ac5"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-oauth-start/index.ts"
+rust = "backend/crates/functions/src/oauth_flow.rs"
+source_commit = "2ed4ed763e0b5d100f8b890ff81e894111d47ac5"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-telecmi-agents/index.ts"
+rust = ""
+source_commit = "fba4e36b2781ff4a67fb54a6fa6e7b0cdb6bc30c"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-telecmi-list-agents/index.ts"
+rust = ""
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-telecmi-provision-agent/index.ts"
+rust = ""
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-telecmi-remove-agent/index.ts"
+rust = ""
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/integration-test/index.ts"
+rust = "backend/crates/functions/src/connections.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-webhook-config/index.ts"
+rust = "backend/crates/functions/src/connections.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/integration-website-api-key/index.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/lead-api/index.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/lead-bulk-import/index.ts"
+rust = "backend/crates/functions/src/leads.rs"
+source_commit = "65b77936a5c8dc202b219c730abc3fa402eb237d"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/lead-ingest/index.ts"
+rust = "backend/crates/functions/src/leads.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/mobile-link-create/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/mobile-link-exchange/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/object-upload-finalize/index.ts"
+rust = "backend/crates/functions/src/files.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/personal-whatsapp-availability/index.ts"
+rust = "backend/crates/functions/src/personal_whatsapp.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/personal-whatsapp-disconnect/index.ts"
+rust = "backend/crates/functions/src/personal_whatsapp.rs"
+source_commit = "47a080ae613df6a4739184e887846d32b3d03e1a"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/personal-whatsapp-link-start/index.ts"
+rust = "backend/crates/functions/src/personal_whatsapp.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/personal-whatsapp-sync/index.ts"
+rust = "backend/crates/functions/src/personal_whatsapp.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/presign-download/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "71d9886abce8a4e647fcbb6e5e18113f7820b5ae"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/presign-upload/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/profile-avatar-url/index.ts"
+rust = "backend/crates/functions/src/files.rs"
+source_commit = "3f61c84be2f9b5da6340f6d74a8b7266570fd7da"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-ai-agent-result/index.ts"
+rust = "backend/crates/functions/src/voice_reports.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-call-flow-telecmi/index.ts"
+rust = ""
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/provider-ivr-piopiy/index.ts"
+rust = ""
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/provider-sync-leads/index.ts"
+rust = "backend/crates/functions/src/provider_sync.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-voice-ai-event/index.ts"
+rust = "backend/crates/functions/src/voice_reports.rs"
+source_commit = "7d1ae64026e9dcb05ae7348a367f7b7a34080924"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-ai-voice/index.ts"
+rust = "backend/crates/functions/src/voice_reports.rs"
+source_commit = "fbbea4cc7d4b3c3997c229b41567de57688b2829"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-cardekho/index.ts"
+rust = "backend/crates/functions/src/portal_webhooks.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-carwale/index.ts"
+rust = "backend/crates/functions/src/portal_webhooks.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-generic/index.ts"
+rust = "backend/crates/functions/src/connections.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-indiamart/index.ts"
+rust = "backend/crates/functions/src/portal_webhooks.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-justdial/index.ts"
+rust = "backend/crates/functions/src/portal_webhooks.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-meta/index.ts"
+rust = "backend/crates/functions/src/provider_webhooks.rs"
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/provider-webhook-piopiy/index.ts"
+rust = ""
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/provider-webhook-telecmi/index.ts"
+rust = ""
+source_commit = "772805e354f7c3ab46dc9728ee29fdc8c4c25410"
+status = "skipped"
+
+[[function]]
+source = "supabase/functions/provider-webhook-whatsapp/index.ts"
+rust = "backend/crates/functions/src/provider_webhooks.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/public-feedback-logo/index.ts"
+rust = "backend/crates/functions/src/images.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/public-review-rephrase/index.ts"
+rust = "backend/crates/functions/src/ai_features.rs"
+source_commit = "2f57a932886ba33ad3c9c924e9d0bfc491c112dd"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/sales-consultant-ai-summary/index.ts"
+rust = "backend/crates/functions/src/ai_features.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/sales-consultant-dashboard/index.ts"
+rust = "backend/crates/functions/src/sales_dashboard.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/send-email/index.ts"
+rust = "backend/crates/functions/src/send_email.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/send-message/index.ts"
+rust = "backend/crates/functions/src/send_message.rs"
+source_commit = "a8650ea9b3b8e42cbdd0f36daa21e1977aa2b686"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/support-session-accept/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/support-session-end/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/support-session-request/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/tenant-provision/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "5048d535aecfbd6674cf035d069cad7013b8ec50"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/tenant-user-invite/index.ts"
+rust = "backend/crates/functions/src/user_invite.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/tenant-user-update/index.ts"
+rust = "backend/crates/functions/src/users.rs"
+source_commit = "5e4b495f4e78677426b11946eae48bd8595c9bb3"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/test-drive-anchor/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "71d9886abce8a4e647fcbb6e5e18113f7820b5ae"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/test-drive-complete/index.ts"
+rust = "backend/crates/functions/src/core.rs"
+source_commit = "71d9886abce8a4e647fcbb6e5e18113f7820b5ae"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/vehicle-comparison-ai/index.ts"
+rust = "backend/crates/functions/src/ai_features.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/website-chat-lead/index.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/website-widget-config/index.ts"
+rust = "backend/crates/functions/src/website_leads.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[function]]
+source = "supabase/functions/whatsapp-templates-sync/index.ts"
+rust = "backend/crates/functions/src/whatsapp_templates.rs"
+source_commit = "d4ff4bb69be5536ece34ec544269aa64115dc457"
+status = "ported"
+
+# The personal WhatsApp gateway (services/whatsapp-gateway, Node + Baileys on Render) is
+# crm-whatsapp, on whatsapp-rust. Its keys are not readable across the two libraries,
+# so a number linked by the Node gateway links again once (gateway.rs, start).
+
+[[service]]
+source = "services/whatsapp-gateway/src/gateway.ts"
+rust = "backend/crates/whatsapp/src/gateway.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[service]]
+source = "services/whatsapp-gateway/src/index.ts"
+rust = "backend/crates/whatsapp/src/main.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[service]]
+source = "services/whatsapp-gateway/src/messages.ts"
+rust = "backend/crates/whatsapp/src/normalize.rs"
+source_commit = "e8beaab443d59db4a987bb11d112481255e729ba"
+status = "ported"
+
+[[service]]
+source = "services/whatsapp-gateway/src/security.ts"
+rust = "backend/crates/whatsapp/src/crypto.rs"
+source_commit = "180b1f0aa597e20e5808ff6f15d16d17ef924e08"
+status = "ported"
+
+[[service]]
+source = "services/whatsapp-gateway/src/store.ts"
+rust = "backend/crates/whatsapp/src/store.rs"
+source_commit = "47a080ae613df6a4739184e887846d32b3d03e1a"
+status = "ported"

@@ -1,0 +1,317 @@
+# Whole product on one machine. Ports sit in 56xxx so they never clash with the other
+# local stacks (Supabase CLI projects on 543xx/554xx, the voice repo on 5432/9000).
+#
+#   docker compose -f infra/compose/compose.local.yml --env-file infra/compose/local.env up -d
+#   infra/scripts/db-load.sh            first time only: schema (+ snapshot with --data)
+#
+# Public entry for the apps: http://127.0.0.1:56080 (Caddy). Every container has a memory
+# cap, like on the server, so a leak restarts one service instead of starving Postgres.
+name: gdm-local
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '3' }
+
+# Files go to Tigris, as in production. Use a separate dev bucket and key, never the
+# production bucket: the local worker runs the retention purge, which deletes objects.
+x-tigris: &tigris
+  TIGRIS_ENDPOINT: ${TIGRIS_ENDPOINT:-https://t3.storage.dev}
+  TIGRIS_REGION: ${TIGRIS_REGION:-auto}
+  TIGRIS_ACCESS_KEY_ID: ${TIGRIS_ACCESS_KEY_ID:?set in local.env (a dev bucket key)}
+  TIGRIS_SECRET_ACCESS_KEY: ${TIGRIS_SECRET_ACCESS_KEY:?set in local.env}
+  TIGRIS_BUCKET: ${TIGRIS_BUCKET:?set in local.env (a dev bucket, never production)}
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in local.env}
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - wal_level=replica
+      - -c
+      - log_min_duration_statement=500
+    ports: ['127.0.0.1:56432:5432']
+    volumes: [db-data:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 2g }
+
+  crm-api:
+    image: gdm/crm-api:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-api } }
+    restart: unless-stopped
+    logging: *logging
+    env_file: [local.env]
+    environment:
+      DATABASE_URL: postgres://crm_api:${CRM_API_DB_PASSWORD}@db:5432/postgres
+      BIND_ADDR: 0.0.0.0:8080
+      <<: *tigris
+      APP_BASE_URL: ${SITE_URL}
+      # Website lead source: the embed snippet, the Lead API URL and the CRM origin check.
+      PUBLIC_CRM_BASE_URL: ${SITE_URL}
+      PUBLIC_EDGE_FUNCTION_BASE_URL: http://127.0.0.1:56080/functions/v1
+      MAILPIT_URL: http://mailpit:8025
+      # The `voice` bridge function signs CRM users into the built-in voice server.
+      VOICE_API_URL: http://voice-server:8080
+      VOICE_BACKEND_URL: http://voice-server:8080
+      VOICE_BACKEND_API_KEY: ${VOICE_API_KEY:?set in local.env}
+      # Personal WhatsApp: crm-whatsapp on the private network (signed requests).
+      PERSONAL_WHATSAPP_GATEWAY_URL: http://crm-whatsapp:10000
+      PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP: 'true'
+    depends_on: { db: { condition: service_healthy } }
+    ports: ['127.0.0.1:56081:8080']
+    networks: [data, edge]
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  crm-worker:
+    image: gdm/crm-worker:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-worker } }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DATABASE_URL: postgres://crm_worker:${CRM_WORKER_DB_PASSWORD}@db:5432/postgres
+      METRICS_ADDR: 0.0.0.0:9100
+      CRM_API_URL: http://crm-api:8080
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY}
+      # Provider settings the jobs read (WhatsApp retries and status checks, drip email).
+      # Empty means unset; the base URLs default to the real hosts, and the fakes profile
+      # points them at fake-meta and fake-brevo.
+      META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
+      META_GRAPH_BASE_URL: ${META_GRAPH_BASE_URL:-}
+      META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_API_URL: ${BREVO_API_URL:-}
+      MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_ANALYSIS_MODEL: ${GROQ_ANALYSIS_MODEL:-openai/gpt-oss-120b}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      IVR_RECORDING_ALLOWED_HOSTS: ${IVR_RECORDING_ALLOWED_HOSTS:-}
+      PUBLIC_EDGE_FUNCTION_BASE_URL: http://127.0.0.1:56080/functions/v1
+      <<: *tigris
+      RUST_LOG: info,sqlx=warn
+    depends_on:
+      db: { condition: service_healthy }
+      crm-api: { condition: service_healthy }
+    networks: [data, edge]
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  # Personal WhatsApp (backend/crates/whatsapp): one socket per linked staff number.
+  # Any number of copies may run; the database lease decides which copy holds a number.
+  # Only crm-api calls it. Its keys live in Postgres (personal_whatsapp_keys), encrypted
+  # with PERSONAL_WHATSAPP_ENCRYPTION_KEY, so it keeps no local state.
+  crm-whatsapp:
+    image: gdm/crm-whatsapp:local
+    build: { context: ../../backend, dockerfile: Dockerfile, args: { BIN: crm-whatsapp } }
+    restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgres://crm_whatsapp:${CRM_WHATSAPP_DB_PASSWORD}@db:5432/postgres
+      PORT: '10000'
+      HOST: 0.0.0.0
+      PERSONAL_WHATSAPP_SIGNING_SECRET: ${PERSONAL_WHATSAPP_SIGNING_SECRET}
+      PERSONAL_WHATSAPP_ENCRYPTION_KEY: ${PERSONAL_WHATSAPP_ENCRYPTION_KEY}
+      PERSONAL_WHATSAPP_MAX_SESSIONS: ${PERSONAL_WHATSAPP_MAX_SESSIONS:-200}
+      PERSONAL_WHATSAPP_MEMORY_MB: '768'
+      # The address other copies use to reach the one holding a number (one copy locally).
+      PERSONAL_WHATSAPP_ADVERTISE_URL: http://crm-whatsapp:10000
+      RUST_LOG: info,sqlx=warn
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data, edge]
+    healthcheck:
+      # Healthy after the first restore pass (up to 30 s after start).
+      test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 40s
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  # The built-in voice server (backend/voice): staff calling desk, IVR and AI agent calls.
+  # Its tables live in schema voice of the same database. Only /voice/desk/ws and
+  # /voice/plivo/* are public (through Caddy); its admin API is reached by crm-api alone.
+  # One copy only: live calls are held in memory.
+  voice-server:
+    image: gdm/voice-server:local
+    build: { context: ../../backend, dockerfile: Dockerfile.voice }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      APP_ENV: local
+      PROVIDER_MODE: ${VOICE_PROVIDER_MODE:-fake}
+      DATABASE_URL: postgres://voice_server:${VOICE_DB_PASSWORD}@db:5432/postgres
+      API_KEY: ${VOICE_API_KEY:?set in local.env}
+      PUBLIC_BASE_URL: ${VOICE_PUBLIC_BASE_URL:-http://127.0.0.1:56080/voice}
+      S3_ENDPOINT: ${TIGRIS_ENDPOINT:-https://t3.storage.dev}
+      S3_REGION: ${TIGRIS_REGION:-auto}
+      S3_BUCKET: ${VOICE_BUCKET:?set in local.env (a dev bucket)}
+      S3_ACCESS_KEY: ${TIGRIS_ACCESS_KEY_ID}
+      S3_SECRET_KEY: ${TIGRIS_SECRET_ACCESS_KEY}
+      # Phone line. Empty: real calls are off. `--profile fakes` points these at fake-plivo
+      # (see local.env.example), so calls run end to end with no account or internet.
+      PLIVO_API_BASE: ${PLIVO_API_BASE:-https://api.plivo.com}
+      PLIVO_AUTH_ID: ${PLIVO_AUTH_ID:-}
+      PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-}
+      PLIVO_FROM_NUMBER: ${PLIVO_FROM_NUMBER:-}
+      RUST_LOG: info,sqlx=warn
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data, edge]
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/8080']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  # Stand-in for the Plivo voice API (backend/crates/fakes): rings, answers with signed
+  # webhooks, runs the media stream and hangs up. `POST :56992/fake/inbound` rings a
+  # dealership number. Never started without `--profile fakes`.
+  fake-plivo:
+    profiles: [fakes]
+    image: gdm/fake-plivo:local
+    build: { context: ../../backend, args: { BIN: fake-plivo } }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-} # required; fake-plivo stops without it
+      FAKE_PLIVO_LISTEN: 0.0.0.0:8080
+      FAKE_PLIVO_VOICE_BASE: http://voice-server:8080
+      # The voice server signs its public URL; webhooks are delivered straight to it.
+      FAKE_PLIVO_DELIVER_FROM: ${VOICE_PUBLIC_BASE_URL:-http://127.0.0.1:56080/voice}
+      FAKE_PLIVO_DELIVER_TO: http://voice-server:8080
+      FAKE_PLIVO_TALK_SECS: ${FAKE_PLIVO_TALK_SECS:-6}
+    ports: ['127.0.0.1:56992:8080']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+  fake-meta:
+    profiles: [fakes]
+    image: gdm/fake-meta:local
+    build: { context: ../../backend, args: { BIN: fake-meta } }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # The access token stored in the test WhatsApp connection; any other is refused.
+      FAKE_META_ACCESS_TOKEN: ${FAKE_META_ACCESS_TOKEN:-}
+      FAKE_META_LISTEN: 0.0.0.0:8080
+    ports: ['127.0.0.1:56994:8080']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+  fake-brevo:
+    profiles: [fakes]
+    image: gdm/fake-brevo:local
+    build: { context: ../../backend, args: { BIN: fake-brevo } }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      FAKE_BREVO_LISTEN: 0.0.0.0:8080
+    ports: ['127.0.0.1:56993:8080']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+  caddy:
+    image: caddy:2.10.2
+    restart: unless-stopped
+    logging: *logging
+    volumes: ['./Caddyfile.local:/etc/caddy/Caddyfile:ro']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    ports: ['127.0.0.1:56080:80']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+  mailpit:
+    image: public.ecr.aws/supabase/mailpit:v1.31.3
+    restart: unless-stopped
+    logging: *logging
+    ports: ['127.0.0.1:56025:8025']
+    networks: [data]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    volumes: ['./prometheus.yml:/etc/prometheus/prometheus.yml:ro', 'prom-data:/prometheus']
+    ports: ['127.0.0.1:56090:9090']
+    networks: [data, edge]
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes: ['./grafana:/etc/grafana/provisioning:ro', 'grafana-data:/var/lib/grafana']
+    ports: ['127.0.0.1:56030:3000']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+networks:
+  # data: database and stores. The web container is never attached to it.
+  data: { internal: false }
+  edge: {}
+
+volumes:
+  db-data:
+  prom-data:
+  grafana-data:

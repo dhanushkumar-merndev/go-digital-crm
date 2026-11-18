@@ -1,0 +1,22 @@
+# Only what `next build` needs (BuildKit reads this file for web.Dockerfile).
+**/node_modules
+.next
+.git
+backend
+infra
+mobile/*
+!mobile/package.json
+services/*/src
+services/*/node_modules
+supabase
+trigger
+tests
+e2e
+scripts
+docs
+stress-results
+*.log
+.env
+.env.*
+**/.env
+**/*.env

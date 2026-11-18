@@ -79,6 +79,11 @@ function downloadTemplate() {
   URL.revokeObjectURL(url);
 }
 
+const importErrorLabels: Record<string, string> = {
+  LEAD_BULK_IMPORT_SESSION_EXPIRED:
+    'You signed out before the import ran. Sign in and upload the file again.',
+};
+
 function statusLabel(status: string) {
   return status
     .toLocaleLowerCase()
@@ -326,7 +331,9 @@ export function LeadBulkImportDialog({
           {importId ? (
             <div className="grid gap-4 rounded-lg border p-5">
               <div className="flex items-start gap-3">
-                {status.data && !activeStatuses.has(status.data.status) ? (
+                {status.data?.status === 'FAILED' ? (
+                  <CircleAlert className="mt-0.5 size-6 text-destructive" />
+                ) : status.data && !activeStatuses.has(status.data.status) ? (
                   <CheckCircle2 className="mt-0.5 size-6 text-emerald-600" />
                 ) : (
                   <Loader2 className="mt-0.5 size-6 animate-spin text-blue-600" />
@@ -339,7 +346,8 @@ export function LeadBulkImportDialog({
                     </Badge>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    You may close this window. Processing continues safely in the background.
+                    You may close this window. Processing continues in the background while you stay
+                    signed in.
                   </p>
                 </div>
               </div>
@@ -362,6 +370,17 @@ export function LeadBulkImportDialog({
                     <p className="text-xs text-red-700">Rejected</p>
                   </div>
                 </div>
+              ) : null}
+              {status.data?.status === 'FAILED' ? (
+                <Alert variant="destructive">
+                  <CircleAlert className="size-4" />
+                  <AlertTitle>Import failed</AlertTitle>
+                  <AlertDescription>
+                    {(status.data.safe_error_code &&
+                      importErrorLabels[status.data.safe_error_code]) ??
+                      'The import could not be processed. Upload the file again.'}
+                  </AlertDescription>
+                </Alert>
               ) : null}
               {status.data?.row_errors.length ? (
                 <Alert variant="destructive">

@@ -40,6 +40,8 @@ import {
   type Customer360EditData,
   type UpdateCustomer360Input,
 } from './customer-workspace-api';
+import { VoiceCallDialog } from '@/features/calling/voice-call-dialog';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
 type ContactDraft = UpdateCustomer360Input['payload']['contacts'][number];
 type AddressDraft = UpdateCustomer360Input['payload']['addresses'][number];
@@ -788,7 +790,23 @@ function EditSection({
   );
 }
 
-export function CustomerTelecmiCallDialog({
+type CustomerCallDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  customerId: string;
+  organizationId: string;
+  customerName: string;
+  customerPhone: string | null;
+  leadId?: string;
+  onStarted: () => void;
+};
+
+/** "Call through CRM": the built-in voice server where it runs, TeleCMI on hosted. */
+export function CustomerTelecmiCallDialog(props: CustomerCallDialogProps) {
+  return voiceCallingEnabled ? <VoiceCallDialog {...props} /> : <TelecmiCallDialog {...props} />;
+}
+
+function TelecmiCallDialog({
   open,
   onOpenChange,
   customerId,

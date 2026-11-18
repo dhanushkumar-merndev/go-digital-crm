@@ -64,8 +64,8 @@ async function main() {
   await page.waitForTimeout(1500);
 
   // Take screenshot of the IndiaMART auto-config form
-  await page.screenshot({ path: 'scratch/indiamart_form_view.png' });
-  console.log('📸 Screenshot taken: scratch/indiamart_form_view.png');
+  await page.screenshot({ path: 'test-results/indiamart_form_view.png' });
+  console.log('📸 Screenshot taken: test-results/indiamart_form_view.png');
 
   console.log('📍 Step 6: Entering IndiaMART Seller Mobile & CRM Key...');
   const mobileInput = dialog.locator('input[name="indiamartMobile"]');
@@ -85,16 +85,16 @@ async function main() {
   await page.waitForTimeout(1000);
 
   // Take screenshot of the success alert with webhook and round-robin status
-  await page.screenshot({ path: 'scratch/indiamart_connected_alert.png' });
-  console.log('📸 Screenshot taken: scratch/indiamart_connected_alert.png');
+  await page.screenshot({ path: 'test-results/indiamart_connected_alert.png' });
+  console.log('📸 Screenshot taken: test-results/indiamart_connected_alert.png');
 
   console.log('📍 Step 8: Clicking Done to view connection in table...');
   await doneBtn.click();
   await page.waitForTimeout(3000);
 
   // Take final screenshot of the table with IndiaMART connected
-  await page.screenshot({ path: 'scratch/indiamart_table_view.png' });
-  console.log('📸 Screenshot taken: scratch/indiamart_table_view.png');
+  await page.screenshot({ path: 'test-results/indiamart_table_view.png' });
+  console.log('📸 Screenshot taken: test-results/indiamart_table_view.png');
 
   console.log('🎉 IndiaMART automatic setup test completed successfully!');
   await page.waitForTimeout(2000);

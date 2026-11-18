@@ -13,22 +13,8 @@ const mobileScreen = source('mobile/src/features/test-drives/test-drive-screen.t
 const mobileRoute = source('mobile/app/sales/test-drives.tsx');
 const rootLayout = source('mobile/app/_layout.tsx');
 const mobileConfig = source('mobile/app.json');
-const anchorEdge = source('supabase/functions/test-drive-anchor/index.ts');
-const completeEdge = source('supabase/functions/test-drive-complete/index.ts');
 
 describe('test-drive mobile backend contract', () => {
-  it('uses only the versioned, idempotent GPS mutation boundaries', () => {
-    expect(anchorEdge).toContain("rpc('record_test_drive_anchor_v2'");
-    expect(completeEdge).toContain("rpc('finalize_test_drive_route_v2'");
-    for (const edge of [anchorEdge, completeEdge]) {
-      expect(edge).toContain('expected_version:');
-      expect(edge).toContain('target_request_id:');
-      expect(edge).toContain('request_id: z.uuid()');
-    }
-    expect(anchorEdge).not.toContain("rpc('record_test_drive_anchor'");
-    expect(completeEdge).not.toContain("rpc('finalize_test_drive_route'");
-  });
-
   it('persists exact pending mutations and retains SQLite points until final confirmation', () => {
     for (const phase of ['STARTING', 'REACHING', 'ENDING', 'ROUTE_PENDING', 'FINALIZING'])
       expect(tracking).toContain(`'${phase}'`);

@@ -1,5 +1,6 @@
 'use client';
 
+import { VoiceDialButton } from '@/features/calling/voice-dial-button';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -202,6 +203,7 @@ import {
   type ReviewTarget,
 } from '@/features/reviews/send-review-request-dialog';
 import { leadTemperatureVariant } from '@/features/leads/lead-temperature-variant';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
 const filterDayFormat = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' });
 
@@ -2651,6 +2653,17 @@ function LeadTable({
                   <UserRoundPlus className="size-3.5" />
                 </Button>
               ) : null}
+              <VoiceDialButton
+                phone={row.original.phone}
+                name={row.original.customer_name}
+                onDialed={() => {
+                  if (role === 'telecaller') {
+                    onIntakeContact(row.original, 'CALL');
+                  } else {
+                    onSalesContact(row.original, 'CALL');
+                  }
+                }}
+              />
               {canProviderCall ? (
                 // Dealership calling goes through TeleCMI so the customer sees the
                 // dealership line; the handset dialer stays available beside it.
@@ -4617,6 +4630,8 @@ export function LeadWorkspace({
           intakeContactMutation.mutate({ leadId: lead.id, channel });
         }}
         canProviderCall={
+          // Where the built-in voice server runs, its dial button takes this place.
+          !voiceCallingEnabled &&
           !spec.readOnly &&
           Boolean(workspaceSession?.organizationId) &&
           hasWorkspacePermission(workspaceSession, 'call.create')

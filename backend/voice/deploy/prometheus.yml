@@ -1,0 +1,8 @@
+# Prometheus for the voice server on the same machine (host networking).
+# Started by `docker compose --profile monitoring up -d`; Grafana reads it.
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: voice-server
+    static_configs:
+      - targets: ["127.0.0.1:8080"]

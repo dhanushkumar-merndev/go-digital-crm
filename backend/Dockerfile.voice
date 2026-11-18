@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1.7
+#
+# The built-in voice server (backend/voice), built from the CRM workspace.
+# backend/voice/Dockerfile is the copy from the voice repo and expects that repo as its
+# context; this one builds the same binary here.
+#   docker build -f backend/Dockerfile.voice -t gdm/voice-server backend
+
+ARG RUST_VERSION=1.99
+
+FROM rust:${RUST_VERSION}-bookworm AS builder
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked --bin voice-server \
+ && cp target/release/voice-server /usr/local/bin/voice-server
+
+# debian-slim, not distroless: ONNX Runtime (knowledge-base embeddings) needs glibc.
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tini \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --home /app voice
+WORKDIR /app
+COPY --from=builder /usr/local/bin/voice-server /usr/local/bin/voice-server
+COPY voice/prompts ./prompts
+COPY voice/config ./config
+ENV BIND_ADDR=0.0.0.0:8080 \
+    PROMPTS_DIR=/app/prompts \
+    CONFIG_DIR=/app/config \
+    MODELS_DIR=/app/models
+USER voice
+EXPOSE 8080
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/voice-server"]

@@ -139,6 +139,7 @@ export function RoleSwitcher({
       <Button
         type="button"
         onClick={openSwitcher}
+        data-role-switcher=""
         className="fixed bottom-5 right-5 z-[35] h-auto rounded-full border border-blue-300/30 bg-sidebar px-3 py-2.5 text-white shadow-xl hover:bg-[#223252] sm:px-4"
         aria-label={`Open development role switcher. ${currentRole ? `Viewing as ${currentRole.label}` : 'Choose a role preview'}`}
       >

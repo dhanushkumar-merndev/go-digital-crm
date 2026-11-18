@@ -1,0 +1,38 @@
+[package]
+name = "whatsapp"
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.94"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "crm-whatsapp"
+path = "src/main.rs"
+
+[dependencies]
+# Personal WhatsApp sockets. No SQLite: a number's keys live encrypted in Postgres behind
+# the leased personal_whatsapp_gateway RPC, so any copy of crm-whatsapp can take a number
+# over when the copy holding it stops.
+whatsapp-rust = { version = "=0.7.0", default-features = false, features = ["tokio-transport", "tokio-runtime", "tokio-native", "ureq-client"] }
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+db.workspace = true
+futures.workspace = true
+hex.workspace = true
+platform.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]

@@ -1,7 +1,12 @@
 import { NAVIGATION_CAPABILITIES } from './access';
+import { voiceCallingEnabled } from '../../features/calling/voice-flag';
 import type { NavItem, NavigationCapability, RoleKey, RoleNavigation } from './types';
 
 type ItemDefinition = [string, string, string, NavigationCapability?];
+
+// Pages served by the built-in voice server: listed only where it runs.
+const calling = (definition: ItemDefinition): ItemDefinition[] =>
+  voiceCallingEnabled ? [definition] : [];
 
 const items = (definitions: Array<ItemDefinition | NavItem[]>) =>
   definitions.flatMap((definition): NavItem[] => {
@@ -77,6 +82,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ...group('Activity', 'CalendarClock', [
         ['Follow-ups', 'follow-ups', 'CalendarClock'],
         ['Team Calls', 'team-calls', 'PhoneCall'],
+        ...calling(['Live Calls', 'live-calls', 'Radio']),
         ['Team Activity', 'team-activity', 'History'],
         ['Appointments', 'appointments', 'CalendarDays'],
         ['Test Drives', 'test-drives', 'Route'],
@@ -105,6 +111,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ...group('Activity', 'CalendarClock', [
         ['Follow-ups', 'follow-ups', 'CalendarClock'],
         ['Team Calls', 'team-calls', 'PhoneCall'],
+        ...calling(['Live Calls', 'live-calls', 'Radio']),
         ['Appointments', 'appointments', 'CalendarDays'],
         ['Test Drives', 'test-drives', 'Route'],
       ]),
@@ -174,6 +181,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ]),
       ...group('Platform', 'Cable', [
         ['Integrations', 'integrations', 'Cable'],
+        ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Modules & Access', 'modules-access', 'Blocks'],
         ['AI & Usage', 'ai-usage', 'BrainCircuit'],
       ]),
@@ -204,6 +212,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
       ]),
       ['Integrations', 'integrations', 'Cable'],
+      ...calling(['Calling', 'calling', 'PhoneCall']),
       ...group('Monitoring', 'Activity', [
         ['System Health', 'system-health', 'Activity'],
         ['Audit Logs', 'audit-logs', 'ScrollText'],
@@ -258,6 +267,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ]),
       ...group('Operations', 'LifeBuoy', [
         ['Integrations & Providers', 'integrations-providers', 'Cable'],
+        ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Support Sessions', 'support-sessions', 'LifeBuoy'],
         ['Platform Health', 'platform-health', 'Activity'],
       ]),

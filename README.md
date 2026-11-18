@@ -8,10 +8,15 @@ Production-oriented foundation for the multi-tenant automobile dealership CRM de
 - TanStack Query server-state defaults and TanStack Table server-pagination contracts
 - Apache ECharts dashboards (line, bar, donut and funnel)
 - Zustand for shared responsive UI state
-- Supabase Auth, TOTP MFA, tenant-status gating, PostgreSQL/RLS/RPC migrations and Edge Functions
+- A modular Rust backend (`backend/`, axum) on Postgres 17:
+  - `crm-api`: login with TOTP MFA, database calls, live updates and every `/functions/v1` handler.
+    It answers the same URLs the Supabase client uses, so the web and mobile apps are unchanged
+  - `crm-worker`: background jobs, retries and schedules, queued in Postgres
+  - `crm-whatsapp`: personal WhatsApp sockets
+  - `voice-server`: AI agent calls, IVR and staff calling
+- PostgreSQL row-level security and RPC functions hold the business rules (`backend/db/schema.sql`, later changes in `backend/db/migrations`)
 - Tigris private S3-compatible object adapter and direct presigned transfers
 - Brevo transactional email boundary
-- Trigger.dev v4 long-running recording ingestion and scheduled retention work
 - Expo Router mobile MVP for Telecaller and Sales Consultant, SecureStore sessions, AsyncStorage state and SQLite test-drive route buffering
 
 The web app has an explicit local visual-preview mode. Preview data is isolated in `src/lib/demo-page-repository.ts` and is never rendered merely because configuration is missing. Production authorization and domain persistence live at the Supabase boundary.
@@ -29,22 +34,23 @@ For local screenshot/manual QA only, set `NEXT_PUBLIC_ENABLE_LOCAL_PREVIEW=true`
 
 ## Configuration
 
-Copy `.env.example` to `.env.local` and supply the configured project values. Never expose `SUPABASE_SERVICE_ROLE_KEY`, Tigris credentials, Brevo credentials, Trigger credentials, encryption keys or provider secrets through `NEXT_PUBLIC_*` or `EXPO_PUBLIC_*` variables.
+Copy `.env.example` to `.env.local` and supply the configured project values. `NEXT_PUBLIC_SUPABASE_URL` points at crm-api. Never expose `SUPABASE_SERVICE_ROLE_KEY`, Tigris credentials, Brevo credentials, encryption keys or provider secrets through `NEXT_PUBLIC_*` or `EXPO_PUBLIC_*` variables.
 
 Add the deployed `/auth/callback` URL to Supabase Auth redirect URLs; the recovery request adds a validated `next=/reset-password` query. Password-recovery delivery also requires production custom SMTP (Brevo per `AGENTS.md`). Public `NEXT_PUBLIC_*` values are embedded at build time, so configure them before the Vercel build rather than only after deployment.
 
 Sample workspace records remain preview-only. Until each live Supabase query/RPC adapter is wired, configured deployments display a closed data-boundary state instead of demo customer or lead data.
 
-Apply the migrations in order and seed catalogs:
+Run the whole backend locally in Docker (database, the four Rust services, Mailpit,
+Prometheus and Grafana):
 
 ```bash
-supabase db reset
-supabase functions serve
+cp infra/compose/local.env.example infra/compose/local.env   # fill in local-only values
+docker compose -f infra/compose/compose.local.yml --env-file infra/compose/local.env up -d
 ```
 
-Deploy each focused function from `supabase/functions/` according to the target Supabase project. Configure provider/Tigris/Brevo secrets through Supabase Edge secrets, not database rows readable by clients.
-
-For Trigger.dev, set `TRIGGER_PROJECT_REF` and `TRIGGER_SECRET_KEY`, then deploy the tasks in `trigger/` using the current Trigger.dev v4 CLI.
+Servers, deploys, backups and scaling are described in [infra/README.md](./infra/README.md):
+one VPS to start, more app servers through Terraform when needed. Provider and encryption
+secrets live only in the server env files, never in database rows readable by clients.
 
 ## Mobile
 
@@ -72,11 +78,13 @@ pnpm typecheck
 pnpm test:api
 pnpm build
 pnpm --dir mobile typecheck
+(cd backend && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace)
+infra/scripts/check-port-ledger.sh
 ```
 
 Automated tests intentionally cover backend/API/domain contracts only. UI validation remains manual per the product contract.
 
-Production release order, environment ownership, rollback guidance and current external blockers are documented in [the deployment runbook](./docs/deployment-runbook.md). Repository deployment commands are pinned, but they are never executed by CI automatically; production changes require an authorized operator and the release gates in that runbook.
+Production release order, environment ownership, rollback guidance and current external blockers are documented in [infra/README.md](./infra/README.md) and [the deployment runbook](./docs/deployment-runbook.md). Repository deployment commands are pinned, but they are never executed by CI automatically; production changes require an authorized operator and the release gates in that runbook.
 
 ## Important invariants
 

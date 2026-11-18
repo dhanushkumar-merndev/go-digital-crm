@@ -16,7 +16,6 @@ describe('production deployment contracts', () => {
       packageManager: string;
     };
     expect(read('.nvmrc').trim()).toBe('24.18.0');
-    expect(read('.dvmrc').trim()).toBe('2.9.5');
     expect(packageJson.engines).toEqual({ node: '24.x', pnpm: '11.21.0' });
     expect(packageJson.packageManager).toBe('pnpm@11.21.0');
   });
@@ -31,7 +30,9 @@ describe('production deployment contracts', () => {
       'pnpm mobile:doctor',
       'pnpm test:api',
       'pnpm build:webpack',
-      'deno check',
+      'cargo clippy --workspace',
+      'cargo test --workspace',
+      'infra/scripts/check-port-ledger.sh',
       'supabase db reset',
     ]) {
       expect(workflow).toContain(command);
@@ -39,24 +40,16 @@ describe('production deployment contracts', () => {
     expect(workflow).not.toMatch(/playwright|cypress|test:e2e|test:ui/i);
   });
 
-  it('validates production web configuration before Vercel builds', () => {
-    const vercel = JSON.parse(read('vercel.json')) as Record<string, unknown>;
-    expect(vercel.framework).toBe('nextjs');
-    expect(vercel.installCommand).toBe('pnpm install --frozen-lockfile');
-    expect(vercel.buildCommand).toBe('pnpm build:vercel');
-    expect(vercel.regions).toEqual(['bom1']);
-    expect(vercel).not.toHaveProperty('crons');
-    expect(vercel).not.toHaveProperty('env');
-  });
-
-  it('keeps local secrets and non-web tooling out of Vercel source uploads', () => {
-    const vercelIgnore = read('.vercelignore');
-    for (const entry of ['.env*', '/supabase/', '/trigger/', '/tests/', '/docs/', '/scripts/*']) {
-      expect(vercelIgnore).toContain(entry);
+  it('builds the web image reproducibly, without secrets, as a non-root user', () => {
+    const dockerfile = read('infra/docker/web.Dockerfile');
+    expect(dockerfile).toContain('pnpm install --frozen-lockfile');
+    expect(dockerfile).toContain('NEXT_OUTPUT=standalone');
+    expect(dockerfile).toMatch(/^USER node$/m);
+    expect(dockerfile).toContain('HEALTHCHECK');
+    // Only public values are build arguments; they end up in the browser bundle.
+    for (const [, name] of dockerfile.matchAll(/^ARG (\w+)/gm)) {
+      expect(name === 'NODE_VERSION' || name.startsWith('NEXT_PUBLIC_')).toBe(true);
     }
-    expect(vercelIgnore).toContain('!/.env.example');
-    expect(vercelIgnore).toContain('!/scripts/validate-env.mjs');
-    expect(vercelIgnore).not.toMatch(/^supabase\/$/m);
   });
 
   it('uses isolated EAS preview and production environments without embedded values', () => {

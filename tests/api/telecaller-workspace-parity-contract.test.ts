@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 const read = (path: string) => readFileSync(path, 'utf8');
 const telecallerDashboard = read('src/features/dashboards/telecaller-dashboard.tsx');
 const salesConsultantDashboard = read('src/features/dashboards/sales-consultant-dashboard.tsx');
-const dashboardCache = read('supabase/functions/dashboard-cache/index.ts');
 const callWorkspace = read('src/features/calls/call-workspace.tsx');
 const header = read('src/components/shared/app-header.tsx');
 const tenantDashboardApi = read('src/features/dashboards/tenant-dashboard-api.ts');
@@ -27,8 +26,6 @@ describe('telecaller workspace parity', () => {
   it('gives the telecaller dashboard the same read-through policy', () => {
     expect(telecallerDashboard).toContain('staleTime: DASHBOARD_QUERY_STALE_TIME_MS');
     expect(telecallerDashboard).toContain('gcTime: DASHBOARD_QUERY_GC_TIME_MS');
-    expect(dashboardCache).toContain('const DASHBOARD_CACHE_TTL_SECONDS = 30 * 60;');
-    expect(dashboardCache).toContain('ttlSeconds: DASHBOARD_CACHE_TTL_SECONDS');
   });
 
   it('states the real refresh window on every dashboard', () => {

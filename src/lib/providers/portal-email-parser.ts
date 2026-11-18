@@ -2,11 +2,8 @@
 // dealership's own mailbox. The Client Admin names the portal's sender domain
 // and, per CRM field, the label words that precede the value in the email
 // ("Name", "Mobile No", ...). The same parser runs in the browser preview and
-// in the Trigger.dev inbox worker, so a preview that extracts a field is the
-// result the worker produces for that email.
-//
-// Deliberately import-free: the Edge Function imports this file from Deno by
-// path, where only `.ts`-suffixed relative imports resolve.
+// in crm-worker's inbox sync (backend/crates/crm-worker), which must produce the same
+// result for that email. Keep the two in step.
 
 export const portalInboxProviderKeys = ['justdial', 'carwale', 'cardekho', 'indiamart'] as const;
 export type PortalInboxProviderKey = (typeof portalInboxProviderKeys)[number];

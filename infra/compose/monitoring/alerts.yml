@@ -1,0 +1,83 @@
+# What wakes someone up. Thresholds follow the plan: disk at 70% (warning) and 85%
+# (critical), a service down for 2 minutes, a backup older than 26 hours.
+groups:
+  - name: gdm
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.job }} on {{ $labels.instance }} is not answering'
+
+      - alert: DiskFilling
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) > 0.70
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Disk {{ $labels.mountpoint }} on {{ $labels.instance }} is over 70% full'
+
+      - alert: DiskNearlyFull
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) > 0.85
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Disk {{ $labels.mountpoint }} on {{ $labels.instance }} is over 85% full'
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Less than 10% memory free on {{ $labels.instance }}'
+
+      # infra/scripts/backup.sh writes gdm_backup_last_success_timestamp_seconds after each
+      # base backup; a missing metric also fires, so a backup that never ran is caught.
+      - alert: BackupLate
+        expr: (time() - gdm_backup_last_success_timestamp_seconds) > 26 * 3600 or absent(gdm_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: 'No successful database backup in the last 26 hours'
+
+      - alert: BackupRestoreCheckFailed
+        expr: gdm_backup_restore_check_ok == 0
+        labels: { severity: critical }
+        annotations:
+          summary: 'The weekly test restore of the database backup failed'
+
+      - alert: WalArchiveFailing
+        expr: increase(pg_stat_archiver_failed_count[15m]) > 0
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Postgres cannot ship WAL to the backup bucket'
+
+      - alert: DatabaseConnectionsHigh
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Postgres is using over 80% of its connections'
+
+      # Capacity: the server is reaching what the stress test measured for its size.
+      - alert: RepliesSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(crm_api_request_duration_seconds_bucket{surface="rest"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'p95 database-call reply time is over 0.5 s; the server is near its user limit'
+
+      - alert: ServerErrors
+        expr: sum(rate(crm_api_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(crm_api_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Over 1% of API requests fail with a server error'
+
+      - alert: CpuBusy
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.8
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'CPU over 80% for 15 minutes on {{ $labels.instance }}; plan the next server size'

@@ -13,6 +13,7 @@ import { useCallFlow, useWorkRefresh } from '@/features/call-flow/call-flow';
 import type { TodayTarget } from '@/lib/today-targets';
 import { supabase } from '@/lib/supabase';
 import { colors, font, priorityTone, radius, shadow, space } from '@/theme';
+import { VoiceOnlineSwitch } from '@/features/voice-desk/voice-desk';
 
 export function useProfile() {
   const [profile, setProfile] = useState<{ name: string; email: string }>();
@@ -72,6 +73,7 @@ export function TodayHeader({
         </Text>
         {hero ? <Text style={styles.heroTagline}>Let&apos;s close more deals today</Text> : null}
       </View>
+      <VoiceOnlineSwitch />
       <RecordingSyncButton />
       <PressableScale onPress={() => setMore(true)} accessibilityLabel="More" scaleTo={0.9}>
         <View style={hero ? styles.heroAvatarRing : undefined}>

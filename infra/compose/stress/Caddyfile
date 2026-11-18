@@ -1,0 +1,4 @@
+# Same routing as production for the API paths, without TLS.
+:80 {
+	reverse_proxy crm-api:8080
+}

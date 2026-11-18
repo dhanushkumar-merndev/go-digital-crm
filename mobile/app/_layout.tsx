@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ToastProvider } from '@/components/ui/toast';
 import { CallFlowProvider } from '@/features/call-flow/call-flow';
+import { VoiceDeskProvider } from '@/features/voice-desk/voice-desk';
 import { autoSyncRecordings, initializeRecordingLedger } from '@/lib/recording-sync';
 import { initializeRouteBuffer } from '@/lib/route-buffer';
 import { mobileSupabaseConfigured } from '@/lib/runtime-config';
@@ -92,27 +93,29 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <ToastProvider>
-          <CallFlowProvider>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: 'slide_from_right',
-                animationDuration: 220,
-                freezeOnBlur: true,
-                gestureEnabled: true,
-                fullScreenGestureEnabled: true,
-                contentStyle: { backgroundColor: colors.background },
-              }}
-            >
-              <Stack.Screen name="index" options={{ animation: 'fade' }} />
-              <Stack.Screen
-                name="telecaller"
-                options={{ animation: 'fade', gestureEnabled: false }}
-              />
-              <Stack.Screen name="sales" options={{ animation: 'fade', gestureEnabled: false }} />
-            </Stack>
-          </CallFlowProvider>
+          <VoiceDeskProvider>
+            <CallFlowProvider>
+              <StatusBar style="dark" />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'slide_from_right',
+                  animationDuration: 220,
+                  freezeOnBlur: true,
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: true,
+                  contentStyle: { backgroundColor: colors.background },
+                }}
+              >
+                <Stack.Screen name="index" options={{ animation: 'fade' }} />
+                <Stack.Screen
+                  name="telecaller"
+                  options={{ animation: 'fade', gestureEnabled: false }}
+                />
+                <Stack.Screen name="sales" options={{ animation: 'fade', gestureEnabled: false }} />
+              </Stack>
+            </CallFlowProvider>
+          </VoiceDeskProvider>
         </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

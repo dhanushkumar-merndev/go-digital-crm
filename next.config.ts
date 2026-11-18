@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // The VPS image (infra/docker/web.Dockerfile) sets NEXT_OUTPUT=standalone; hosted builds
+  // leave it unset and are unchanged.
+  ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' as const } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
   // Permit the CRM to be opened from this LAN host while running `next dev`.

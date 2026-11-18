@@ -133,6 +133,7 @@ import {
   type IntegrationQuery,
   type IntegrationStatusFilter,
 } from './integration-workspace-query';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
 type AdminIntegrationProviderKey = Exclude<IntegrationProviderKey, 'whatsapp_personal_baileys'>;
 const providerOptions: Array<{ value: AdminIntegrationProviderKey; label: string }> = [
@@ -1070,7 +1071,12 @@ function ProviderConnectionDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {providerOptions
-                    .filter((provider) => provider.value !== 'telecmi' || role === 'client-admin')
+                    .filter(
+                      (provider) =>
+                        provider.value !== 'telecmi' ||
+                        // TeleCMI is replaced by the built-in voice server where it runs.
+                        (role === 'client-admin' && !voiceCallingEnabled),
+                    )
                     .map((provider) => (
                       <SelectItem key={provider.value} value={provider.value}>
                         {provider.label}
@@ -3258,7 +3264,9 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
         query={query}
         isFetching={workspace.isFetching}
         canManage={permissions.data.canManage}
-        canManageTelecmi={permissions.data.canManage && role === 'client-admin'}
+        canManageTelecmi={
+          !voiceCallingEnabled && permissions.data.canManage && role === 'client-admin'
+        }
         testingId={testConnection.isPending ? (testConnection.variables?.id ?? null) : null}
         onQueryChange={changeQuery}
         onTest={(record) => {
@@ -3301,7 +3309,9 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
         <ConnectionDetailSheet
           connection={detailConnection}
           canManage={permissions.data.canManage}
-          canManageTelecmi={permissions.data.canManage && role === 'client-admin'}
+          canManageTelecmi={
+            !voiceCallingEnabled && permissions.data.canManage && role === 'client-admin'
+          }
           testing={testConnection.isPending && testConnection.variables?.id === detailConnection.id}
           onClose={() => setDetailConnection(null)}
           onTest={() => {

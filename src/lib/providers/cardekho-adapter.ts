@@ -1,4 +1,4 @@
-import type { CanonicalLeadInput } from './contracts';
+import type { CanonicalLeadInput } from './contracts.ts';
 
 export type CarDekhoEnvelope = {
   leadId: string;

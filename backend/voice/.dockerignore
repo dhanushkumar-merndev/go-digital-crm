@@ -1,0 +1,10 @@
+target/
+.env
+.env.*
+!.env.example
+models/
+.git/
+sim-out/
+recordings/
+test/
+samples/

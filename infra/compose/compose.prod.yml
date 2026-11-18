@@ -1,0 +1,404 @@
+# The product on servers. One file for every server; the server's role picks what runs:
+#
+#   main server   COMPOSE_PROFILES=main   everything: database, voice, Caddy, monitoring,
+#                                         plus one copy of each app service
+#   app server    COMPOSE_PROFILES=       the stateless app services only, reaching the
+#                                         database on the main server over the private network
+#
+# infra/scripts/deploy.sh copies this file, the Caddyfile and the rendered monitoring config to
+# /opt/gdm on each server, writes node.env (role, private IP, upstream lists) and runs
+#   docker compose -f compose.prod.yml --env-file prod.env --env-file node.env up -d
+#
+# Nothing here holds a secret: prod.env (from prod.env.example) lives only on the servers and
+# on the operator's machine, never in git or in Terraform state.
+name: gdm
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '20m', max-file: '5' }
+
+# Shared by the Rust services. The image tag is the commit CI built.
+x-rust: &rust
+  restart: unless-stopped
+  logging: *logging
+  healthcheck:
+    test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+    interval: 10s
+    timeout: 3s
+    retries: 6
+
+x-tigris: &tigris
+  TIGRIS_ENDPOINT: ${TIGRIS_ENDPOINT:?set in prod.env}
+  TIGRIS_REGION: ${TIGRIS_REGION:-auto}
+  TIGRIS_ACCESS_KEY_ID: ${TIGRIS_ACCESS_KEY_ID:?set in prod.env}
+  TIGRIS_SECRET_ACCESS_KEY: ${TIGRIS_SECRET_ACCESS_KEY:?set in prod.env}
+  TIGRIS_BUCKET: ${TIGRIS_BUCKET:?set in prod.env}
+
+services:
+  # ---------------------------------------------------------------- main server only
+
+  db:
+    profiles: [main]
+    image: ${IMAGE_REGISTRY:?set in prod.env}/db:${IMAGE_TAG:?set in node.env}
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 1g
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in prod.env}
+      POSTGRES_DB: postgres
+      # WAL-G (infra/docker/walg-archive.sh): every finished WAL segment goes to the backup
+      # bucket. Unset prefix keeps WAL locally instead of failing.
+      WALG_S3_PREFIX: ${WALG_S3_PREFIX:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+      AWS_ENDPOINT: ${BACKUP_ENDPOINT:-}
+      AWS_REGION: ${BACKUP_REGION:-auto}
+      AWS_S3_FORCE_PATH_STYLE: 'true'
+      WALG_COMPRESSION_METHOD: zstd
+      WALG_LIBSODIUM_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      WALG_LIBSODIUM_KEY_TRANSFORM: base64
+      PGDATA: /var/lib/postgresql/data
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=${DB_MAX_CONNECTIONS:-300}
+      - -c
+      - shared_buffers=${DB_SHARED_BUFFERS:-1536MB}
+      - -c
+      - effective_cache_size=${DB_EFFECTIVE_CACHE_SIZE:-4GB}
+      - -c
+      - work_mem=${DB_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=5
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=/usr/local/bin/walg-archive %p
+      - -c
+      - archive_timeout=60
+      - -c
+      - log_min_duration_statement=500
+      - -c
+      - listen_addresses=*
+    # The database port is published on the private address only, for app servers. On a
+    # single server PRIVATE_IP is 127.0.0.1 and nothing outside the machine can reach it.
+    ports: ['${PRIVATE_IP:-127.0.0.1}:5432:5432']
+    volumes: [db-data:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Postgres keeps its own cores and wins any CPU contention; its memory cap is set so the
+    # kernel never picks it to kill when an app service leaks.
+    cpuset: '${DB_CPUSET:-0-2}'
+    cpu_shares: 4096
+    oom_score_adj: -800
+    deploy:
+      resources:
+        limits: { memory: '${DB_MEMORY:-6g}' }
+
+  voice-server:
+    profiles: [main]
+    image: ${IMAGE_REGISTRY}/voice-server:${IMAGE_TAG}
+    restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 120s
+    environment:
+      APP_ENV: production
+      PROVIDER_MODE: live
+      BIND_ADDR: 0.0.0.0:8080
+      DATABASE_URL: postgres://voice_server:${VOICE_DB_PASSWORD:?set in prod.env}@db:5432/postgres
+      API_KEY: ${VOICE_API_KEY:?set in prod.env}
+      PUBLIC_BASE_URL: https://${CRM_DOMAIN:?set in prod.env}/voice
+      CRM_EDGE_BASE_URL: http://crm-api:8080/functions/v1
+      CRM_SERVICE_SECRET: ${AI_AGENT_SERVICE_SECRET:?set in prod.env}
+      S3_ENDPOINT: ${TIGRIS_ENDPOINT}
+      S3_REGION: ${TIGRIS_REGION:-auto}
+      S3_BUCKET: ${VOICE_BUCKET:?set in prod.env}
+      S3_ACCESS_KEY: ${TIGRIS_ACCESS_KEY_ID}
+      S3_SECRET_KEY: ${TIGRIS_SECRET_ACCESS_KEY}
+      PLIVO_AUTH_ID: ${PLIVO_AUTH_ID:-}
+      PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-}
+      PLIVO_FROM_NUMBER: ${PLIVO_FROM_NUMBER:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LLM_BASE_URL: ${VOICE_LLM_BASE_URL:-}
+      LLM_MODEL: ${VOICE_LLM_MODEL:-}
+      SHUTDOWN_GRACE_SECS: '110'
+      LOG_FORMAT: json
+      RUST_LOG: info,sqlx=warn
+    depends_on: { db: { condition: service_healthy } }
+    # Private address only, for crm-api on app servers (VOICE_API_URL in their node.env).
+    ports: ['${PRIVATE_IP:-127.0.0.1}:8081:8080']
+    networks: [data, edge]
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/8080']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    # Call audio needs steady CPU: its own cores, separate from Postgres.
+    cpuset: '${VOICE_CPUSET:-3-4}'
+    deploy:
+      resources:
+        limits: { memory: '${VOICE_MEMORY:-3g}' }
+
+  caddy:
+    profiles: [main]
+    image: caddy:2.10.2
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      CRM_DOMAIN: ${CRM_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set in prod.env}
+      # Space-separated host:port lists, written by deploy.sh: this server's containers plus
+      # every app server's private address.
+      API_UPSTREAMS: ${API_UPSTREAMS:-crm-api:8080}
+      WEB_UPSTREAMS: ${WEB_UPSTREAMS:-web:3000}
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports: ['80:80', '443:443', '443:443/udp']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+  prometheus:
+    profiles: [main]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=8GB
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./monitoring/targets:/etc/prometheus/targets:ro
+      - prom-data:/prometheus
+    ports: ['127.0.0.1:9090:9090']
+    networks: [data, edge]
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  alertmanager:
+    profiles: [main]
+    image: prom/alertmanager:v0.34.1
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      # Rendered by deploy.sh from monitoring/alertmanager.yml.tmpl; the SMTP password is a
+      # separate file so it never appears in the rendered config.
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/smtp_password:/etc/alertmanager/smtp_password:ro
+      - alertmanager-data:/alertmanager
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+
+  grafana:
+    profiles: [main]
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in prod.env}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes: ['./grafana:/etc/grafana/provisioning:ro', 'grafana-data:/var/lib/grafana']
+    # Reached through an SSH tunnel only: ssh -L 3001:127.0.0.1:3001 deploy@main
+    ports: ['127.0.0.1:3001:3000']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+  postgres-exporter:
+    profiles: [main]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DATA_SOURCE_NAME: postgres://crm_metrics:${METRICS_DB_PASSWORD:?set in prod.env}@db:5432/postgres?sslmode=disable
+    depends_on: { db: { condition: service_healthy } }
+    networks: [data]
+    deploy:
+      resources:
+        limits: { memory: 64m }
+
+  # ---------------------------------------------------------------- every server
+
+  crm-api:
+    <<: *rust
+    image: ${IMAGE_REGISTRY}/crm-api:${IMAGE_TAG}
+    stop_grace_period: 20s
+    # prod.env minus what only the database, backups, monitoring and the voice server need
+    # (deploy.sh writes it). The values below override any of the same name.
+    env_file: [api.env]
+    environment:
+      <<: *tigris
+      DATABASE_URL: postgres://crm_api:${CRM_API_DB_PASSWORD:?set in prod.env}@${DB_HOST:-db}:5432/postgres
+      READ_REPLICA_URL: ${READ_REPLICA_URL:-}
+      BIND_ADDR: 0.0.0.0:8080
+      APP_BASE_URL: https://${CRM_DOMAIN}
+      SITE_URL: https://${CRM_DOMAIN}
+      AUTH_PUBLIC_URL: https://${CRM_DOMAIN}/auth/v1
+      PUBLIC_CRM_BASE_URL: https://${CRM_DOMAIN}
+      PUBLIC_EDGE_FUNCTION_BASE_URL: https://${CRM_DOMAIN}/functions/v1
+      INTEGRATION_OAUTH_CALLBACK_URL: https://${CRM_DOMAIN}/functions/v1/integration-oauth-callback
+      VOICE_API_URL: ${VOICE_API_URL:-http://voice-server:8080}
+      # The AI auto-call dispatcher (auto-call-dispatch) places calls on the same server.
+      VOICE_BACKEND_URL: ${VOICE_API_URL:-http://voice-server:8080}
+      VOICE_BACKEND_API_KEY: ${VOICE_API_KEY:?set in prod.env}
+      # This server's crm-whatsapp copy; it forwards to the copy holding a number.
+      PERSONAL_WHATSAPP_GATEWAY_URL: http://crm-whatsapp:10000
+      PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP: 'true'
+      LOG_FORMAT: json
+      RUST_LOG: info,sqlx=warn
+    ports: ['${PRIVATE_IP:-127.0.0.1}:8080:8080']
+    networks: [data, edge]
+    cpu_shares: 1024
+    deploy:
+      resources:
+        limits: { memory: '${API_MEMORY:-1g}' }
+
+  crm-worker:
+    <<: *rust
+    image: ${IMAGE_REGISTRY}/crm-worker:${IMAGE_TAG}
+    stop_grace_period: 60s
+    environment:
+      <<: *tigris
+      DATABASE_URL: postgres://crm_worker:${CRM_WORKER_DB_PASSWORD:?set in prod.env}@${DB_HOST:-db}:5432/postgres
+      METRICS_ADDR: 0.0.0.0:9100
+      CRM_API_URL: http://crm-api:8080
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?set in prod.env}
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:?set in prod.env}
+      META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
+      META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_ANALYSIS_MODEL: ${GROQ_ANALYSIS_MODEL:-openai/gpt-oss-120b}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v3}
+      OPENROUTER_SITE_URL: ${OPENROUTER_SITE_URL:-https://${CRM_DOMAIN}}
+      # Call recordings are copied into Tigris only from these hosts.
+      IVR_RECORDING_ALLOWED_HOSTS: ${IVR_RECORDING_ALLOWED_HOSTS:?set in prod.env (the Tigris host)}
+      MAX_RECORDING_BYTES: ${MAX_RECORDING_BYTES:-104857600}
+      PUBLIC_EDGE_FUNCTION_BASE_URL: https://${CRM_DOMAIN}/functions/v1
+      LOG_FORMAT: json
+      RUST_LOG: info,sqlx=warn
+    ports: ['${PRIVATE_IP:-127.0.0.1}:9101:9100']
+    networks: [data, edge]
+    cpu_shares: 512
+    deploy:
+      resources:
+        limits: { memory: '${WORKER_MEMORY:-1g}' }
+
+  crm-whatsapp:
+    <<: *rust
+    image: ${IMAGE_REGISTRY}/crm-whatsapp:${IMAGE_TAG}
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgres://crm_whatsapp:${CRM_WHATSAPP_DB_PASSWORD:?set in prod.env}@${DB_HOST:-db}:5432/postgres
+      PORT: '10000'
+      HOST: 0.0.0.0
+      PERSONAL_WHATSAPP_SIGNING_SECRET: ${PERSONAL_WHATSAPP_SIGNING_SECRET:?set in prod.env}
+      PERSONAL_WHATSAPP_ENCRYPTION_KEY: ${PERSONAL_WHATSAPP_ENCRYPTION_KEY:?set in prod.env}
+      PERSONAL_WHATSAPP_MAX_SESSIONS: ${PERSONAL_WHATSAPP_MAX_SESSIONS:-200}
+      PERSONAL_WHATSAPP_MEMORY_MB: '${WHATSAPP_MEMORY_MB:-1536}'
+      # Empty on a single server; with app servers deploy.sh sets http://<private-ip>:10000
+      # so the other copies can forward to this one.
+      PERSONAL_WHATSAPP_ADVERTISE_URL: ${WHATSAPP_ADVERTISE_URL:-}
+      LOG_FORMAT: json
+      RUST_LOG: info,sqlx=warn
+    ports: ['${PRIVATE_IP:-127.0.0.1}:10000:10000']
+    networks: [data, edge]
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/app', 'healthcheck']
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 40s
+    cpu_shares: 512
+    deploy:
+      resources:
+        limits: { memory: '${WHATSAPP_MEMORY:-2g}' }
+
+  web:
+    image: ${IMAGE_REGISTRY}/web:${IMAGE_TAG}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      NODE_OPTIONS: --max-old-space-size=768
+    ports: ['${PRIVATE_IP:-127.0.0.1}:3000:3000']
+    # Never on the data network: the web app has no route to the database on this server.
+    networks: [edge]
+    cpu_shares: 1024
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.12.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/host/var/lib/node_exporter
+    pid: host
+    volumes: ['/:/host:ro,rslave']
+    ports: ['${PRIVATE_IP:-127.0.0.1}:9102:9100']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 64m }
+
+  # Per-container CPU and memory for the Grafana "CRM capacity" dashboard. Every server
+  # runs one; Prometheus finds them through monitoring/targets/cadvisor.json.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.54.1
+    restart: unless-stopped
+    logging: *logging
+    privileged: true
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports: ['${PRIVATE_IP:-127.0.0.1}:9103:8080']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 192m }
+
+networks:
+  # data: the database and the services that use it. The web container is never on it.
+  data: {}
+  edge: {}
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
+  prom-data:
+  alertmanager-data:
+  grafana-data:

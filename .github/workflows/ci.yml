@@ -45,7 +45,6 @@ jobs:
       - name: Validate committed configuration contracts
         run: |
           pnpm env:check:example
-          pnpm check:supabase-config
 
       - name: Check formatting
         run: pnpm format:check
@@ -68,49 +67,56 @@ jobs:
       - name: Build Next.js with Webpack
         run: pnpm build:webpack
 
-  edge-functions:
-    name: Deno Edge Function type-check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Install Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version-file: .dvmrc
-          cache: true
-
-      - name: Type-check every Edge Function entrypoint
-        run: deno check supabase/functions/_shared/*.ts supabase/functions/*/index.ts
-
-  database-migrations:
-    name: Fresh Supabase migration chain
+  rust-backend:
+    name: Rust backend (fmt, clippy, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The port ledger check compares each ported TypeScript source on origin/main.
+          fetch-depth: 0
+
+      - name: Port ledger
+        working-directory: .
+        run: infra/scripts/check-port-ledger.sh
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: cargo test --workspace
+
+  database-schema:
+    name: Schema loads on an empty database
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      - name: Install Supabase CLI
-        uses: supabase/setup-cli@46f7f98c7f948ad727d22c1e67fab04c223a0520 # v3.0.0
-        with:
-          version: 2.114.0
+      - name: Start PostgreSQL 17 with pgvector
+        run: |
+          docker run -d --name gdm-local-db-1 -e POSTGRES_PASSWORD=ci pgvector/pgvector:0.8.7-pg17
+          until docker exec gdm-local-db-1 pg_isready -U postgres -q; do sleep 1; done
 
-      - name: Start local PostgreSQL
-        run: supabase db start
+      - name: Load schema, platform files and migrations
+        run: |
+          env_file="$RUNNER_TEMP/ci.env"
+          for name in CRM_API_DB_PASSWORD CRM_WORKER_DB_PASSWORD CRM_WHATSAPP_DB_PASSWORD VOICE_DB_PASSWORD METRICS_DB_PASSWORD; do
+            echo "$name=$(openssl rand -hex 16)"
+          done >"$env_file"
+          infra/scripts/db-load.sh --env "$env_file"
 
-      - name: Rebuild schema from migrations and seed
-        run: supabase db reset
-
-      - name: Lint database functions
-        run: supabase db lint --local --level error --fail-on error
-
-      - name: Stop local PostgreSQL
-        if: always()
-        run: supabase stop --no-backup
+      - name: Migrations apply cleanly a second time (no changes recorded twice)
+        run: infra/scripts/db-migrate.sh --dry-run

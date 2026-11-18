@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 // Cloudflare Turnstile, explicit rendering:
 // https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-// Must match WEBSITE_CHAT_TURNSTILE_ACTION in supabase/functions/_shared/turnstile.ts.
+// Must match WEBSITE_CHAT_ACTION in backend/crates/integrations/src/turnstile.rs.
 const ACTION = 'website_chat';
 
 type TurnstileApi = {

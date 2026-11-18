@@ -1,14 +1,15 @@
 .next
-.trigger
 node_modules
 AGENTS.md
 coverage
 mobile/node_modules
 mobile/.expo
 mobile/dist
-services/whatsapp-gateway/dist
 next-env.d.ts
 pnpm-lock.yaml
-supabase/migrations
+backend/db
 mobile/android
 mobile/expo-env.d.ts
+# Copied as-is from the voice server repo (its own formatting); see backend/voice/README.md.
+backend/voice
+backend/target

@@ -101,6 +101,10 @@ import { TaskWorkspace } from '@/features/tasks/task-workspace';
 import { TestDriveWorkspace } from '@/features/test-drives/test-drive-workspace';
 import { WorkWorkspace } from '@/features/work/workspace';
 import { getPageSpec } from '@/config/page-specs';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
+import { CallingWorkspace } from '@/features/calling/calling-workspace';
+import { LiveCallsWorkspace } from '@/features/calling/live-calls-workspace';
+import { PlatformCallingWorkspace } from '@/features/calling/platform-calling-workspace';
 import { isLocalPreviewMode } from '@/lib/runtime/runtime-mode';
 
 type Props = { params: Promise<{ role: string; slug?: string[] }> };
@@ -429,6 +433,19 @@ export default async function RolePage({ params }: Props) {
     return <DuplicateLeadDeletionWorkspace spec={spec} />;
   if (role === 'showroom-manager' && slug[0] === 'lead-assignment' && !isLocalPreviewMode())
     return <LeadAssignmentWorkspace spec={spec} audience="SHOWROOM_MANAGER" />;
+  // The built-in voice server's pages (backend/voice), present only where it runs.
+  if (voiceCallingEnabled && !isLocalPreviewMode() && slug[0] === 'calling') {
+    if (role === 'client-admin' || role === 'system-administrator')
+      return <CallingWorkspace spec={spec} />;
+    if (role === 'super-admin') return <PlatformCallingWorkspace spec={spec} />;
+  }
+  if (
+    voiceCallingEnabled &&
+    !isLocalPreviewMode() &&
+    slug[0] === 'live-calls' &&
+    (role === 'team-manager' || role === 'showroom-manager')
+  )
+    return <LiveCallsWorkspace spec={spec} />;
   if (role === 'team-manager' && slug[0] === 'team-calls' && !isLocalPreviewMode())
     return <TeamCallMonitor spec={spec} />;
   if (role === 'team-manager' && slug[0] === 'team-activity' && !isLocalPreviewMode())

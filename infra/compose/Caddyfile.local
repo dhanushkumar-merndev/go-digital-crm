@@ -1,0 +1,20 @@
+# Local entry point. Same routing as production, without TLS.
+:80 {
+	@backend path /auth/v1/* /rest/v1/* /functions/v1/* /realtime/v1/* /health /metrics
+	handle @backend {
+		reverse_proxy crm-api:8080 {
+			health_uri /health
+			health_interval 10s
+		}
+	}
+	# Built-in voice server: the staff desk socket and the phone provider's callbacks only.
+	@voice path /voice/desk/ws /voice/plivo/*
+	handle @voice {
+		uri strip_prefix /voice
+		reverse_proxy voice-server:8080
+	}
+	# Next.js runs on the host during development (pnpm dev --port 3100; 3000 is often taken by another local project).
+	handle {
+		reverse_proxy {$WEB_UPSTREAM:host.docker.internal:3100}
+	}
+}

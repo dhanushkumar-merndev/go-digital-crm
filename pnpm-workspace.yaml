@@ -1,24 +1,20 @@
 packages:
   - '.'
   - 'mobile'
-  - 'services/whatsapp-gateway'
 
 overrides:
-  '@whiskeysockets/baileys>libsignal': 6.0.0
   engine.io: 6.6.7
   nanoid: 3.3.18
   ws: 8.21.0
 
 allowBuilds:
-  '@whiskeysockets/baileys': true
+  '@whiskeysockets/baileys': set this to true or false
   protobufjs: false
   unrs-resolver: true
 
 minimumReleaseAgeExclude:
   - '@aws-sdk/client-s3@3.1110.0'
   - '@aws-sdk/s3-request-presigner@3.1110.0'
-  - '@trigger.dev/core@4.5.11'
-  - '@trigger.dev/sdk@4.5.11'
   - '@expo/cli@57.0.15 || 57.0.18 || 57.0.23 || 57.0.32'
   - '@expo/config-plugins@57.0.8 || 57.0.9 || 57.0.11'
   - '@expo/metro-runtime@57.0.10 || 57.0.13'

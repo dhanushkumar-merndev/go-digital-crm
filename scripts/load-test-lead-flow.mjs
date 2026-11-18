@@ -14,6 +14,7 @@
  * be refused once the captured record has moved on (e.g. a lead handed to Sales).
  *
  * Run: node scripts/load-test-lead-flow.mjs <timings.jsonl> [--users=25] [--seconds=30] [--think=1000]
+ * Target another API with SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in the environment.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,10 +42,13 @@ function readEnv() {
   return values;
 }
 
+// The same overrides as tests/e2e/lead-flow.spec.mjs, so one capture can be replayed against
+// hosted (the .env default) or the local Rust stack.
 const env = readEnv();
-const projectUrl = env.get('SUPABASE_URL')?.replace(/\/$/, '');
-const anonKey = env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-const demoPassword = env.get('DEMO_TEST_PASSWORD');
+const projectUrl = (process.env.SUPABASE_URL ?? env.get('SUPABASE_URL'))?.replace(/\/$/, '');
+const anonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+const demoPassword = process.env.DEMO_TEST_PASSWORD ?? env.get('DEMO_TEST_PASSWORD');
 if (!projectUrl || !anonKey || !demoPassword) {
   throw new Error(
     'SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and DEMO_TEST_PASSWORD are required.',

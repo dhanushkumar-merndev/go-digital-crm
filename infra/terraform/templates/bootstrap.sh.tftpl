@@ -1,0 +1,140 @@
+#!/bin/bash
+# First-boot setup for every GDM server. Contabo runs it as cloud-init user data and
+# Hostinger as a post-install script. It only prepares the machine: Docker, a deploy user,
+# the host firewall and kernel settings. The product itself arrives with infra/scripts/deploy.sh.
+# Safe to run again. Holds no secrets.
+set -euo pipefail
+exec > >(tee -a /var/log/gdm-bootstrap.log) 2>&1
+echo "gdm bootstrap: role=${role} host=${hostname}"
+
+export DEBIAN_FRONTEND=noninteractive
+hostnamectl set-hostname '${hostname}' || true
+
+apt-get update -y
+apt-get install -y --no-install-recommends ca-certificates curl gnupg ufw fail2ban \
+  unattended-upgrades wireguard-tools chrony jq
+
+# Docker from Docker's own repository (Ubuntu or Debian).
+. /etc/os-release
+install -m 0755 -d /etc/apt/keyrings
+if [ ! -f /etc/apt/keyrings/docker.asc ]; then
+  curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+fi
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" \
+  >/etc/apt/sources.list.d/docker.list
+apt-get update -y
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+
+mkdir -p /etc/docker
+cat >/etc/docker/daemon.json <<'JSON'
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "live-restore": true
+}
+JSON
+systemctl enable --now docker
+systemctl restart docker
+
+# Deploy user: logs in with the operator's key, runs Docker, no password, no sudo.
+id deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash deploy
+usermod -aG docker deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+cat >/home/deploy/.ssh/authorized_keys <<'KEYS'
+%{ for key in deploy_ssh_keys ~}
+${key}
+%{ endfor ~}
+KEYS
+chown deploy:deploy /home/deploy/.ssh/authorized_keys
+chmod 600 /home/deploy/.ssh/authorized_keys
+
+# SSH: keys only. Root keeps the provider console as the way back in.
+cat >/etc/ssh/sshd_config.d/10-gdm.conf <<'SSHD'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+SSHD
+systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+
+install -d -m 755 -o deploy -g deploy /opt/gdm /opt/gdm/secrets /opt/gdm/monitoring/targets
+install -d -m 750 -o deploy -g deploy /opt/gdm/backups
+# backup.sh (run by the deploy user) reports here; node-exporter reads it.
+install -d -m 755 -o deploy -g deploy /var/lib/node_exporter
+echo '${role}' >/opt/gdm/role
+
+# Host firewall. Only the main server is public on 80/443. SSH only from the admin
+# addresses. The private network reaches the published app and database ports.
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+%{ for cidr in admin_cidrs ~}
+ufw allow from ${cidr} to any port 22 proto tcp
+%{ endfor ~}
+%{ if role == "main" ~}
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 443/udp
+%{ endif ~}
+%{ if private_cidr != "" ~}
+ufw allow from ${private_cidr}
+%{ endif ~}
+%{ for peer in wireguard_peers ~}
+ufw allow from ${peer} to any port 51820 proto udp
+%{ endfor ~}
+ufw --force enable
+
+# Docker publishes ports past ufw, so a small unit re-applies this after every Docker start:
+# published ports answer only on loopback and the private network (plus 80/443 on main).
+cat >/usr/local/sbin/gdm-docker-firewall <<'FW'
+#!/bin/bash
+set -eu
+iptables -N DOCKER-USER 2>/dev/null || true
+iptables -F DOCKER-USER
+iptables -A DOCKER-USER -i lo -j RETURN
+%{ if private_cidr != "" ~}
+iptables -A DOCKER-USER -s ${private_cidr} -j RETURN
+%{ endif ~}
+iptables -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+%{ if role == "main" ~}
+iptables -A DOCKER-USER -p tcp -m multiport --dports 80,443 -j RETURN
+iptables -A DOCKER-USER -p udp --dport 443 -j RETURN
+%{ endif ~}
+iptables -A DOCKER-USER -i docker0 -j RETURN
+iptables -A DOCKER-USER -i br-+ -j RETURN
+iptables -A DOCKER-USER -m conntrack --ctstate NEW -j DROP
+iptables -A DOCKER-USER -j RETURN
+FW
+chmod 755 /usr/local/sbin/gdm-docker-firewall
+cat >/etc/systemd/system/gdm-docker-firewall.service <<'UNIT'
+[Unit]
+Description=GDM rules for Docker-published ports
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gdm-docker-firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=docker.service
+UNIT
+systemctl daemon-reload
+systemctl enable --now gdm-docker-firewall.service
+
+# Kernel and memory: a little swap so a spike slows down instead of killing a process.
+if ! swapon --show | grep -q .; then
+  fallocate -l ${swap_gb}G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+fi
+cat >/etc/sysctl.d/90-gdm.conf <<'SYSCTL'
+vm.swappiness = 10
+net.core.somaxconn = 4096
+net.ipv4.tcp_max_syn_backlog = 4096
+fs.file-max = 1048576
+SYSCTL
+sysctl --system >/dev/null
+
+systemctl enable --now fail2ban unattended-upgrades chrony
+echo "gdm bootstrap: done"

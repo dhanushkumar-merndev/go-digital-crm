@@ -57,6 +57,7 @@ import {
   type AutoCallMode,
 } from './auto-call-api';
 import { starterDefinition } from './auto-ivr-definition';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
 export const autoIvrLanguages = [
   { value: 'en-IN', label: 'English (India)' },
@@ -756,49 +757,56 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
               connections={workspace.data.voice_connections}
             />
 
-            <Separator />
-            <section className="grid gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">TeleCMI PIOPIY (keypad calls)</h3>
-                {workspace.data.connections.length === 0 ? (
-                  <Button size="sm" onClick={() => setConnectionDialog('new')}>
-                    <Plus className="size-4" /> Connect
-                  </Button>
-                ) : null}
-              </div>
-              {workspace.data.connections.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Not connected. Only keypad calls need this: a PIOPIY account, app ID, token and a
-                  PIOPIY number.
-                </p>
-              ) : (
-                workspace.data.connections.map((connection) => (
-                  <div
-                    key={connection.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-                  >
-                    <div className="grid gap-0.5">
-                      <p className="text-sm font-medium">{connection.display_name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Caller ID {connection.caller_id_label ?? '—'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={connection.status === 'CONNECTED' ? 'success' : 'warning'}>
-                        {connection.status === 'CONNECTED' ? 'Connected' : connection.status}
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setConnectionDialog(connection)}
-                      >
-                        Replace credential
+            {/* PIOPIY is not used where the built-in voice server runs. */}
+            {voiceCallingEnabled ? null : (
+              <>
+                <Separator />
+                <section className="grid gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">TeleCMI PIOPIY (keypad calls)</h3>
+                    {workspace.data.connections.length === 0 ? (
+                      <Button size="sm" onClick={() => setConnectionDialog('new')}>
+                        <Plus className="size-4" /> Connect
                       </Button>
-                    </div>
+                    ) : null}
                   </div>
-                ))
-              )}
-            </section>
+                  {workspace.data.connections.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      Not connected. Only keypad calls need this: a PIOPIY account, app ID, token
+                      and a PIOPIY number.
+                    </p>
+                  ) : (
+                    workspace.data.connections.map((connection) => (
+                      <div
+                        key={connection.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                      >
+                        <div className="grid gap-0.5">
+                          <p className="text-sm font-medium">{connection.display_name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Caller ID {connection.caller_id_label ?? '—'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={connection.status === 'CONNECTED' ? 'success' : 'warning'}
+                          >
+                            {connection.status === 'CONNECTED' ? 'Connected' : connection.status}
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setConnectionDialog(connection)}
+                          >
+                            Replace credential
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </section>
+              </>
+            )}
 
             <Separator />
             <section className="grid gap-3">

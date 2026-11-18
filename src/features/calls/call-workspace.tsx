@@ -123,6 +123,8 @@ import { recordDetailHref } from '@/lib/navigation/record-links';
 import { CallAiProcessingControl } from './call-ai-processing-control';
 import { SpeakerTranscript } from './speaker-transcript';
 import { spokenLanguageName } from './spoken-language';
+import { VoiceStartCall } from '@/features/calling/voice-call-dialog';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
 const outcomeOptions: Array<{
   value: FinalizeManualCallInput['outcome'];
@@ -273,7 +275,7 @@ function ManualCallDialog({
   const providerOptions = useQuery({
     queryKey: ['call-provider-options', organizationId, ...queryScope, selectedBranchId],
     queryFn: ({ signal }) => fetchCallProviderOptions(selectedBranchId, signal),
-    enabled: open && Boolean(selectedParty?.lead_id && selectedBranchId),
+    enabled: open && !voiceCallingEnabled && Boolean(selectedParty?.lead_id && selectedBranchId),
   });
   const selectedProviderId = providerId || providerOptions.data?.[0]?.id || '';
   const providerCall = useMutation({
@@ -446,68 +448,79 @@ function ManualCallDialog({
           )}
           {selectedParty && (
             <>
-              <div className="grid gap-3 rounded-lg border p-3">
-                <div>
-                  <p className="text-sm font-semibold">Start a call</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    The dealership line rings your mapped mobile first. After you answer, it calls
-                    and bridges the customer automatically.
-                  </p>
+              {voiceCallingEnabled ? (
+                <VoiceStartCall
+                  name={selectedParty.customer_name}
+                  phone={selectedParty.phone}
+                  onDialed={() => {
+                    onCreated();
+                    close(false);
+                  }}
+                />
+              ) : (
+                <div className="grid gap-3 rounded-lg border p-3">
+                  <div>
+                    <p className="text-sm font-semibold">Start a call</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      The dealership line rings your mapped mobile first. After you answer, it calls
+                      and bridges the customer automatically.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Button
+                      type="button"
+                      disabled={
+                        providerOptions.isPending ||
+                        !selectedParty.lead_id ||
+                        !selectedProviderId ||
+                        providerCall.isPending
+                      }
+                      onClick={() => providerCall.mutate()}
+                    >
+                      <RadioTower className="size-4" />
+                      {providerCall.isPending ? 'Starting call…' : 'Call through CRM'}
+                    </Button>
+                  </div>
+                  {providerOptions.data && providerOptions.data.length > 1 && (
+                    <Select
+                      value={selectedProviderId}
+                      onValueChange={(value) => {
+                        setProviderId(value);
+                        providerRequestId.current = null;
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select dealership line" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {providerOptions.data.map((provider) => (
+                          <SelectItem key={provider.id} value={provider.id}>
+                            {provider.display_name}
+                            {provider.caller_id_label ? ` · ${provider.caller_id_label}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {!selectedParty.lead_id ? (
+                    <p className="text-xs text-amber-700">
+                      Link this customer to an authorized lead before calling through CRM.
+                    </p>
+                  ) : providerOptions.isSuccess && !providerOptions.data.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      Your mobile is not mapped to a dealership line for this branch. Ask a Client
+                      Admin to configure your CRM mobile and calling user ID.
+                    </p>
+                  ) : null}
+                  {providerCall.isError && (
+                    <p className="text-xs text-destructive">
+                      {providerCall.error instanceof ProviderCallStartError
+                        ? providerCall.error.message
+                        : 'The dealership line could not start the call. Ask a Client Admin to test your calling configuration.'}
+                    </p>
+                  )}
                 </div>
-                <div className="grid gap-2">
-                  <Button
-                    type="button"
-                    disabled={
-                      providerOptions.isPending ||
-                      !selectedParty.lead_id ||
-                      !selectedProviderId ||
-                      providerCall.isPending
-                    }
-                    onClick={() => providerCall.mutate()}
-                  >
-                    <RadioTower className="size-4" />
-                    {providerCall.isPending ? 'Starting call…' : 'Call through CRM'}
-                  </Button>
-                </div>
-                {providerOptions.data && providerOptions.data.length > 1 && (
-                  <Select
-                    value={selectedProviderId}
-                    onValueChange={(value) => {
-                      setProviderId(value);
-                      providerRequestId.current = null;
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select dealership line" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {providerOptions.data.map((provider) => (
-                        <SelectItem key={provider.id} value={provider.id}>
-                          {provider.display_name}
-                          {provider.caller_id_label ? ` · ${provider.caller_id_label}` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {!selectedParty.lead_id ? (
-                  <p className="text-xs text-amber-700">
-                    Link this customer to an authorized lead before calling through CRM.
-                  </p>
-                ) : providerOptions.isSuccess && !providerOptions.data.length ? (
-                  <p className="text-xs text-muted-foreground">
-                    Your mobile is not mapped to a dealership line for this branch. Ask a Client
-                    Admin to configure your CRM mobile and calling user ID.
-                  </p>
-                ) : null}
-                {providerCall.isError && (
-                  <p className="text-xs text-destructive">
-                    {providerCall.error instanceof ProviderCallStartError
-                      ? providerCall.error.message
-                      : 'The dealership line could not start the call. Ask a Client Admin to test your calling configuration.'}
-                  </p>
-                )}
-              </div>
+              )}
               <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
                 <span className="h-px flex-1 bg-border" /> Log a completed call
                 <span className="h-px flex-1 bg-border" />

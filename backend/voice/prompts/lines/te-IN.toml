@@ -1,0 +1,22 @@
+# Telugu fixed lines (gender-neutral). Have a native speaker review before production.
+disclosure = "ఇది ఒక AI అసిస్టెంట్, ఈ కాల్ రికార్డ్ చేయబడుతోంది."
+default_greeting = "నమస్కారం, నేను {name} గారితో మాట్లాడుతున్నానా?"
+reprompt = "మీరు లైన్‌లో ఉన్నారా?"
+silence_goodbye = "మీ మాట వినిపించడం లేదు, అందుకే ఈ కాల్ ముగిస్తున్నాను. ధన్యవాదాలు!"
+goodbye = "మీ సమయానికి ధన్యవాదాలు. నమస్కారం!"
+short_goodbye = "ధన్యవాదాలు, నమస్కారం!"
+one_moment = "ఒక్క క్షణం ఆగండి."
+checking = ["హ్మ్, ఒక్క నిమిషం, చూస్తాను.", "ఒక్క సెకను.", "సరే, చూద్దాం."]  # used in turn, so the filler doesn't repeat
+apology = "క్షమించండి, ఇప్పుడు చిన్న సమస్య ఉంది. మళ్ళీ చెప్పగలరా?"
+send_on_whatsapp = "ఆ వివరాలు మీకు WhatsApp లో పంపిస్తాను."
+budget_closing = "మీ సమయానికి చాలా ధన్యవాదాలు. మా టీమ్ మిమ్మల్ని సంప్రదిస్తుంది. నమస్కారం!"
+max_duration_closing = "ఇప్పుడు కాల్ ముగించాలి. మా టీమ్ మిమ్మల్ని సంప్రదిస్తుంది. ధన్యవాదాలు, నమస్కారం!"
+
+# Common reply openers, cached as audio so replies starting with one play instantly.
+phrases = ["సరే.", "అర్థమైంది.", "ధన్యవాదాలు.", "అవును.", "చాలా మంచిది.", "తప్పకుండా.", "నమస్కారం."]
+
+# Inbound calls and the IVR.
+inbound_greeting = "నమస్కారం, నేను మీకు ఎలా సహాయం చేయగలను?"
+unavailable = "క్షమించండి, ఇప్పుడు ఎవరూ మీ కాల్ తీసుకోలేకపోతున్నారు. కాసేపటి తర్వాత మళ్ళీ కాల్ చేయండి."
+voicemail_prompt = "బీప్ తర్వాత మీ సందేశం చెప్పండి. పూర్తయ్యాక హాష్ నొక్కండి లేదా కాల్ కట్ చేయండి."
+invalid_key = "క్షమించండి, అది సరైన ఎంపిక కాదు."

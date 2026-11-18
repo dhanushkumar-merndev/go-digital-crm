@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
 
-// Mirrors supabase/functions/dashboard-cache/registry.ts.
+// Mirrors the dashboard registry in backend/crates/functions/src/dashboard.rs.
 const cachedDashboardResources = [
   'tenant-dashboard',
   'inventory-dashboard',

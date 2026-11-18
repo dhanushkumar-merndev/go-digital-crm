@@ -115,7 +115,7 @@ async function prepareIsolatedTestDrive(page) {
       `${baseURL}/sales-consultant/test-drives?view=all&q=${encodeURIComponent(lead.customer_name)}`,
     );
     const activeRow = matchingRows(page, lead.customer_name)
-      .filter({ has: page.getByText('ACTIVE', { exact: true }) })
+      .filter({ has: page.getByText(statusText('ACTIVE')) })
       .first();
     await activeRow.getByRole('button', { name: 'Test-drive actions' }).click();
     await page.getByRole('menuitem', { name: 'Cancel test drive' }).click();
@@ -454,6 +454,13 @@ function futureDateTimeInput(hours = 24) {
   return dateTimeLocalInput(Date.now() + hours * 60 * 60_000);
 }
 
+// StatusBadge shows an enum as a label ("READY" -> "Ready", "NO_SHOW" -> "No show"); match
+// either form, so a test does not depend on how a status is cased.
+function statusText(status) {
+  const label = status.replaceAll('_', ' ');
+  return new RegExp(`^(${escapeRegExp(status)}|${escapeRegExp(label)})$`, 'i');
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -463,7 +470,10 @@ function matchingRows(page, leadName) {
 }
 
 async function selectQuickView(page, label, status) {
-  await page.getByRole('tab', { name: new RegExp(`^${escapeRegExp(label)}\\s+\\d+$`) }).click();
+  // Tabs use sentence case ("Transferred to sales") while stage badges keep "Transferred to Sales".
+  await page
+    .getByRole('tab', { name: new RegExp(`^${escapeRegExp(label)}\\s+\\d+$`, 'i') })
+    .click();
   await expect
     .poll(() => {
       const actual = new URL(page.url()).searchParams.get('status');
@@ -682,7 +692,7 @@ async function confirmBookingDialog(page, customerName) {
   // Navigation mounts a fresh bookings query. Its automatic read retry can
   // outlast 25 seconds on the demo provider; never retry the successful write.
   await expect(
-    matchingRows(page, customerName).first().getByText('CONFIRMED', { exact: true }),
+    matchingRows(page, customerName).first().getByText(statusText('CONFIRMED')),
   ).toBeVisible({ timeout: 90_000 });
 }
 
@@ -750,11 +760,10 @@ async function uploadCaseProof(page, sheet) {
   const upload = sheet.locator('input[type="file"]');
   await expect(upload).toBeAttached();
   const failedRequests = [];
+  // A Tigris signed URL (any S3-compatible store) carries X-Amz-Signature.
+  const isSignedUpload = (url) => new URL(url).searchParams.has('X-Amz-Signature');
   const onRequestFailed = (request) => {
-    if (
-      new URL(request.url()).hostname.endsWith('.storage.dev') ||
-      request.url().includes('/functions/v1/')
-    ) {
+    if (isSignedUpload(request.url()) || request.url().includes('/functions/v1/')) {
       failedRequests.push(
         `${new URL(request.url()).hostname}: ${request.failure()?.errorText}; headers=${Object.keys(request.headers()).sort().join(',')}`,
       );
@@ -766,9 +775,7 @@ async function uploadCaseProof(page, sheet) {
     { timeout: uploadTimeout },
   );
   const storageResponse = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).hostname.endsWith('.storage.dev') &&
-      response.request().method() === 'PUT',
+    (response) => isSignedUpload(response.url()) && response.request().method() === 'PUT',
     { timeout: uploadTimeout },
   );
   const finalizeResponse = page.waitForResponse(
@@ -815,14 +822,12 @@ async function uploadCaseProof(page, sheet) {
 }
 
 async function progressCase(sheet, nextStatus, patch = {}) {
-  const statusLabel = nextStatus
-    .toLowerCase()
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
   const statusPicker = sheet.getByRole('combobox').first();
   await statusPicker.click();
-  const option = sheet.page().getByRole('option', { name: statusLabel, exact: true }).last();
+  const option = sheet
+    .page()
+    .getByRole('option', { name: statusText(nextStatus) })
+    .last();
   await expect(option).toBeVisible({ timeout: 25_000 });
   await option.click();
   for (const [id, value] of Object.entries(patch)) {
@@ -858,12 +863,16 @@ async function expectCaseRowStatus(page, status) {
       .filter({ hasText: salesFlowLeadName })
       .first()
       .locator('td')
-      .filter({ hasText: new RegExp(`^${escapeRegExp(status.replaceAll('_', ' '))}$`) }),
+      .filter({ hasText: statusText(status) }),
   ).toHaveCount(1, { timeout: 30_000 });
 }
 
 async function caseStatus(sheet) {
-  return (await sheet.getByRole('combobox').first().textContent())?.trim().replace(/^Keep\s+/, '');
+  const shown = (await sheet.getByRole('combobox').first().textContent())
+    ?.trim()
+    .replace(/^Keep\s+/, '');
+  // Labels are sentence case ("Documents pending"); compare as Title Case.
+  return shown && statusLabel(shown.toUpperCase().replaceAll(' ', '_'));
 }
 
 function statusLabel(status) {
@@ -884,12 +893,12 @@ async function transitionBooking(page, targetStatus) {
   const label = statusLabel(targetStatus);
   if (
     (await row
-      .getByText(targetStatus.replaceAll('_', ' '), { exact: true })
+      .getByText(statusText(targetStatus))
       .isVisible()
       .catch(() => false)) ||
     (targetStatus === 'READY_FOR_DELIVERY' &&
       (await row
-        .getByText('DELIVERED', { exact: true })
+        .getByText(statusText('DELIVERED'))
         .isVisible()
         .catch(() => false)))
   )
@@ -921,15 +930,15 @@ async function transitionStockLifecycle(page, targetStatus) {
   await page.goto(`${baseURL}/inventory/vehicle-inventory?q=${encodeURIComponent(allocationVin)}`);
   const row = page.locator('tbody tr').filter({ hasText: allocationVin }).first();
   await expect(row).toContainText(allocationVin, { timeout: 25_000 });
-  const targetLabel = targetStatus.replaceAll('_', ' ');
+  const targetLabelText = new RegExp(escapeRegExp(targetStatus.replaceAll('_', ' ')), 'i');
   const alreadyAtOrBeyondTarget =
     (await row
-      .getByText(targetLabel, { exact: true })
+      .getByText(statusText(targetStatus))
       .isVisible()
       .catch(() => false)) ||
     (targetStatus === 'READY_FOR_DELIVERY' &&
       (await row
-        .getByText('DELIVERED', { exact: true })
+        .getByText(statusText('DELIVERED'))
         .isVisible()
         .catch(() => false)));
   if (alreadyAtOrBeyondTarget) return;
@@ -949,9 +958,7 @@ async function transitionStockLifecycle(page, targetStatus) {
   const reason = stock.locator('input[placeholder="Reason"]');
   const form = reason.locator('xpath=ancestor::form');
   await form.getByRole('combobox').click();
-  const option = page
-    .locator('[role="option"]')
-    .filter({ hasText: new RegExp(`^${escapeRegExp(targetLabel)}$`) });
+  const option = page.locator('[role="option"]').filter({ hasText: statusText(targetStatus) });
   if (targetStatus === 'READY_FOR_DELIVERY' && (await option.count()) === 0) {
     await page.keyboard.press('Escape');
     return;
@@ -971,8 +978,8 @@ async function transitionStockLifecycle(page, targetStatus) {
     );
   }
   await expect(
-    stock.locator('div.inline-flex').filter({ hasText: targetLabel }).first(),
-  ).toContainText(targetLabel, { timeout: 25_000 });
+    stock.locator('div.inline-flex').filter({ hasText: targetLabelText }).first(),
+  ).toContainText(targetLabelText, { timeout: 25_000 });
 }
 
 async function completeDeliveryChecklist(sheet) {
@@ -1026,7 +1033,7 @@ async function completeDeliveryPdi(page, sheet) {
   await expect(pdi.getByText('Total Points', { exact: true })).toBeVisible({ timeout: 25_000 });
   if (
     await pdi
-      .getByText('PASSED', { exact: true })
+      .getByText(statusText('PASSED'))
       .isVisible()
       .catch(() => false)
   ) {
@@ -1132,7 +1139,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
 
     // The call button must be available for this customer, but opening its
     // `tel:` choice hands control to the operating system, not the CRM.
-    await expect(row.getByLabel(`Call ${customerName}`)).toBeVisible();
+    await expect(row.getByLabel(`Call ${customerName}`, { exact: true })).toBeVisible();
     // WhatsApp is an equally valid first-contact channel and updates the same
     // Contacted workflow. Suppress its external tab so the test stays in CRM.
     const whatsapp = await whatsAppPhoneLink(page, row.getByLabel(`WhatsApp ${customerName}`));
@@ -1620,12 +1627,19 @@ test.describe('manual lead: Telecaller to Sales', () => {
     // before a stock vehicle can be selected; do not race it with the generic
     // Playwright expectation timeout.
     await expect(leadPicker).toBeEnabled({ timeout: 35_000 });
-    await expect(page.getByPlaceholder('Filled from customer record')).toHaveValue(
-      /\d(?:\D*\d){9}/,
-      {
-        timeout: 35_000,
-      },
-    );
+    // During the route change the old and new form can both be mounted for a moment, so
+    // wait until one of them shows the customer's mobile rather than demanding exactly one.
+    await expect
+      .poll(
+        async () =>
+          (
+            await page
+              .getByPlaceholder('Filled from customer record')
+              .evaluateAll((inputs) => inputs.map((input) => input.value))
+          ).some((value) => /\d(?:\D*\d){9}/.test(value)),
+        { timeout: 35_000 },
+      )
+      .toBe(true);
 
     const vehiclePicker = page.getByRole('combobox', { name: 'Available test-drive vehicle' });
     await expect(vehiclePicker).toBeEnabled({ timeout: 30_000 });
@@ -1658,13 +1672,13 @@ test.describe('manual lead: Telecaller to Sales', () => {
     );
     let driveRow = matchingRows(page, salesFlowLeadName)
       .filter({ hasText: testDriveRegistration })
-      .filter({ has: page.getByText('READY', { exact: true }) })
+      .filter({ has: page.getByText(statusText('READY')) })
       .first();
-    await expect(driveRow.getByText('READY', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(driveRow.getByText(statusText('READY'))).toBeVisible({ timeout: 25_000 });
     const currentDriveAtStatus = (status) =>
       matchingRows(page, salesFlowLeadName)
         .filter({ hasText: testDriveRegistration })
-        .filter({ has: page.getByText(status, { exact: true }) })
+        .filter({ has: page.getByText(statusText(status)) })
         .first();
 
     await driveRow.getByRole('button', { name: 'Test-drive actions' }).click();
@@ -1677,7 +1691,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(start).toBeHidden({ timeout: 25_000 });
 
     driveRow = currentDriveAtStatus('ACTIVE');
-    await expect(driveRow.getByText('ACTIVE', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(driveRow.getByText(statusText('ACTIVE'))).toBeVisible({ timeout: 25_000 });
     await driveRow.getByRole('button', { name: 'Test-drive actions' }).click();
     await page.getByRole('menuitem', { name: 'Complete test drive' }).click();
     const complete = page.getByRole('dialog', { name: 'Complete test drive' });
@@ -1688,7 +1702,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(complete).toBeHidden({ timeout: 25_000 });
 
     driveRow = currentDriveAtStatus('COMPLETED');
-    await expect(driveRow.getByText('COMPLETED', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(driveRow.getByText(statusText('COMPLETED'))).toBeVisible({ timeout: 25_000 });
     await driveRow.getByRole('button', { name: 'Test-drive actions' }).click();
     await page.getByRole('menuitem', { name: 'Finalize route summary' }).click();
     const finalize = page.getByRole('dialog', { name: 'Finalize route summary' });
@@ -1738,7 +1752,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/sales-consultant/quotations?status=draft&q=${encodeURIComponent(salesFlowLeadName)}`,
     );
     let quotationRow = matchingRows(page, salesFlowLeadName).first();
-    await expect(quotationRow.getByText('DRAFT', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(quotationRow.getByText(statusText('DRAFT'))).toBeVisible({ timeout: 25_000 });
     await quotationRow.getByRole('button', { name: 'Quotation actions' }).click();
     await page.getByRole('menuitem', { name: 'Mark sent' }).click();
     let transition = page.getByRole('dialog', { name: 'Sent' });
@@ -1749,7 +1763,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/sales-consultant/quotations?status=sent&q=${encodeURIComponent(salesFlowLeadName)}`,
     );
     quotationRow = matchingRows(page, salesFlowLeadName).first();
-    await expect(quotationRow.getByText('SENT', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(quotationRow.getByText(statusText('SENT'))).toBeVisible({ timeout: 25_000 });
     await quotationRow.getByRole('button', { name: 'Quotation actions' }).click();
     await page.getByRole('menuitem', { name: 'Mark accepted' }).click();
     transition = page.getByRole('dialog', { name: 'Accepted' });
@@ -1780,7 +1794,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(salesFlowLeadName)}`,
     );
     await expect(
-      matchingRows(page, salesFlowLeadName).first().getByText('CONFIRMED', { exact: true }),
+      matchingRows(page, salesFlowLeadName).first().getByText(statusText('CONFIRMED')),
     ).toBeVisible({
       timeout: 25_000,
     });
@@ -1886,7 +1900,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(bookingRow).toContainText(salesFlowLeadName, { timeout: 25_000 });
     if (
       await bookingRow
-        .getByText('CONFIRMED', { exact: true })
+        .getByText(statusText('CONFIRMED'))
         .isVisible()
         .catch(() => false)
     ) {
@@ -1912,7 +1926,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
     const listed = await listResponse.json();
     const availableRows = page
       .locator('tbody tr')
-      .filter({ has: page.getByText('AVAILABLE', { exact: true }) });
+      .filter({ has: page.getByText(statusText('AVAILABLE')) });
     await expect(availableRows.first()).toBeVisible({ timeout: 25_000 });
     const candidateVins = allocationVin
       ? [allocationVin]
@@ -1970,7 +1984,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
       allocationVin,
       `An AVAILABLE unit free of test drives must be allocatable. Listed: ${candidateVins.join(', ')}. Refused: ${refusedVins.join(', ')}.`,
     ).toBeTruthy();
-    await expect(stock.getByText('ALLOCATED', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(stock.getByText(statusText('ALLOCATED'))).toBeVisible({ timeout: 25_000 });
 
     await signInAs(page, 'sales-consultant');
     await page.goto(
@@ -2102,13 +2116,13 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/sales-consultant/quotations?status=all&q=${encodeURIComponent(rowBookCustomerName)}`,
     );
     const row = matchingRows(page, rowBookCustomerName).first();
-    await expect(row.getByText('DRAFT', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(row.getByText(statusText('DRAFT'))).toBeVisible({ timeout: 25_000 });
     await row.getByRole('button', { name: 'Quotation actions' }).click();
     await page.getByRole('menuitem', { name: 'Mark sent' }).click();
     const sent = page.getByRole('dialog', { name: 'Sent' });
     await sent.getByRole('button', { name: 'Confirm Sent' }).click();
     await expect(sent).toBeHidden({ timeout: 25_000 });
-    await expect(row.getByText('SENT', { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(row.getByText(statusText('SENT'))).toBeVisible({ timeout: 25_000 });
 
     await row.getByRole('button', { name: 'Quotation actions' }).click();
     await page.getByRole('menuitem', { name: 'Book now' }).click();

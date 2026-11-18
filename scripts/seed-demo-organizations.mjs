@@ -1,5 +1,5 @@
-// Rebuilds the five demo dealerships end to end on an isolated dev/staging
-// project:
+// Rebuilds the five demo dealerships end to end on the local Rust stack (or a staging
+// server): SUPABASE_URL points at crm-api, DB_CONTAINER at its database container.
 //
 //   1. seed-demo-tenant.mjs for each organization (roles, permissions, one
 //      account per role, baseline records). Metro stays owner-only because it
@@ -15,19 +15,14 @@
 //   6. Metro's onboarding submission with its three documents, so Super
 //      Admin's Onboarding Reviews has one to review.
 //
-// Afterwards, VACUUM FULL the big tables if a failed run left index bloat
-// behind: the free tier counts on-disk size, not live rows.
-//
-//   npm install --prefix /tmp/gdm-seed pg@8.13.1   # once; pg is not a project dependency
-//   NODE_PATH=/tmp/gdm-seed/node_modules node scripts/seed-demo-organizations.mjs --apply [--skip-tenants]
+//   node scripts/seed-demo-organizations.mjs --apply [--skip-tenants]
 //
 // It never creates integrations: the tenant connects real ones.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 function readEnv() {
@@ -472,37 +467,33 @@ async function seedMetroOnboarding() {
   console.log('Metro Mahindra onboarding submitted for review.');
 }
 
-// --- SQL over the session pooler --------------------------------------------
+// --- SQL on the database container -----------------------------------------
 
-// The volume file runs for several minutes, past the ~100 s limit of the
-// Management API behind `supabase db query`, so it goes over a direct session
-// on the IPv4 pooler (supabase/.temp/pooler-url, written by `supabase link`).
+// The volume file runs for several minutes, so it goes straight to psql in the database
+// container (DB_CONTAINER, default gdm-local-db-1) rather than through the API.
 async function runSqlFile(file) {
-  // pg is not a project dependency; resolve it through NODE_PATH (see the header).
-  const require = createRequire(import.meta.url);
-  let pg;
-  try {
-    pg = require('pg');
-  } catch {
-    throw new Error(
-      'The pg driver is needed for the volume SQL: npm install --prefix /tmp/gdm-seed pg@8.13.1, then re-run with NODE_PATH=/tmp/gdm-seed/node_modules.',
-    );
-  }
-  const pooler = new URL(fs.readFileSync('supabase/.temp/pooler-url', 'utf8').trim());
-  pooler.password = new URL(env.get('DB_URL')).password;
-  const client = new pg.Client({
-    connectionString: pooler.toString(),
-    ssl: { rejectUnauthorized: false },
-  });
-  await client.connect();
-  try {
-    console.log(`\nRunning ${file} over the session pooler…`);
-    const result = await client.query(fs.readFileSync(file, 'utf8'));
-    const rows = (Array.isArray(result) ? result : [result]).flatMap((entry) => entry.rows ?? []);
-    console.log(JSON.stringify(rows.at(-1) ?? null));
-  } finally {
-    await client.end();
-  }
+  const container = process.env.DB_CONTAINER || 'gdm-local-db-1';
+  console.log(`\nRunning ${file} in ${container}…`);
+  const output = execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      container,
+      'psql',
+      '-X',
+      '-q',
+      '-At',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    { input: fs.readFileSync(file, 'utf8'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+  console.log(output.trim().split('\n').at(-1) ?? '');
 }
 
 async function main() {

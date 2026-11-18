@@ -7,7 +7,8 @@ const root = resolve(import.meta.dirname, '..');
 const runtimeTargets = {
   web: ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY'],
   mobile: ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'],
-  edge: [
+  // crm-api (formerly the Edge Functions).
+  api: [
     'SUPABASE_URL',
     'SUPABASE_ANON_KEY',
     'SUPABASE_SERVICE_ROLE_KEY',
@@ -33,7 +34,8 @@ const runtimeTargets = {
     'TIGRIS_SECRET_ACCESS_KEY',
     'AI_VOICE_WEBHOOK_SECRET',
   ],
-  trigger: [
+  // crm-worker (formerly the Trigger.dev jobs).
+  worker: [
     'SUPABASE_URL',
     'SUPABASE_SERVICE_ROLE_KEY',
     'INTEGRATION_ENCRYPTION_KEY',
@@ -44,8 +46,6 @@ const runtimeTargets = {
     'TIGRIS_BUCKET',
     'TIGRIS_ACCESS_KEY_ID',
     'TIGRIS_SECRET_ACCESS_KEY',
-    'TRIGGER_SECRET_KEY',
-    'TRIGGER_PROJECT_REF',
     'PUBLIC_EDGE_FUNCTION_BASE_URL',
     'AI_VOICE_GATEWAY_URL',
     'AI_VOICE_GATEWAY_TOKEN',
@@ -54,12 +54,7 @@ const runtimeTargets = {
     'GROQ_API_KEY',
     'SARVAM_API_KEY',
   ],
-  deployment: [
-    'SUPABASE_ACCESS_TOKEN',
-    'SUPABASE_DB_PASSWORD',
-    'SUPABASE_PROJECT_ID',
-    'TRIGGER_ACCESS_TOKEN',
-  ],
+  deployment: ['SUPABASE_ACCESS_TOKEN', 'SUPABASE_DB_PASSWORD', 'SUPABASE_PROJECT_ID'],
 };
 
 const exampleOnlyNames = ['NEXT_PUBLIC_ENABLE_LOCAL_PREVIEW', 'DEMO_ROLE_LOGIN_ENABLED'];
@@ -74,10 +69,8 @@ const optionalRuntimeNames = [
   'AI_AGENT_SERVICE_SECRET',
   'PROVIDER_EVENT_BATCH_SIZE',
   'PROVIDER_EVENT_CONCURRENCY',
-  'UPSTASH_REDIS_REST_URL',
-  'UPSTASH_REDIS_REST_TOKEN',
-  'UPSTASH_REDIS_CACHE_PREFIX',
-  'UPSTASH_REDIS_ENABLED',
+  // Built-in voice calling in the web app (`on` where the voice server runs).
+  'NEXT_PUBLIC_VOICE_CALLING',
   'GROQ_ANALYSIS_MODEL',
   'SARVAM_STT_MODEL',
   'DEMO_ALLOW_REMOTE_SEED',
@@ -86,7 +79,7 @@ const optionalRuntimeNames = [
   'DEMO_ROLE_LOGIN_ENABLED',
 ];
 const documentedRuntimeNames = new Set([
-  ...['web', 'mobile', 'edge', 'trigger'].flatMap((name) => runtimeTargets[name]),
+  ...['web', 'mobile', 'api', 'worker'].flatMap((name) => runtimeTargets[name]),
   ...exampleOnlyNames,
   ...optionalRuntimeNames,
 ]);
@@ -98,8 +91,6 @@ const safeExampleDefaults = new Set([
   'MAX_RECORDING_BYTES',
   'PROVIDER_EVENT_BATCH_SIZE',
   'PROVIDER_EVENT_CONCURRENCY',
-  'UPSTASH_REDIS_CACHE_PREFIX',
-  'UPSTASH_REDIS_ENABLED',
   'DEMO_ALLOW_REMOTE_SEED',
   'DEMO_ROLE_LOGIN_ENABLED',
 ]);
@@ -186,7 +177,7 @@ function loadRuntimeEnvironment(mode, explicitFile, target) {
 
 function requiredNamesFor(target) {
   if (target !== 'all') return [...runtimeTargets[target]];
-  return [...new Set(['web', 'mobile', 'edge', 'trigger'].flatMap((name) => runtimeTargets[name]))];
+  return [...new Set(['web', 'mobile', 'api', 'worker'].flatMap((name) => runtimeTargets[name]))];
 }
 
 function isSensitiveName(name) {
@@ -377,23 +368,6 @@ function validateRuntime(target, mode, values) {
 
   if (requiredSet.has('INTEGRATION_ENCRYPTION_KEY')) {
     validateEncryptionKey(values.INTEGRATION_ENCRYPTION_KEY, errors);
-  }
-  if (target === 'edge' || target === 'all') {
-    if (!['true', 'false'].includes(values.UPSTASH_REDIS_ENABLED ?? '')) {
-      errors.push('UPSTASH_REDIS_ENABLED: expected true or false');
-    }
-    if (values.UPSTASH_REDIS_ENABLED === 'true') {
-      for (const name of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) {
-        if (!values[name]?.trim()) errors.push(`${name}: required when UPSTASH_REDIS_ENABLED=true`);
-      }
-      validateUrl('UPSTASH_REDIS_REST_URL', values, mode, errors);
-    }
-    if (
-      values.UPSTASH_REDIS_CACHE_PREFIX &&
-      !/^[a-z0-9][a-z0-9:_-]{0,63}$/i.test(values.UPSTASH_REDIS_CACHE_PREFIX)
-    ) {
-      errors.push('UPSTASH_REDIS_CACHE_PREFIX: expected a short Redis-safe namespace');
-    }
   }
   if (requiredSet.has('IVR_RECORDING_ALLOWED_HOSTS')) {
     validateAllowedHosts(values.IVR_RECORDING_ALLOWED_HOSTS, errors);

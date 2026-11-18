@@ -529,11 +529,10 @@ Operational records are linked through customer ID, booking ID, department case 
 
 ### Core platform services
 
-- **Supabase:** PostgreSQL database, Auth, TOTP MFA, Row Level Security, realtime updates, transactional RPCs and focused Edge Functions.
+- **PostgreSQL + Rust `crm-api`:** the database with Row Level Security and transactional RPCs, served by our own Rust API for sign-in with TOTP MFA, live updates and the server functions.
 - **Tigris Data:** Private S3-compatible object storage for call recordings, documents, photos, signatures, generated reports and AI files. Access uses short-lived server-authorized URLs.
-- **Brevo:** Transactional email, invites, reports-ready messages, notices and Supabase Auth custom SMTP where supported.
-- **Trigger.dev:** Long-running and scheduled jobs, retries, report export, provider event dispatch, recording ingestion, AI processing, retention purge and support-session expiry.
-- **Upstash Redis (optional):** Server/Edge cache when explicitly configured; it is disabled by default.
+- **Brevo:** Transactional email, invites, password resets, reports-ready messages and notices.
+- **Rust `crm-worker`:** Long-running and scheduled jobs, retries, report export, provider event dispatch, recording ingestion, AI processing, retention purge and support-session expiry. The queue lives in PostgreSQL.
 
 ### Lead, communication and business providers
 
@@ -541,7 +540,7 @@ Operational records are linked through customer ID, booking ID, department case 
 - **Google Ads:** OAuth, customer/campaign/lead-form discovery, branch mapping and lead-form ingestion.
 - **Google Business Profile:** OAuth connection testing and business-location integration path; actual connected locations map to CRM branches.
 - **WhatsApp Business Platform / Cloud API:** Inbound/outbound tracked conversations, delivery status and template/window-aware sending. Personal WhatsApp is not synchronized.
-- **TeleCMI Voice / IVR:** Server-side connection, outbound call start, authenticated webhook processing, HTTP IVR/team/parallel-agent routing, call metadata and recording ingestion.
+- **Own voice server (Plivo + Sarvam):** Staff click-to-call, keypad IVR, incoming-call offers and AI agent calls, with signed call reports, transcripts and recording ingestion.
 - **Generic provider webhook boundary:** Accepts validated provider events through tenant-isolated, idempotent workflows.
 
 ### AI providers
@@ -565,7 +564,7 @@ Operational records are linked through customer ID, booking ID, department case 
 - Users can replace credentials but cannot reveal existing plaintext secrets.
 - Webhooks validate signatures/tokens, tenant connection, payload and idempotency.
 - Provider API versions and scopes stay configurable in adapters and must be verified against current official documentation before release.
-- Large work returns quickly from an Edge Function and continues in Trigger.dev.
+- Large work returns quickly from the API and continues in crm-worker.
 - Provider recording URLs are temporary inputs; final recordings are copied into private Tigris storage.
 
 ## 11. Background jobs

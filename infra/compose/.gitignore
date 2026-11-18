@@ -1,0 +1,6 @@
+local.env
+stress.env
+prod.env
+secrets/
+monitoring/alertmanager.yml
+monitoring/targets/*.json

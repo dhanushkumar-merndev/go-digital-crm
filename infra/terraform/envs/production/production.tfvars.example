@@ -1,0 +1,21 @@
+# Copy to production.tfvars (gitignored). No secrets belong here.
+domain          = "crm.example.com"
+dns_zone        = "" # "example.com" if the domain's DNS is at Hostinger
+admin_cidrs     = ["203.0.113.7/32"]
+ssh_public_keys = ["ssh-ed25519 AAAA... ops@laptop"]
+
+# Look these up first; they are not guessed here:
+#   images:   Contabo API GET /v1/compute/images (Ubuntu 24.04)
+#   products: Contabo product list with IDs (the 8 vCPU / 24 GB NVMe plan)
+contabo_image_id = ""
+main_product_id  = ""
+
+# Scale on command: 0 = one server runs everything. 2 = two extra app servers.
+app_node_count = 0
+app_product_id = ""
+
+# Hostinger standby, switched on later.
+standby_enabled        = false
+standby_plan           = "" # e.g. the KVM 2 plan ID
+standby_data_center_id = 0  # hostinger_vps_data_centers (Mumbai)
+standby_template_id    = 0  # hostinger_vps_templates (Ubuntu 24.04)

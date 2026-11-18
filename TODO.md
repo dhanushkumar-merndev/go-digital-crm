@@ -1,37 +1,45 @@
-# TODO
+# TODO: Rust backend on VPS (branch `vps-self-hosted`)
 
-## In progress (2026-10-18)
+Updated 2026-11-18. Everything not listed here is built and checked. The client summary
+is `~/Downloads/GDM-CRM-Progress-Report.pdf`; capacity numbers are in
+`stress-results/2026-11-18-capacity.md`.
 
-- [ ] **UI redesign for every role except Telecaller and Sales Consultant.** Shared pieces landed (uncommitted): `MetricCard`, `SectionCard`, `KpiGrid` now renders the metric tile with label-based fallback icons; `variant="classic"` / `kpiVariantForRole` keeps the old tile wherever Sales Consultant or Telecaller can reach a page. Done: generic `TenantDashboard` (all non-sales dashboards incl. Team Manager and ops desks), Team Performance, Owner AI pages, Lead & Assignment Settings, Business Owners, Reports / Backup & Data, `TenantDashboardSkeleton`.
-  - [ ] Sales Manager Sales Teams and Showroom Targets return `SHOWROOM_TEAM_BRANCH_REQUIRED` / `SHOWROOM_TARGET_BRANCH_REQUIRED`: the demo Sales Manager has multi-branch scope and both pages need exactly one branch (needs a branch selector, or single-branch demo scope).
-  - [ ] Super Admin Reports returns `REPORT_VIEW_PERMISSION_REQUIRED`: it renders the tenant `ReportExportWorkspace`, which a platform role cannot read.
-  - [ ] Sales Manager / GM sidebar `users` item is capability-gated but `CrmShell` never gets `navigationAccess`, so it never shows and its URL renders "Live workspace unavailable".
-  - [ ] Remaining visual pass: admin/platform list workspaces still use plain `Card` headers instead of `SectionCard`.
-- [ ] **Reviews for Telecaller / Sales Consultant** (user request 2026-10-18). Built, uncommitted: migration `202610182000_lead_review_requests.sql`, Edge Function `public-review-rephrase`, Reviews page + "Ask for a review" on My Leads, review step on `/feedback/[token]` (keywords, AI rephrase, copy + open Google). Any lead can be asked, including new leads with no customer (low rating then audited + shown on Reviews instead of a care case). pglite test `lead-review-requests.test.ts` (6) passes; dry-run on the live schema as demo SC and Telecaller in a rolled-back transaction passed.
-  - [x] Applied and recorded 2026-10-19 (dry run first, one transaction per migration): `202610171757`, `202610182000`, `202610182100`. Repo and live ledger now match (380/380). Reviews RPC answers for Telecaller and Sales Consultant.
-  - [ ] Deploy the `public-review-rephrase` Edge Function (no Supabase CLI or management token here; the Supabase connector was refused for this project).
-  - [ ] Demo config: the demo branch has no Google review URL and the demo org no OpenRouter text model, so the form shows a thank-you instead of opening Google, and hides the AI button.
-  - [ ] Next: a manager view (Team Manager / Sales Manager) of requests per person.
-- [ ] **Mobile call-recording sync** (migration `202610182200`, applied). Verified 2026-10-19 on the Android emulator as the demo Telecaller: recorder folder grant, Google Phone / Xiaomi / OnePlus / "incoming_" names filed on the right lead, unknown number kept as a call with no lead, byte-identical copy deduplicated by SHA-256 (no second call), `.amr` shown as unsupported, name-only file asks for the number, sync on app open. Fixed during the run: Android labels `.m4a` as `audio/mpeg` (now stored as `audio/mp4`), Recordings screen did not redraw after a sync it did not start, number sheet hidden under the keyboard and kept a stale draft, fifth quick action clipped on Telecaller home.
-  - [ ] Mobile start screen never checks for a saved session: every launcher open shows sign-in although the session is still stored (deep links open signed in). Pre-existing in `mobile/app/index.tsx`.
-  - [ ] Mobile bottom tabs set no `tabBarIcon`, so each tab shows an empty box glyph.
-- [ ] **Lead flow QA 2026-10-19, web + mobile.** Web e2e (headed, nested display): run 1 failed stage 1 (`record_telecaller_lead_contact` 57014 after 11.8 s), run 2 passed 17/19 and failed stage 18 (lead list hung past the 10 s client timeout twice). Same RPCs replayed solo: contact 0.5 s, lead list 0.16–0.26 s, so both failures were demo-DB stall windows (in `pg_stat_statements` even trivial statements peak at 6–8 s), not query shape.
-  - [x] Mobile My Leads and Follow-ups timed out on every load (8 s, 57014) for Telecaller and Sales Consultant: they read `leads` / `followups` directly, so RLS ran `has_permission` + `can_access_*` on every row of the organization (plus an exact count). Now they use the web's scoped RPCs (`get_lead_workspace_page_v2`, `get_followup_workspace_filtered_page`, `get_task_workspace_page`, `get_appointment_workspace_page`): 0.12–0.77 s. Follow-ups / Tasks / Appointments gained the PRD tabs and show the customer name. Verified on the emulator.
-  - [x] Mobile lead detail: Call now records the contact (`record_telecaller_lead_contact` / `record_sales_lead_contact`, as the web does), and Telecallers get Transfer: link the customer (`possible_customer_matches` + `resolve_lead_customer`, never auto-merged), choose the consultant (`get_sales_handoff_candidates`), hand off; an open follow-up is completed with Transfer to Sales in the same transaction. Verified on the emulator New → Contacted → linked → Transferred to Sales.
-  - [x] Mobile timeline showed raw activity codes (`FOLLOWUP_SCHEDULED`); now readable.
-  - [x] Rerun 2026-10-19 on the emulator, both roles: Telecaller New → Contacted → customer created and linked → Transferred to Sales; Sales Consultant sees it first in My Leads → Call (`SALES_CONTACTED`) → follow-up → test drive. Fixed: mobile Test drive called `create_appointment` with type `Test Drive`, which the live function no longer accepts (`INVALID_APPOINTMENT_TYPE`); it now uses `create_test_drive` with a vehicle picker (`get_test_drive_vehicle_options`) and registration, like the web. A failed `get_access_context` read no longer leaves the role empty, which made Call skip the contact silently.
-  - [x] Web e2e 2026-10-19 on port 3000: 19/19 passed (headed, 10.4 min), Telecaller through delivery. The bucket CORS allows `localhost:3000` only, so a run on any other port fails the Finance proof upload (preflight 403). Fixed on the way: a lead-list read that timed out in the browser showed "Leads are not available yet … migration needs attention"; a transient failure now reads "Leads are taking longer than usual" with Try again, and the e2e retries that state once like a `57014`.
-  - [ ] Mobile has no status or temperature action yet (PRD §38).
-  - [ ] Mobile stage badges are all blue; AGENTS.md 9.8 gives each stage its own colour.
-  - [ ] Demo DB stalls: Postgres-side data rules out query shape (app RPCs are fast solo, cache hit 99.97%, no app RPC spills meaningfully). The instance is the smallest tier (224 MB shared_buffers, 60 connections, 101 GB lifetime temp spill), and the per-minute `run_event_drip_matches` is the largest consumer (≈3,900 s since 2026-09-29, max 7.8 s). Next: check Supabase dashboard → Reports → Database for CPU and Disk IO budget during the stall windows; upgrade compute if the budget is exhausted.
-- [ ] **Call transcription on Sarvam + Groq, billed in AI credits** (product decision 2026-10-19). Built, uncommitted: migration `202610192000_sarvam_call_transcription.sql` (pricing row ₹45/h × 1.30 at ₹1/credit, `WAITING_PROVIDER` poll state that does not spend attempts, hold → settle on real length, refunds on failure), `trigger/providers/sarvam-stt.ts` + `groq-text.ts`, worker rewrite, web + mobile "Show original" transcript toggle and credit estimate. 2239/2239 API tests pass; migration verified on the live schema in a rolled-back transaction (prices, claim/defer/fail, refund).
-  - [ ] Apply the migration to the shared DB (needs go-ahead).
-  - [ ] Live run: needs `SARVAM_API_KEY` (not in `.env`); then transcribe one real Tamil/Hindi recording end to end.
-  - [ ] Free tier check (2026-10-28): we are on Sarvam's free Starter plan. The worker sends the whole recording as one batch job (`speech-to-text/job/v1`, up to 2 h per file); it does **not** cut audio into 28-second pieces. Sarvam's docs list batch on every plan. Only the sync REST endpoint stops at 30 s. On the first live run, confirm the free key can create a batch job (Dashboard → Rate Limits). Only if it is refused: add a free-tier fallback that splits the audio into ≤28 s chunks for the REST endpoint and joins the text. That fallback loses speaker separation across chunks, so remove it once the plan is upgraded.
-  - [ ] Trigger.dev env: `SARVAM_API_KEY`, `SARVAM_STT_MODEL`, `GROQ_API_KEY`, `GROQ_ANALYSIS_MODEL=openai/gpt-oss-120b`. The old `qwen/qwen3.6-27b` no longer exists on Groq; check the Supabase secret used by `sales-consultant-ai-summary` too. Trigger.dev deploy is still blocked on the CLI account.
-- [ ] **API latency.** Measured (quiet demo project, `scripts/benchmark-production-read-flow.mjs --repeats=7`): most reads 65–540 ms median; Sales Manager Leads median 1.4 s / p95 6.8 s. Server-side profiling in rolled-back transactions shows the RPCs themselves are fast once data pages are cached (records 40–90 ms, KPIs 180–250 ms); spikes are cold disk reads and connection-pool waits on the shared project, not query shape. GM Sales benchmark rows fail 42501 because GM requires TOTP (AAL2) — expected.
-  - [x] Manager Appointments / Test Drives 57014: `202610182100` applied 2026-10-19. Live: Team Manager and Sales Manager pages 0.15–0.4 s warm (1.5 s first call), previously 8 s timeouts.
-  - [ ] Next candidates: cache the `profile-avatar-url` presign across full reloads (0.9–1.4 s Edge call per hard load); consider a larger compute tier or pool size for the demo project if the p95 spikes matter there.
+## Needs something from the owner
 
-- [ ] Confirm delivery of the verification SMS using MSG91 SMS Logs or the recipient's confirmation. API acceptance alone is not a delivery receipt.
-- [ ] Finish the MSG91 no-email enquiry thank-you SMS campaigns once matching approved templates are available. The fetched template is visit feedback, so do not attach it to enquiry thank-you campaigns. The named-source and Other SMS fallback campaigns are currently drafts.
+- [ ] **Spare phone number** for the personal WhatsApp QR scan (link, send, receive,
+      reconnect on a real phone). About 15 minutes once the number is available.
+- [ ] **Go-live inputs**: servers (Contabo main server; the size comes from the capacity
+      report, 8 vCPU / 16–32 GB recommended), real provider keys in `prod.env`, the domain
+      and DNS access, and a production backup bucket plus `BACKUP_ENCRYPTION_KEY`.
+- [ ] **When to commit** the branch. Nothing is committed yet.
+
+## Left to run (no owner input needed)
+
+- [ ] **Voice + CRM together.** Voice alone is done (100 calls on 2 cores, reply p95
+      1.26 s, no stutter: `stress-results/2026-11-18-voice-alone/`). Still to run: the CRM
+      8-core stress at 800 users with 100 and 200 calls on top. The last attempt stopped on
+      a Docker build-cache race (two images unpacking the same crate at once); build the
+      images one at a time first, then run it again.
+- [ ] Remove the throwaway test objects from the `gdm-dev` bucket (the report CSV and the
+      test recording) after any further checks.
+
+## Go-live steps (once the inputs above arrive)
+
+1. `terraform apply` for the main server; run `deploy.sh --init-db` on staging and rehearse
+   with a production dump (TOTP login, password login, connector secrets decrypt).
+2. Ship a mobile build pointing at the new address.
+3. Outside calling hours: freeze writes on hosted, take the final dump, restore it.
+4. Re-register webhook and callback URLs with Meta, Plivo, the portals and Google.
+5. Switch DNS; watch logs, jobs, calls and the Grafana capacity dashboard.
+6. Keep hosted `main` untouched for two weeks as the rollback, then retire it.
+7. After go-live, real checks on the server: one AI call, one click-to-call, one incoming
+   IVR call, the Android incoming-call screen on a real phone, outside port scan (only 80
+   and 443 open), kill-each-service test, recovery drill from backup.
+
+## Known issues found during testing (not blockers)
+
+- Round-robin assignment locks the `teams` row `FOR UPDATE`, which blocks lead inserts
+  under heavy load. Fix: `FOR NO KEY UPDATE` (not applied yet).
+- In the production snapshot the 4 royal telecallers are `ACCOUNT_LOCKED`, and telecallers
+  lack `appointment.view` (their Appointments page returns 403).
+- `get_lead_workspace_page_v2` slows as one user's lead count grows.

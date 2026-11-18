@@ -11,6 +11,9 @@ import {
 import { isLocalPreviewMode } from '@/lib/runtime/runtime-mode';
 import { SessionExpiryGuard } from '@/features/auth/session-expiry-guard';
 import { LiveCallBar } from '@/features/calls/live-call-bar';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
+import { VoiceDeskBar } from '@/features/calling/voice-desk-bar';
+import { VoiceDeskProvider } from '@/features/calling/voice-desk-provider';
 import { AppHeader } from './app-header';
 import { AppSidebar } from './app-sidebar';
 
@@ -35,7 +38,10 @@ export function CrmShell({
 }) {
   const previewMode = isLocalPreviewMode();
   const access = navigationAccess ?? navigationAccessFor(session);
-  return (
+  // The built-in voice server's desk: only the people who take and make calls.
+  const desk =
+    voiceCallingEnabled && !previewMode && (role === 'telecaller' || role === 'sales-consultant');
+  const page = (
     <WorkspaceSessionProvider session={session}>
       <SessionExpiryGuard />
       {/* Follows a dealership call wherever the user navigates, so leaving the
@@ -54,5 +60,13 @@ export function CrmShell({
         </main>
       </div>
     </WorkspaceSessionProvider>
+  );
+  return desk ? (
+    <VoiceDeskProvider>
+      {page}
+      <VoiceDeskBar />
+    </VoiceDeskProvider>
+  ) : (
+    page
   );
 }
