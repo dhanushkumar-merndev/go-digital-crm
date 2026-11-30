@@ -60,3 +60,13 @@ export function notificationDetailHref(
   if (resourceType === 'customer') return customerDetailHref(role, resourceId);
   return null;
 }
+
+const PUSH_OPEN_PATTERN =
+  /^(lead|customer|followup):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** A browser push opens `/?open=lead:<uuid>` (crm-worker tasks/push.rs); this is where it lands. */
+export function pushOpenHref(role: string, open: string | null) {
+  const match = open ? PUSH_OPEN_PATTERN.exec(open) : null;
+  if (!match) return null;
+  return notificationDetailHref(role, match[1].toLowerCase(), match[2].toLowerCase());
+}

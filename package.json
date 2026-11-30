@@ -65,6 +65,7 @@
     "clsx": "latest",
     "date-fns": "latest",
     "echarts": "latest",
+    "firebase": "13.4.0",
     "idb-keyval": "latest",
     "lottie-react": "^2.4.1",
     "lucide-react": "latest",

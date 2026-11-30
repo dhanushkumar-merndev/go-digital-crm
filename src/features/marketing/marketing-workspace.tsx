@@ -69,6 +69,7 @@ import {
 import { SocialContentCalendar } from './social-content-calendar';
 import { SocialPostDraftAction } from './social-post-draft-dialog';
 import { canPublishSocialPost, SocialPublishAction } from './social-publish-dialog';
+import { SocialPostEngagement, SocialPostMetricsProvider } from './social-post-metrics';
 import {
   marketingInitialView,
   marketingLabel,
@@ -436,6 +437,16 @@ function postColumns(canManage: boolean): ColumnDef<MarketingRecord>[] {
       },
     },
     {
+      id: 'engagement',
+      header: 'Engagement',
+      cell: ({ row }) =>
+        post(row.original).status === 'PUBLISHED' ? (
+          <SocialPostEngagement postId={post(row.original).id} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
       id: 'updated',
       header: 'Updated',
       cell: ({ row }) => formatDate(post(row.original).updated_at),
@@ -487,105 +498,121 @@ function MarketingTable({
     manualPagination: true,
     rowCount: result.total,
   });
+  const publishedIds = useMemo(
+    () =>
+      result.view === 'SOCIAL_POSTS'
+        ? rows.flatMap((row) => {
+            const record = row as MarketingPostRecord;
+            return record.status === 'PUBLISHED' ? [record.id] : [];
+          })
+        : [],
+    [result.view, rows],
+  );
   return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1 lg:max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              value={query.search}
-              maxLength={160}
-              onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              placeholder="Source, campaign, platform or post"
+    <SocialPostMetricsProvider organizationId={result.organization_id} postIds={publishedIds}>
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="border-b p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="relative min-w-0 flex-1 lg:max-w-sm">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                value={query.search}
+                maxLength={160}
+                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+                placeholder="Source, campaign, platform or post"
+              />
+            </div>
+            <Select
+              value={query.sort}
+              onValueChange={(value) =>
+                onQueryChange({ sort: value as MarketingQuery['sort'], page: 1 })
+              }
+            >
+              <SelectTrigger className="lg:w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {marketingSorts.map((sort) => (
+                  <SelectItem key={sort} value={sort}>
+                    {sortLabel(sort)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={String(query.pageSize)}
+              onValueChange={(value) =>
+                onQueryChange({ pageSize: Number(value) as MarketingQuery['pageSize'], page: 1 })
+              }
+            >
+              <SelectTrigger className="lg:w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {marketingPageSizes.map((size) => (
+                  <SelectItem key={size} value={String(size)}>
+                    {size} rows
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <MarketingDateRange
+              query={query}
+              onQueryChange={onQueryChange}
+              className="lg:ml-auto"
             />
           </div>
-          <Select
-            value={query.sort}
-            onValueChange={(value) =>
-              onQueryChange({ sort: value as MarketingQuery['sort'], page: 1 })
-            }
-          >
-            <SelectTrigger className="lg:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {marketingSorts.map((sort) => (
-                <SelectItem key={sort} value={sort}>
-                  {sortLabel(sort)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={String(query.pageSize)}
-            onValueChange={(value) =>
-              onQueryChange({ pageSize: Number(value) as MarketingQuery['pageSize'], page: 1 })
-            }
-          >
-            <SelectTrigger className="lg:w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {marketingPageSizes.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size} rows
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <MarketingDateRange query={query} onQueryChange={onQueryChange} className="lg:ml-auto" />
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className={`overflow-x-auto transition-opacity ${fetching ? 'opacity-60' : ''}`}>
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="whitespace-nowrap">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className="whitespace-nowrap">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className={`overflow-x-auto transition-opacity ${fetching ? 'opacity-60' : ''}`}>
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="whitespace-nowrap">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
                     ))}
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-40 text-center">
-                    <p className="font-medium">No matching marketing records</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Adjust this page’s search, sort or date range.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={result.total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => (
+                    <TableRow key={row.id}>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id} className="whitespace-nowrap">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-40 text-center">
+                      <p className="font-medium">No matching marketing records</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Adjust this page’s search, sort or date range.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={result.total}
+            onPageChange={(page) => onQueryChange({ page })}
+          />
+        </CardContent>
+      </Card>
+    </SocialPostMetricsProvider>
   );
 }
 

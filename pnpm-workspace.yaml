@@ -8,6 +8,7 @@ overrides:
   ws: 8.21.0
 
 allowBuilds:
+  '@firebase/util': false
   '@whiskeysockets/baileys': set this to true or false
   protobufjs: false
   unrs-resolver: true

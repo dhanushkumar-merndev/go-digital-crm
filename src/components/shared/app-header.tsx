@@ -21,7 +21,7 @@ import {
   UserRoundPlus,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { roleHasNavigationSlug, roleNavigation } from '@/config/navigation';
 import type { RoleKey } from '@/config/navigation/types';
@@ -69,6 +69,7 @@ import { FollowupReminderManager } from '@/features/notifications/followup-remin
 import { NotificationCenterSheet } from '@/features/notifications/notification-center-sheet';
 import { notificationVisual } from '@/features/notifications/notification-item-ui';
 import { notificationDetailHref } from '@/lib/navigation/record-links';
+import { disableWebPush, refreshWebPush } from '@/features/notifications/web-push';
 
 function getInitials(value: string) {
   const initials = value
@@ -196,6 +197,12 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
     timeZone: 'Asia/Kolkata',
   }).format(new Date());
 
+  // A rotated FCM token keeps working only if it is registered again; never prompts.
+  const pushUserId = previewMode ? null : (workspaceSession?.userId ?? null);
+  useEffect(() => {
+    if (pushUserId) void refreshWebPush(pushUserId).catch(() => undefined);
+  }, [pushUserId]);
+
   async function signOut() {
     setMenuError(undefined);
     if (!hasSupabaseConfig()) {
@@ -205,6 +212,12 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
     setSigningOut(true);
     try {
       queryClient.clear();
+      // The next person on this browser must not get this user's alerts. Bounded so a
+      // slow network never blocks signing out.
+      await Promise.race([
+        disableWebPush().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
       const { error } = await createClient().auth.signOut();
       if (error) throw error;
       router.replace('/login');

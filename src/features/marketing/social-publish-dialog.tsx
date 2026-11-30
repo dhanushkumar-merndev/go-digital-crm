@@ -29,7 +29,14 @@ import {
   requestSocialPostPublish,
 } from './social-publish-api';
 
-const publishablePlatforms = new Set(['FACEBOOK', 'INSTAGRAM', 'LINKEDIN', 'YOUTUBE', 'X']);
+const publishablePlatforms = new Set([
+  'FACEBOOK',
+  'INSTAGRAM',
+  'LINKEDIN',
+  'YOUTUBE',
+  'X',
+  'GOOGLE_BUSINESS_PROFILE',
+]);
 const publishableStatuses = new Set(['DRAFT', 'SCHEDULED', 'FAILED']);
 const noMedia = 'none';
 

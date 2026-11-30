@@ -55,9 +55,11 @@ export function getSocialPublishErrorMessage(error: unknown) {
   if (message.includes('SOCIAL_VIDEO_NOT_SUPPORTED'))
     return 'Only YouTube posts can carry a video. Pick an image or no media.';
   if (message.includes('SOCIAL_TEXT_TOO_LONG'))
-    return 'X posts can be at most 280 characters. Shorten the post first.';
+    return 'Too long for this channel: X allows 280 characters, Google Business Profile 1,500. Shorten the post first.';
+  if (message.includes('SOCIAL_GBP_LOCATION_NOT_MAPPED'))
+    return "Map this post's branch to a Business Profile location in Integrations first. A post without a branch needs exactly one mapped location.";
   if (message.includes('SOCIAL_PLATFORM_NOT_PUBLISHABLE'))
-    return 'Facebook, Instagram, LinkedIn, YouTube and X posts can be published from here.';
+    return 'Facebook, Instagram, LinkedIn, YouTube, X and Google Business Profile posts can be published from here.';
   if (message.includes('SOCIAL_CONNECTION_NOT_AVAILABLE'))
     return 'Connect an account for this channel under Integrations before publishing.';
   if (message.includes('SOCIAL_ASSET_NOT_FOUND'))

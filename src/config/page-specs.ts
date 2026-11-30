@@ -664,6 +664,8 @@ const descriptionOverrides: Partial<Record<string, string>> = {
     'Ratings customers left on the feedback form, and who has been invited to review on Google.',
   'competitor-compare':
     'Compare our models with competitor models on price, specification and features.',
+  'vehicle-catalog':
+    'Verified vehicles with variants, specifications, colours and photos, shared across dealerships.',
   'competitor-catalog': 'Maintain the competitor brands and models your teams compare against.',
   escalations: 'Customer and sales issues that need a manager decision, with their SLA.',
   'crm-configuration':

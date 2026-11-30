@@ -52,6 +52,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
             tasks::support_session_expiry(ctx).boxed(),
         ),
         ("report_export", super::report::run(ctx, deps).boxed()),
+        ("web_push", super::push::run(ctx, deps).boxed()),
     ];
     let (names, futures): (Vec<&str>, Vec<_>) = steps.into_iter().unzip();
     let outcomes = futures::future::join_all(futures).await;

@@ -176,6 +176,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Targets & Approval Rules', 'targets-approval-rules', 'Goal'],
         ['CRM Configuration', 'crm-configuration', 'Settings2'],
         ['Custom Fields', 'custom-fields', 'Rows3'],
+        ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
       ]),
       ...group('Competitors', 'GitCompareArrows', [
         ['Competitor Catalog', 'competitor-catalog', 'GitCompareArrows'],
@@ -210,6 +211,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ]),
       ...group('Configuration', 'Settings2', [
         ['Master Data', 'master-data', 'Database'],
+        ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
         ['Templates', 'templates', 'PanelsTopLeft'],
         ['Automation Rules', 'automation-rules', 'Workflow'],
         ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
@@ -272,6 +274,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Integrations & Providers', 'integrations-providers', 'Cable'],
         ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Support Sessions', 'support-sessions', 'LifeBuoy'],
+        ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
         ['Platform Health', 'platform-health', 'Activity'],
       ]),
       ...group('Governance', 'LockKeyhole', [

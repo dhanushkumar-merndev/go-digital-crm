@@ -15,6 +15,7 @@ import { ApprovalRulesCard } from '@/features/administration/approval-rules-card
 import { TenantTargetConfigurationWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
 import { CompanyComplianceWorkspace } from '@/features/administration/company-compliance-workspace';
 import { CompetitorCatalogWorkspace } from '@/features/administration/competitor-catalog-workspace';
+import { VehicleCatalogWorkspace } from '@/features/administration/vehicle-catalog-workspace';
 import { SystemHealthWorkspace } from '@/features/administration/system-health-workspace';
 import { TemplateWorkspace } from '@/features/administration/template-workspace';
 import { NotificationWorkspace } from '@/features/notifications/notification-workspace';
@@ -191,6 +192,14 @@ export default async function RolePage({ params }: Props) {
     return <DealershipWorkspace spec={spec} view="OWNERS" />;
   if (role === 'super-admin' && slug[0] === 'onboarding-reviews' && !isLocalPreviewMode())
     return <OnboardingReviewWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'vehicle-catalog' && !isLocalPreviewMode())
+    return <VehicleCatalogWorkspace spec={spec} preset="PLATFORM" />;
+  if (
+    (role === 'client-admin' || role === 'system-administrator') &&
+    slug[0] === 'vehicle-catalog' &&
+    !isLocalPreviewMode()
+  )
+    return <VehicleCatalogWorkspace spec={spec} preset="DEALERSHIP" />;
   if (role === 'super-admin' && slug[0] === 'backups' && !isLocalPreviewMode())
     return <BackupWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'data-retention' && !isLocalPreviewMode())

@@ -7,6 +7,7 @@ use platform::config::optional;
 use platform::crypto::{CryptoError, SecretCipher};
 use platform::s3::{Presigner, S3Config};
 use serde::de::DeserializeOwned;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use jobs::JobCtx;
@@ -29,6 +30,10 @@ pub struct Deps {
     /// LinkedIn, X and YouTube API bases; the env overrides point stress runs at the fakes.
     pub social: integrations::social::Endpoints,
     pub linkedin_api_version: Option<String>,
+    /// Firebase Cloud Messaging; `None` turns browser push off.
+    pub fcm: Option<Arc<integrations::fcm::Fcm>>,
+    /// The CRM's public origin; a push opens `{app_base_url}/?open=...`.
+    pub app_base_url: Option<String>,
 }
 
 impl Deps {
@@ -60,6 +65,9 @@ impl Deps {
             digitaladd_base_url: integrations::digitaladd::base_url_from_env(),
             social: integrations::social::Endpoints::from_env(),
             linkedin_api_version: optional("LINKEDIN_API_VERSION"),
+            fcm: integrations::fcm::Fcm::from_env().map(Arc::new),
+            app_base_url: optional("APP_BASE_URL")
+                .map(|url| url.trim().trim_end_matches('/').to_owned()),
         })
     }
 

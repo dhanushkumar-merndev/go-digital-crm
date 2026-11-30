@@ -865,12 +865,95 @@ async fn publish_social(
     }
 }
 
+/// The Business Profile location a post goes to: the mapping for its branch, else the
+/// only mapped location (the publish request already refused anything else).
+async fn gbp_location(
+    ctx: &JobCtx,
+    post_id: Uuid,
+    account: Uuid,
+) -> Result<(String, String), Failure> {
+    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "with locations as ( \
+           select mapping_row.mapping_metadata ->> 'parent_id' as account_name, \
+             mapping_row.external_resource_id as location_name, post_row.branch_id \
+           from public.social_posts post_row \
+           join public.integration_branch_mappings mapping_row \
+             on mapping_row.organization_id = post_row.organization_id \
+             and mapping_row.connected_account_id = $2 \
+             and mapping_row.external_resource_type = 'GBP_LOCATION' \
+             and mapping_row.deleted_at is null \
+           where post_row.id = $1 \
+             and (post_row.branch_id is null or mapping_row.branch_id = post_row.branch_id) \
+         ) \
+         select account_name, location_name from locations \
+         where (select count(distinct location_name) from locations) = 1 \
+           or branch_id is not null \
+         order by location_name limit 1",
+    )
+    .bind(post_id)
+    .bind(account)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| error.to_string())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    match row {
+        Some((Some(account_name), Some(location_name))) => Ok((account_name, location_name)),
+        _ => Err("SOCIAL_GBP_LOCATION_NOT_MAPPED".to_owned()),
+    }
+}
+
+/// Google Business Profile: one STANDARD local post; Google fetches the photo from a
+/// 15-minute signed URL.
+async fn publish_gbp(
+    ctx: &JobCtx,
+    deps: &Deps,
+    post: &SocialRow,
+    account: Uuid,
+) -> Result<String, Failure> {
+    let credential = fresh_credential(
+        ctx,
+        deps,
+        integrations::oauth::Provider::GoogleBusinessProfile,
+        account,
+        post.organization_id,
+    )
+    .await?;
+    let token = credential
+        .get("access_token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| "SOCIAL_RECONNECT_REQUIRED".to_owned())?;
+    let (account_name, location_name) = gbp_location(ctx, post.id, account).await?;
+    let photo = match post
+        .media_object_file_ids
+        .as_deref()
+        .and_then(<[Uuid]>::first)
+    {
+        Some(id) => Some(signed_media_url(ctx, deps, post.organization_id, *id).await?),
+        None => None,
+    };
+    integrations::social::gbp_local_post(
+        &ctx.http,
+        &deps.social,
+        token,
+        &account_name,
+        &location_name,
+        &post.content,
+        photo.as_deref(),
+    )
+    .await
+}
+
 async fn publish(ctx: &JobCtx, deps: &Deps, post: &SocialRow) -> Result<String, Failure> {
     let account = post
         .connected_account_id
         .ok_or_else(|| "SOCIAL_CONNECTION_NOT_AVAILABLE".to_owned())?;
     if matches!(post.platform.as_str(), "LINKEDIN" | "YOUTUBE" | "X") {
         return publish_social(ctx, deps, post, account).await;
+    }
+    if post.platform == "GOOGLE_BUSINESS_PROFILE" {
+        return publish_gbp(ctx, deps, post, account).await;
     }
     let credential: MetaCredential = deps
         .credential(
@@ -1052,10 +1135,207 @@ pub async fn crm_alerts(ctx: &JobCtx) -> StepResult {
 
 /// `runMarketingDispatch`: event matches first, so a new lead's first message is
 /// claimed in the same pass, then every queue at once, each settled on its own.
+#[derive(Deserialize)]
+struct MetricsRow {
+    id: Uuid,
+    organization_id: Uuid,
+    platform: String,
+    connected_account_id: Uuid,
+    provider_post_id: String,
+    published_at: chrono::DateTime<Utc>,
+}
+
+async fn graph_get(ctx: &JobCtx, url: String, token: &str) -> Result<Value, Failure> {
+    let response = ctx
+        .http
+        .get(url)
+        .bearer_auth(token)
+        .timeout(std::time::Duration::from_secs(30))
+        .send_observed("meta-graph")
+        .await
+        .map_err(|_| "SOCIAL_PROVIDER_UNAVAILABLE".to_owned())?;
+    match response.status().as_u16() {
+        200..=299 => Ok(response.json().await.unwrap_or(Value::Null)),
+        401 => Err("SOCIAL_RECONNECT_REQUIRED".into()),
+        403 => Err("SOCIAL_METRICS_PERMISSION_MISSING".into()),
+        404 => Err("SOCIAL_POST_NOT_FOUND_AT_PROVIDER".into()),
+        429 => Err("SOCIAL_PROVIDER_RATE_LIMITED".into()),
+        500..=599 => Err("SOCIAL_PROVIDER_UNAVAILABLE".into()),
+        // Meta answers a missing permission with 400 and error code 10/200.
+        _ => Err("SOCIAL_METRICS_NOT_AVAILABLE".into()),
+    }
+}
+
+/// The lifetime value of one Graph insights metric, when the post has it.
+fn insight(body: &Value, name: &str) -> Option<u64> {
+    body.get("data")?
+        .as_array()?
+        .iter()
+        .find(|item| item.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|item| integrations::social::count_at(item, "/values/0/value"))
+}
+
+/// Facebook and Instagram. Counts come from the post itself; views come from insights,
+/// which need `read_insights` / `instagram_manage_insights`, so a refused insights read
+/// keeps the counts.
+async fn meta_metrics(
+    ctx: &JobCtx,
+    deps: &Deps,
+    row: &MetricsRow,
+) -> Result<integrations::social::Metrics, Failure> {
+    use integrations::social::{Metrics, count_at};
+    let credential: MetaCredential = deps
+        .credential(
+            ctx,
+            row.connected_account_id,
+            row.organization_id,
+            "SOCIAL_CREDENTIAL_NOT_FOUND",
+        )
+        .await?;
+    let id = &row.provider_post_id;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
+        return Err("SOCIAL_METRICS_NOT_AVAILABLE".into());
+    }
+    let token = credential.access_token.as_str();
+    if row.platform == "INSTAGRAM" {
+        let counts = graph_get(
+            ctx,
+            format!("{}?fields=like_count,comments_count", deps.graph_url(id)?),
+            token,
+        )
+        .await?;
+        let insights = graph_get(
+            ctx,
+            format!(
+                "{}?metric=views,shares",
+                deps.graph_url(&format!("{id}/insights"))?
+            ),
+            token,
+        )
+        .await
+        .unwrap_or(Value::Null);
+        return Ok(Metrics {
+            likes: count_at(&counts, "/like_count"),
+            comments: count_at(&counts, "/comments_count"),
+            shares: insight(&insights, "shares"),
+            views: insight(&insights, "views"),
+            clicks: None,
+        });
+    }
+    let counts = graph_get(
+        ctx,
+        format!(
+            "{}?fields=shares,reactions.summary(total_count).limit(0),\
+             comments.summary(total_count).limit(0)",
+            deps.graph_url(id)?
+        ),
+        token,
+    )
+    .await?;
+    let insights = graph_get(
+        ctx,
+        format!(
+            "{}?metric=post_media_view",
+            deps.graph_url(&format!("{id}/insights"))?
+        ),
+        token,
+    )
+    .await
+    .unwrap_or(Value::Null);
+    Ok(Metrics {
+        likes: count_at(&counts, "/reactions/summary/total_count"),
+        comments: count_at(&counts, "/comments/summary/total_count"),
+        shares: count_at(&counts, "/shares/count").or(Some(0)),
+        views: insight(&insights, "post_media_view"),
+        clicks: None,
+    })
+}
+
+async fn post_metrics(
+    ctx: &JobCtx,
+    deps: &Deps,
+    row: &MetricsRow,
+) -> Result<integrations::social::Metrics, Failure> {
+    use integrations::oauth::Provider;
+    use integrations::social;
+    let provider = match row.platform.as_str() {
+        "FACEBOOK" | "INSTAGRAM" => return meta_metrics(ctx, deps, row).await,
+        "LINKEDIN" => Provider::LinkedIn,
+        "YOUTUBE" => Provider::YouTube,
+        "X" => Provider::X,
+        "GOOGLE_BUSINESS_PROFILE" => Provider::GoogleBusinessProfile,
+        _ => return Err("SOCIAL_METRICS_NOT_AVAILABLE".into()),
+    };
+    let credential = fresh_credential(
+        ctx,
+        deps,
+        provider,
+        row.connected_account_id,
+        row.organization_id,
+    )
+    .await?;
+    let token = credential
+        .get("access_token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| "SOCIAL_RECONNECT_REQUIRED".to_owned())?;
+    let endpoints = &deps.social;
+    let id = row.provider_post_id.as_str();
+    match provider {
+        Provider::LinkedIn => {
+            let version = deps
+                .linkedin_api_version
+                .as_deref()
+                .ok_or_else(|| "LINKEDIN_NOT_CONFIGURED".to_owned())?;
+            social::linkedin_metrics(&ctx.http, endpoints, version, token, id).await
+        }
+        Provider::YouTube => social::youtube_metrics(&ctx.http, endpoints, token, id).await,
+        Provider::X => social::x_metrics(&ctx.http, endpoints, token, id).await,
+        _ => social::gbp_metrics(&ctx.http, endpoints, token, id, row.published_at).await,
+    }
+}
+
+/// Reads likes, comments, shares and views back for published posts that are due
+/// (claim_social_posts_for_metrics decides how often), and stores them or a safe code.
+pub async fn social_metrics(ctx: &JobCtx, deps: &Deps) -> StepResult {
+    let claimed: Vec<MetricsRow> = rows(
+        rpc(
+            ctx,
+            "claim_social_posts_for_metrics",
+            json!({ "target_batch_size": 20 }),
+        )
+        .await?,
+    )?;
+    let (mut read, mut failed) = (0, 0);
+    for row in &claimed {
+        let (metrics, code) = match post_metrics(ctx, deps, row).await {
+            Ok(metrics) => {
+                read += 1;
+                (json!(metrics), Value::Null)
+            }
+            Err(failure) => {
+                failed += 1;
+                (
+                    json!({}),
+                    json!(stored_code(&failure, "SOCIAL_METRICS_NOT_AVAILABLE")),
+                )
+            }
+        };
+        rpc(
+            ctx,
+            "record_social_post_metrics",
+            json!({ "target_post_id": row.id, "target_metrics": metrics, "target_error_code": code }),
+        )
+        .await?;
+    }
+    Ok(json!({ "claimed": claimed.len(), "read": read, "failed": failed }))
+}
+
 pub async fn dispatch(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
     let run_auto_match = Utc::now().minute() == 7;
+    let run_metrics = Utc::now().minute() % 5 == 3;
     let event_match = event_matches(ctx).await;
-    let (drip, reviews, bulk, social, auto, alerts) = tokio::join!(
+    let (drip, reviews, bulk, social, auto, alerts, metrics) = tokio::join!(
         drip(ctx, deps),
         reviews(ctx, deps),
         bulk(ctx, deps),
@@ -1068,6 +1348,13 @@ pub async fn dispatch(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
             }
         },
         crm_alerts(ctx),
+        async {
+            if run_metrics {
+                Some(social_metrics(ctx, deps).await)
+            } else {
+                None
+            }
+        },
     );
     Ok(json!({
         "event_match": settle(event_match),
@@ -1077,6 +1364,7 @@ pub async fn dispatch(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
         "social": settle(social),
         "auto_match": auto.map_or(json!("skipped"), settle),
         "alerts": settle(alerts),
+        "social_metrics": metrics.map_or(json!("skipped"), settle),
     }))
 }
 
@@ -1189,8 +1477,12 @@ mod tests {
                 linkedin_api: base.into(),
                 x_api: base.into(),
                 youtube_upload: base.into(),
+                youtube_api: base.into(),
+                gbp_api: base.into(),
             },
             linkedin_api_version: Some("202611".into()),
+            fcm: None,
+            app_base_url: None,
         }
     }
 

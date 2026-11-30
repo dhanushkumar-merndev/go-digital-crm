@@ -5,6 +5,7 @@ pub mod ai_provider;
 pub mod brevo;
 pub mod digitaladd;
 pub mod email;
+pub mod fcm;
 pub mod groq;
 pub mod js;
 pub mod lead_forms;

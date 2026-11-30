@@ -16,6 +16,7 @@ pub mod minute;
 pub mod outbox;
 pub mod portal_inbox;
 pub mod provider_events;
+pub mod push;
 pub mod recording;
 pub mod report;
 pub mod retention;

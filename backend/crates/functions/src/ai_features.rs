@@ -947,7 +947,7 @@ async fn provider_summary(
 fn whole_sentences(text: &str) -> &str {
     text.char_indices()
         .filter(|(_, c)| matches!(c, '.' | '!' | '?'))
-        .last()
+        .next_back()
         .map_or("", |(at, c)| &text[..at + c.len_utf8()])
 }
 

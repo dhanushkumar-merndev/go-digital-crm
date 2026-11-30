@@ -46,6 +46,7 @@ pub mod send_email;
 pub mod send_message;
 pub mod user_invite;
 pub mod users;
+pub mod vehicle_catalog;
 pub mod voice_bridge;
 pub mod voice_reports;
 pub mod website;
@@ -176,6 +177,7 @@ impl Registry {
         oauth_flow::register(&mut registry);
         leads::register(&mut registry);
         voice_reports::register(&mut registry);
+        vehicle_catalog::register(&mut registry);
         registry
     }
 }
@@ -209,6 +211,8 @@ async fn dispatch_nested(
 const CALLER_LIMITS: &[(&str, i64, i32)] = &[
     ("ai-image-generate", 20, 60),
     ("ai-provider-test", 10, 60),
+    ("catalog-image-presign", 60, 60),
+    ("catalog-image-urls", 120, 60),
     ("call-recording-result", 120, 60),
     ("integration-connect-digitaladd", 10, 60),
     ("integration-connect-msg91", 10, 60),

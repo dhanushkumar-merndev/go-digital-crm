@@ -28,6 +28,7 @@ import {
   type ProfileAvatarAction,
   type SavedProfile,
 } from './profile-settings-api';
+import { NotificationPushSettings } from '@/features/notifications/notification-push-settings';
 
 type CurrentProfile = {
   fullName: string;
@@ -155,7 +156,7 @@ export function ProfileSettingsDialog({
         <DialogHeader>
           <DialogTitle>My profile</DialogTitle>
           <DialogDescription>
-            Update the name and photo shown across your CRM workspace.
+            Update your name and photo, and choose which CRM alerts reach this device.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -279,6 +280,7 @@ export function ProfileSettingsDialog({
             </Button>
           </DialogFooter>
         </form>
+        <NotificationPushSettings userId={userId} />
       </DialogContent>
     </Dialog>
   );

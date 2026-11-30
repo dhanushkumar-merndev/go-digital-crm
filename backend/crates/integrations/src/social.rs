@@ -1,4 +1,5 @@
-//! Publishing one post to LinkedIn, X or YouTube through each provider's official API.
+//! Publishing one post to LinkedIn, X, YouTube or Google Business Profile through each
+//! provider's official API, and reading its engagement numbers back.
 //!
 //! - LinkedIn (Posts API, organization page): an image is registered with
 //!   `/rest/images?action=initializeUpload`, its bytes PUT to the returned URL, and the post
@@ -8,6 +9,13 @@
 //! - YouTube (Data API v3): `videos.insert` as a resumable upload. The metadata POST returns
 //!   an upload URL and the video is streamed to it from object storage, never held whole in
 //!   memory.
+//!
+//! - Google Business Profile (v4 localPosts): a STANDARD post on one location; Google
+//!   fetches the photo itself from a 15-minute signed URL (`sourceUrl`).
+//!
+//! Engagement numbers (`*_metrics`) are read per post: LinkedIn `/rest/socialMetadata`,
+//! X `/2/tweets/{id}` public metrics, YouTube `videos.list` statistics and Business Profile
+//! `localPosts:reportInsights`. A count the provider does not give stays `None`.
 //!
 //! Media is read from a short-lived signed URL the worker mints. Every failure is a safe
 //! code; provider messages are never returned.
@@ -38,6 +46,10 @@ pub struct Endpoints {
     pub linkedin_api: String,
     pub x_api: String,
     pub youtube_upload: String,
+    /// YouTube Data API (videos.list for statistics).
+    pub youtube_api: String,
+    /// Google Business Profile v4 (`accounts.locations.localPosts`).
+    pub gbp_api: String,
 }
 
 impl Default for Endpoints {
@@ -46,6 +58,8 @@ impl Default for Endpoints {
             linkedin_api: "https://api.linkedin.com".into(),
             x_api: "https://api.x.com".into(),
             youtube_upload: "https://www.googleapis.com/upload".into(),
+            youtube_api: "https://www.googleapis.com".into(),
+            gbp_api: "https://mybusiness.googleapis.com".into(),
         }
     }
 }
@@ -63,6 +77,8 @@ impl Endpoints {
             linkedin_api: read("LINKEDIN_API_BASE_URL", defaults.linkedin_api),
             x_api: read("X_API_BASE_URL", defaults.x_api),
             youtube_upload: read("YOUTUBE_UPLOAD_BASE_URL", defaults.youtube_upload),
+            youtube_api: read("YOUTUBE_API_BASE_URL", defaults.youtube_api),
+            gbp_api: read("GBP_API_BASE_URL", defaults.gbp_api),
         }
     }
 }
@@ -345,6 +361,286 @@ pub async fn youtube_upload(
         .ok_or_else(|| "SOCIAL_PROVIDER_REJECTED".into())
 }
 
+/// Google Business Profile post summaries are limited to 1,500 characters.
+pub const GBP_SUMMARY_MAX: usize = 1500;
+
+/// Creates a STANDARD local post on a Business Profile location; returns the post's
+/// resource name (`accounts/{a}/locations/{l}/localPosts/{p}`). `photo_url` must be
+/// reachable by Google for a few minutes (a signed GET URL).
+pub async fn gbp_local_post(
+    http: &Client,
+    endpoints: &Endpoints,
+    access_token: &str,
+    account_name: &str,
+    location_name: &str,
+    summary: &str,
+    photo_url: Option<&str>,
+) -> Result<String, Code> {
+    if !resource_id(account_name, "accounts/") || !resource_id(location_name, "locations/") {
+        return Err("SOCIAL_GBP_LOCATION_NOT_MAPPED".into());
+    }
+    let summary = summary.trim();
+    if summary.is_empty() || summary.chars().count() > GBP_SUMMARY_MAX {
+        return Err("SOCIAL_TEXT_TOO_LONG".into());
+    }
+    let mut body = json!({
+        "languageCode": "en",
+        "summary": summary,
+        "topicType": "STANDARD",
+    });
+    if let Some(url) = photo_url {
+        body["media"] = json!([{ "mediaFormat": "PHOTO", "sourceUrl": url }]);
+    }
+    let created: Value = send(
+        http.post(format!(
+            "{}/v4/{account_name}/{location_name}/localPosts",
+            endpoints.gbp_api
+        ))
+        .bearer_auth(access_token)
+        .json(&body),
+        REQUEST_TIMEOUT,
+    )
+    .await?
+    .json()
+    .await
+    .map_err(|_| "SOCIAL_PROVIDER_REJECTED".to_owned())?;
+    if created.get("state").and_then(Value::as_str) == Some("REJECTED") {
+        return Err("SOCIAL_GBP_POST_REJECTED".into());
+    }
+    created
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| name.starts_with(&format!("{account_name}/{location_name}/localPosts/")))
+        .map(str::to_owned)
+        .ok_or_else(|| "SOCIAL_PROVIDER_REJECTED".into())
+}
+
+/// `accounts/123` style names: the prefix then one path segment of safe characters.
+fn resource_id(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|id| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+/// Engagement numbers for one published post. `None` means the provider gave no value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Metrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub likes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comments: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shares: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clicks: Option<u64>,
+}
+
+impl Metrics {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A count given as a JSON number or a numeric string (YouTube and Google send strings).
+pub fn count_at(value: &Value, pointer: &str) -> Option<u64> {
+    let found = value.pointer(pointer)?;
+    found
+        .as_u64()
+        .or_else(|| found.as_str().and_then(|text| text.parse().ok()))
+}
+
+/// Reading numbers needs a permission some connections lack; that is not a reconnect.
+fn metrics_failure(status: StatusCode) -> Code {
+    match status.as_u16() {
+        401 => "SOCIAL_RECONNECT_REQUIRED",
+        403 => "SOCIAL_METRICS_PERMISSION_MISSING",
+        404 => "SOCIAL_POST_NOT_FOUND_AT_PROVIDER",
+        429 => "SOCIAL_PROVIDER_RATE_LIMITED",
+        500..=599 => "SOCIAL_PROVIDER_UNAVAILABLE",
+        _ => "SOCIAL_METRICS_NOT_AVAILABLE",
+    }
+    .into()
+}
+
+fn with_query(base: &str, pairs: &[(&str, &str)]) -> Result<reqwest::Url, Code> {
+    let mut url =
+        reqwest::Url::parse(base).map_err(|_| "SOCIAL_METRICS_NOT_AVAILABLE".to_owned())?;
+    url.query_pairs_mut().extend_pairs(pairs);
+    Ok(url)
+}
+
+async fn read_json(request: reqwest::RequestBuilder) -> Result<Value, Code> {
+    let response = request
+        .timeout(REQUEST_TIMEOUT)
+        .send_observed("social-metrics")
+        .await
+        .map_err(|_| "SOCIAL_PROVIDER_UNAVAILABLE".to_owned())?;
+    if !response.status().is_success() {
+        return Err(metrics_failure(response.status()));
+    }
+    response
+        .json()
+        .await
+        .map_err(|_| "SOCIAL_METRICS_NOT_AVAILABLE".to_owned())
+}
+
+/// LinkedIn `/rest/socialMetadata/{urn}`: reactions (every type) and comments. Needs the
+/// `r_organization_social_feed` permission on the connection.
+pub async fn linkedin_metrics(
+    http: &Client,
+    endpoints: &Endpoints,
+    api_version: &str,
+    access_token: &str,
+    post_urn: &str,
+) -> Result<Metrics, Code> {
+    // Rest.li 2.0 wants the URN percent-encoded in the path (urn%3Ali%3Ashare%3A123).
+    if !post_urn.starts_with("urn:li:")
+        || !post_urn
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b':' || b == b'_' || b == b'-')
+    {
+        return Err("SOCIAL_METRICS_NOT_AVAILABLE".into());
+    }
+    let url = format!(
+        "{}/rest/socialMetadata/{}",
+        endpoints.linkedin_api,
+        post_urn.replace(':', "%3A")
+    );
+    let body = read_json(linkedin_request(http.get(url), access_token, api_version)).await?;
+    let likes = body
+        .get("reactionSummaries")
+        .and_then(Value::as_object)
+        .map(|summaries| {
+            summaries
+                .values()
+                .filter_map(|summary| count_at(summary, "/count"))
+                .sum()
+        });
+    Ok(Metrics {
+        likes,
+        comments: count_at(&body, "/commentSummary/count"),
+        ..Metrics::default()
+    })
+}
+
+/// X `/2/tweets/{id}` public metrics. Reposts and quotes count as shares.
+pub async fn x_metrics(
+    http: &Client,
+    endpoints: &Endpoints,
+    access_token: &str,
+    post_id: &str,
+) -> Result<Metrics, Code> {
+    if post_id.is_empty() || !post_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("SOCIAL_METRICS_NOT_AVAILABLE".into());
+    }
+    let body = read_json(
+        http.get(with_query(
+            &format!("{}/2/tweets/{post_id}", endpoints.x_api),
+            &[("tweet.fields", "public_metrics")],
+        )?)
+        .bearer_auth(access_token),
+    )
+    .await?;
+    let metric = |name: &str| count_at(&body, &format!("/data/public_metrics/{name}"));
+    let reposts = metric("retweet_count").or_else(|| metric("repost_count"));
+    let shares = match (reposts, metric("quote_count")) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(0) + b.unwrap_or(0)),
+    };
+    Ok(Metrics {
+        likes: metric("like_count"),
+        comments: metric("reply_count"),
+        shares,
+        views: metric("impression_count"),
+        clicks: None,
+    })
+}
+
+/// YouTube `videos.list?part=statistics`.
+pub async fn youtube_metrics(
+    http: &Client,
+    endpoints: &Endpoints,
+    access_token: &str,
+    video_id: &str,
+) -> Result<Metrics, Code> {
+    let body = read_json(
+        http.get(with_query(
+            &format!("{}/youtube/v3/videos", endpoints.youtube_api),
+            &[("part", "statistics"), ("id", video_id)],
+        )?)
+        .bearer_auth(access_token),
+    )
+    .await?;
+    if body.pointer("/items/0").is_none() {
+        return Err("SOCIAL_POST_NOT_FOUND_AT_PROVIDER".into());
+    }
+    Ok(Metrics {
+        likes: count_at(&body, "/items/0/statistics/likeCount"),
+        comments: count_at(&body, "/items/0/statistics/commentCount"),
+        views: count_at(&body, "/items/0/statistics/viewCount"),
+        ..Metrics::default()
+    })
+}
+
+/// Business Profile `localPosts:reportInsights`: search views and call-to-action clicks
+/// since the post went out (Google keeps 18 months).
+pub async fn gbp_metrics(
+    http: &Client,
+    endpoints: &Endpoints,
+    access_token: &str,
+    post_name: &str,
+    published_at: chrono::DateTime<chrono::Utc>,
+) -> Result<Metrics, Code> {
+    let location = post_name
+        .split_once("/localPosts/")
+        .map(|(location, _)| location)
+        .filter(|location| location.starts_with("accounts/") && location.contains("/locations/"))
+        .ok_or_else(|| "SOCIAL_METRICS_NOT_AVAILABLE".to_owned())?;
+    let end = chrono::Utc::now();
+    let start = published_at.max(end - chrono::Duration::days(540));
+    let body = read_json(
+        http.post(format!(
+            "{}/v4/{location}/localPosts:reportInsights",
+            endpoints.gbp_api
+        ))
+        .bearer_auth(access_token)
+        .json(&json!({
+            "localPostNames": [post_name],
+            "basicRequest": {
+                "metricRequests": [
+                    { "metric": "LOCAL_POST_VIEWS_SEARCH" },
+                    { "metric": "LOCAL_POST_ACTIONS_CALL_TO_ACTION" },
+                ],
+                "timeRange": {
+                    "startTime": start.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    "endTime": end.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                },
+            },
+        })),
+    )
+    .await?;
+    let mut metrics = Metrics::default();
+    for value in body
+        .pointer("/localPostMetrics/0/metricValues")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let total = count_at(value, "/totalValue/value");
+        match value.get("metric").and_then(Value::as_str) {
+            Some("LOCAL_POST_VIEWS_SEARCH") => metrics.views = total,
+            Some("LOCAL_POST_ACTIONS_CALL_TO_ACTION") => metrics.clicks = total,
+            _ => {}
+        }
+    }
+    Ok(metrics)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -503,6 +799,8 @@ mod tests {
             linkedin_api: base.into(),
             x_api: base.into(),
             youtube_upload: base.into(),
+            youtube_api: base.into(),
+            gbp_api: base.into(),
         }
     }
 
@@ -614,5 +912,247 @@ mod tests {
         assert_eq!(title, "Hello b");
         assert_eq!(description, "Hello b\nmore");
         assert_eq!(youtube_title_and_description("   ").0, "Video");
+    }
+}
+
+#[cfg(test)]
+mod metrics_tests {
+    use super::*;
+    use axum::Router;
+    use axum::extract::{Path, Query, State};
+    use axum::http::{HeaderMap, StatusCode as Http, Uri};
+    use axum::response::IntoResponse;
+    use axum::routing::{get, post};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    type Seen = Arc<Mutex<Vec<String>>>;
+
+    fn denied(headers: &HeaderMap) -> Option<Http> {
+        match headers.get("authorization").and_then(|v| v.to_str().ok()) {
+            Some("Bearer noscope") => Some(Http::FORBIDDEN),
+            Some("Bearer busy") => Some(Http::TOO_MANY_REQUESTS),
+            Some(_) => None,
+            None => Some(Http::UNAUTHORIZED),
+        }
+    }
+
+    /// Fakes of the Business Profile, LinkedIn, X and YouTube endpoints this module calls.
+    async fn fake() -> (Endpoints, Seen) {
+        let seen: Seen = Arc::default();
+        let app = Router::new()
+            .route(
+                "/v4/accounts/{account}/locations/{location}/{rest}",
+                post(
+                    |State(seen): State<Seen>,
+                     Path((account, location, rest)): Path<(String, String, String)>,
+                     headers: HeaderMap,
+                     body: String| async move {
+                        if let Some(code) = denied(&headers) {
+                            return code.into_response();
+                        }
+                        seen.lock().unwrap().push(format!("accounts/{account}/locations/{location}/{rest} {body}"));
+                        if rest == "localPosts:reportInsights" {
+                            return axum::Json(json!({ "localPostMetrics": [{ "metricValues": [
+                                { "metric": "LOCAL_POST_VIEWS_SEARCH", "totalValue": { "value": "321" } },
+                                { "metric": "LOCAL_POST_ACTIONS_CALL_TO_ACTION", "totalValue": { "value": "7" } },
+                            ]}]}))
+                            .into_response();
+                        }
+                        let state = if body.contains("spam") { "REJECTED" } else { "PROCESSING" };
+                        axum::Json(json!({
+                            "name": format!("accounts/{account}/locations/{location}/localPosts/55"),
+                            "state": state,
+                        }))
+                        .into_response()
+                    },
+                ),
+            )
+            .route(
+                "/rest/socialMetadata/{urn}",
+                get(|uri: Uri, headers: HeaderMap| async move {
+                    if let Some(code) = denied(&headers) {
+                        return code.into_response();
+                    }
+                    assert!(uri.path().contains("urn%3Ali%3Ashare%3A9"), "{uri}");
+                    axum::Json(json!({
+                        "reactionSummaries": {
+                            "LIKE": { "reactionType": "LIKE", "count": 10 },
+                            "PRAISE": { "reactionType": "PRAISE", "count": 2 },
+                        },
+                        "commentSummary": { "count": 4, "topLevelCount": 3 },
+                    }))
+                    .into_response()
+                }),
+            )
+            .route(
+                "/2/tweets/{id}",
+                get(|Query(query): Query<HashMap<String, String>>, headers: HeaderMap| async move {
+                    if let Some(code) = denied(&headers) {
+                        return code.into_response();
+                    }
+                    assert_eq!(query.get("tweet.fields").map(String::as_str), Some("public_metrics"));
+                    axum::Json(json!({ "data": { "id": "1", "public_metrics": {
+                        "like_count": 5, "reply_count": 1, "retweet_count": 2,
+                        "quote_count": 1, "impression_count": 900,
+                    }}}))
+                    .into_response()
+                }),
+            )
+            .route(
+                "/youtube/v3/videos",
+                get(|Query(query): Query<HashMap<String, String>>| async move {
+                    if query.get("id").map(String::as_str) == Some("gone") {
+                        return axum::Json(json!({ "items": [] }));
+                    }
+                    axum::Json(json!({ "items": [{ "statistics": {
+                        "viewCount": "1500", "likeCount": "40", "commentCount": "6",
+                    }}]}))
+                }),
+            )
+            .with_state(seen.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let endpoints = Endpoints {
+            linkedin_api: base.clone(),
+            x_api: base.clone(),
+            youtube_upload: base.clone(),
+            youtube_api: base.clone(),
+            gbp_api: base,
+        };
+        (endpoints, seen)
+    }
+
+    #[tokio::test]
+    async fn gbp_posts_a_standard_post_with_a_photo() {
+        let (endpoints, seen) = fake().await;
+        let http = Client::new();
+        let name = gbp_local_post(
+            &http,
+            &endpoints,
+            "token",
+            "accounts/9",
+            "locations/1",
+            "  New Elevate in stock  ",
+            Some("https://bucket.example/photo.jpg?sig=1"),
+        )
+        .await
+        .expect("posted");
+        assert_eq!(name, "accounts/9/locations/1/localPosts/55");
+        let log = seen.lock().unwrap().clone();
+        assert!(
+            log[0].starts_with("accounts/9/locations/1/localPosts "),
+            "{log:?}"
+        );
+        assert!(log[0].contains("\"topicType\":\"STANDARD\""));
+        assert!(log[0].contains("\"summary\":\"New Elevate in stock\""));
+        assert!(log[0].contains("\"mediaFormat\":\"PHOTO\""));
+
+        let rejected = gbp_local_post(
+            &http,
+            &endpoints,
+            "token",
+            "accounts/9",
+            "locations/1",
+            "spam",
+            None,
+        );
+        assert_eq!(rejected.await.unwrap_err(), "SOCIAL_GBP_POST_REJECTED");
+        let unmapped = gbp_local_post(
+            &http,
+            &endpoints,
+            "token",
+            "accounts/9",
+            "../x",
+            "hello",
+            None,
+        );
+        assert_eq!(
+            unmapped.await.unwrap_err(),
+            "SOCIAL_GBP_LOCATION_NOT_MAPPED"
+        );
+        let long = "a".repeat(GBP_SUMMARY_MAX + 1);
+        let too_long = gbp_local_post(
+            &http,
+            &endpoints,
+            "token",
+            "accounts/9",
+            "locations/1",
+            &long,
+            None,
+        );
+        assert_eq!(too_long.await.unwrap_err(), "SOCIAL_TEXT_TOO_LONG");
+        let expired = gbp_local_post(
+            &http,
+            &endpoints,
+            "busy",
+            "accounts/9",
+            "locations/1",
+            "hi",
+            None,
+        );
+        assert_eq!(expired.await.unwrap_err(), "SOCIAL_PROVIDER_RATE_LIMITED");
+    }
+
+    #[tokio::test]
+    async fn reads_engagement_numbers_per_provider() {
+        let (endpoints, _) = fake().await;
+        let http = Client::new();
+        let gbp = gbp_metrics(
+            &http,
+            &endpoints,
+            "token",
+            "accounts/9/locations/1/localPosts/55",
+            chrono::Utc::now() - chrono::Duration::days(3),
+        )
+        .await
+        .expect("gbp");
+        assert_eq!((gbp.views, gbp.clicks), (Some(321), Some(7)));
+
+        let linkedin = linkedin_metrics(&http, &endpoints, "202601", "token", "urn:li:share:9")
+            .await
+            .expect("linkedin");
+        assert_eq!((linkedin.likes, linkedin.comments), (Some(12), Some(4)));
+        let no_scope = linkedin_metrics(&http, &endpoints, "202601", "noscope", "urn:li:share:9");
+        assert_eq!(
+            no_scope.await.unwrap_err(),
+            "SOCIAL_METRICS_PERMISSION_MISSING"
+        );
+
+        let x = x_metrics(&http, &endpoints, "token", "1").await.expect("x");
+        assert_eq!(
+            x,
+            Metrics {
+                likes: Some(5),
+                comments: Some(1),
+                shares: Some(3),
+                views: Some(900),
+                clicks: None
+            }
+        );
+        assert!(
+            x_metrics(&http, &endpoints, "token", "1/../2")
+                .await
+                .is_err()
+        );
+
+        let youtube = youtube_metrics(&http, &endpoints, "token", "VID1")
+            .await
+            .expect("yt");
+        assert_eq!(
+            (youtube.views, youtube.likes, youtube.comments),
+            (Some(1500), Some(40), Some(6))
+        );
+        let gone = youtube_metrics(&http, &endpoints, "token", "gone").await;
+        assert_eq!(gone.unwrap_err(), "SOCIAL_POST_NOT_FOUND_AT_PROVIDER");
+        assert_eq!(
+            serde_json::to_value(Metrics {
+                views: Some(2),
+                ..Metrics::default()
+            })
+            .unwrap(),
+            json!({ "views": 2 })
+        );
     }
 }

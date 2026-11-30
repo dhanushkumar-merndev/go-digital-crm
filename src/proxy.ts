@@ -19,6 +19,7 @@ import {
   createNonce,
   NONCE_HEADER,
 } from '@/lib/security/content-security-policy';
+import { pushOpenHref } from '@/lib/navigation/record-links';
 
 type AccessContext = {
   destination:
@@ -217,6 +218,11 @@ async function gate(
     return redirectWithSessionCookies(roleDashboard, request, response);
   }
 
+  if (pathname === '/') {
+    const pushTarget = pushOpenHref(context.role_key, request.nextUrl.searchParams.get('open'));
+    if (pushTarget) return redirectWithSessionCookies(pushTarget, request, response);
+  }
+
   const requestedRole = pathname.split('/')[1];
   if (requestedRole !== context.role_key) {
     return redirectWithSessionCookies(roleDashboard, request, response);
@@ -237,6 +243,6 @@ export const config = {
   // Public files (images, the login animation, the website chat loader script)
   // are served without a session.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|lottie|js|map|txt|xml)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|lottie|js|map|txt|xml|webmanifest)$).*)',
   ],
 };

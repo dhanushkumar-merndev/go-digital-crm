@@ -2748,11 +2748,13 @@ name = "integrations"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "fancy-regex",
  "futures",
  "platform",
  "reqwest 0.13.5",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

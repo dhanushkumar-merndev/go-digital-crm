@@ -75,13 +75,13 @@ async fn load_intent(state: &FnState, id: Uuid) -> Result<Option<Intent>, sqlx::
 }
 
 /// What `HeadObjectCommand({ChecksumMode: 'ENABLED'})` returned.
-struct Head {
-    content_length: Option<i64>,
-    content_type: Option<String>,
-    checksum_sha256: Option<String>,
+pub(crate) struct Head {
+    pub(crate) content_length: Option<i64>,
+    pub(crate) content_type: Option<String>,
+    pub(crate) checksum_sha256: Option<String>,
 }
 
-async fn head_object(state: &FnState, bucket: &str, key: &str) -> Result<Head, String> {
+pub(crate) async fn head_object(state: &FnState, bucket: &str, key: &str) -> Result<Head, String> {
     let presigner = state
         .presigner
         .as_ref()
