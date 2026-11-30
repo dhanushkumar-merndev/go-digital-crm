@@ -12,6 +12,9 @@ export type IntegrationProviderKey =
   | 'meta'
   | 'google_ads'
   | 'google_business_profile'
+  | 'linkedin'
+  | 'youtube'
+  | 'x'
   | 'whatsapp_cloud'
   | 'whatsapp_personal_baileys'
   | 'openrouter'
@@ -22,6 +25,7 @@ export type IntegrationProviderKey =
   | 'cardekho'
   | 'justdial'
   | 'msg91'
+  | 'digitaladd'
   | 'brevo'
   | 'website';
 export type IntegrationScopeMode = 'ONE_BRANCH' | 'SELECTED_BRANCHES' | 'ALL_BRANCHES';
@@ -62,6 +66,8 @@ export type IntegrationRecord = {
     subscription_status?: string;
     /** Official WhatsApp: whose Meta app delivers the webhook, and its callback URL. */
     webhook_mode?: 'DEALERSHIP_APP' | 'PLATFORM_APP';
+    /** Official WhatsApp: not a secret, shown when the connection is edited. */
+    whatsapp_business_account_id?: string;
     webhook_url?: string;
     /** Portal email inbox (Justdial / CarWale / CarDekho / IndiaMART). Absent on
      * the legacy webhook connections of the same providers. */
@@ -72,8 +78,12 @@ export type IntegrationRecord = {
     poll_interval_minutes?: PortalPollInterval;
     parse_rules?: PortalEmailRule[];
     mailbox_source_connection_id?: string | null;
-    /** MSG91: the default sender id, when one was set. */
+    /** MSG91: the default sender id, when one was set. DigitalAdd: always set. */
     sender_id?: string | null;
+    /** DigitalAdd: the DLT principal entity id. */
+    entity_id?: string | null;
+    /** DigitalAdd: false while the panel is reached over plain HTTP. */
+    secure_transport?: boolean;
     account_email?: string | null;
     /** Website chat & Lead API: the widget's public key and its settings. */
     public_key?: string;
@@ -402,6 +412,42 @@ export function connectCarWale(input: {
     default_team_id: input.defaultTeamId,
     dealer_id: input.dealerId,
     api_key: input.apiKey,
+  });
+}
+
+/**
+ * Tenant DigitalAdd SMS account. The server proves the API key, client ID and IP lock with a
+ * balance check (no SMS is sent) before saving; the key and client ID are stored encrypted
+ * and never returned. Blank key fields on an existing connection keep the stored values.
+ */
+export function connectDigitalAdd(input: {
+  organizationId: string;
+  connectionId?: string;
+  displayName: string;
+  scopeMode: IntegrationScopeMode;
+  branchIds: string[];
+  apiKey: string;
+  clientId: string;
+  senderId: string;
+  entityId: string;
+}) {
+  return invokeIntegrationFunction<{
+    connection_id: string;
+    provider_key: 'digitaladd';
+    status: string;
+    tested_at: string | null;
+    secure_transport: boolean;
+    credits: number;
+  }>('integration-connect-digitaladd', {
+    organization_id: input.organizationId,
+    connection_id: input.connectionId,
+    display_name: input.displayName,
+    scope_mode: input.scopeMode,
+    branch_ids: input.branchIds,
+    api_key: input.apiKey,
+    client_id: input.clientId,
+    sender_id: input.senderId,
+    entity_id: input.entityId,
   });
 }
 

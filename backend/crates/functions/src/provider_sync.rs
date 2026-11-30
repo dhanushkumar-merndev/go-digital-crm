@@ -8,6 +8,7 @@
 //! `paging.next` URL is followed only while it points at that same origin, because Meta
 //! embeds the access token in it.
 
+use platform::outbound::ObservedSend;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -96,7 +97,7 @@ async fn graph_get(state: &FnState, url: reqwest::Url, token: &str) -> Result<Va
         .get(url)
         .bearer_auth(token)
         .timeout(GRAPH_TIMEOUT)
-        .send()
+        .send_observed("meta-graph")
         .await
         .map_err(|_| Stop::Graph("META_GRAPH_UNREACHABLE"))?;
     let status = response.status();

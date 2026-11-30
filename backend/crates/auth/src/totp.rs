@@ -66,21 +66,25 @@ pub fn code_at(secret: &[u8], step: i64) -> u32 {
 
 /// Checks a submitted code against the secret at `now_unix`, within the skew window.
 pub fn verify(secret_base32: &str, code: &str, now_unix: i64) -> bool {
+    matched_step(secret_base32, code, now_unix).is_some()
+}
+
+/// The time step the code belongs to, if it is valid within the skew window. Stored after a
+/// successful verify, so the same code cannot be used twice.
+pub fn matched_step(secret_base32: &str, code: &str, now_unix: i64) -> Option<i64> {
     let code = code.trim();
     if code.len() != DIGITS as usize || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return false;
+        return None;
     }
-    let Ok(submitted) = code.parse::<u32>() else {
-        return false;
-    };
-    let Some(secret) = base32_decode(secret_base32) else {
-        return false;
-    };
+    let submitted = code.parse::<u32>().ok()?;
+    let secret = base32_decode(secret_base32)?;
     let step = now_unix.div_euclid(PERIOD_SECONDS);
-    let mut matched = false;
+    let mut matched = None;
     for offset in -SKEW_STEPS..=SKEW_STEPS {
         // Every step is computed, so timing does not reveal which one matched.
-        matched |= code_at(&secret, step + offset) == submitted;
+        if code_at(&secret, step + offset) == submitted {
+            matched = Some(step + offset);
+        }
     }
     matched
 }

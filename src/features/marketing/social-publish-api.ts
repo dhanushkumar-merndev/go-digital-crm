@@ -8,7 +8,7 @@ const resultSchema = z.object({
 });
 
 /**
- * Moves a reviewed draft into the publish queue. The Meta connection is pinned
+ * Moves a reviewed draft into the publish queue. The connection is pinned
  * here rather than resolved at send time, so the account a person chose is the
  * account that posts.
  */
@@ -29,14 +29,37 @@ export async function requestSocialPostPublish(input: {
   return resultSchema.parse(data);
 }
 
+const publishOptionsSchema = z.object({
+  platform: z.string(),
+  publishable: z.boolean(),
+  media: z.enum(['VIDEO_REQUIRED', 'IMAGE_REQUIRED', 'IMAGE_OPTIONAL']),
+  connections: z.array(z.object({ id: z.uuid(), display_name: z.string() })),
+  assets: z.array(z.object({ id: z.uuid(), name: z.string(), mime_type: z.string() })),
+});
+export type SocialPublishOptions = z.infer<typeof publishOptionsSchema>;
+
+/** Connections of the post's provider and the library assets it can carry. */
+export async function fetchSocialPublishOptions(postId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_social_publish_options', { target_post_id: postId });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return publishOptionsSchema.parse(data);
+}
+
 export function getSocialPublishErrorMessage(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '');
   if (message.includes('SOCIAL_IMAGE_REQUIRED'))
     return 'Instagram will not accept a caption without an image. Attach an asset first.';
+  if (message.includes('SOCIAL_VIDEO_REQUIRED'))
+    return 'YouTube needs a video. Upload an MP4 to the asset library and pick it.';
+  if (message.includes('SOCIAL_VIDEO_NOT_SUPPORTED'))
+    return 'Only YouTube posts can carry a video. Pick an image or no media.';
+  if (message.includes('SOCIAL_TEXT_TOO_LONG'))
+    return 'X posts can be at most 280 characters. Shorten the post first.';
   if (message.includes('SOCIAL_PLATFORM_NOT_PUBLISHABLE'))
-    return 'Only Facebook and Instagram can be published from here.';
+    return 'Facebook, Instagram, LinkedIn, YouTube and X posts can be published from here.';
   if (message.includes('SOCIAL_CONNECTION_NOT_AVAILABLE'))
-    return 'Connect a Meta account before publishing.';
+    return 'Connect an account for this channel under Integrations before publishing.';
   if (message.includes('SOCIAL_ASSET_NOT_FOUND'))
     return 'That asset is no longer in the library. Pick another.';
   if (message.includes('SOCIAL_POST_NOT_PUBLISHABLE'))

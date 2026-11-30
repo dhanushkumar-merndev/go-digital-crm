@@ -6,6 +6,7 @@
 //! mappings, and handed to the domain function that owns it. A receipt that can never
 //! succeed is failed with a fixed code; anything else is retried with backoff.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use futures::future::join_all;
@@ -423,7 +424,7 @@ impl Dispatcher<'_> {
             .get(url)
             .bearer_auth(token)
             .timeout(Duration::from_secs(15))
-            .send()
+            .send_observed("meta-graph")
             .await
             .map_err(|_| DispatchError::transient("META_LEAD_FETCH_RETRY"))?;
         if !response.status().is_success() {

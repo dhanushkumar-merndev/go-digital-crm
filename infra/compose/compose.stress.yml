@@ -72,6 +72,12 @@ services:
     environment:
       DATABASE_URL: postgres://crm_api:${CRM_API_DB_PASSWORD}@db:5432/postgres
       BIND_ADDR: 0.0.0.0:8080
+      # crm-load shares a few accounts across hundreds of simulated users, so one
+      # account makes far more calls than a person can; production keeps 20/s.
+      GATEWAY_USER_RATE_PER_SECOND: '1000'
+      GATEWAY_USER_BURST: '2000'
+      GATEWAY_GATE_RATE_PER_SECOND: '1000'
+      GATEWAY_GATE_BURST: '4000'
       DB_MAX_CONNECTIONS: ${DB_POOL}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?written by stress.sh}
       JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}

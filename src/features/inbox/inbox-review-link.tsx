@@ -20,6 +20,7 @@ import {
   reviewRequestKeys,
   reviewRequestMessage,
 } from '@/features/reviews/review-request-api';
+import { leadWhatsAppErrorMessage } from '@/features/leads/lead-whatsapp-api';
 import {
   resolveInboxReviewTemplate,
   sendInboxWhatsAppTemplate,
@@ -33,6 +34,8 @@ function failureMessage(error: unknown) {
   if (code === 'INVALID_REVIEW_LINK')
     return 'Review links can only be sent from the live CRM address.';
   if (code.startsWith('REVIEW_')) return getReviewRequestErrorMessage(error);
+  if (code === 'WHATSAPP_CREDENTIAL_UNREADABLE' || code === 'WHATSAPP_NOT_CONFIGURED')
+    return leadWhatsAppErrorMessage(error);
   return 'The review link was not sent. Try again in a moment.';
 }
 

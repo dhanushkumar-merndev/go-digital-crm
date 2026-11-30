@@ -1,0 +1,16 @@
+# Log-based alerts (Loki ruler). "fake" is Loki's tenant name when auth is off.
+groups:
+  - name: logs
+    rules:
+      - alert: ServicePanicked
+        expr: sum by (service) (count_over_time({service=~".+"} |~ "(?i)panicked at|thread '.*' panicked" [5m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.service }} panicked; see the Logs board in Grafana'
+
+      - alert: ErrorLogBurst
+        expr: sum by (service) (count_over_time({service=~"crm-api|crm-worker|crm-whatsapp|voice-server", level="ERROR"} [10m])) > 50
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service }} logged over 50 errors in 10 minutes'

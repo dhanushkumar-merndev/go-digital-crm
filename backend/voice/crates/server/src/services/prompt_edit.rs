@@ -34,6 +34,10 @@ pub struct EditRequest {
     pub prompt: String,
     /// What to change, in plain words.
     pub instruction: String,
+    /// The agent being edited, when it is saved already (its cost is
+    /// counted on it).
+    #[serde(default)]
+    pub agent_id: Option<uuid::Uuid>,
 }
 
 /// The suggested prompt.
@@ -87,8 +91,11 @@ pub async fn edit(
         )));
     }
     let endpoint = LlmEndpoint {
-        url: state.config.llm.primary_url(),
-        model: state.config.llm.extract_model.clone(),
+        url: state
+            .config
+            .llm
+            .url_for(&state.catalog().defaults.llm_extract),
+        model: state.catalog().defaults.llm_extract.clone(),
     };
     // Room for the whole prompt again (about 3 bytes a token) plus the summary.
     let max_tokens = u32::try_from(prompt.len() / 2 + 600)
@@ -114,24 +121,24 @@ pub async fn edit(
     };
     let completion = tokio::time::timeout(
         EDIT_TIMEOUT,
-        state.providers.llm.complete(&endpoint, &request),
+        state.providers().llm.complete(&endpoint, &request),
     )
     .await
     .map_err(|_| AppError::Internal("the AI took too long; try a smaller change".into()))?
     .map_err(|e| AppError::Internal(format!("the AI is unavailable: {e}")))?;
     let cost_inr = state
-        .assets
-        .pricing
+        .pricing()
         .llm_cost(&endpoint.model, completion.usage)
         .unwrap_or(0.0);
     // Billed whatever happens next: the model already answered.
-    spend::record(
+    spend::record_for(
         &state.db,
         tenant,
         SpendKind::PromptEdit,
         &endpoint.model,
         completion.usage.prompt_tokens + completion.usage.completion_tokens,
         cost_inr,
+        req.agent_id,
     )
     .await;
     if completion.finish_reason.as_deref() == Some("length") {

@@ -84,6 +84,7 @@ const leadDetailSchema = z.object({
     }),
   ),
   latest_ai_summary: nullableString,
+  latest_ai_call_id: z.uuid().nullable().optional(),
   requirements: leadRequirementsSchema
     .nullable()
     .optional()

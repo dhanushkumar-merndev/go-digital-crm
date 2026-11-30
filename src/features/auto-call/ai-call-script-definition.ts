@@ -48,17 +48,6 @@ const aiCallFieldSchema = z.enum([
   'not_interested',
 ]);
 
-/** Sarvam bulbul:v2 speakers the agent can use. */
-export const aiCallVoices = [
-  { value: 'anushka', label: 'Anushka (female)' },
-  { value: 'manisha', label: 'Manisha (female)' },
-  { value: 'vidya', label: 'Vidya (female)' },
-  { value: 'arya', label: 'Arya (female)' },
-  { value: 'abhilash', label: 'Abhilash (male)' },
-  { value: 'karun', label: 'Karun (male)' },
-  { value: 'hitesh', label: 'Hitesh (male)' },
-] as const;
-
 export const aiCallScriptSchema = z
   .object({
     agent_name: z.string().trim().min(1, 'Give the agent a name.').max(40),
@@ -66,10 +55,23 @@ export const aiCallScriptSchema = z
     goal: z.string().trim().min(10, 'Describe the goal in a sentence.').max(800),
     languages: z.array(aiCallLanguageSchema).min(1, 'Choose at least one language.').max(6),
     default_language: aiCallLanguageSchema,
+    /** Speaker of `tts_model`; without a model, each language's own voice is used. */
     voice: z
       .string()
       .regex(/^[a-z_]{2,40}$/)
       .optional(),
+    /** TTS model of `voice` on the voice server (`bulbul:v4-flash`). */
+    tts_model: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9:._-]{0,39}$/)
+      .optional(),
+    /** Live AI model; unset, the platform default. */
+    llm_model: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9:._-]{0,63}$/)
+      .optional(),
+    /** Voice-server knowledge base the agent may search during the call. */
+    knowledge_base_id: z.string().uuid().optional(),
     questions: z
       .array(
         z.object({
@@ -81,6 +83,10 @@ export const aiCallScriptSchema = z
       .min(1, 'Add at least one question.')
       .max(12),
     closing: z.string().trim().max(400).optional(),
+  })
+  .refine((script) => !script.tts_model || Boolean(script.voice), {
+    path: ['voice'],
+    message: 'Pick a voice for the chosen voice model.',
   })
   .refine((script) => script.languages.includes(script.default_language), {
     path: ['default_language'],
@@ -101,7 +107,6 @@ export function starterAiCallScript(): AiCallScript {
     goal: 'Understand which car the customer wants, when they plan to buy and whether they want a test drive, so a sales executive can follow up.',
     languages: ['en-IN', 'hi-IN', 'kn-IN'],
     default_language: 'en-IN',
-    voice: 'anushka',
     questions: [
       { id: 'model', ask: 'Which car model are you interested in?', field: 'interested_model' },
       { id: 'timeline', ask: 'When are you planning to buy?', field: 'purchase_timeline' },

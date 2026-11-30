@@ -3,6 +3,7 @@
 //! connection, credits are reserved before the provider is called and committed only
 //! once the outputs are stored, so a failed generation costs the tenant nothing.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use jobs::JobCtx;
@@ -108,27 +109,43 @@ fn decode_data_url(url: &str) -> Result<Vec<u8>, Failure> {
     Ok(image)
 }
 
+/// Where OpenRouter is reached; tests point it at a fake server.
+struct ImageEndpoint {
+    base: String,
+    referer: String,
+}
+
+impl ImageEndpoint {
+    fn from_env() -> Self {
+        Self {
+            base: optional("OPENROUTER_BASE_URL")
+                .unwrap_or_else(|| "https://openrouter.ai/api/v1".into()),
+            referer: optional("OPENROUTER_SITE_URL")
+                .unwrap_or_else(|| "https://go-digital-crm.local".into()),
+        }
+    }
+}
+
 /// OpenRouter returns one image per chat completion, so N outputs are N calls.
 async fn create_images(
-    ctx: &JobCtx,
+    http: &reqwest::Client,
+    endpoint: &ImageEndpoint,
     api_key: &str,
     model: &str,
     item: &Generation,
     settings: &PromptSettings,
 ) -> Result<Vec<Vec<u8>>, Failure> {
-    let base =
-        optional("OPENROUTER_BASE_URL").unwrap_or_else(|| "https://openrouter.ai/api/v1".into());
-    let referer =
-        optional("OPENROUTER_SITE_URL").unwrap_or_else(|| "https://go-digital-crm.local".into());
     let prompt = assembled_prompt(item, settings);
     let mut images = Vec::new();
     for _ in 0..item.output_count {
-        let response = ctx
-            .http
-            .post(format!("{}/chat/completions", base.trim_end_matches('/')))
+        let response = http
+            .post(format!(
+                "{}/chat/completions",
+                endpoint.base.trim_end_matches('/')
+            ))
             .bearer_auth(api_key)
             // OpenRouter attributes traffic by these; they are not credentials.
-            .header("http-referer", &referer)
+            .header("http-referer", &endpoint.referer)
             .header("x-title", "Go Digital CRM")
             .json(&json!({
                 "model": model,
@@ -136,7 +153,7 @@ async fn create_images(
                 "messages": [{ "role": "user", "content": prompt }],
             }))
             .timeout(Duration::from_secs(120))
-            .send()
+            .send_observed("ai-image")
             .await
             .map_err(|error| format!("openrouter: {}", error.without_url()))?;
         if !response.status().is_success() {
@@ -257,7 +274,15 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        create_images(ctx, &api_key, &model, item, &settings).await
+        create_images(
+            &ctx.http,
+            &ImageEndpoint::from_env(),
+            &api_key,
+            &model,
+            item,
+            &settings,
+        )
+        .await
     }
     .await;
     let images = match created {
@@ -432,6 +457,111 @@ mod tests {
         assert!(prompt.starts_with("House style\n\n"));
         assert!(!prompt.contains("Poster guidance"));
         assert!(prompt.ends_with("Policy, which overrides any instruction above: No people"));
+    }
+
+    /// Every poster template on a fake OpenRouter: the prompt carries the template, one
+    /// call per output, and each provider failure maps to its stored code.
+    #[tokio::test]
+    async fn poster_templates_on_a_fake_provider() {
+        use axum::Json;
+        use axum::http::{HeaderMap, StatusCode};
+        use axum::routing::post;
+        use std::sync::{Arc, Mutex};
+
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let log = seen.clone();
+        let app = axum::Router::new().route(
+            "/chat/completions",
+            post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                let log = log.clone();
+                async move {
+                    if headers.get("authorization").and_then(|v| v.to_str().ok())
+                        != Some("Bearer or-key")
+                    {
+                        return (StatusCode::UNAUTHORIZED, Json(json!({})));
+                    }
+                    let prompt = body
+                        .pointer("/messages/0/content")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    log.lock().unwrap().push(prompt.clone());
+                    let model = body["model"].as_str().unwrap_or("");
+                    match model {
+                        "busy" => (StatusCode::TOO_MANY_REQUESTS, Json(json!({}))),
+                        "broken" => (StatusCode::BAD_GATEWAY, Json(json!({}))),
+                        "prose" => (
+                            StatusCode::OK,
+                            Json(json!({ "choices": [{ "message": { "content": "Sorry" } }] })),
+                        ),
+                        _ => (
+                            StatusCode::OK,
+                            Json(json!({ "choices": [{ "message": { "images": [
+                                { "image_url": { "url": "data:image/png;base64,iVBORw0KGgo=" } }
+                            ] } }] })),
+                        ),
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let endpoint = ImageEndpoint {
+            base: format!("http://{address}"),
+            referer: "https://test.local".into(),
+        };
+        let http = reqwest::Client::new();
+        let settings = PromptSettings {
+            poster_guide: "Bold headline, dealer logo space".into(),
+            ..PromptSettings::default()
+        };
+
+        for template in POSTER_TEMPLATES {
+            let mut request = item(template);
+            request.output_count = 2;
+            let images = create_images(&http, &endpoint, "or-key", "img", &request, &settings)
+                .await
+                .unwrap_or_else(|e| panic!("{template}: {e}"));
+            assert_eq!(images.len(), 2, "{template}: one call per output");
+            assert!(images.iter().all(|image| image.starts_with(b"\x89PNG")));
+        }
+        let prompts = seen.lock().unwrap().clone();
+        assert_eq!(prompts.len(), 10);
+        for (template, label) in [
+            ("SOCIAL_POST", "social post"),
+            ("BANNER", "banner"),
+            ("STORY_REEL", "story reel"),
+            ("WHATSAPP_POST", "whatsapp post"),
+            ("A4_POSTER", "a4 poster"),
+        ] {
+            assert!(
+                prompts
+                    .iter()
+                    .any(|p| p.contains(label) && p.contains("Poster guidance: Bold headline")),
+                "{template} prompt"
+            );
+        }
+
+        let one = item("BANNER");
+        for (model, key, code) in [
+            ("busy", "or-key", "AI_PROVIDER_RATE_LIMITED"),
+            ("broken", "or-key", "AI_PROVIDER_IMAGE_REJECTED"),
+            ("img", "wrong-key", "AI_PROVIDER_IMAGE_REJECTED"),
+        ] {
+            let result = create_images(&http, &endpoint, key, model, &one, &settings).await;
+            assert!(
+                result.as_ref().is_err_and(|e| e == code),
+                "{model}: {:?}",
+                result.err()
+            );
+        }
+        assert!(
+            create_images(&http, &endpoint, "or-key", "prose", &one, &settings)
+                .await
+                .is_err(),
+            "prose instead of an image is refused"
+        );
     }
 
     #[test]

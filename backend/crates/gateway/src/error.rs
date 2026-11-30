@@ -11,6 +11,8 @@ pub struct GatewayError {
     pub message: String,
     pub details: Option<String>,
     pub hint: Option<String>,
+    /// Seconds until a retry can succeed; sent as `Retry-After`.
+    pub retry_after: Option<u64>,
 }
 
 impl GatewayError {
@@ -21,7 +23,13 @@ impl GatewayError {
             message: message.into(),
             details: None,
             hint: None,
+            retry_after: None,
         }
+    }
+
+    pub fn with_retry_after(mut self, seconds: u64) -> Self {
+        self.retry_after = Some(seconds.max(1));
+        self
     }
 
     pub fn with_details(mut self, details: impl Into<String>) -> Self {
@@ -45,6 +53,7 @@ impl GatewayError {
             message: body.message,
             details: body.details,
             hint: body.hint,
+            retry_after: None,
         }
     }
 }
@@ -62,6 +71,11 @@ impl IntoResponse for GatewayError {
             response
                 .headers_mut()
                 .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        if let Some(seconds) = self.retry_after
+            && let Ok(value) = HeaderValue::from_str(&seconds.to_string())
+        {
+            response.headers_mut().insert(header::RETRY_AFTER, value);
         }
         response
     }

@@ -7,7 +7,18 @@ import {
 import { getRuntimeMode, isDevelopmentDemoRoleLoginEnabled } from '@/lib/runtime/runtime-mode';
 import { DEVELOPMENT_DEMO_ROLE_LOGIN_PATH } from '@/lib/auth/development-demo-role-login';
 import { isTransientSupabaseError } from '@/lib/supabase/transient-error';
+import {
+  accessCheckKey,
+  forgetAccessCheck,
+  readAccessCheck,
+  rememberAccessCheck,
+} from '@/lib/auth/access-check-cache';
 import { embedChatFrameAncestors } from '@/features/website-chat/embed-frame-policy';
+import {
+  buildContentSecurityPolicy,
+  createNonce,
+  NONCE_HEADER,
+} from '@/lib/security/content-security-policy';
 
 type AccessContext = {
   destination:
@@ -68,31 +79,54 @@ function redirectWithSessionCookies(
   return privateNoStore(redirect);
 }
 
+// Every page gets a fresh nonce and the enforced Content-Security-Policy built from it.
+// The policy also travels on the forwarded request, which is where Next.js reads the nonce
+// to put on its own scripts (src/lib/security/content-security-policy.ts).
 export async function proxy(request: NextRequest) {
-  const runtimeMode = getRuntimeMode();
   const pathname = request.nextUrl.pathname;
+  const nonce = createNonce();
+  // The website chat iframe runs on dealer websites: only the connection's own domains
+  // may frame it. Every other page refuses to be framed.
+  const isEmbedChat = /^\/embed\/chat\/[^/]+$/.test(pathname);
+  const policy = buildContentSecurityPolicy({
+    nonce,
+    frameAncestors: isEmbedChat ? await embedChatFrameAncestors(pathname) : "'none'",
+    development: process.env.NODE_ENV === 'development',
+    apiUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  });
+  const forwarded = new Headers(request.headers);
+  forwarded.set(NONCE_HEADER, nonce);
+  forwarded.set('Content-Security-Policy', policy);
+  const response = await gate(request, pathname, isEmbedChat, forwarded);
+  response.headers.set('Content-Security-Policy', policy);
+  return response;
+}
+
+async function gate(
+  request: NextRequest,
+  pathname: string,
+  isEmbedChat: boolean,
+  forwarded: Headers,
+) {
+  const runtimeMode = getRuntimeMode();
+  const passThrough = () => NextResponse.next({ request: { headers: forwarded } });
   // Uptime checks call this without a session.
-  if (pathname === '/api/health') return NextResponse.next();
-  // The website chat iframe runs on dealer websites for anonymous visitors. It
-  // reads no session and renders no CRM data, so it skips the workspace gates;
-  // its CSP lets only the connection's own domains frame it.
-  if (/^\/embed\/chat\/[^/]+$/.test(pathname)) {
-    const response = NextResponse.next();
-    response.headers.set(
-      'Content-Security-Policy',
-      `frame-ancestors ${await embedChatFrameAncestors(pathname)}`,
-    );
+  if (pathname === '/api/health') return passThrough();
+  // The chat iframe is for anonymous visitors. It reads no session and renders no CRM
+  // data, so it skips the workspace gates.
+  if (isEmbedChat) {
+    const response = passThrough();
     response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return response;
   }
-  if (runtimeMode === 'LOCAL_PREVIEW') return NextResponse.next({ request });
+  if (runtimeMode === 'LOCAL_PREVIEW') return passThrough();
   if (isDevelopmentDemoRoleLoginEnabled() && pathname === DEVELOPMENT_DEMO_ROLE_LOGIN_PATH)
-    return NextResponse.next({ request });
+    return passThrough();
 
   if (runtimeMode === 'MISCONFIGURED') {
     return pathname === '/access/configuration'
-      ? privateNoStore(NextResponse.next({ request }))
+      ? privateNoStore(passThrough())
       : redirectWithSessionCookies('/access/configuration', request);
   }
 
@@ -100,7 +134,7 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return redirectWithSessionCookies('/access/configuration', request);
 
-  const upstreamHeaders = new Headers(request.headers);
+  const upstreamHeaders = new Headers(forwarded);
   // Never trust a value supplied by the browser. Only the verified value set
   // below may be consumed by Server Components.
   upstreamHeaders.delete(WORKSPACE_BOOTSTRAP_HEADER);
@@ -141,20 +175,31 @@ export async function proxy(request: NextRequest) {
     return privateNoStore(response);
   }
 
-  let bootstrap = await supabase.rpc('get_workspace_bootstrap');
-  if (isTransientSupabaseError(bootstrap.error))
-    bootstrap = await supabase.rpc('get_workspace_bootstrap');
-  if (bootstrap.error || !isAccessContext(bootstrap.data)) {
-    console.error('WORKSPACE_BOOTSTRAP_UNAVAILABLE', {
-      code: bootstrap.error?.code ?? (bootstrap.data ? 'INVALID_PAYLOAD' : 'NO_DATA'),
-    });
-    return pathname === '/access/unavailable'
-      ? privateNoStore(response)
-      : redirectWithSessionCookies('/access/unavailable', request, response);
+  // A page view and the prefetches for the links on it share one answer for a few seconds
+  // (src/lib/auth/access-check-cache.ts) instead of one database call each.
+  const accessKey = accessCheckKey(claimsData.claims);
+  const cached = readAccessCheck(accessKey);
+  let data: AccessContext;
+  if (isAccessContext(cached)) {
+    data = cached;
+  } else {
+    let bootstrap = await supabase.rpc('get_workspace_bootstrap');
+    if (isTransientSupabaseError(bootstrap.error))
+      bootstrap = await supabase.rpc('get_workspace_bootstrap');
+    if (bootstrap.error || !isAccessContext(bootstrap.data)) {
+      console.error('WORKSPACE_BOOTSTRAP_UNAVAILABLE', {
+        code: bootstrap.error?.code ?? (bootstrap.data ? 'INVALID_PAYLOAD' : 'NO_DATA'),
+      });
+      return pathname === '/access/unavailable'
+        ? privateNoStore(response)
+        : redirectWithSessionCookies('/access/unavailable', request, response);
+    }
+    data = bootstrap.data;
+    rememberAccessCheck(accessKey, data);
   }
-  const data = bootstrap.data;
   const context = data;
   if (context.destination === 'LOGIN' && context.reason === 'SESSION_EXPIRED') {
+    forgetAccessCheck(accessKey);
     await supabase.auth.signOut({ scope: 'local' });
     return redirectWithSessionCookies('/login?reason=session-expired', request, response);
   }

@@ -203,6 +203,98 @@ async fn dispatch_nested(
     dispatch(state, name, rest, request).await
 }
 
+/// Per-caller limits on the functions that send messages, spend credits, hand out file
+/// links or call a provider (AGENTS.md section 38): (function, requests, window seconds).
+/// Keyed by the signed-in user; service calls from our own services are not limited.
+const CALLER_LIMITS: &[(&str, i64, i32)] = &[
+    ("ai-image-generate", 20, 60),
+    ("ai-provider-test", 10, 60),
+    ("call-recording-result", 120, 60),
+    ("integration-connect-digitaladd", 10, 60),
+    ("integration-connect-msg91", 10, 60),
+    ("integration-test", 10, 60),
+    ("mobile-link-create", 10, 60),
+    ("presign-download", 120, 60),
+    ("presign-upload", 120, 60),
+    ("send-email", 30, 60),
+    ("send-message", 60, 60),
+    ("vehicle-comparison-ai", 20, 60),
+];
+
+/// Per-address limits on public functions that have no limit of their own.
+const ADDRESS_LIMITS: &[(&str, i64, i32)] = &[("mobile-link-exchange", 10, 60)];
+
+struct Refused {
+    error: ApiError,
+    retry_after_seconds: u64,
+}
+
+impl Refused {
+    fn with_request_id(mut self, request_id: &RequestId) -> Self {
+        self.error = self.error.with_request_id(request_id);
+        self
+    }
+
+    fn into_response_with_retry(self) -> Response {
+        let mut response = self.error.into_response();
+        if let Ok(value) = axum::http::HeaderValue::from_str(&self.retry_after_seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
+    }
+}
+
+async fn caller_limit(
+    state: &FnState,
+    name: &str,
+    ctx: Option<&RequestContext>,
+    headers: &HeaderMap,
+) -> Option<Refused> {
+    let (bucket, limit, window) = if let Some((_, limit, window)) = CALLER_LIMITS
+        .iter()
+        .find(|(function, _, _)| *function == name)
+    {
+        let ctx = ctx?;
+        if ctx.role == db::DbRole::ServiceRole {
+            return None;
+        }
+        let subject = serde_json::from_str::<serde_json::Value>(&ctx.claims)
+            .ok()?
+            .get("sub")?
+            .as_str()?
+            .to_owned();
+        (format!("fn:{name}:user:{subject}"), *limit, *window)
+    } else if let Some((_, limit, window)) = ADDRESS_LIMITS
+        .iter()
+        .find(|(function, _, _)| *function == name)
+    {
+        let ip =
+            platform::net::client_ip_from_headers(headers).unwrap_or(platform::net::UNKNOWN_CLIENT);
+        if platform::net::rate_limit_exempt(ip) {
+            return None;
+        }
+        (format!("fn:{name}:ip:{ip}"), *limit, *window)
+    } else {
+        return None;
+    };
+    match website_leads::consume_rate_limit(state, &bucket, limit, window).await {
+        Ok(limited) if !limited.allowed => Some(Refused {
+            error: ApiError::rate_limited(),
+            retry_after_seconds: u64::try_from(limited.retry_after_ms)
+                .unwrap_or(0)
+                .div_ceil(1000)
+                .max(1),
+        }),
+        Ok(_) => None,
+        // The counter could not be read; the function's own database work would fail the
+        // same way, so let it answer rather than hide the cause behind a 429.
+        Err(_) => None,
+    }
+}
+
 fn is_known(state: &FnState, name: &str) -> bool {
     if NOT_IN_RUST.contains(&name) {
         return false;
@@ -228,6 +320,12 @@ async fn dispatch(state: FnState, name: String, rest: String, request: Request) 
                 .into_response();
         }
     };
+
+    if let Some(refused) = caller_limit(&state, &name, ctx.as_ref(), request.headers()).await {
+        return refused
+            .with_request_id(&request_id)
+            .into_response_with_retry();
+    }
 
     let (parts, body) = request.into_parts();
     let body = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {

@@ -34,6 +34,8 @@ pub(crate) const LEAD_SOURCES: &[&str] = &[
     "Justdial",
     "IndiaMART",
     "Manual",
+    "Walk-in",
+    "Tele-in",
     "Other",
 ];
 

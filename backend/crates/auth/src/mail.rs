@@ -1,4 +1,4 @@
-//! The three auth emails. Plain, short, no tracking: the link is the only content.
+//! The auth emails. Plain, short, no tracking: the link is the only content.
 
 use platform::email::OutgoingEmail;
 
@@ -75,6 +75,29 @@ pub fn magic_link(to: &str, link: &str) -> OutgoingEmail {
         "Sign in",
         link,
         "auth-magiclink",
+    )
+}
+
+/// Sent once when an account locks after repeated failed sign-ins.
+pub fn login_locked(to: &str, lock_seconds: i32, reset_link: &str) -> OutgoingEmail {
+    let minutes = (lock_seconds.max(60) + 59) / 60;
+    let wait = if minutes >= 60 {
+        format!("{} hour(s)", (minutes + 59) / 60)
+    } else {
+        format!("{minutes} minutes")
+    };
+    let intro = format!(
+        "There were several failed attempts to sign in to your Go Digital Marketing CRM account, \
+         so sign-in is paused for {wait}. If this was not you, reset your password and tell \
+         your administrator."
+    );
+    render(
+        to,
+        "Sign-in paused after failed attempts",
+        &intro,
+        "Reset password",
+        reset_link,
+        "auth-login-locked",
     )
 }
 

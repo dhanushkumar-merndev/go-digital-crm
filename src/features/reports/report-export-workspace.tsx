@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { useCallback, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
@@ -42,6 +43,7 @@ import {
   fetchReportPermissions,
   presignReportDownload,
   requestReportExport,
+  type ReportFileFormat,
   type ReportExportRecord,
 } from './report-export-api';
 import {
@@ -137,8 +139,9 @@ export function ReportExportWorkspace({
     staleTime: 60_000,
   });
   const permissions = bootstrapPermissions ?? legacyPermissions.data;
+  const [fileFormat, setFileFormat] = useState<ReportFileFormat>('CSV');
   const requestExport = useMutation({
-    mutationFn: (key: ReportKind) => requestReportExport(key),
+    mutationFn: (key: ReportKind) => requestReportExport(key, fileFormat),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: exportsKey }),
   });
   const download = useMutation({
@@ -152,6 +155,13 @@ export function ReportExportWorkspace({
         header: 'Report',
         cell: ({ getValue }) => (
           <span className="font-medium">{reportLabel(String(getValue()))}</span>
+        ),
+      },
+      {
+        accessorKey: 'file_format',
+        header: 'Format',
+        cell: ({ getValue }) => (
+          <Badge variant="outline">{getValue() === 'XLSX' ? 'Excel' : String(getValue())}</Badge>
         ),
       },
       {
@@ -273,6 +283,21 @@ export function ReportExportWorkspace({
                 : 'grid grid-cols-2 gap-2'
             }
           >
+            <div className="col-span-full flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">File type</span>
+              {(['CSV', 'XLSX', 'PDF'] as const).map((format) => (
+                <Button
+                  key={format}
+                  size="sm"
+                  type="button"
+                  variant={fileFormat === format ? 'default' : 'outline'}
+                  aria-pressed={fileFormat === format}
+                  onClick={() => setFileFormat(format)}
+                >
+                  {format === 'XLSX' ? 'Excel' : format}
+                </Button>
+              ))}
+            </div>
             {reportKinds.map((kind) => (
               <Button
                 key={kind}

@@ -12,6 +12,8 @@ export type WorkspaceSession = {
   permissions: readonly string[];
   displayName: string;
   email: string | null;
+  /** Set by whoever manages users; read-only for the user (rung first on click-to-call). */
+  phone: string | null;
   avatarObjectFileId: string | null;
   profileVersion: number;
   organizationName: string | null;

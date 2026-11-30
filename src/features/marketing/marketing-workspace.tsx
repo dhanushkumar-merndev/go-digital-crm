@@ -68,6 +68,7 @@ import {
 } from './marketing-campaign-dialogs';
 import { SocialContentCalendar } from './social-content-calendar';
 import { SocialPostDraftAction } from './social-post-draft-dialog';
+import { canPublishSocialPost, SocialPublishAction } from './social-publish-dialog';
 import {
   marketingInitialView,
   marketingLabel,
@@ -401,9 +402,9 @@ function campaignColumns(
   return columns;
 }
 
-function postColumns(): ColumnDef<MarketingRecord>[] {
+function postColumns(canManage: boolean): ColumnDef<MarketingRecord>[] {
   const post = (record: MarketingRecord) => record as MarketingPostRecord;
-  return [
+  const columns: ColumnDef<MarketingRecord>[] = [
     {
       id: 'content',
       header: 'Post',
@@ -428,9 +429,10 @@ function postColumns(): ColumnDef<MarketingRecord>[] {
       header: 'Outcome',
       cell: ({ row }) => {
         const record = post(row.original);
-        return record.published_at
-          ? `Published ${formatDate(record.published_at)}`
-          : 'Not published';
+        if (record.published_at) return `Published ${formatDate(record.published_at)}`;
+        if (record.safe_error_code && record.status !== 'PUBLISHED')
+          return `Last attempt: ${marketingLabel(record.safe_error_code)}`;
+        return 'Not published';
       },
     },
     {
@@ -439,6 +441,16 @@ function postColumns(): ColumnDef<MarketingRecord>[] {
       cell: ({ row }) => formatDate(post(row.original).updated_at),
     },
   ];
+  if (canManage)
+    columns.push({
+      id: 'actions',
+      header: 'Action',
+      cell: ({ row }) =>
+        canPublishSocialPost(post(row.original)) ? (
+          <SocialPublishAction postId={post(row.original).id} />
+        ) : null,
+    });
+  return columns;
 }
 
 function MarketingTable({
@@ -462,7 +474,7 @@ function MarketingTable({
         ? campaignColumns(result.can_manage, onCampaignAction)
         : result.view === 'SOURCES'
           ? sourceColumns()
-          : postColumns(),
+          : postColumns(result.can_manage),
     [result.view, result.can_manage, onCampaignAction],
   );
   // TanStack Table exposes an imperative row model; React Compiler intentionally skips it.

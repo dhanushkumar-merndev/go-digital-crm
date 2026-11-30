@@ -10,7 +10,6 @@ import {
 } from '@tanstack/react-query';
 import {
   Check,
-  ChevronRight,
   CheckCheck,
   ChevronLeft,
   CircleAlert,
@@ -24,6 +23,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PersonalWhatsAppDialog } from './personal-whatsapp-dialog';
 import { PersonalWhatsAppTemplatePicker } from './personal-whatsapp-template-picker';
@@ -76,7 +76,8 @@ import {
 import { fetchLeadWorkspaceRecords } from '@/features/leads/lead-workspace-api';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { useFillViewportHeight } from '@/lib/layout/use-fill-viewport-height';
-import { defaultLeadQuery } from '@/features/leads/lead-workspace-query';
+import { defaultLeadQuery, isUuid } from '@/features/leads/lead-workspace-query';
+import { RefreshIcon } from '@/components/shared/refresh-icon';
 
 // WhatsApp-style ticks, kept to three states: Sending, Sent, Seen. An
 // unconfirmed (UNKNOWN) send is still waiting for WhatsApp's receipt, which
@@ -123,6 +124,15 @@ type OutboxItem = {
 };
 // Server says "not yet" (previous send still settling): wait for WhatsApp's
 // receipt and try the same message again instead of failing it.
+/** The channel filter's values; a link may preselect only one of these. */
+const inboxChannels = [
+  'all',
+  'WHATSAPP_BUSINESS',
+  'WHATSAPP_PERSONAL',
+  'INSTAGRAM_MESSAGING',
+  'FACEBOOK_MESSENGER',
+];
+
 const TRANSIENT_SEND_ERRORS = [
   'PERSONAL_WHATSAPP_SEND_UNRESOLVED',
   'PERSONAL_WHATSAPP_RATE_LIMITED',
@@ -137,7 +147,9 @@ function sendFailureReason(code: string) {
       ? (personalWhatsAppReason(code) ?? 'Reply unavailable.')
       : code === 'WHATSAPP_TEMPLATE_REQUIRED'
         ? 'The WhatsApp service window has closed. Use an approved template.'
-        : 'Check the connected channel and try again.';
+        : code === 'WHATSAPP_CREDENTIAL_UNREADABLE' || code === 'WHATSAPP_NOT_CONFIGURED'
+          ? leadWhatsAppErrorMessage(new Error(code))
+          : 'Check the connected channel and try again.';
 }
 
 function formatTime(value: string | null) {
@@ -241,9 +253,22 @@ export function InboxWorkspace({
   const session = useWorkspaceSession();
   const salesConsultantCache = useSalesConsultantCache();
   const queryScope = workspaceQueryScope(session);
+  // A lead's My WhatsApp / Official WhatsApp action links here with the thread to open:
+  // ?channel=…&conversation=…&lead=… (ids only, never a name or phone).
+  const searchParams = useSearchParams();
+  const linkParam = (name: string) => (embedded ? null : searchParams.get(name));
+  const linkedChannel = inboxChannels.includes(linkParam('channel') ?? '')
+    ? linkParam('channel')
+    : null;
+  const linkedConversationId = isUuid(linkParam('conversation') ?? '')
+    ? linkParam('conversation')
+    : null;
+  const linkedLeadId = isUuid(linkParam('lead') ?? '') ? linkParam('lead') : null;
   const [search, setSearch] = useState('');
-  const [channel, setChannel] = useState(initialChannel);
-  const [selectedId, setSelectedId] = useState<string | null>(initialConversationId);
+  const [channel, setChannel] = useState(linkedChannel ?? initialChannel);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    linkedConversationId ?? initialConversationId,
+  );
   const [draft, setDraft] = useState('');
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Bottom edge sits the page padding (main's py-5) above the window.
@@ -286,7 +311,7 @@ export function InboxWorkspace({
     retry: 1,
   });
   const searchingConversations = conversations.isPlaceholderData;
-  const conversationRows = useMemo(
+  const listedRows = useMemo(
     () =>
       searchingConversations
         ? []
@@ -299,6 +324,35 @@ export function InboxWorkspace({
             ).values(),
           ],
     [conversations.data?.pages, searchingConversations],
+  );
+  // The list is ordered by latest message, so a thread just opened from a lead (often
+  // with no messages yet) can sit beyond the first page. Read that lead's threads and
+  // put the linked one on top until it appears in the list itself.
+  const linkedMissing =
+    Boolean(linkedConversationId && linkedLeadId) &&
+    conversations.isSuccess &&
+    !searchingConversations &&
+    !listedRows.some((row) => row.id === linkedConversationId);
+  const linkedConversation = useQuery({
+    queryKey: ['shared-inbox', ...queryScope, 'linked', linkedLeadId, linkedConversationId],
+    queryFn: ({ signal }) =>
+      fetchInboxConversationPage(
+        { search: '', channel: 'all', page: 1, leadId: linkedLeadId ?? undefined },
+        signal,
+      ),
+    enabled: linkedMissing,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const linkedRow = linkedMissing
+    ? linkedConversation.data?.records.find((row) => row.id === linkedConversationId)
+    : undefined;
+  const conversationRows = useMemo(
+    () =>
+      linkedRow && !debouncedSearch.trim() && (channel === 'all' || channel === linkedRow.channel)
+        ? [linkedRow, ...listedRows]
+        : listedRows,
+    [linkedRow, listedRows, debouncedSearch, channel],
   );
   const activeConversation = useMemo(() => {
     const rows = conversationRows;
@@ -696,22 +750,6 @@ export function InboxWorkspace({
     >
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
-          {!embedded && (
-            // The same trail every other page opens with.
-            <nav aria-label="Breadcrumb" className="mb-2">
-              <ol className="flex items-center gap-1 text-xs text-muted-foreground">
-                <li>
-                  <Link href={`/${role}/dashboard`} className="text-primary hover:underline">
-                    Dashboard
-                  </Link>
-                </li>
-                <li className="flex items-center gap-1">
-                  <ChevronRight className="size-3" aria-hidden />
-                  <span aria-current="page">Inbox</span>
-                </li>
-              </ol>
-            </nav>
-          )}
           <h2 className={embedded ? 'text-lg font-semibold' : 'text-2xl font-bold tracking-tight'}>
             {leadId ? 'This lead’s conversations' : 'Customer inbox'}
           </h2>
@@ -755,8 +793,7 @@ export function InboxWorkspace({
             disabled={conversations.isFetching}
             title="Refresh sent and received messages already in the CRM. Older WhatsApp history is synced separately inside each chat."
           >
-            <RefreshCw className={`size-4 ${conversations.isFetching ? 'animate-spin' : ''}`} />{' '}
-            Refresh
+            <RefreshIcon className="size-4" spinning={conversations.isFetching} /> Refresh
           </Button>
         </div>
       </div>

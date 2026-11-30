@@ -3,6 +3,7 @@
 //! suggestions. Suggestions are never applied here; a person reviews them first
 //! (AGENTS.md section 19).
 
+use platform::outbound::ObservedSend;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -122,7 +123,7 @@ impl Groq {
                 ],
             }))
             .timeout(Duration::from_secs(120))
-            .send()
+            .send_observed("groq")
             .await
             .map_err(|error| format!("groq: {}", error.without_url()))?;
         if !response.status().is_success() {

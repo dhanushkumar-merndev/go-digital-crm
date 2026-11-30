@@ -27,8 +27,8 @@ use crate::{
     error::ApiError,
     middleware::{authenticate, track_http},
     routes::{
-        admin, agents, api_keys, auth, billing, calls, desk, health, ivr, kb, mcp, metrics, plivo,
-        recordings, stats, users,
+        admin, agents, api_keys, auth, billing, calls, campaigns, contacts, desk, health, ivr, kb,
+        mcp, metrics, plivo, providers, recordings, share, stats, users, voices,
     },
     state::AppState,
 };
@@ -57,6 +57,39 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/api-keys/{id}", delete(api_keys::revoke_key))
         .route(
+            "/v1/contacts",
+            get(contacts::list_contacts).post(contacts::create_contact),
+        )
+        .route("/v1/contacts/import", post(contacts::import_contacts))
+        .route(
+            "/v1/campaigns",
+            get(campaigns::list_campaigns).post(campaigns::create_campaign),
+        )
+        .route(
+            "/v1/campaigns/{id}",
+            get(campaigns::get_campaign)
+                .put(campaigns::update_campaign)
+                .delete(campaigns::delete_campaign),
+        )
+        .route(
+            "/v1/campaigns/{id}/leads",
+            get(campaigns::list_leads).post(campaigns::add_leads),
+        )
+        .route(
+            "/v1/campaigns/{id}/leads/{lead}",
+            delete(campaigns::delete_lead),
+        )
+        .route("/v1/campaigns/{id}/estimate", get(campaigns::estimate))
+        .route("/v1/campaigns/{id}/start", post(campaigns::start))
+        .route("/v1/campaigns/{id}/pause", post(campaigns::pause))
+        .route("/v1/campaigns/{id}/cancel", post(campaigns::cancel))
+        .route(
+            "/v1/contacts/{id}",
+            get(contacts::get_contact)
+                .put(contacts::update_contact)
+                .delete(contacts::delete_contact),
+        )
+        .route(
             "/v1/admin/orgs",
             get(admin::list_orgs).post(admin::create_org),
         )
@@ -74,6 +107,20 @@ pub fn build_router(state: AppState) -> Router {
             get(billing::get_rates).put(billing::put_rates),
         )
         .route("/v1/admin/billing/overview", get(billing::overview))
+        .route("/v1/admin/providers", get(providers::get))
+        .route("/v1/admin/providers/keys", put(providers::put_keys))
+        .route(
+            "/v1/admin/providers/keys/from-env",
+            post(providers::keys_from_env),
+        )
+        .route(
+            "/v1/admin/providers/keys/{name}",
+            delete(providers::delete_key),
+        )
+        .route("/v1/admin/providers/test", post(providers::test))
+        .route("/v1/admin/providers/settings", put(providers::put_settings))
+        .route("/v1/admin/providers/estimate", get(providers::estimate))
+        .route("/v1/estimate", get(providers::org_estimate))
         .route(
             "/v1/admin/numbers",
             get(ivr::admin_list_numbers).post(ivr::admin_add_number),
@@ -90,6 +137,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/numbers/{id}", put(ivr::update_number))
         .route("/v1/ivr-menus", get(ivr::list_menus).post(ivr::create_menu))
         .route("/v1/ivr-menus/preview", post(ivr::preview))
+        .route("/v1/voices/preview", post(voices::preview))
+        .route(
+            "/v1/admin/voices",
+            get(voices::sync_status).post(voices::sync_now),
+        )
         .route(
             "/v1/ivr-menus/{id}",
             get(ivr::get_menu)
@@ -109,6 +161,11 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::delete(recordings::remove),
         )
         .route("/v1/recordings/{id}/audio", get(recordings::audio))
+        .route("/v1/calls/{id}/recording-link", post(share::create))
+        .route(
+            "/v1/settings/sharing",
+            get(share::get_settings).put(share::put_settings),
+        )
         .route("/v1/live", get(desk::live))
         .route(
             "/v1/hold-sound",
@@ -173,6 +230,16 @@ pub fn build_router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(kb::MAX_UPLOAD_BYTES + 64 * 1024)),
         )
         .route("/v1/knowledge-bases/{id}/search", post(kb::search))
+        .route("/v1/knowledge-bases/{id}/crawl", post(kb::start_crawl))
+        .route("/v1/knowledge-bases/{id}/crawls", get(kb::list_crawls))
+        .route(
+            "/v1/knowledge-bases/{id}/documents/{doc}/optimise",
+            post(kb::optimise_document),
+        )
+        .route(
+            "/v1/knowledge-bases/{id}/details",
+            get(kb::get_details).put(kb::put_details),
+        )
         // MCP for assistants: same keys, same permissions, per tool.
         .route(
             "/mcp",
@@ -196,7 +263,9 @@ pub fn build_router(state: AppState) -> Router {
     let public = Router::new()
         .route("/v1/auth/login", post(auth::login))
         // Authenticated by a one-time ticket from /v1/desk/ticket.
-        .route("/desk/ws", get(desk::ws));
+        .route("/desk/ws", get(desk::ws))
+        // The signed, expiring link is the permission.
+        .route("/share/recordings/{token}", get(share::download));
 
     let plivo = Router::new()
         .route("/plivo/answer/{id}", post(plivo::answer))

@@ -1,5 +1,6 @@
 # Rendered by deploy.sh (envsubst) into alertmanager.yml on the main server. The SMTP
-# password is read from a file (secrets/smtp_password), never written into this config.
+# password and the Healthchecks.io ping URL are read from files under secrets/, never
+# written into this config.
 global:
   smtp_smarthost: '${ALERT_SMTP_HOST}'
   smtp_from: '${ALERT_EMAIL_FROM}'
@@ -13,9 +14,26 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    # Dead-man switch: Watchdog always fires and is re-sent every 5 minutes as a ping.
+    # Healthchecks.io emails when the pings stop, which nothing on this server can do.
+    - matchers: [alertname="Watchdog"]
+      receiver: healthchecks
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+
+inhibit_rules:
+  # When the database is down, the many alerts that follow from it add nothing.
+  - source_matchers: [alertname="DatabaseDown"]
+    target_matchers: [alertname=~"JobQueueStuck|JobsFailing|ServerErrors|FunctionErrors|HealthCheckFailing"]
 
 receivers:
   - name: email
     email_configs:
       - to: '${ALERT_EMAIL_TO}'
         send_resolved: true
+  - name: healthchecks
+    webhook_configs:
+      - url_file: /etc/alertmanager/healthchecks_url
+        send_resolved: false

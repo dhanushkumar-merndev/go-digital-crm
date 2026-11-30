@@ -1,0 +1,17 @@
+# Probes from the main server (blackbox-exporter). Targets are in prometheus.yml.
+modules:
+  # Public pages through Caddy and TLS: any 2xx/3xx is up; also reports certificate expiry.
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+      fail_if_not_ssl: false
+  # Internal health endpoints over the container network.
+  http_health:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200]

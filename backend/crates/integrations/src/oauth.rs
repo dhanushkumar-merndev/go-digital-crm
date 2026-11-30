@@ -1,4 +1,5 @@
-//! OAuth providers for lead sources: Meta, Google Ads and Google Business Profile
+//! OAuth providers for lead sources: Meta, Google Ads and Google Business Profile, and for
+//! social publishing: LinkedIn, YouTube and X (`social` below).
 //! (`supabase/functions/_shared/provider-oauth.ts`). Token exchange and refresh, the
 //! connection test and asset discovery. Every failure is the TS's safe error code
 //! (`META_TOKEN_EXCHANGE_FAILED`, `MISSING_GOOGLE_OAUTH_CLIENT_ID`, …), never a provider
@@ -7,6 +8,7 @@
 //! The stored credential stays a JSON object: callers add their own keys to it (Google's
 //! `google_webhook_key`) and the TS spread it back unchanged on refresh.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -16,18 +18,29 @@ use serde_json::{Map, Value, json};
 
 use crate::js;
 
+mod social;
+pub(crate) use social::linkedin_request;
+
 pub type Code = String;
 pub type Credential = Map<String, Value>;
 
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 const GOOGLE_ADS_SCOPES: &str = "openid email https://www.googleapis.com/auth/adwords";
 const GBP_SCOPES: &str = "openid email https://www.googleapis.com/auth/business.manage";
+/// Upload videos, and read the channel the account owns (channels.list mine=true).
+const YOUTUBE_SCOPES: &str = "openid email https://www.googleapis.com/auth/youtube.upload \
+                              https://www.googleapis.com/auth/youtube.readonly";
+/// Post, upload images, read the account, and a refresh token (offline.access).
+const X_SCOPES: &str = "tweet.read tweet.write users.read media.write offline.access";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     Meta,
     GoogleAds,
     GoogleBusinessProfile,
+    LinkedIn,
+    YouTube,
+    X,
 }
 
 impl Provider {
@@ -36,6 +49,9 @@ impl Provider {
             "meta" => Some(Self::Meta),
             "google_ads" => Some(Self::GoogleAds),
             "google_business_profile" => Some(Self::GoogleBusinessProfile),
+            "linkedin" => Some(Self::LinkedIn),
+            "youtube" => Some(Self::YouTube),
+            "x" => Some(Self::X),
             _ => None,
         }
     }
@@ -45,6 +61,9 @@ impl Provider {
             Self::Meta => "meta",
             Self::GoogleAds => "google_ads",
             Self::GoogleBusinessProfile => "google_business_profile",
+            Self::LinkedIn => "linkedin",
+            Self::YouTube => "youtube",
+            Self::X => "x",
         }
     }
 }
@@ -61,6 +80,11 @@ pub struct Endpoints {
     pub google_ads: String,
     pub gbp_accounts: String,
     pub gbp_information: String,
+    pub linkedin_www: String,
+    pub linkedin_api: String,
+    pub x_www: String,
+    pub x_api: String,
+    pub youtube_api: String,
 }
 
 impl Default for Endpoints {
@@ -74,6 +98,11 @@ impl Default for Endpoints {
             google_ads: "https://googleads.googleapis.com".into(),
             gbp_accounts: "https://mybusinessaccountmanagement.googleapis.com".into(),
             gbp_information: "https://mybusinessbusinessinformation.googleapis.com".into(),
+            linkedin_www: "https://www.linkedin.com".into(),
+            linkedin_api: "https://api.linkedin.com".into(),
+            x_www: "https://x.com".into(),
+            x_api: "https://api.x.com".into(),
+            youtube_api: "https://www.googleapis.com".into(),
         }
     }
 }
@@ -95,6 +124,11 @@ impl Endpoints {
             google_ads: read("GOOGLE_ADS_BASE_URL", defaults.google_ads),
             gbp_accounts: read("GBP_ACCOUNTS_BASE_URL", defaults.gbp_accounts),
             gbp_information: read("GBP_INFORMATION_BASE_URL", defaults.gbp_information),
+            linkedin_www: read("LINKEDIN_WWW_BASE_URL", defaults.linkedin_www),
+            linkedin_api: read("LINKEDIN_API_BASE_URL", defaults.linkedin_api),
+            x_www: read("X_WWW_BASE_URL", defaults.x_www),
+            x_api: read("X_API_BASE_URL", defaults.x_api),
+            youtube_api: read("YOUTUBE_API_BASE_URL", defaults.youtube_api),
         }
     }
 }
@@ -118,6 +152,24 @@ struct Config {
 /// `configuration(provider)`, read in the same order so the same variable is reported
 /// missing first.
 fn configuration(provider: Provider) -> Result<Config, Code> {
+    // LinkedIn versions its API monthly (`Linkedin-Version: YYYYMM`) and grants scopes per
+    // app product, so both come from settings rather than code.
+    if provider == Provider::LinkedIn {
+        return Ok(Config {
+            client_id: required("LINKEDIN_CLIENT_ID")?,
+            client_secret: required("LINKEDIN_CLIENT_SECRET")?,
+            api_version: required("LINKEDIN_API_VERSION")?,
+            scopes: required("LINKEDIN_OAUTH_SCOPES")?,
+        });
+    }
+    if provider == Provider::X {
+        return Ok(Config {
+            client_id: required("X_CLIENT_ID")?,
+            client_secret: required("X_CLIENT_SECRET")?,
+            api_version: "2".into(),
+            scopes: optional("X_OAUTH_SCOPES").unwrap_or_else(|| X_SCOPES.into()),
+        });
+    }
     if provider == Provider::Meta {
         return Ok(Config {
             client_id: required("META_APP_ID")?,
@@ -134,10 +186,10 @@ fn configuration(provider: Provider) -> Result<Config, Code> {
         } else {
             "v1".into()
         },
-        scopes: if provider == Provider::GoogleAds {
-            GOOGLE_ADS_SCOPES.into()
-        } else {
-            GBP_SCOPES.into()
+        scopes: match provider {
+            Provider::GoogleAds => GOOGLE_ADS_SCOPES.into(),
+            Provider::YouTube => YOUTUBE_SCOPES.into(),
+            _ => GBP_SCOPES.into(),
         },
     })
 }
@@ -265,7 +317,7 @@ impl<'a> OAuthClient<'a> {
     async fn json(&self, request: reqwest::RequestBuilder, safe_code: &str) -> Result<Value, Code> {
         let response = request
             .timeout(PROVIDER_TIMEOUT)
-            .send()
+            .send_observed("oauth")
             .await
             .map_err(|_| safe_code.to_owned())?;
         let ok = response.status().is_success();
@@ -297,6 +349,15 @@ impl<'a> OAuthClient<'a> {
         code_challenge: &str,
     ) -> Result<String, Code> {
         let config = configuration(provider)?;
+        if matches!(provider, Provider::LinkedIn | Provider::X) {
+            return self.social_authorization_url(
+                provider,
+                &config,
+                state,
+                redirect_uri,
+                code_challenge,
+            );
+        }
         if provider == Provider::Meta {
             let path = format!("/{}/dialog/oauth", config.api_version);
             return Ok(self
@@ -345,6 +406,11 @@ impl<'a> OAuthClient<'a> {
         code_verifier: Option<&str>,
     ) -> Result<Credential, Code> {
         let config = configuration(provider)?;
+        if matches!(provider, Provider::LinkedIn | Provider::X) {
+            return self
+                .social_exchange(provider, &config, code, redirect_uri, code_verifier)
+                .await;
+        }
         if provider == Provider::Meta {
             let token_path = format!("/{}/oauth/access_token", config.api_version);
             let mut query = vec![
@@ -490,6 +556,22 @@ impl<'a> OAuthClient<'a> {
                 json!("Google business account")
             })),
         );
+        if provider == Provider::YouTube {
+            // The channel, not the Google login, is what posts.
+            let (channel_id, title) = self
+                .youtube_channel(&param(&credential, "access_token"))
+                .await?;
+            set(
+                &mut credential,
+                "external_account_id",
+                Some(Value::from(channel_id)),
+            );
+            set(
+                &mut credential,
+                "external_account_label",
+                Some(Value::from(title)),
+            );
+        }
         Ok(credential)
     }
 
@@ -498,12 +580,19 @@ impl<'a> OAuthClient<'a> {
         request: reqwest::RequestBuilder,
         credential: &Credential,
     ) -> Result<reqwest::RequestBuilder, Code> {
-        Ok(request
-            .header(
-                "authorization",
-                format!("Bearer {}", param(credential, "access_token")),
-            )
-            .header("developer-token", required("GOOGLE_ADS_DEVELOPER_TOKEN")?))
+        let request = request.header(
+            "authorization",
+            format!("Bearer {}", param(credential, "access_token")),
+        );
+        // Google retired developer tokens on 2026-09-09: access now follows the Cloud project
+        // behind the OAuth client, servers ignore the header, and a later major API version
+        // will reject it. Send it only for a deployment that still sets one.
+        Ok(match std::env::var("GOOGLE_ADS_DEVELOPER_TOKEN") {
+            Ok(token) if !token.trim().is_empty() => {
+                request.header("developer-token", token.trim())
+            }
+            _ => request,
+        })
     }
 
     /// `testOAuthCredential`: one cheap read that proves the token still works.
@@ -513,6 +602,12 @@ impl<'a> OAuthClient<'a> {
         provider: Provider,
         credential: &Credential,
     ) -> Result<(Value, Value), Code> {
+        if matches!(
+            provider,
+            Provider::LinkedIn | Provider::X | Provider::YouTube
+        ) {
+            return self.social_test(provider, credential).await;
+        }
         if provider == Provider::Meta {
             let version = meta_graph_api_version(Some(credential))?;
             let access_token = param(credential, "access_token");
@@ -593,6 +688,9 @@ impl<'a> OAuthClient<'a> {
         if provider == Provider::Meta {
             return Ok((credential, false));
         }
+        if matches!(provider, Provider::LinkedIn | Provider::X) {
+            return self.social_refresh(provider, credential).await;
+        }
         let expires_at = text(&credential, "expires_at")
             .and_then(js::parse_date)
             .map_or(0, |at| at.timestamp_millis());
@@ -665,7 +763,7 @@ impl<'a> OAuthClient<'a> {
         let response = form_post(self.http, url.as_str(), &[("subscribed_fields", "leadgen")])
             .header("authorization", format!("Bearer {page_access_token}"))
             .timeout(PROVIDER_TIMEOUT)
-            .send()
+            .send_observed("meta-graph")
             .await
             .map_err(|_| FAILED)?;
         if response.status().is_success() {
@@ -687,6 +785,8 @@ impl<'a> OAuthClient<'a> {
             Provider::Meta => self.discover_meta(credential).await,
             Provider::GoogleAds => self.discover_google_ads(credential, parent_asset_id).await,
             Provider::GoogleBusinessProfile => self.discover_gbp(credential).await,
+            // One connection is one page, channel or account: nothing to map.
+            Provider::LinkedIn | Provider::YouTube | Provider::X => Ok((Vec::new(), Map::new())),
         }
     }
 

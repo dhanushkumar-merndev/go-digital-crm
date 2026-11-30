@@ -76,7 +76,7 @@ export function SmsFallbackCampaignDialog({ onComplete }: { onComplete: () => vo
       toast.add({
         type: 'success',
         title: 'SMS fallback draft saved',
-        description: 'Activate it after linking an approved MSG91 template.',
+        description: 'Activate it after linking an approved DLT SMS template.',
       });
       setOpen(false);
       setRequestId(crypto.randomUUID());
@@ -220,13 +220,14 @@ export function SmsFallbackCampaignDialog({ onComplete }: { onComplete: () => vo
             {options.data && !options.data.channels.SMS && (
               <Alert>
                 <AlertDescription>
-                  Connect MSG91 in Tools before activating this campaign.
+                  Connect an SMS provider (MSG91 or DigitalAdd) in Tools before activating this
+                  campaign.
                 </AlertDescription>
               </Alert>
             )}
             <p className="text-xs text-muted-foreground">
               Dormant leads and customers who opted out of SMS are excluded. The draft needs an
-              approved MSG91 template before activation.
+              approved DLT SMS template before activation.
             </p>
             <DialogFooter>
               <Button

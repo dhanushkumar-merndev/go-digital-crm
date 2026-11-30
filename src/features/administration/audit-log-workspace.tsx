@@ -43,11 +43,40 @@ function identifier(value: string | null) {
   return value ? `${value.slice(0, 8)}…` : 'System';
 }
 
+function auditValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string') return value.length > 40 ? `${value.slice(0, 39)}…` : value;
+  if (Array.isArray(value)) return value.length ? `${value.length} item(s)` : 'none';
+  return typeof value === 'object' ? 'changed' : String(value);
+}
+
+/** "field: old → new" for each change the field trigger recorded, or a top-level from/to. */
+function auditChanges(metadata: AuditLogRecord['metadata']) {
+  const changes = metadata.changes;
+  if (changes && typeof changes === 'object' && !Array.isArray(changes)) {
+    return Object.entries(changes as Record<string, { from?: unknown; to?: unknown }>)
+      .map(
+        ([field, change]) =>
+          `${field.replaceAll('_', ' ')}: ${auditValue(change?.from)} → ${auditValue(change?.to)}`,
+      )
+      .join('; ');
+  }
+  if ('from' in metadata || 'to' in metadata) {
+    return `${auditValue(metadata.from)} → ${auditValue(metadata.to)}`;
+  }
+  if (typeof metadata.from_status === 'string') {
+    const to = (metadata.result as { status?: unknown } | undefined)?.status;
+    return `status: ${metadata.from_status} → ${auditValue(to)}`;
+  }
+  return '';
+}
+
 function auditSummary(record: AuditLogRecord) {
   const message = record.metadata.safe_message ?? record.metadata.summary ?? record.metadata.reason;
-  return typeof message === 'string' && message.trim()
-    ? message.slice(0, 160)
-    : 'No detail recorded';
+  const text = typeof message === 'string' ? message.trim() : '';
+  const changes = auditChanges(record.metadata);
+  const summary = [changes, text].filter(Boolean).join(' · ');
+  return summary ? summary.slice(0, 240) : 'No detail recorded';
 }
 
 export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {

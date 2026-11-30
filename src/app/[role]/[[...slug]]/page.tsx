@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { BackupWorkspace } from '@/features/platform/backups/backup-workspace';
+import { CustomerImportCard } from '@/features/imports/customer-import-card';
 import { notFound, redirect } from 'next/navigation';
 import { WorkspacePage } from '@/components/domain/workspace-page';
 import { BranchTeamWorkspace } from '@/features/administration/branch-team-workspace';
@@ -103,6 +105,7 @@ import { WorkWorkspace } from '@/features/work/workspace';
 import { getPageSpec } from '@/config/page-specs';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import { CallingWorkspace } from '@/features/calling/calling-workspace';
+import { CallingSpendPanel, CallingSpendWorkspace } from '@/features/calling/calling-spend';
 import { LiveCallsWorkspace } from '@/features/calling/live-calls-workspace';
 import { PlatformCallingWorkspace } from '@/features/calling/platform-calling-workspace';
 import { isLocalPreviewMode } from '@/lib/runtime/runtime-mode';
@@ -188,6 +191,8 @@ export default async function RolePage({ params }: Props) {
     return <DealershipWorkspace spec={spec} view="OWNERS" />;
   if (role === 'super-admin' && slug[0] === 'onboarding-reviews' && !isLocalPreviewMode())
     return <OnboardingReviewWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'backups' && !isLocalPreviewMode())
+    return <BackupWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'data-retention' && !isLocalPreviewMode())
     return <RetentionWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'support-sessions' && !isLocalPreviewMode())
@@ -208,7 +213,22 @@ export default async function RolePage({ params }: Props) {
   if (role === 'business-owner' && slug[0] === 'ai-business-summary' && !isLocalPreviewMode())
     return <OwnerAiBusinessSummaryWorkspace spec={spec} view="SUMMARY" />;
   if (role === 'business-owner' && slug[0] === 'credits-usage' && !isLocalPreviewMode())
-    return <OwnerAiBusinessSummaryWorkspace spec={spec} view="CREDITS" />;
+    return (
+      <div className="space-y-8">
+        <OwnerAiBusinessSummaryWorkspace spec={spec} view="CREDITS" />
+        {voiceCallingEnabled ? (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">Calling cost</h2>
+              <p className="text-sm text-muted-foreground">
+                What calling costs the dealership and where it went, GST included.
+              </p>
+            </div>
+            <CallingSpendPanel />
+          </section>
+        ) : null}
+      </div>
+    );
   if (role === 'business-owner' && slug[0] === 'security-access' && !isLocalPreviewMode())
     return <SecurityWorkspace spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'company-compliance' && !isLocalPreviewMode())
@@ -236,7 +256,12 @@ export default async function RolePage({ params }: Props) {
   if (role === 'client-admin' && slug[0] === 'custom-fields' && !isLocalPreviewMode())
     return <CustomFieldWorkspace spec={spec} />;
   if (role === 'client-admin' && slug[0] === 'crm-configuration' && !isLocalPreviewMode())
-    return <MasterDataWorkspace spec={spec} />;
+    return (
+      <>
+        <CustomerImportCard />
+        <MasterDataWorkspace spec={spec} />
+      </>
+    );
   if (role === 'client-admin' && slug[0] === 'competitor-catalog' && !isLocalPreviewMode())
     return <CompetitorCatalogWorkspace spec={spec} />;
   if (role === 'client-admin' && slug[0] === 'modules-access' && !isLocalPreviewMode())
@@ -277,7 +302,7 @@ export default async function RolePage({ params }: Props) {
   )
     return <AuditLogWorkspace spec={spec} />;
   if (
-    role === 'system-administrator' &&
+    (role === 'client-admin' || role === 'system-administrator') &&
     slug[0] === 'alerts-notifications' &&
     !isLocalPreviewMode()
   )
@@ -289,7 +314,12 @@ export default async function RolePage({ params }: Props) {
   if (role === 'system-administrator' && slug[0] === 'templates' && !isLocalPreviewMode())
     return <TemplateWorkspace spec={spec} />;
   if (role === 'system-administrator' && slug[0] === 'backup-data' && !isLocalPreviewMode())
-    return <ReportExportWorkspace spec={spec} preset="QUEUE" />;
+    return (
+      <>
+        <CustomerImportCard />
+        <ReportExportWorkspace spec={spec} preset="QUEUE" />
+      </>
+    );
   if (role === 'system-administrator' && slug[0] === 'system-health' && !isLocalPreviewMode())
     return <SystemHealthWorkspace spec={spec} />;
   if (
@@ -301,7 +331,8 @@ export default async function RolePage({ params }: Props) {
         'stock-ageing',
         'stock-transfer',
       ].includes(slug[0])) ||
-      (role === 'sales-consultant' && slug[0] === 'stock-check')) &&
+      ((role === 'sales-consultant' || role === 'accessories-executive') &&
+        slug[0] === 'stock-check')) &&
     !isLocalPreviewMode()
   )
     return <InventoryWorkspace key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
@@ -316,6 +347,8 @@ export default async function RolePage({ params }: Props) {
     slug[0] === 'accessories' &&
     !isLocalPreviewMode()
   )
+    return <AccessoriesWorkspace spec={spec} />;
+  if (role === 'accessories-executive' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return <AccessoriesWorkspace spec={spec} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
@@ -439,6 +472,13 @@ export default async function RolePage({ params }: Props) {
       return <CallingWorkspace spec={spec} />;
     if (role === 'super-admin') return <PlatformCallingWorkspace spec={spec} />;
   }
+  if (
+    voiceCallingEnabled &&
+    !isLocalPreviewMode() &&
+    slug[0] === 'calling-cost' &&
+    (role === 'gm-sales' || role === 'showroom-manager')
+  )
+    return <CallingSpendWorkspace spec={spec} />;
   if (
     voiceCallingEnabled &&
     !isLocalPreviewMode() &&

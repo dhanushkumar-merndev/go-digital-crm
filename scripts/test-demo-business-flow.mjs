@@ -65,6 +65,32 @@ async function rpc(accessToken, name, body) {
   );
 }
 
+async function edge(accessToken, name, body) {
+  const envelope = await json(
+    await fetch(`${projectUrl}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  if (!envelope?.ok) throw new Error(`${name}: ${JSON.stringify(envelope?.error)}`);
+  return envelope.data;
+}
+
+/** Calls an RPC that must fail and returns the database error message. */
+async function rpcError(accessToken, name, body) {
+  try {
+    await rpc(accessToken, name, body);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  throw new Error(`${name} succeeded but was expected to fail`);
+}
+
 async function rows(accessToken, table, query) {
   return json(
     await fetch(`${projectUrl}/rest/v1/${table}?${new URLSearchParams(query)}`, {
@@ -329,9 +355,10 @@ async function main() {
     ['EXCHANGE', exchangeToken],
     ['DELIVERY', deliveryToken],
   ];
+  const createdCases = {};
   for (const [department, accessToken] of departmentActors) {
     await stage(`${department.toLowerCase()} case creation`, async () => {
-      await rpc(accessToken, 'create_operational_case', {
+      createdCases[department] = await rpc(accessToken, 'create_operational_case', {
         target_department: department,
         target_booking_id: booking.id,
         target_vehicle_id: null,
@@ -343,6 +370,230 @@ async function main() {
       });
     });
   }
+
+  // --- Payment: recorded against the booking; more than the balance is refused -------
+  await stage('booking payment', async () => {
+    const payment = await rpc(salesToken, 'record_booking_payment', {
+      target_booking_id: booking.id,
+      target_amount: 50000,
+      target_payment_mode: 'UPI',
+      target_reference: `UPI-${requestId().slice(0, 8)}`,
+      target_received_at: new Date().toISOString(),
+      target_notes: MARKER,
+      target_request_id: requestId(),
+    });
+    if (!payment) throw new Error('payment was not recorded');
+    const tooMuch = await rpcError(salesToken, 'record_booking_payment', {
+      target_booking_id: booking.id,
+      target_amount: 999999999,
+      target_payment_mode: 'CASH',
+      target_reference: null,
+      target_received_at: new Date().toISOString(),
+      target_notes: null,
+      target_request_id: requestId(),
+    });
+    if (!tooMuch.includes('PAYMENT_EXCEEDS_BALANCE')) throw new Error(tooMuch);
+  });
+
+  // --- Accessories: the Accessories team adds a part to the booking and fits it -------
+  const accessoriesToken = await sessionFor('accessories_executive');
+  await stage('accessories fitment', async () => {
+    const accessory = await rpc(accessoriesToken, 'upsert_accessory', {
+      target_id: null,
+      target_name: `Floor mats ${requestId().slice(0, 6)}`,
+      target_part_number: `FM-${requestId().slice(0, 6)}`,
+      target_category: 'INTERIOR',
+      target_price: 2500,
+      target_stock: 10,
+      target_oem: true,
+      target_active: true,
+    });
+    const line = await rpc(accessoriesToken, 'add_booking_accessory', {
+      target_booking_id: booking.id,
+      target_accessory_id: accessory.id,
+      target_quantity: 1,
+      target_unit_price: null,
+    });
+    await rpc(accessoriesToken, 'set_booking_accessory_status', {
+      target_booking_accessory_id: line.id,
+      target_status: 'FITTED',
+    });
+  });
+
+  // --- PDI, checklist, signed handover, feedback and the review request --------------
+  const deliveryCase = createdCases.DELIVERY;
+  await stage('pdi certified', async () => {
+    const inspection = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
+      target_delivery_id: deliveryCase.id,
+    });
+    const blocked = await rpcError(deliveryToken, 'complete_pdi_inspection', {
+      target_inspection_id: inspection.inspection.id,
+      target_notes: null,
+    });
+    if (!blocked.includes('PDI_CHECKLIST_INCOMPLETE')) throw new Error(blocked);
+    // An issue is found on the first point: recorded, and sign-off refuses it.
+    const [defect, ...rest] = inspection.items;
+    await rpc(deliveryToken, 'save_pdi_inspection', {
+      target_inspection_id: inspection.inspection.id,
+      target_items: [
+        { id: defect.id, status: 'FAILED', notes: `Scratch on rear bumper (${MARKER})` },
+        ...rest.map((item) => ({ id: item.id, status: 'PASSED' })),
+      ],
+      target_notes: null,
+      target_complete: false,
+    });
+    const withDefect = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
+      target_delivery_id: deliveryCase.id,
+    });
+    const recorded = withDefect.items.find((item) => item.id === defect.id);
+    if (recorded?.status !== 'FAILED' || !recorded.defect_notes?.includes('Scratch'))
+      throw new Error(`PDI issue not recorded: ${JSON.stringify(recorded)}`);
+    const refused = await rpcError(deliveryToken, 'save_pdi_inspection', {
+      target_inspection_id: inspection.inspection.id,
+      target_items: [],
+      target_notes: MARKER,
+      target_complete: true,
+    });
+    if (!refused.includes('PDI_UNRESOLVED_DEFECTS_REMAIN')) throw new Error(refused);
+    // Rectified, then the final approval goes through.
+    await rpc(deliveryToken, 'save_pdi_inspection', {
+      target_inspection_id: inspection.inspection.id,
+      target_items: [{ id: defect.id, status: 'RECTIFIED', notes: `Polished out (${MARKER})` }],
+      target_notes: MARKER,
+      target_complete: true,
+    });
+    const certified = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
+      target_delivery_id: deliveryCase.id,
+    });
+    if (certified.inspection.status !== 'PASSED')
+      throw new Error(`PDI not certified: ${certified.inspection.status}`);
+  });
+
+  await stage('delivery handover', async () => {
+    const caseDetail = () =>
+      rpc(deliveryToken, 'get_operational_case_detail', {
+        target_department: 'DELIVERY',
+        target_case_id: deliveryCase.id,
+      });
+    let detail = await caseDetail();
+    if (detail.checklist.length === 0) throw new Error('delivery checklist was not created');
+    await rpc(deliveryToken, 'save_delivery_checklist', {
+      target_delivery_id: deliveryCase.id,
+      target_items: detail.checklist.map((item) => ({
+        id: item.id,
+        expected_version: item.version,
+        completed: true,
+      })),
+      target_request_id: requestId(),
+    });
+    const scheduledAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const move = async (status, patch = {}) => {
+      detail = await caseDetail();
+      await rpc(deliveryToken, 'update_operational_case', {
+        target_department: 'DELIVERY',
+        target_case_id: deliveryCase.id,
+        expected_version: detail.version,
+        target_status: status,
+        target_patch: patch,
+        target_reason: `Delivery ${status.toLowerCase()} (${MARKER})`,
+        target_request_id: requestId(),
+      });
+    };
+    await move('CHECKLIST_PENDING');
+    await move('READY');
+    await move('SCHEDULED', { scheduled_at: scheduledAt });
+    detail = await caseDetail();
+    const noEvidence = await rpcError(deliveryToken, 'update_operational_case', {
+      target_department: 'DELIVERY',
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_status: 'DELIVERED',
+      target_patch: { scheduled_at: scheduledAt, delivered_at: new Date().toISOString() },
+      target_reason: `Delivery delivered (${MARKER})`,
+      target_request_id: requestId(),
+    });
+    if (!noEvidence.includes('DELIVERY_EVIDENCE_REQUIRED')) throw new Error(noEvidence);
+
+    // The customer's signature goes to private object storage through a signed URL.
+    const context = await rpc(deliveryToken, 'get_access_context', {});
+    const signature = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const presign = await edge(deliveryToken, 'presign-upload', {
+      organization_id: context.organization_id,
+      branch_id: lead.branch_id,
+      resource_type: 'delivery_case',
+      resource_id: deliveryCase.id,
+      file_name: 'signature.png',
+      mime_type: 'image/png',
+      size_bytes: signature.length,
+      checksum_sha256: crypto.createHash('sha256').update(signature).digest('base64'),
+    });
+    const put = await fetch(presign.upload_url, {
+      method: 'PUT',
+      headers: presign.required_headers,
+      body: signature,
+    });
+    if (!put.ok) throw new Error(`signature upload ${put.status}`);
+    const file = await edge(deliveryToken, 'object-upload-finalize', {
+      upload_intent_id: presign.upload_intent_id,
+    });
+    await move('DELIVERED', {
+      scheduled_at: scheduledAt,
+      delivered_at: new Date().toISOString(),
+      signature_file_id: file.object_file_id,
+    });
+  });
+
+  await stage('delivery feedback request', async () => {
+    const feedback = await rpc(deliveryToken, 'trigger_delivery_feedback_request', {
+      target_delivery_id: deliveryCase.id,
+      target_channel: 'WHATSAPP',
+    });
+    if (!feedback.feedback_id) throw new Error('feedback request missing');
+  });
+
+  await stage('google review request', async () => {
+    const review = await rpc(salesToken, 'create_lead_review_request', {
+      target_lead_id: lead.id,
+      target_customer_id: null,
+      target_channel: 'LINK',
+    });
+    if (!review) throw new Error('review request missing');
+  });
+
+  // --- GPS test drive: start anchor, end anchor, then the simplified route -----------
+  await stage('gps test drive', async () => {
+    const started = Date.now() - 40 * 60 * 1000;
+    const at = (minutes) => new Date(started + minutes * 60 * 1000).toISOString();
+    const anchor = (kind, minutes, version, odometer) =>
+      edge(salesToken, 'test-drive-anchor', {
+        test_drive_id: createdTestDrive.id,
+        kind,
+        latitude: 12.9716 + minutes / 1000,
+        longitude: 77.5946 + minutes / 1000,
+        recorded_at: at(minutes),
+        odometer,
+        expected_version: version,
+        request_id: requestId(),
+      });
+    const afterStart = await anchor('start', 0, createdTestDrive.version, 1200);
+    const afterEnd = await anchor('end', 25, afterStart.test_drive.version, 1212);
+    const points = Array.from({ length: 6 }, (_, index) => ({
+      sequenceNo: index + 1,
+      latitude: 12.9716 + index / 1000,
+      longitude: 77.5946 + index / 1000,
+      recordedAt: at(index * 5),
+    }));
+    const finalized = await edge(salesToken, 'test-drive-complete', {
+      test_drive_id: createdTestDrive.id,
+      points,
+      expected_version: afterEnd.test_drive.version,
+      request_id: requestId(),
+    });
+    if (!finalized.test_drive) throw new Error('route was not finalized');
+  });
 
   console.log(
     JSON.stringify({

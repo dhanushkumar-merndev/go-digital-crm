@@ -1,7 +1,9 @@
 'use client';
 
+import { CalendarDays, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { parseYearMonth, RangeCalendar } from '@/components/ui/calendar';
 import { istToday } from '@/components/ui/day-picker';
 import {
   Dialog,
@@ -11,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 export type DateRangeValue = { from: string; to: string };
@@ -47,6 +48,12 @@ const DAY_MS = 86_400_000;
 const dayFormat = new Intl.DateTimeFormat('en-IN', {
   day: '2-digit',
   month: 'short',
+  timeZone: 'UTC',
+});
+const fullDayFormat = new Intl.DateTimeFormat('en-IN', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
   timeZone: 'UTC',
 });
 
@@ -90,7 +97,18 @@ function DateRangeForm({
 }) {
   const [draftFrom, setDraftFrom] = useState(value.from);
   const [draftTo, setDraftTo] = useState(value.to);
+  const [activeTarget, setActiveTarget] = useState<'from' | 'to'>(() =>
+    value.from && !value.to ? 'to' : 'from',
+  );
   const today = istToday();
+  const [viewMonth, setViewMonth] = useState(
+    () =>
+      parseYearMonth(value.from || value.to || today) ?? {
+        year: new Date().getUTCFullYear(),
+        month: new Date().getUTCMonth(),
+      },
+  );
+
   // The list RPCs reject a range that ends before it starts, which would turn
   // the whole table into an error state; refuse it here instead.
   const inverted = Boolean(draftFrom && draftTo && draftFrom > draftTo);
@@ -105,6 +123,28 @@ function DateRangeForm({
       from: shiftDay(today, preset.fromOffset),
       to: shiftDay(today, preset.toOffset),
     }));
+
+  const handleSelectDay = (iso: string) => {
+    if (activeTarget === 'from') {
+      setDraftFrom(iso);
+      if (draftTo && iso > draftTo) setDraftTo('');
+      setActiveTarget('to');
+      return;
+    }
+    if (draftFrom && iso < draftFrom) {
+      setDraftFrom(iso);
+      setDraftTo('');
+      return;
+    }
+    setDraftTo(iso);
+    setActiveTarget('from');
+  };
+
+  const focusField = (target: 'from' | 'to', currentValue: string) => {
+    setActiveTarget(target);
+    const parsed = parseYearMonth(currentValue);
+    if (parsed) setViewMonth(parsed);
+  };
 
   return (
     <>
@@ -139,31 +179,83 @@ function DateRangeForm({
           })}
         </div>
       </div>
-      <div className="grid gap-1.5">
+
+      <div className="grid gap-2.5">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Custom range
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-            From
-            <Input
-              type="date"
-              value={draftFrom}
-              max={draftTo || (pastOnly ? today : undefined)}
-              onChange={(event) => setDraftFrom(event.target.value)}
-            />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-            To
-            <Input
-              type="date"
-              value={draftTo}
-              min={draftFrom || undefined}
-              max={pastOnly ? today : undefined}
-              onChange={(event) => setDraftTo(event.target.value)}
-            />
-          </label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              { key: 'from', label: 'From', day: draftFrom, clear: () => setDraftFrom('') },
+              { key: 'to', label: 'To', day: draftTo, clear: () => setDraftTo('') },
+            ] as const
+          ).map((field) => {
+            const active = activeTarget === field.key;
+            return (
+              <div
+                key={field.key}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg border bg-white px-3 py-2 transition-colors',
+                  active
+                    ? 'border-blue-500 ring-2 ring-blue-500/20'
+                    : 'border-input hover:border-slate-300',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => focusField(field.key, field.day)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none"
+                >
+                  <CalendarDays
+                    className={cn(
+                      'size-4 shrink-0',
+                      active ? 'text-blue-500' : 'text-muted-foreground',
+                    )}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {field.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'block truncate text-xs font-semibold tabular-nums',
+                        field.day ? 'text-heading' : 'font-normal text-muted-foreground',
+                      )}
+                    >
+                      {field.day ? fullDayFormat.format(asDate(field.day)) : 'Select date'}
+                    </span>
+                  </span>
+                </button>
+                {field.day ? (
+                  <button
+                    type="button"
+                    aria-label={`Clear ${field.label} date`}
+                    onClick={() => {
+                      field.clear();
+                      setActiveTarget(field.key);
+                    }}
+                    className="rounded p-0.5 text-muted-foreground hover:bg-slate-100 hover:text-heading"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
+
+        <RangeCalendar
+          from={draftFrom}
+          to={draftTo}
+          activeTarget={activeTarget}
+          today={today}
+          max={pastOnly ? today : undefined}
+          viewMonth={viewMonth}
+          onViewMonthChange={setViewMonth}
+          onSelectDay={handleSelectDay}
+        />
+
         <p
           className={cn('text-xs', inverted ? 'text-destructive' : 'text-muted-foreground')}
           aria-live="polite"
@@ -173,6 +265,7 @@ function DateRangeForm({
             : rangeSummary(draftFrom, draftTo)}
         </p>
       </div>
+
       <DialogFooter className="sm:justify-between">
         {hasApplied ? (
           <Button

@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordImportDialog } from '@/features/imports/record-import-dialog';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import {
   ListFilter,
   Package,
   Plus,
+  Upload,
   Search,
   TriangleAlert,
 } from 'lucide-react';
@@ -1249,6 +1251,7 @@ export function InventoryWorkspace({
     parseInventoryQuery(searchParams, selectedView),
   );
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [intakeReceivedAt, setIntakeReceivedAt] = useState('');
   const [selectedStockUnitId, setSelectedStockUnitId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -1365,6 +1368,11 @@ export function InventoryWorkspace({
                 <Plus className="size-4" /> Intake stock unit
               </Button>
             )}
+            {!spec.readOnly && permissions.canCreate && selectedView === 'units' && (
+              <Button variant="outline" className="shrink-0" onClick={() => setImportOpen(true)}>
+                <Upload className="size-4" /> Import stock
+              </Button>
+            )}
           </>
         }
       />
@@ -1404,6 +1412,23 @@ export function InventoryWorkspace({
           branches={branchOptions}
           onQueryChange={onQueryChange}
           onOpen={canOpenUnits ? openUnit : () => undefined}
+        />
+      )}
+      {importOpen && (
+        <RecordImportDialog
+          kind="STOCK"
+          branchId={
+            query.branchId || (branchOptions.length === 1 ? (branchOptions[0]?.id ?? null) : null)
+          }
+          branchName={
+            branchOptions.find(
+              (branch) =>
+                branch.id ===
+                (query.branchId || (branchOptions.length === 1 ? branchOptions[0]?.id : '')),
+            )?.name
+          }
+          onClose={() => setImportOpen(false)}
+          onImported={invalidate}
         />
       )}
       {permissions.canCreate && (

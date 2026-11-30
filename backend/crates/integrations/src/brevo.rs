@@ -2,6 +2,7 @@
 //! Plain auth mail goes through `email::BrevoSender`; this is the business path that
 //! sends a dealership's approved Brevo template with its params.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -58,7 +59,7 @@ pub async fn send_template(
             "tags": email.tags,
         }))
         .timeout(Duration::from_secs(30))
-        .send()
+        .send_observed("brevo")
         .await
         .map_err(|_| SendFailure::Network)?;
     let status = response.status();

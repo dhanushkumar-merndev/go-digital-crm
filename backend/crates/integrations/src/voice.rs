@@ -4,6 +4,7 @@
 //! voice server stays generic: everything about cars, dealerships and CRM fields is the
 //! call brief built here.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -117,7 +118,7 @@ pub async fn start_call(
         .header("idempotency-key", input.job_id)
         .json(&body)
         .timeout(REQUEST_TIMEOUT)
-        .send()
+        .send_observed("voice-server")
         .await
         .map_err(|_| VoiceError::new("VOICE_AI_UNREACHABLE", false))?;
     let status = response.status();
@@ -128,6 +129,20 @@ pub async fn start_call(
             .and_then(|body| body.get("error"))
             .and_then(|error| error.get("code"))
             .and_then(Value::as_str);
+        // The voice server's reason (no caller number, bad field, ...) is otherwise lost
+        // behind VOICE_AI_REJECTED; it names settings, never the customer.
+        let reason = body
+            .as_ref()
+            .and_then(|body| body.get("error"))
+            .and_then(|error| error.get("message"))
+            .and_then(Value::as_str)
+            .map(|message| message.chars().take(200).collect::<String>());
+        tracing::warn!(
+            status = status.as_u16(),
+            ?code,
+            ?reason,
+            "voice server refused the call"
+        );
         return Err(failure_for(status.as_u16(), code));
     }
     body.as_ref()
@@ -144,7 +159,7 @@ pub async fn ping(http: &reqwest::Client, config: &VoiceConfig) -> Result<(), Vo
         .get(format!("{}/v1/ping", config.url))
         .header("x-api-key", &config.api_key)
         .timeout(REQUEST_TIMEOUT)
-        .send()
+        .send_observed("voice-server")
         .await
         .map_err(|_| VoiceError::new("VOICE_AI_UNREACHABLE", false))?;
     if response.status().is_success() {
@@ -483,6 +498,33 @@ pub fn call_brief(context: &Map<String, Value>, customer_name: Option<&str>) -> 
         "extract_fields".into(),
         Value::Array(FIELDS.iter().map(field_json).collect()),
     );
+    // The script's voice choices. Speaker names differ between TTS models, so a voice is
+    // only sent with its model (scripts saved before the picker carry a bulbul:v2 name
+    // the server no longer offers, and keep its default voice).
+    let pick = |key: &str| {
+        script
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| {
+                !value.is_empty()
+                    && value.len() <= 64
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+            })
+            .map(|value| Value::String(value.to_owned()))
+    };
+    if let (Some(model), Some(voice)) = (pick("tts_model"), pick("voice")) {
+        brief.insert("tts_model".into(), model);
+        brief.insert("voice".into(), voice);
+    }
+    if let Some(model) = pick("llm_model") {
+        brief.insert("llm_model".into(), model);
+    }
+    if let Some(kb) = pick("knowledge_base_id") {
+        brief.insert("knowledge_base_id".into(), kb);
+    }
     brief
 }
 
@@ -540,5 +582,47 @@ mod tests {
         assert!(!prompt.contains("2. "));
         assert_eq!(brief["extract_fields"].as_array().unwrap().len(), 10);
         assert_eq!(brief["initial_language"], "kn-IN");
+        // No model in the script: no voice choices are sent.
+        assert!(brief.get("voice").is_none() && brief.get("tts_model").is_none());
+        assert!(brief.get("llm_model").is_none() && brief.get("knowledge_base_id").is_none());
+    }
+
+    #[test]
+    fn brief_carries_the_scripts_voice_choices() {
+        let script = |extra: Value| {
+            let mut script = json!({
+                "agent_name": "Asha",
+                "goal": "Qualify the lead",
+                "languages": ["en-IN"],
+                "questions": [{ "ask": "Which model?" }],
+            });
+            script
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value::<Map<String, Value>>(json!({ "script": script })).unwrap()
+        };
+        let brief = call_brief(
+            &script(json!({
+                "voice": "simran_en_automobile",
+                "tts_model": "bulbul:v4-flash",
+                "llm_model": "gemma4",
+                "knowledge_base_id": "019a0000-0000-7000-8000-000000000001",
+            })),
+            None,
+        );
+        assert_eq!(brief["voice"], "simran_en_automobile");
+        assert_eq!(brief["tts_model"], "bulbul:v4-flash");
+        assert_eq!(brief["llm_model"], "gemma4");
+        assert_eq!(
+            brief["knowledge_base_id"],
+            "019a0000-0000-7000-8000-000000000001"
+        );
+        // An old script: a bulbul:v2 voice and no model keeps the server's default.
+        let old = call_brief(&script(json!({ "voice": "anushka" })), None);
+        assert!(old.get("voice").is_none());
+        // Anything that is not a plain id is dropped, not forwarded.
+        let bad = call_brief(&script(json!({ "llm_model": "gemma4\"; drop" })), None);
+        assert!(bad.get("llm_model").is_none());
     }
 }

@@ -319,6 +319,15 @@ async fn migrations_vector_search_and_router() {
     let (status, body) = get(&app, "/v1/calls?status=busy", Some(API_KEY)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["calls"].as_array().map(Vec::len), Some(0));
+    // One customer's history: exact E.164 match; anything else is refused.
+    let (status, body) = get(&app, "/v1/calls?phone=%2B919876543210", Some(API_KEY)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 1);
+    let (status, body) = get(&app, "/v1/calls?phone=%2B919876543211", Some(API_KEY)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["calls"].as_array().map(Vec::len), Some(0));
+    let (status, _) = get(&app, "/v1/calls?phone=9876543210", Some(API_KEY)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let (status, body) = get(&app, "/v1/stats?days=7", Some(API_KEY)).await;
     assert_eq!(status, StatusCode::OK, "{body}");

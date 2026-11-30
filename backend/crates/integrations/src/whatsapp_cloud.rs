@@ -3,6 +3,7 @@
 //! `POST https://graph.facebook.com/{version}/{phone_number_id}/messages`. The Graph API
 //! version is configuration (`META_GRAPH_API_VERSION`), never hard-coded here.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -106,7 +107,7 @@ impl WhatsAppCloud {
             .bearer_auth(&credential.access_token)
             .json(body)
             .timeout(timeout)
-            .send()
+            .send_observed("whatsapp-cloud")
             .await?;
         let status = response.status().as_u16();
         Ok((status, response.json().await.unwrap_or(Value::Null)))
@@ -146,7 +147,7 @@ impl WhatsAppCloud {
             .bearer_auth(&credential.access_token)
             .json(&body)
             .timeout(Duration::from_secs(30))
-            .send()
+            .send_observed("whatsapp-cloud")
             .await
             .map_err(|_| SendFailure::Network)?;
         let status = response.status();

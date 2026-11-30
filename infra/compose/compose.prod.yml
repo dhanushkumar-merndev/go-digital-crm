@@ -73,6 +73,13 @@ services:
       - work_mem=${DB_WORK_MEM:-16MB}
       - -c
       - maintenance_work_mem=256MB
+      # Data sits on NVMe and mostly in memory, so an index read costs about the same as a
+      # sequential one. JIT compiles each query before running it, which costs more than
+      # it saves on the short calls a CRM page makes.
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - jit=off
       - -c
       - wal_level=replica
       - -c
@@ -114,7 +121,7 @@ services:
     stop_grace_period: 120s
     environment:
       APP_ENV: production
-      PROVIDER_MODE: live
+      PROVIDER_MODE: sarvam
       BIND_ADDR: 0.0.0.0:8080
       DATABASE_URL: postgres://voice_server:${VOICE_DB_PASSWORD:?set in prod.env}@db:5432/postgres
       API_KEY: ${VOICE_API_KEY:?set in prod.env}
@@ -126,12 +133,22 @@ services:
       S3_BUCKET: ${VOICE_BUCKET:?set in prod.env}
       S3_ACCESS_KEY: ${TIGRIS_ACCESS_KEY_ID}
       S3_SECRET_KEY: ${TIGRIS_SECRET_ACCESS_KEY}
+      # Bucket-style links (<bucket>.t3.storage.dev) so crm-worker's recording allow-list can
+      # name this bucket alone; path-style is only for MinIO.
+      S3_FORCE_PATH_STYLE: 'false'
       PLIVO_AUTH_ID: ${PLIVO_AUTH_ID:-}
       PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-}
       PLIVO_FROM_NUMBER: ${PLIVO_FROM_NUMBER:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       LLM_BASE_URL: ${VOICE_LLM_BASE_URL:-}
       LLM_MODEL: ${VOICE_LLM_MODEL:-}
+      # 32 random bytes, base64: encrypts provider keys saved from the admin screens.
+      SECRETS_KEY: ${VOICE_SECRETS_KEY:-}
+      # Turn-taking tuned on real calls in the voice repo (agents-code .env):
+      # start the reply on a stable partial transcript, and a firmer speech detector.
+      EAGER_LLM: ${VOICE_EAGER_LLM:-true}
+      VAD_THRESHOLD: ${VOICE_VAD_THRESHOLD:-0.6}
+      VAD_THREADS: ${VOICE_VAD_THREADS:-4}
       SHUTDOWN_GRACE_SECS: '110'
       LOG_FORMAT: json
       RUST_LOG: info,sqlx=warn
@@ -202,6 +219,7 @@ services:
       # separate file so it never appears in the rendered config.
       - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./secrets/smtp_password:/etc/alertmanager/smtp_password:ro
+      - ./secrets/healthchecks_url:/etc/alertmanager/healthchecks_url:ro
       - alertmanager-data:/alertmanager
     networks: [edge]
     deploy:
@@ -232,11 +250,45 @@ services:
     logging: *logging
     environment:
       DATA_SOURCE_NAME: postgres://crm_metrics:${METRICS_DB_PASSWORD:?set in prod.env}@db:5432/postgres?sslmode=disable
+    # Job queue depth and replication slots (monitoring/pg-queries.yml), on top of the defaults.
+    command: ['--extend.query-path=/etc/postgres-exporter/queries.yml']
+    volumes: ['./monitoring/pg-queries.yml:/etc/postgres-exporter/queries.yml:ro']
     depends_on: { db: { condition: service_healthy } }
     networks: [data]
     deploy:
       resources:
         limits: { memory: 64m }
+
+  # Probes the public site (through Caddy and TLS) and each service's health endpoint.
+  blackbox-exporter:
+    profiles: [main]
+    image: quay.io/prometheus/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    logging: *logging
+    command: ['--config.file=/etc/blackbox/blackbox.yml']
+    volumes: ['./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 64m }
+
+  # Logs from every container on every server (sent by alloy), 14 days, searchable in Grafana.
+  loki:
+    profiles: [main]
+    image: grafana/loki:3.5.5
+    restart: unless-stopped
+    logging: *logging
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - ./monitoring/loki-rules:/etc/loki/rules:ro
+      - loki-data:/loki
+    # App servers' alloy writes here over the private network; never on the public interface.
+    ports: ['${PRIVATE_IP:-127.0.0.1}:3100:3100']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 512m }
 
   # ---------------------------------------------------------------- every server
 
@@ -251,6 +303,9 @@ services:
       <<: *tigris
       DATABASE_URL: postgres://crm_api:${CRM_API_DB_PASSWORD:?set in prod.env}@${DB_HOST:-db}:5432/postgres
       READ_REPLICA_URL: ${READ_REPLICA_URL:-}
+      # Unset means the defaults in platform::net (private and loopback ranges).
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}
+      RATE_LIMIT_EXEMPT_CIDRS: ${RATE_LIMIT_EXEMPT_CIDRS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}
       BIND_ADDR: 0.0.0.0:8080
       APP_BASE_URL: https://${CRM_DOMAIN}
       SITE_URL: https://${CRM_DOMAIN}
@@ -262,6 +317,9 @@ services:
       # The AI auto-call dispatcher (auto-call-dispatch) places calls on the same server.
       VOICE_BACKEND_URL: ${VOICE_API_URL:-http://voice-server:8080}
       VOICE_BACKEND_API_KEY: ${VOICE_API_KEY:?set in prod.env}
+      # Checks the signature on the voice server's call reports (provider-ai-agent-result,
+      # provider-voice-ai-event); the voice server signs with the same value.
+      AI_AGENT_SERVICE_SECRET: ${AI_AGENT_SERVICE_SECRET:?set in prod.env}
       # This server's crm-whatsapp copy; it forwards to the copy holding a number.
       PERSONAL_WHATSAPP_GATEWAY_URL: http://crm-whatsapp:10000
       PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP: 'true'
@@ -288,7 +346,17 @@ services:
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
       META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      # Social publishing: the worker refreshes LinkedIn, X and YouTube tokens before posting.
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      LINKEDIN_API_VERSION: ${LINKEDIN_API_VERSION:-}
+      LINKEDIN_OAUTH_SCOPES: ${LINKEDIN_OAUTH_SCOPES:-}
+      X_CLIENT_ID: ${X_CLIENT_ID:-}
+      X_CLIENT_SECRET: ${X_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
       MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
+      DIGITALADD_BASE_URL: ${DIGITALADD_BASE_URL:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_ANALYSIS_MODEL: ${GROQ_ANALYSIS_MODEL:-openai/gpt-oss-120b}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
@@ -390,6 +458,24 @@ services:
       resources:
         limits: { memory: 192m }
 
+  # Ships this server's container logs to Loki on the main server (LOKI_URL in node.env).
+  alloy:
+    image: grafana/alloy:v1.10.2
+    restart: unless-stopped
+    logging: *logging
+    command: ['run', '--storage.path=/var/lib/alloy', '--disable-reporting', '/etc/alloy/config.alloy']
+    environment:
+      LOKI_URL: ${LOKI_URL:-http://loki:3100/loki/api/v1/push}
+      NODE_NAME: ${NODE_NAME:-main}
+    volumes:
+      - ./monitoring/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
 networks:
   # data: the database and the services that use it. The web container is never on it.
   data: {}
@@ -402,3 +488,5 @@ volumes:
   prom-data:
   alertmanager-data:
   grafana-data:
+  loki-data:
+  alloy-data:

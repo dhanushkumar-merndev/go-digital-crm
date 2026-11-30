@@ -8,7 +8,6 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  RefreshCw,
   Search,
   UserRoundCheck,
   UsersRound,
@@ -247,18 +246,6 @@ export function LeadAssignmentWorkspace({
           isShowroom
             ? 'Distribute unassigned leads across eligible consultants in your showroom branches.'
             : 'Distribute unassigned leads to eligible team members using the team rule.'
-        }
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <RefreshCw className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`} /> Refresh
-            </Button>
-          </>
         }
       />
       <Card className="shadow-none">

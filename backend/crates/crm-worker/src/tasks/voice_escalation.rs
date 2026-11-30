@@ -4,6 +4,7 @@
 //! complete. A gateway acceptance is never retried: if completing it fails, it is
 //! recovered so the customer is not called twice.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use jobs::JobCtx;
@@ -128,7 +129,7 @@ async fn escalate(ctx: &JobCtx, job: &Claimed) -> Result<Outcome, (Failure, Opti
             "callback_url": format!("{}/provider-webhook-ai-voice", callback_base.trim_end_matches('/')),
         }))
         .timeout(Duration::from_secs(30))
-        .send()
+        .send_observed("voice-server")
         .await
         .map_err(|_| ("network error".to_owned(), None))?;
     let status = response.status();

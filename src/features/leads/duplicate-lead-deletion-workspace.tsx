@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Check, RefreshCw, Search, ShieldCheck, X, ShieldAlert } from 'lucide-react';
+import { Check, Search, ShieldCheck, X, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
@@ -311,18 +311,6 @@ export function DuplicateLeadDeletionWorkspace({ spec }: { spec: PageSpec }) {
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Approve deleting a newer lead only when it is untouched and duplicates an earlier lead on the same mobile number."
-        actions={
-          <>
-            <Button
-              variant="outline"
-              disabled={requests.isFetching}
-              onClick={() => requests.refetch()}
-            >
-              <RefreshCw className={`size-4 ${requests.isFetching ? 'animate-spin' : ''}`} />{' '}
-              Refresh
-            </Button>
-          </>
-        }
       />
 
       <div className="grid gap-3 sm:grid-cols-3">

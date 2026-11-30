@@ -147,6 +147,9 @@ pub struct Config {
     pub public_base_url: String,
     /// `API_KEY`, the static key required in `X-API-Key`.
     pub api_key: Secret,
+    /// `SECRETS_KEY`: 32 random bytes, base64, that encrypt the provider
+    /// keys saved in the dashboard. Without it keys can only come from env.
+    pub secrets_key: Option<Secret>,
     /// `LOG_FORMAT`.
     pub log_format: LogFormat,
     /// `PROVIDER_MODE` (`fake` is allowed only with `APP_ENV=local`).
@@ -175,6 +178,21 @@ pub struct Config {
     pub paths: PathsConfig,
     /// Delays of the fake providers (`PROVIDER_MODE=fake`).
     pub fake: FakeConfig,
+    /// Fetching from the web: the daily voice list sync and website imports.
+    pub web: WebConfig,
+}
+
+/// Fetching from the web.
+#[derive(Debug, Clone)]
+pub struct WebConfig {
+    /// `VOICE_SYNC`: refresh the TTS voice list from Sarvam's public docs
+    /// at startup and every day (free, no key). Off in offline setups.
+    pub voice_sync: bool,
+    /// `VOICE_SYNC_URL`: the page holding Sarvam's speaker list.
+    pub voice_sync_url: String,
+    /// `CRAWL_ALLOW_PRIVATE`: let website imports fetch private and
+    /// loopback addresses. Honoured only with `APP_ENV=local` (tests).
+    pub crawl_allow_private: bool,
 }
 
 /// PostgreSQL settings.
@@ -472,6 +490,7 @@ impl Config {
                 .trim_end_matches('/')
                 .to_owned(),
             api_key: Secret::new(env.required("API_KEY")),
+            secrets_key: env.optional("SECRETS_KEY").map(Secret::new),
             log_format: env.parse_or("LOG_FORMAT", LogFormat::Json),
             provider_mode: env.parse_or("PROVIDER_MODE", ProviderMode::Sarvam),
             database: DatabaseConfig {
@@ -549,7 +568,7 @@ impl Config {
                 barge_in_talk_ms: env.parse_or("BARGE_IN_TALK_MS", 2000),
                 eager_llm: env.flag_or("EAGER_LLM", false),
                 silence_reprompt_secs: env.parse_or("SILENCE_REPROMPT_SECS", 5),
-                ack_wait_ms: env.parse_or("ACK_WAIT_MS", 2000),
+                ack_wait_ms: env.parse_or("ACK_WAIT_MS", 800),
                 late_reply_ms: env.parse_or("LATE_REPLY_MS", 2000),
                 default_max_duration_secs: env.parse_or("DEFAULT_MAX_DURATION_SECS", 300),
                 max_spoken_chars_per_turn: env.parse_or("MAX_SPOKEN_CHARS_PER_TURN", 220),
@@ -586,6 +605,14 @@ impl Config {
                 vad_threads: env.parse_or("VAD_THREADS", default_threads(32)),
                 embed_threads: env.parse_or("EMBED_THREADS", default_threads(2)),
             },
+            web: WebConfig {
+                voice_sync: env.flag_or("VOICE_SYNC", true),
+                voice_sync_url: env.string_or(
+                    "VOICE_SYNC_URL",
+                    "https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert.md",
+                ),
+                crawl_allow_private: env.flag_or("CRAWL_ALLOW_PRIVATE", false),
+            },
             fake: FakeConfig {
                 stt_final_ms: env.parse_or("FAKE_STT_FINAL_MS", 0),
                 llm_first_token_ms: env.parse_or("FAKE_LLM_FIRST_TOKEN_MS", 0),
@@ -606,6 +633,11 @@ impl Config {
     /// `true` when running on a developer machine.
     pub fn is_local(&self) -> bool {
         self.app_env == AppEnv::Local
+    }
+
+    /// Whether website imports may fetch private addresses (local only).
+    pub fn crawl_private_ok(&self) -> bool {
+        self.is_local() && self.web.crawl_allow_private
     }
 
     /// WebSocket base URL derived from `PUBLIC_BASE_URL` (`https` → `wss`).
@@ -830,7 +862,7 @@ mod tests {
         assert_eq!(cfg.llm.max_tokens_live, 200);
         assert_eq!(cfg.pipeline.max_spoken_chars_per_turn, 220);
         assert_eq!(cfg.pipeline.barge_in_talk_ms, 2000);
-        assert_eq!(cfg.pipeline.ack_wait_ms, 2000);
+        assert_eq!(cfg.pipeline.ack_wait_ms, 800);
         assert_eq!(cfg.pipeline.late_reply_ms, 2000);
         assert_eq!(cfg.pipeline.max_sentences_per_turn, 3);
         assert_eq!(cfg.sarvam.stt_model, "saaras:v4");

@@ -127,7 +127,7 @@ pub async fn dial_staff(
     from: &str,
     ring_secs: u32,
 ) -> Result<Leg, AppError> {
-    let Some(plivo) = state.plivo.clone() else {
+    let Some(plivo) = state.plivo() else {
         return Err(AppError::new(
             ErrorCode::ProviderNotConfigured,
             "Plivo is not configured",
@@ -194,7 +194,7 @@ pub async fn hangup_any(state: &AppState, id: CallId, forget: bool) {
     let Some(slot) = state.calls.get(id) else {
         return;
     };
-    if let Some(plivo) = &state.plivo {
+    if let Some(plivo) = &state.plivo() {
         let result = match (slot.plivo_uuid(), slot.request_uuid()) {
             (Some(uuid), _) => plivo.hangup(&uuid).await,
             (None, Some(req)) => plivo.cancel_request(&req).await,
@@ -499,19 +499,15 @@ impl LiveTranscript {
     fn start(state: &AppState, call: CallId, connected: chrono::DateTime<chrono::Utc>) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<Clip>();
         let real = state.config.provider_mode != common::config::ProviderMode::Fake;
-        let config = state
-            .config
-            .sarvam
-            .api_key
-            .as_ref()
-            .filter(|_| real)
-            .map(|key| providers::sarvam::SarvamBatchSttConfig {
+        let config = state.sarvam_key().filter(|_| real).map(|key| {
+            providers::sarvam::SarvamBatchSttConfig {
                 url: state.config.sarvam.stt_rest_url.clone(),
-                model: state.config.sarvam.stt_rest_model.clone(),
+                model: state.catalog().defaults.stt.clone(),
                 api_key: key.expose().to_owned(),
                 language: None,
                 keyterms: Vec::new(),
-            });
+            }
+        });
         let state = state.clone();
         let worker = tokio::spawn(async move {
             let mut config = config;
@@ -636,7 +632,7 @@ async fn staff_after_call(
     };
     drop(live.tx);
     let (turns, billed) = live.worker.await.unwrap_or((0, 0.0));
-    let cost = state.assets.pricing.stt_cost(billed);
+    let cost = state.pricing().stt_cost(billed);
     if cost > 0.0 {
         postcall::record_cost("stt", "stt_staff", cost);
         let _ = postcall::add_cost(state, call, "stt_staff", cost).await;

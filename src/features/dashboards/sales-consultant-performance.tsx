@@ -271,16 +271,19 @@ export function SalesConsultantPerformance({
   const targeted = summary.filter(([key]) => d.targets[key]);
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <div className="mx-auto w-full space-y-5 pb-16">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Your activity, conversion and target achievement."
         actions={
-          <>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <PerformanceDateRangeSelector value={range} onChange={setRange} includeAllTime />
-            </div>
-          </>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <PerformanceDateRangeSelector
+              value={range}
+              onChange={setRange}
+              includeAllTime
+              className="bg-white"
+            />
+          </div>
         }
       />
       <KpiGrid metrics={metrics} />
@@ -324,19 +327,19 @@ export function SalesConsultantPerformance({
             </Chart>
           ))}
         <Chart title="Conversion rates" description={rates.description}>
-          <div className="space-y-4 pt-1">
+          <div className="space-y-4">
             {rates.rows.map((rate) => (
-              <div key={rate.label}>
+              <div key={rate.label} className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-3 text-xs">
                   <span className="font-medium text-heading-soft">{rate.label}</span>
-                  <span>
+                  <span className="shrink-0 tabular-nums">
                     <span className="font-semibold text-heading">{rate.percent}%</span>
-                    <span className="ml-1.5 text-muted-foreground">
-                      {rate.part} of {rate.whole}
+                    <span className="ml-1.5 text-[11px] text-muted-foreground">
+                      ({rate.part} / {rate.whole})
                     </span>
                   </span>
                 </div>
-                <Progress className="mt-1.5 h-1.5" value={Math.min(rate.percent, 100)} />
+                <Progress className="h-2 bg-slate-100" value={Math.min(rate.percent, 100)} />
               </div>
             ))}
           </div>
@@ -350,31 +353,39 @@ export function SalesConsultantPerformance({
           }
         >
           {targeted.length ? (
-            <div className="space-y-4 pt-1">
+            <div className="space-y-4">
               {targeted.map(([key, value, label]) => {
                 const target = d.targets[key];
-                const percent = Math.round((value / target) * 100);
+                const targetPercent = Math.round((value / target) * 100);
                 return (
-                  <div key={key}>
+                  <div key={key} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-xs">
                       <span className="font-medium text-heading-soft">{label}</span>
-                      <span>
-                        <span className="font-semibold text-heading">{percent}%</span>
-                        <span className="ml-1.5 text-muted-foreground">
-                          {value} of {target}
+                      <span className="shrink-0 tabular-nums">
+                        <span className="font-semibold text-heading">{targetPercent}%</span>
+                        <span className="ml-1.5 text-[11px] text-muted-foreground">
+                          ({value} / {target})
                         </span>
                       </span>
                     </div>
-                    <Progress className="mt-1.5 h-1.5" value={Math.min(percent, 100)} />
+                    <Progress
+                      className={cn(
+                        'h-2 bg-slate-100',
+                        targetPercent >= 100 && '[&>div]:bg-emerald-500',
+                      )}
+                      value={Math.min(targetPercent, 100)}
+                    />
                   </div>
                 );
               })}
             </div>
           ) : (
             <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 text-center">
-              <Target className="size-6 text-muted-foreground" />
-              <p className="text-sm font-medium text-heading">No targets for this period</p>
-              <p className="max-w-64 text-xs text-muted-foreground">
+              <span className="grid size-11 place-items-center rounded-full bg-blue-50 text-blue-600">
+                <Target className="size-5" />
+              </span>
+              <p className="text-sm font-semibold text-heading">No targets for this period</p>
+              <p className="max-w-64 text-xs leading-relaxed text-muted-foreground">
                 When your manager sets targets for these dates, your progress against each one shows
                 here.
               </p>
@@ -401,12 +412,12 @@ function Chart({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="flex flex-col shadow-none">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm">{title}</CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
+    <Card className="flex flex-col overflow-hidden shadow-none">
+      <CardHeader className="border-b px-5 py-3.5">
+        <CardTitle className="text-sm font-semibold text-heading">{title}</CardTitle>
+        {description ? <CardDescription className="text-xs">{description}</CardDescription> : null}
       </CardHeader>
-      <CardContent className="flex-1">{children}</CardContent>
+      <CardContent className="flex-1 p-5">{children}</CardContent>
     </Card>
   );
 }

@@ -31,6 +31,9 @@ const platformOptions: Array<{ value: SocialPostPlatform; label: string }> = [
   { value: 'FACEBOOK', label: 'Facebook' },
   { value: 'INSTAGRAM', label: 'Instagram' },
   { value: 'GOOGLE_BUSINESS_PROFILE', label: 'Google Business Profile' },
+  { value: 'LINKEDIN', label: 'LinkedIn Page' },
+  { value: 'YOUTUBE', label: 'YouTube (video)' },
+  { value: 'X', label: 'X' },
   { value: 'OTHER', label: 'Other approved channel' },
 ];
 
@@ -97,7 +100,9 @@ function SocialPostDraftDialog({
   });
 
   const hasScope = Boolean(effectiveScope);
-  const canSave = content.trim().length > 0 && content.trim().length <= 5000 && hasScope;
+  // X refuses posts over 280 characters; the publish step checks it again.
+  const limit = platform === 'X' ? 280 : 5000;
+  const canSave = content.trim().length > 0 && content.trim().length <= limit && hasScope;
 
   return (
     <>
@@ -111,8 +116,8 @@ function SocialPostDraftDialog({
               <FilePenLine className="size-5 text-blue-600" /> Create social post draft
             </DialogTitle>
             <DialogDescription>
-              Save content for review. Publishing and scheduling require a connected provider
-              workflow.
+              Save content for review. Publish it from the post list once a matching account is
+              connected under Integrations.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -168,7 +173,8 @@ function SocialPostDraftDialog({
                 placeholder="Write the approved message for your customer audience…"
               />
               <span className="text-right text-xs font-normal text-muted-foreground">
-                {content.length.toLocaleString('en-IN')} / 5,000
+                {content.length.toLocaleString('en-IN')} / {limit.toLocaleString('en-IN')}
+                {platform === 'YOUTUBE' && ' · the first line becomes the video title'}
               </span>
             </label>
             <DialogFooter>

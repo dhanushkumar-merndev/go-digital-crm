@@ -6,7 +6,7 @@ import { EChart } from '@/components/charts/e-chart';
 import { SectionCard } from '@/components/shared/section-card';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { formatNumber, formatPercent } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import type { Metric } from '@/lib/domain';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -177,7 +177,6 @@ function CallDirectionIcon({ direction }: { direction: string }) {
 
 function CallKpis({ data }: { data: CallWorkspaceResult }) {
   const { kpis } = data;
-  const rate = kpis.total_today ? (kpis.connected_today / kpis.total_today) * 100 : 0;
   // Every count here is today's, so each label says so; "Total calls" used to
   // read as all-time while showing only today.
   const metrics: Metric[] = [
@@ -194,13 +193,6 @@ function CallKpis({ data }: { data: CallWorkspaceResult }) {
       icon: Phone,
       tone: 'emerald',
       helper: 'Customer answered',
-    },
-    {
-      label: 'Connection rate',
-      value: formatPercent(rate),
-      icon: Phone,
-      tone: 'cyan',
-      helper: 'Connected of all calls today',
     },
     {
       label: 'Not connected today',
@@ -753,19 +745,7 @@ function CallDetailSheet({
     <div className="mx-auto w-full space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <button
-              className="font-medium text-blue-600 hover:underline"
-              onClick={() => onOpenChange(false)}
-            >
-              Calls
-            </button>
-            <ChevronRight className="size-3" />
-            <span>Call with {data?.customer_name ?? 'customer'}</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-heading">
-            Sales Consultant Call
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-heading">Sales Consultant Call</h1>
         </div>
         <Button
           variant="outline"

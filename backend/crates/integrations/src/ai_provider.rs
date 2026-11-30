@@ -3,6 +3,7 @@
 //! from `OPENROUTER_BASE_URL` and `GROQ_BASE_URL`, the same settings the worker reads, so
 //! tests point them at a fake server.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -62,7 +63,7 @@ pub async fn test_credential(
         .get(format!("{}/models", base_url(provider_key)))
         .bearer_auth(api_key)
         .timeout(Duration::from_secs(20))
-        .send()
+        .send_observed("ai-provider")
         .await
         .map_err(|_| "AI_PROVIDER_AUTH_FAILED")?;
     if !response.status().is_success() {
@@ -109,7 +110,7 @@ pub async fn chat(
         .bearer_auth(api_key)
         .json(body)
         .timeout(timeout)
-        .send()
+        .send_observed("ai-provider")
         .await
         .ok()?;
     let status_ok = response.status().is_success();

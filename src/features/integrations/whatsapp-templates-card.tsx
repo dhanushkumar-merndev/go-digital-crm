@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
 import { createClient } from '@/lib/supabase/client';
 import { invokeIntegrationFunction } from './integration-workspace-api';
+import { RefreshIcon } from '@/components/shared/refresh-icon';
 
 const catalogSchema = z.object({
   last_synced_at: z.string().nullable(),
@@ -329,7 +330,7 @@ export function WhatsAppTemplatesCard({
           </p>
         </div>
         <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>
-          <RefreshCw className={`size-4 ${sync.isPending ? 'animate-spin' : ''}`} />
+          <RefreshIcon className="size-4" spinning={sync.isPending} />
           {sync.isPending ? 'Syncing…' : 'Sync from Meta'}
         </Button>
       </div>

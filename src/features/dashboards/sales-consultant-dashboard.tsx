@@ -20,7 +20,6 @@ import {
   Phone,
   PhoneCall,
   Plus,
-  RefreshCw,
   Target,
   TrendingDown,
   TrendingUp,
@@ -77,6 +76,8 @@ import { countRecordSchema, usePersistedQuery } from '@/lib/query/persisted-quer
 import { Skeleton } from '@/components/ui/skeleton';
 import { leadDetailHref, myLeadsFocusHref } from '@/lib/navigation/record-links';
 import { toneStyles, type Tone } from './dashboard-tone';
+import { RefreshIcon } from '@/components/shared/refresh-icon';
+import { DashboardRefreshControl } from './dashboard-refresh-control';
 
 type DashboardMetric =
   SalesConsultantDashboardResult['metrics'][keyof SalesConsultantDashboardResult['metrics']];
@@ -764,28 +765,29 @@ function RecentLeads({
   );
 }
 
-type FunnelStage = { name: string; value: number; gradient: [string, string] };
+type FunnelStage = { name: string; value: number; color: string };
 
 /**
  * The consultant's leads counted at every sales stage they have reached, so a
  * stage never holds more than the one before it. The dashboard's own pipeline
  * counts records created this month (a lead can carry several quotations), which
  * drew 81 quotations under 53 test drives. The bands are one cool-to-warm ramp
- * ending in green for Booked (product decision 2026-10-28), not the stage badges.
+ * ending in green for Booked (product decision 2026-10-28), not the stage badges,
+ * drawn flat like the Telecaller's Lead pipeline (2026-11-26) so both read alike.
  */
 function salesFunnel(kpis: LeadWorkspaceResult['kpis']): FunnelStage[] {
   const quotationOrLater = kpis.quotation + kpis.booking;
   const testDriveOrLater = kpis.test_drive + quotationOrLater;
   return [
-    { name: 'Assigned', value: kpis.total, gradient: ['#60a5fa', '#4f46e5'] },
+    { name: 'Assigned', value: kpis.total, color: '#2563eb' },
     {
       name: 'Followed up',
       value: kpis.follow_up + testDriveOrLater,
-      gradient: ['#22d3ee', '#0284c7'],
+      color: '#0891b2',
     },
-    { name: 'Test drive', value: testDriveOrLater, gradient: ['#c084fc', '#7c3aed'] },
-    { name: 'Quotation', value: quotationOrLater, gradient: ['#f472b6', '#e11d48'] },
-    { name: 'Booked', value: kpis.booking, gradient: ['#34d399', '#059669'] },
+    { name: 'Test drive', value: testDriveOrLater, color: '#7c3aed' },
+    { name: 'Quotation', value: quotationOrLater, color: '#e11d48' },
+    { name: 'Booked', value: kpis.booking, color: '#059669' },
   ];
 }
 
@@ -947,7 +949,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
               onClick={() => void refresh(false)}
               disabled={dashboard.isFetching}
             >
-              <RefreshCw className={cn('size-4', dashboard.isFetching && 'animate-spin')} />
+              <RefreshIcon className="size-4" spinning={dashboard.isFetching} />
               Retry
             </Button>
           </CardContent>
@@ -961,25 +963,28 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
         spec={spec}
         title="Sales Consultant Workspace"
         description={spec.description}
+        actionsPlacement="top"
+        refresh={false}
         actions={
-          <>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void refresh()}
-                disabled={dashboard.isFetching || manualRefreshRemaining === 0}
-              >
-                <RefreshCw className={cn('size-3.5', dashboard.isFetching && 'animate-spin')} />
-                Last synced {formatTime(data.cache.synced_at ?? data.generated_at, data.timezone)}
-              </Button>
-              <span>{manualRefreshRemaining}/3 manual refreshes left</span>
-              {data.cache.status === 'STALE' && (
-                <span className="text-muted-foreground">Updating&hellip;</span>
-              )}
-              {refreshMessage && <span className="text-rose-600">{refreshMessage}</span>}
-            </div>
-          </>
+          <DashboardRefreshControl
+            onRefresh={() => void refresh()}
+            refreshing={dashboard.isFetching}
+            disabled={dashboard.isFetching || manualRefreshRemaining === 0}
+            manualRefreshRemaining={manualRefreshRemaining}
+            stale={data.cache.status === 'STALE'}
+            message={refreshMessage}
+            syncedTitle={`Last synced ${formatTime(data.cache.synced_at ?? data.generated_at, data.timezone)}`}
+            label={
+              <>
+                <span className="sr-only">
+                  Last synced {formatTime(data.cache.synced_at ?? data.generated_at, data.timezone)}
+                </span>
+                <span aria-hidden className="tabular-nums">
+                  {formatTime(data.cache.synced_at ?? data.generated_at, data.timezone)}
+                </span>
+              </>
+            }
+          />
         }
       />
 
@@ -1060,7 +1065,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                       funnelMode="staged"
                       funnelStages={funnel.length}
                       data={funnel}
-                      gradients={funnel.map((stage) => stage.gradient)}
+                      colors={funnel.map((stage) => stage.color)}
                       className="h-[235px] min-w-0 flex-1"
                     />
                     <div className="flex w-52 shrink-0 flex-col justify-center text-[11px]">
@@ -1076,9 +1081,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                           <span className="flex min-w-0 items-center gap-2">
                             <span
                               className="size-2 shrink-0 rounded-full"
-                              style={{
-                                backgroundImage: `linear-gradient(135deg, ${stage.gradient[0]}, ${stage.gradient[1]})`,
-                              }}
+                              style={{ backgroundColor: stage.color }}
                             />
                             <span className="truncate font-medium text-heading-soft">
                               {stage.name}

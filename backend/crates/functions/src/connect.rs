@@ -4,6 +4,7 @@
 //! envelope and saved with its branch mappings by one database call. Stored keys are
 //! never returned; an empty key on an existing connection keeps the stored one.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -27,6 +28,10 @@ pub fn register(registry: &mut Registry) {
     registry.register(
         "integration-connect-msg91",
         kit::handler(integration_connect_msg91),
+    );
+    registry.register(
+        "integration-connect-digitaladd",
+        kit::handler(integration_connect_digitaladd),
     );
 }
 
@@ -227,7 +232,7 @@ async fn verify_brevo_account(state: &FnState, api_key: &str) -> Result<String, 
         .header("api-key", api_key)
         .header("accept", "application/json")
         .timeout(Duration::from_secs(20))
-        .send()
+        .send_observed("brevo")
         .await
         .map_err(|_| "BREVO_UNAVAILABLE")?;
     let status = response.status();
@@ -435,8 +440,19 @@ fn optional_short(
     }
 }
 
-fn msg91_input(body: &Value) -> Result<Msg91Input, Option<Issue>> {
-    let object = check::object(body).map_err(|_| None)?;
+/// The fields every API-key connection shares, as zod reported them for MSG91.
+struct ConnectionFields {
+    organization_id: String,
+    connection_id: Option<String>,
+    display_name: String,
+    scope_mode: String,
+    branch_ids: Vec<String>,
+}
+
+fn connection_fields(
+    object: &Map<String, Value>,
+    default_name: &str,
+) -> Result<ConnectionFields, Option<Issue>> {
     let organization_id = match object.get("organization_id") {
         Some(Value::String(text)) if check::is_uuid(text) => text.clone(),
         Some(Value::String(_)) => return Err(Some(("organization_id", "Invalid UUID".into()))),
@@ -454,7 +470,7 @@ fn msg91_input(body: &Value) -> Result<Msg91Input, Option<Issue>> {
         Some(_) => return Err(Some(("connection_id", "Invalid UUID".into()))),
     };
     let display_name = match object.get("display_name") {
-        None => "MSG91 SMS".to_owned(),
+        None => default_name.to_owned(),
         Some(value) => sized(value, 2, 120).map_err(|message| Some(("display_name", message)))?,
     };
     let scope_mode = match object.get("scope_mode") {
@@ -491,6 +507,43 @@ fn msg91_input(body: &Value) -> Result<Msg91Input, Option<Issue>> {
             )));
         }
     };
+    Ok(ConnectionFields {
+        organization_id,
+        connection_id,
+        display_name,
+        scope_mode,
+        branch_ids,
+    })
+}
+
+/// The scope refinements, in their declared order.
+fn scope_refusal(scope_mode: &str, branch_ids: &[String]) -> Option<Issue> {
+    let mut unique = branch_ids.to_vec();
+    unique.sort();
+    unique.dedup();
+    let count = branch_ids.len();
+    let refusal = if unique.len() != count {
+        Some("Duplicate branch.")
+    } else {
+        match scope_mode {
+            "ONE_BRANCH" if count != 1 => Some("Select one branch."),
+            "SELECTED_BRANCHES" if count < 1 => Some("Select branches."),
+            "ALL_BRANCHES" if count != 0 => Some("Clear branches."),
+            _ => None,
+        }
+    };
+    refusal.map(|message| ("branch_ids", message.to_owned()))
+}
+
+fn msg91_input(body: &Value) -> Result<Msg91Input, Option<Issue>> {
+    let object = check::object(body).map_err(|_| None)?;
+    let ConnectionFields {
+        organization_id,
+        connection_id,
+        display_name,
+        scope_mode,
+        branch_ids,
+    } = connection_fields(object, "MSG91 SMS")?;
     let authkey = match object.get("authkey") {
         None => None,
         Some(Value::String(text)) if check::js_trim(text).is_empty() => None,
@@ -533,22 +586,8 @@ fn msg91_input(body: &Value) -> Result<Msg91Input, Option<Issue>> {
             "An authkey is required for a new connection.".into(),
         )));
     }
-    let mut unique = input.branch_ids.clone();
-    unique.sort();
-    unique.dedup();
-    let count = input.branch_ids.len();
-    let refusal = if unique.len() != count {
-        Some("Duplicate branch.")
-    } else {
-        match input.scope_mode.as_str() {
-            "ONE_BRANCH" if count != 1 => Some("Select one branch."),
-            "SELECTED_BRANCHES" if count < 1 => Some("Select branches."),
-            "ALL_BRANCHES" if count != 0 => Some("Clear branches."),
-            _ => None,
-        }
-    };
-    if let Some(message) = refusal {
-        return Err(Some(("branch_ids", message.into())));
+    if let Some(issue) = scope_refusal(&input.scope_mode, &input.branch_ids) {
+        return Err(Some(issue));
     }
     if input.test_mobile.is_some() != input.test_template_id.is_some() {
         return Err(Some((
@@ -727,6 +766,246 @@ async fn msg91_run(state: &FnState, request: &FnRequest) -> Result<Response, Bro
     Ok(ok(Value::Object(data), status, request_id))
 }
 
+// ------------------------------------------------------------------ integration-connect-digitaladd
+
+struct DigitalAddInput {
+    fields: ConnectionFields,
+    api_key: Option<String>,
+    client_id: Option<String>,
+    sender_id: String,
+    entity_id: String,
+}
+
+/// A secret field: blank keeps the stored value on an existing connection.
+fn optional_key(
+    object: &Map<String, Value>,
+    key: &'static str,
+    min: usize,
+    max: usize,
+) -> Result<Option<String>, Issue> {
+    match object.get(key) {
+        None => Ok(None),
+        Some(Value::String(text)) if check::js_trim(text).is_empty() => Ok(None),
+        Some(value) => sized(value, min, max)
+            .map(Some)
+            .map_err(|message| (key, message)),
+    }
+}
+
+fn digitaladd_input(body: &Value) -> Result<DigitalAddInput, Option<Issue>> {
+    use integrations::digitaladd::{valid_dlt_id, valid_sender_id};
+    let object = check::object(body).map_err(|_| None)?;
+    let fields = connection_fields(object, "DigitalAdd SMS")?;
+    let api_key = optional_key(object, "api_key", 8, 200).map_err(Some)?;
+    let client_id = optional_key(object, "client_id", 8, 200).map_err(Some)?;
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .map(|value| check::js_trim(value).to_owned())
+            .unwrap_or_default()
+    };
+    let sender_id = text("sender_id").to_ascii_uppercase();
+    let entity_id = text("entity_id");
+    if fields.connection_id.is_none() && (api_key.is_none() || client_id.is_none()) {
+        let field = if api_key.is_none() {
+            "api_key"
+        } else {
+            "client_id"
+        };
+        return Err(Some((
+            field,
+            "An API key and client ID are required for a new connection.".into(),
+        )));
+    }
+    if !valid_sender_id(&sender_id) {
+        return Err(Some(("sender_id", "Sender ID is 6 letters.".into())));
+    }
+    if !valid_dlt_id(&entity_id) {
+        return Err(Some((
+            "entity_id",
+            "DLT entity ID is the 10 to 25 digit number from your DLT portal.".into(),
+        )));
+    }
+    if let Some(issue) = scope_refusal(&fields.scope_mode, &fields.branch_ids) {
+        return Err(Some(issue));
+    }
+    Ok(DigitalAddInput {
+        fields,
+        api_key,
+        client_id,
+        sender_id,
+        entity_id,
+    })
+}
+
+fn digitaladd_test_message(code: &str) -> &'static str {
+    match code {
+        "DRIP_SMS_AUTH_FAILED" => {
+            "DigitalAdd rejected the API key or client ID. Nothing was saved."
+        }
+        "DRIP_SMS_IP_NOT_ALLOWED" => {
+            "DigitalAdd refused this server's IP address. Add it to the API IP whitelist in the panel, then try again."
+        }
+        "DRIP_SMS_ACCOUNT_INACTIVE" => {
+            "The DigitalAdd account is locked, inactive or expired. Contact the provider."
+        }
+        "DRIP_SMS_PROVIDER_UNAVAILABLE" | "DRIP_SMS_RATE_LIMITED" => {
+            "DigitalAdd could not be reached. Try again shortly."
+        }
+        _ => "DigitalAdd did not accept the connection test. Nothing was saved.",
+    }
+}
+
+async fn integration_connect_digitaladd(state: FnState, request: FnRequest) -> Response {
+    let request_id = request.request_id.clone();
+    if let Some(refused) = post_only(&request, &request_id) {
+        return refused;
+    }
+    match digitaladd_run(&state, &request).await {
+        Ok(response) => response,
+        Err(Broken) => fail(
+            "DIGITALADD_CONNECT_FAILED",
+            "The DigitalAdd connection could not be saved.",
+            SERVER,
+            &request_id,
+        ),
+    }
+}
+
+async fn digitaladd_run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
+    let request_id = &request.request_id;
+    let body = json_body(&request.body).ok_or(Broken)?;
+    let input = match digitaladd_input(&body) {
+        Ok(input) => input,
+        Err(issue) => {
+            let message = match issue {
+                Some((field, message)) => {
+                    format!("Check the {} field: {message}", field.replace('_', " "))
+                }
+                None => "The DigitalAdd connection details are invalid.".into(),
+            };
+            return Ok(fail("INVALID_PAYLOAD", &message, UNPROCESSABLE, request_id));
+        }
+    };
+    let fields = &input.fields;
+    let Some(user) = auth_user(state, request).await else {
+        return Ok(unauthenticated(request_id));
+    };
+    if let Some(denied) = scope_denied(
+        state,
+        request,
+        &fields.organization_id,
+        &fields.scope_mode,
+        &fields.branch_ids,
+    )
+    .await
+    {
+        return Ok(denied);
+    }
+    let mut stored = None;
+    if let Some(connection_id) = &fields.connection_id {
+        if !may_manage_connection(state, request, &fields.organization_id, connection_id).await {
+            return Ok(fail(
+                "CONNECTION_SCOPE_DENIED",
+                "You cannot replace this connection.",
+                StatusCode::FORBIDDEN,
+                request_id,
+            ));
+        }
+        match existing_credential(
+            state,
+            &fields.organization_id,
+            connection_id,
+            integrations::digitaladd::PROVIDER_KEY,
+        )
+        .await?
+        {
+            None => {
+                return Ok(fail(
+                    "DIGITALADD_CONNECTION_NOT_FOUND",
+                    "The selected DigitalAdd connection no longer exists.",
+                    StatusCode::NOT_FOUND,
+                    request_id,
+                ));
+            }
+            Some(credential) => stored = credential,
+        }
+    }
+    let api_key = resolve_secret(
+        input.api_key.as_deref(),
+        stored_text(stored.as_ref(), "api_key"),
+    );
+    let client_id = resolve_secret(
+        input.client_id.as_deref(),
+        stored_text(stored.as_ref(), "client_id"),
+    );
+    let (Some(api_key), Some(client_id)) = (api_key, client_id) else {
+        return Ok(fail(
+            "DIGITALADD_CREDENTIAL_REQUIRED",
+            "Enter the DigitalAdd API key and client ID.",
+            UNPROCESSABLE,
+            request_id,
+        ));
+    };
+    let credential = integrations::digitaladd::DigitalAddCredential {
+        api_key,
+        client_id,
+        sender_id: input.sender_id.clone(),
+        entity_id: input.entity_id.clone(),
+    };
+    // Always proven before saving, with the balance call: it checks the key, the client ID
+    // and the IP lock without sending an SMS.
+    let base = integrations::digitaladd::base_url_from_env();
+    let credits = match integrations::digitaladd::balance(&state.http, &base, &credential).await {
+        Ok(credits) => credits,
+        Err(error) => {
+            return Ok(fail(
+                "DIGITALADD_TEST_FAILED",
+                digitaladd_test_message(&error.code),
+                UNPROCESSABLE,
+                request_id,
+            ));
+        }
+    };
+    let tested_at = kit::iso(Utc::now());
+    let saved = kit::service_rpc(
+        state,
+        "save_digitaladd_integration_connection",
+        json!({
+            "target_organization_id": fields.organization_id,
+            "target_actor_id": user.id,
+            "target_connection_id": fields.connection_id,
+            "target_display_name": fields.display_name,
+            "target_scope_mode": fields.scope_mode,
+            "target_branch_ids": fields.branch_ids,
+            "target_encrypted_payload": encrypt(state, &json!({
+                "api_key": credential.api_key,
+                "client_id": credential.client_id,
+                "sender_id": credential.sender_id,
+                "entity_id": credential.entity_id,
+            }))?,
+            "target_tested_at": tested_at,
+            "target_sender_id": credential.sender_id,
+            "target_entity_id": credential.entity_id,
+            "target_secure_transport": base.starts_with("https://"),
+            "target_request_id": request_id.0,
+        }),
+    )
+    .await?;
+    let mut data = match saved {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
+    data.insert("credits".into(), json!(credits));
+    let status = if fields.connection_id.is_some() {
+        StatusCode::OK
+    } else {
+        StatusCode::CREATED
+    };
+    Ok(ok(Value::Object(data), status, request_id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -780,5 +1059,38 @@ mod tests {
             "We have detected you are using an unrecognised IP address"
         ));
         assert!(!ip_rejection("Key not found"));
+    }
+
+    #[test]
+    fn digitaladd_input_follows_the_schema() {
+        let org = "11111111-1111-4111-8111-111111111111";
+        let issue = |body: Value| {
+            digitaladd_input(&body)
+                .err()
+                .flatten()
+                .map(|(field, _)| field)
+        };
+        let base = json!({
+            "organization_id": org, "api_key": "key-12345678", "client_id": "client-123",
+            "sender_id": "godigi", "entity_id": "1201160000000000001"
+        });
+        let input = digitaladd_input(&base).unwrap();
+        assert_eq!(input.sender_id, "GODIGI");
+        assert_eq!(input.fields.display_name, "DigitalAdd SMS");
+        let mut missing_key = base.clone();
+        missing_key["api_key"] = json!("");
+        assert_eq!(issue(missing_key.clone()), Some("api_key"));
+        // An existing connection keeps its stored key when the field is blank.
+        missing_key["connection_id"] = json!("22222222-2222-4222-8222-222222222222");
+        assert!(digitaladd_input(&missing_key).is_ok());
+        let mut bad_sender = base.clone();
+        bad_sender["sender_id"] = json!("GO1234");
+        assert_eq!(issue(bad_sender), Some("sender_id"));
+        let mut bad_entity = base.clone();
+        bad_entity["entity_id"] = json!("PE-12");
+        assert_eq!(issue(bad_entity), Some("entity_id"));
+        let mut bad_scope = base;
+        bad_scope["scope_mode"] = json!("ONE_BRANCH");
+        assert_eq!(issue(bad_scope), Some("branch_ids"));
     }
 }

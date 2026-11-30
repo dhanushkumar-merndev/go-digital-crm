@@ -20,6 +20,7 @@
 //! is the CRM's extra fence for managers. Its responses (`{"error":{"code","message"}}`
 //! on failure) are passed through unchanged.
 
+use platform::outbound::ObservedSend;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -248,11 +249,19 @@ async fn sync_staff(state: &FnState, organization: Uuid) -> Result<(), sqlx::Err
 }
 
 /// Every active dealership, registered with the voice server for the Super Admin's list.
+/// `rates` is the calling price chosen when the dealership was created (null = real cost);
+/// the voice server takes it only when it first registers the dealership.
 async fn sync_tenants(state: &FnState) -> Result<(), sqlx::Error> {
     let mut tx = service_tx(state).await?;
     sqlx::query(
-        "select voice.crm_sync_tenants(coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name)) \
-         from public.organizations o where o.status = 'ACTIVE'), '[]'::jsonb))",
+        "select voice.crm_sync_tenants(coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, \
+           'rates', nullif(jsonb_strip_nulls(jsonb_build_object( \
+             'ai_per_min', p.ai_per_min::float8, 'staff_per_min', p.staff_per_min::float8, \
+             'ivr_per_min', p.ivr_per_min::float8, \
+             'number_rental_per_month', p.number_rental_per_month::float8)), '{}'::jsonb))) \
+         from public.organizations o \
+         left join public.organization_calling_prices p on p.organization_id = o.id \
+         where o.status = 'ACTIVE'), '[]'::jsonb))",
     )
     .execute(&mut *tx)
     .await?;
@@ -381,7 +390,7 @@ async fn voice(state: FnState, request: FnRequest) -> Response {
         if !matches!(request.method, Method::GET | Method::HEAD) {
             outbound = outbound.body(request.body.clone());
         }
-        let response = match outbound.send().await {
+        let response = match outbound.send_observed("voice-server").await {
             Ok(response) => response,
             Err(error) => {
                 tracing::warn!(%error, "voice server unreachable");

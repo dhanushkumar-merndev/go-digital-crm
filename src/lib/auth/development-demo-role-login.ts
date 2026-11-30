@@ -24,6 +24,7 @@ export const developmentDemoRoleEmails: Record<RoleKey, string> = {
   'super-admin': 'super-admin@demo.go-digital.invalid',
   inventory: 'inventory-manager@demo.go-digital.invalid',
   'inventory-executive': 'inventory-executive@demo.go-digital.invalid',
+  'accessories-executive': 'accessories-executive@demo.go-digital.invalid',
   finance: 'finance-manager@demo.go-digital.invalid',
   insurance: 'insurance-manager@demo.go-digital.invalid',
   rto: 'rto-manager@demo.go-digital.invalid',

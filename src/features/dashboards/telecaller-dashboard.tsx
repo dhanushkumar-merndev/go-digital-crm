@@ -13,7 +13,6 @@ import {
   Clock3,
   PhoneCall,
   PhoneOutgoing,
-  RefreshCw,
   TrendingDown,
   TrendingUp,
   UserRoundCheck,
@@ -74,6 +73,8 @@ import {
 } from './tenant-dashboard-api';
 import { useTenantDashboard } from './use-tenant-dashboard';
 import { leadTemperatureVariant } from '@/features/leads/lead-temperature-variant';
+import { RefreshIcon } from '@/components/shared/refresh-icon';
+import { DashboardRefreshControl } from './dashboard-refresh-control';
 
 /** Every link on this page is scoped to the telecaller workspace. */
 const DASHBOARD_ROLE = 'telecaller';
@@ -108,6 +109,15 @@ function formatTime(value: string) {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
+    timeZone: DASHBOARD_TIMEZONE,
+  }).format(new Date(value));
+}
+
+/** `06 Oct`, the day a follow-up was due. */
+function formatDay(value: string) {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
     timeZone: DASHBOARD_TIMEZONE,
   }).format(new Date(value));
 }
@@ -408,8 +418,8 @@ function OverdueQueue({ data, className }: { data: TenantDashboardResult; classN
       <CardContent className="flex min-h-0 flex-1 flex-col p-3">
         {items.length ? (
           <ScrollArea type="always" className="min-h-0 flex-1 pr-1" aria-label="Overdue follow-ups">
-            <div className="relative space-y-2 pr-2 before:absolute before:bottom-5 before:left-[52px] before:top-5 before:w-px before:bg-slate-200">
-              {items.map((item) => {
+            <ol className="pr-2">
+              {items.map((item, index) => {
                 // The card is a follow-up, so it opens the follow-up list with
                 // that lead's row marked. Jumping to the lead record instead
                 // dropped the caller out of the queue they were working.
@@ -418,51 +428,69 @@ function OverdueQueue({ data, className }: { data: TenantDashboardResult; classN
                       status: 'overdue',
                     })
                   : `/${DASHBOARD_ROLE}/follow-ups?status=overdue`;
+                const day = formatDay(item.sort_at);
+                // The date heads each day's run of calls; later calls that day show the time only.
+                const firstOfDay = index === 0 || formatDay(items[index - 1].sort_at) !== day;
+                const last = index === items.length - 1;
+                const high = item.severity === 'HIGH';
                 return (
-                  <div key={item.id} className="relative grid grid-cols-[48px_1fr] gap-3">
-                    <p className="pt-3 text-[10px] font-medium text-muted-foreground">
-                      {formatTime(item.sort_at)}
-                    </p>
-                    <span className="absolute left-[49px] top-4 z-10 size-2 rounded-full border-2 border-white bg-blue-600" />
+                  <li key={item.id} className="grid grid-cols-[52px_20px_1fr]">
+                    <div className="pt-2.5 pr-1 text-right leading-tight">
+                      {firstOfDay ? (
+                        <p className="text-[11px] font-semibold text-heading">{day}</p>
+                      ) : null}
+                      <p className="text-[10px] text-muted-foreground tabular-nums">
+                        {formatTime(item.sort_at)}
+                      </p>
+                    </div>
+                    {/* The rail: one line joining every call, a dot per call. */}
+                    <div className="relative flex justify-center" aria-hidden>
+                      <span
+                        className={cn(
+                          'absolute w-px bg-slate-200',
+                          index === 0 ? 'top-4' : 'top-0',
+                          last ? 'h-4' : 'bottom-0',
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          'relative mt-3 size-2.5 rounded-full ring-4 ring-white',
+                          high ? 'bg-rose-500' : 'bg-amber-500',
+                        )}
+                      />
+                    </div>
                     <Link
                       href={href}
-                      aria-label={`Show the overdue follow-up for ${item.title} in the follow-up list`}
-                      className="ml-2 rounded-lg border bg-white p-2.5 transition-colors hover:border-blue-200 hover:bg-blue-50/30"
+                      aria-label={`Show the overdue follow-up for ${item.title}, due ${day} ${formatTime(item.sort_at)}, in the follow-up list`}
+                      className={cn(
+                        'mb-2 flex items-center gap-2.5 rounded-lg border bg-white px-2.5 py-2 transition-colors',
+                        high
+                          ? 'border-l-2 border-l-rose-400 hover:bg-rose-50/40'
+                          : 'border-l-2 border-l-amber-400 hover:bg-amber-50/40',
+                      )}
                     >
-                      <div className="flex items-start gap-2.5">
-                        <span
-                          className={cn(
-                            'grid size-7 shrink-0 place-items-center rounded-md',
-                            toneStyles[item.severity === 'HIGH' ? 'rose' : 'orange'].icon,
-                          )}
-                        >
-                          <PhoneCall className="size-3.5" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[10px] font-medium text-muted-foreground">
-                              Follow-up
-                            </p>
-                            <Badge
-                              variant={item.severity === 'HIGH' ? 'destructive' : 'warning'}
-                              className="px-1.5 py-0 text-[10px] normal-case"
-                            >
-                              {overdueText(item.sort_at, data.generated_at)}
-                            </Badge>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs font-semibold text-heading">
-                            {item.title}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                            {item.detail}
-                          </p>
-                        </div>
-                      </div>
+                      <span
+                        className={cn(
+                          'grid size-7 shrink-0 place-items-center rounded-md',
+                          toneStyles[high ? 'rose' : 'orange'].icon,
+                        )}
+                      >
+                        <PhoneCall className="size-3.5" />
+                      </span>
+                      <p className="min-w-0 flex-1 truncate text-xs font-semibold text-heading">
+                        {item.title}
+                      </p>
+                      <Badge
+                        variant={high ? 'destructive' : 'warning'}
+                        className="shrink-0 px-1.5 py-0 text-[10px] normal-case"
+                      >
+                        {overdueText(item.sort_at, data.generated_at)}
+                      </Badge>
                     </Link>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           </ScrollArea>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
@@ -783,7 +811,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
               onClick={() => void refresh(false)}
               disabled={refreshing}
             >
-              <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+              <RefreshIcon className="size-4" spinning={refreshing} />
               Retry
             </Button>
           </CardContent>
@@ -803,23 +831,26 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
         spec={spec}
         title="Telecaller Workspace"
         description={spec.description}
+        actionsPlacement="top"
+        refresh={false}
         actions={
-          <>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void refresh()}
-                disabled={refreshing || manualRefreshRemaining === 0}
-              >
-                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
-                Last synced {formatTime(data.generated_at)}
-              </Button>
-              <span>{manualRefreshRemaining}/3 manual refreshes left</span>
-              {data.cache?.status === 'STALE' && <span>Updating&hellip;</span>}
-              {refreshMessage && <span className="text-rose-600">{refreshMessage}</span>}
-            </div>
-          </>
+          <DashboardRefreshControl
+            onRefresh={() => void refresh()}
+            refreshing={refreshing}
+            disabled={refreshing || manualRefreshRemaining === 0}
+            manualRefreshRemaining={manualRefreshRemaining}
+            stale={data.cache?.status === 'STALE'}
+            message={refreshMessage}
+            syncedTitle={`Last synced ${formatTime(data.generated_at)}`}
+            label={
+              <>
+                <span className="sr-only">Last synced {formatTime(data.generated_at)}</span>
+                <span aria-hidden className="tabular-nums">
+                  {formatTime(data.generated_at)}
+                </span>
+              </>
+            }
+          />
         }
       />
 

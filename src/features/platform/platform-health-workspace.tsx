@@ -3,11 +3,10 @@
 import { ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Building2, Cable, CircleAlert, RefreshCw, Workflow } from 'lucide-react';
+import { Activity, Building2, Cable, CircleAlert, Workflow } from 'lucide-react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PlatformHealthSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -78,18 +77,6 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Provider, sync and error signals recorded by the CRM across every dealership. External uptime or latency is not claimed without a monitoring source."
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <RefreshCw className="size-4" /> Refresh
-            </Button>
-          </>
-        }
       />
       <KpiGrid metrics={metrics} />
       <div className="grid gap-5 xl:grid-cols-2">

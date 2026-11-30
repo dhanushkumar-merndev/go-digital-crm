@@ -220,6 +220,8 @@ function countdown(ms: number) {
 
 type OpenForm = Extract<OpenFeedbackForm, { status: 'OPEN' }>;
 type ReviewStep = 'rating' | 'chips' | 'details' | 'choose' | 'ready';
+/** How long a 4 or 5 star rating shows before the next step opens on its own. */
+const ADVANCE_MS = 1200;
 
 /** The rating-and-comment form, for a link that offers no review keywords. */
 function PlainFeedback({
@@ -317,6 +319,7 @@ function ReviewFlow({
   const [now, setNow] = useState(() => Date.now());
   const [done, setDone] = useState<PublicFeedbackResult | null>(null);
   const advance = useRef<number | undefined>(undefined);
+  const [advanceKey, setAdvanceKey] = useState(0);
   useEffect(() => () => window.clearTimeout(advance.current), []);
 
   const happy = rating >= 4;
@@ -407,7 +410,12 @@ function ReviewFlow({
     if (rating > 0 && value >= 4 !== happy) setKeywords([]);
     setRating(value);
     window.clearTimeout(advance.current);
-    advance.current = window.setTimeout(() => setStep('chips'), 700);
+    // 4 or 5 stars move on by themselves once the line at the top fills; 3 or fewer wait
+    // for Next, so an unhappy customer is not rushed past their rating.
+    if (value >= 4) {
+      setAdvanceKey((key) => key + 1);
+      advance.current = window.setTimeout(() => setStep('chips'), ADVANCE_MS);
+    }
   };
   const toggleKeyword = (keyword: string) =>
     setKeywords((current) =>
@@ -473,6 +481,9 @@ function ReviewFlow({
             open.sender_first_name ? ` · with ${open.sender_first_name}` : ''
           }`}
           onChange={chooseRating}
+          advanceKey={advanceKey}
+          advanceMs={ADVANCE_MS}
+          onNext={() => setStep('chips')}
         />
       </Shell>
     );
@@ -501,6 +512,8 @@ function ReviewFlow({
           rating={rating}
           onBack={() => {
             setEditing(false);
+            // Back on the stars nothing moves on until the customer taps again.
+            if (back[step] === 'rating') setAdvanceKey(0);
             setStep(back[step]);
           }}
         />
@@ -632,9 +645,11 @@ export function PublicFeedbackForm({ token }: { token: string }) {
   if (form.isPending) return <Message title="Loading" body="One moment." />;
   if (form.isError || form.data.status === 'INVALID')
     return (
+      // A link is spent once the customer submits, so this also greets a customer who
+      // reopens their own link after sending feedback.
       <Message
-        title="This link is not valid"
-        body="Please use the most recent link sent to you, or contact the showroom."
+        title="This link is no longer active"
+        body="If you have already shared your feedback, thank you. Otherwise, please use the most recent link sent to you, or contact the showroom."
       />
     );
   if (form.data.status === 'EXPIRED')

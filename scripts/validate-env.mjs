@@ -73,6 +73,13 @@ const optionalRuntimeNames = [
   'NEXT_PUBLIC_VOICE_CALLING',
   'GROQ_ANALYSIS_MODEL',
   'SARVAM_STT_MODEL',
+  // Social publishing apps; only needed once a dealership connects LinkedIn or X.
+  'LINKEDIN_CLIENT_ID',
+  'LINKEDIN_CLIENT_SECRET',
+  'LINKEDIN_API_VERSION',
+  'LINKEDIN_OAUTH_SCOPES',
+  'X_CLIENT_ID',
+  'X_CLIENT_SECRET',
   'DEMO_ALLOW_REMOTE_SEED',
   'DEMO_ALLOWED_SUPABASE_PROJECT_REF',
   'DEMO_TEST_PASSWORD',

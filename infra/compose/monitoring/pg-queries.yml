@@ -1,0 +1,40 @@
+# Extra postgres-exporter metrics (--extend.query-path). Each query runs every scrape as the
+# read-only crm_metrics login and uses the partial indexes in backend/db/platform/92_jobs.sql.
+gdm_jobs:
+  query: |
+    select task,
+           count(*) filter (where status = 'queued' and run_after <= now()) as ready,
+           count(*) filter (where status = 'queued') as queued,
+           count(*) filter (where status = 'running') as running,
+           coalesce(extract(epoch from now() - min(run_after)
+             filter (where status = 'queued' and run_after <= now())), 0) as oldest_ready_seconds
+    from jobs.jobs
+    where status in ('queued', 'running')
+    group by task
+  metrics:
+    - task: { usage: LABEL, description: Job task name }
+    - ready: { usage: GAUGE, description: Queued jobs whose start time has passed }
+    - queued: { usage: GAUGE, description: All queued jobs, including ones scheduled later }
+    - running: { usage: GAUGE, description: Jobs a worker holds right now }
+    - oldest_ready_seconds: { usage: GAUGE, description: How long the oldest ready job has waited }
+
+gdm_jobs_finished_1h:
+  query: |
+    select task, status, count(*) as count
+    from jobs.jobs
+    where status in ('succeeded', 'failed', 'cancelled') and finished_at > now() - interval '1 hour'
+    group by task, status
+  metrics:
+    - task: { usage: LABEL, description: Job task name }
+    - status: { usage: LABEL, description: Final status }
+    - count: { usage: GAUGE, description: Jobs that finished in the last hour }
+
+gdm_replication_slots:
+  query: |
+    select slot_name, active::int as active,
+           coalesce(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), 0) as retained_bytes
+    from pg_replication_slots
+  metrics:
+    - slot_name: { usage: LABEL, description: Replication slot }
+    - active: { usage: GAUGE, description: 1 when a client is reading the slot }
+    - retained_bytes: { usage: GAUGE, description: WAL the slot keeps on disk }

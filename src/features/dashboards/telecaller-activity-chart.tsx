@@ -127,37 +127,40 @@ function DailyActivityChart<Day extends { name: string }>({
 
   const page = table.getState().pagination.pageIndex;
   return (
-    <Card className="min-w-0 shadow-none">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Daily activity</CardTitle>
-        <CardDescription>{description}</CardDescription>
-        {rows.length && lead ? (
-          <div className="flex flex-wrap gap-x-6 gap-y-1 pt-2 text-xs text-muted-foreground">
-            <span>
-              Active days{' '}
-              <span className="font-semibold text-heading">
-                {activeDays} of {rows.length}
-              </span>
-            </span>
-            {busiest && valueOf(busiest, lead.key) > 0 ? (
-              <span>
-                Busiest day{' '}
-                <span className="font-semibold text-heading">
-                  {busiest.name} · {valueOf(busiest, lead.key).toLocaleString('en-IN')}{' '}
-                  {lead.label.toLowerCase()}
-                </span>
-              </span>
-            ) : null}
-            <span>
-              {lead.label} per day{' '}
-              <span className="font-semibold text-heading">
-                {(leadTotal / rows.length).toFixed(1)}
-              </span>
-            </span>
+    <Card className="min-w-0 overflow-hidden shadow-none">
+      <CardHeader className="space-y-3 border-b px-5 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="text-sm font-semibold text-heading">Daily activity</CardTitle>
+            <CardDescription className="text-xs">{description}</CardDescription>
           </div>
-        ) : null}
+          {rows.length && lead ? (
+            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border bg-slate-50/80 px-2.5 py-1">
+                Active days
+                <strong className="font-semibold tabular-nums text-heading">
+                  {activeDays}/{rows.length}
+                </strong>
+              </span>
+              {busiest && valueOf(busiest, lead.key) > 0 ? (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border bg-slate-50/80 px-2.5 py-1">
+                  Busiest
+                  <strong className="font-semibold tabular-nums text-heading">
+                    {busiest.name} ({valueOf(busiest, lead.key).toLocaleString('en-IN')})
+                  </strong>
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 rounded-lg border bg-slate-50/80 px-2.5 py-1">
+                {lead.label}/day
+                <strong className="font-semibold tabular-nums text-heading">
+                  {(leadTotal / rows.length).toFixed(1)}
+                </strong>
+              </span>
+            </div>
+          ) : null}
+        </div>
       </CardHeader>
-      <CardContent className="grid min-w-0 gap-4 xl:grid-cols-12">
+      <CardContent className="grid min-w-0 gap-5 p-5 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-7">
           {/* Grouped bars up to a month: as lines, a day where every call
               connected drew Connected exactly over Calls and hid it. */}
@@ -180,11 +183,11 @@ function DailyActivityChart<Day extends { name: string }>({
           />
         </div>
         <div className="min-w-0 space-y-2 xl:col-span-5">
-          <div ref={containerRef} className="rounded-lg border [&>div]:max-h-96">
+          <div ref={containerRef} className="overflow-hidden rounded-xl border [&>div]:max-h-96">
             <Table>
-              <TableHeader className="sticky top-0 z-10 bg-background">
+              <TableHeader className="sticky top-0 z-10 bg-slate-50/95 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
                 {table.getHeaderGroups().map((group) => (
-                  <TableRow key={group.id}>
+                  <TableRow key={group.id} className="hover:bg-transparent">
                     {group.headers.map((header) => (
                       <TableHead
                         key={header.id}
@@ -202,15 +205,15 @@ function DailyActivityChart<Day extends { name: string }>({
                     key={row.id}
                     ref={hoveredIndex === row.index ? activeRowRef : undefined}
                     data-hovered={hoveredIndex === row.index || undefined}
-                    className="data-[hovered=true]:bg-blue-50 data-[hovered=true]:hover:bg-blue-50 dark:data-[hovered=true]:bg-blue-950/40"
+                    className="text-xs transition-colors hover:bg-slate-50/70 data-[hovered=true]:bg-blue-50/80 data-[hovered=true]:hover:bg-blue-50/80"
                   >
                     {row.getVisibleCells().map((cell) => (
                       <TableCell
                         key={cell.id}
                         className={
                           cell.column.id === 'name'
-                            ? 'whitespace-nowrap font-medium'
-                            : 'text-right tabular-nums'
+                            ? 'whitespace-nowrap font-semibold text-heading'
+                            : 'text-right tabular-nums text-heading-soft'
                         }
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -220,7 +223,10 @@ function DailyActivityChart<Day extends { name: string }>({
                 ))}
                 {!rows.length ? (
                   <TableRow>
-                    <TableCell colSpan={columns.length} className="py-10 text-center">
+                    <TableCell
+                      colSpan={columns.length}
+                      className="py-10 text-center text-xs text-muted-foreground"
+                    >
                       No daily activity in this period.
                     </TableCell>
                   </TableRow>

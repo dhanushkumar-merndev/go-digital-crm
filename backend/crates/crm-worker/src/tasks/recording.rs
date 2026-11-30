@@ -6,6 +6,7 @@
 //! and the call recording is marked READY. Only https URLs on the configured host
 //! allowlist are fetched, and every redirect is checked against it again.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -167,13 +168,17 @@ async fn fetch_recording(
 ) -> Result<reqwest::Response, IngestError> {
     let mut url = validated_provider_url(initial, allowed)?;
     for _ in 0..=3 {
-        let response = client.get(url.clone()).send().await.map_err(|error| {
-            if error.is_timeout() {
-                IngestError::Timeout
-            } else {
-                IngestError::Other
-            }
-        })?;
+        let response = client
+            .get(url.clone())
+            .send_observed("recording-download")
+            .await
+            .map_err(|error| {
+                if error.is_timeout() {
+                    IngestError::Timeout
+                } else {
+                    IngestError::Other
+                }
+            })?;
         if ![301, 302, 303, 307, 308].contains(&response.status().as_u16()) {
             return Ok(response);
         }

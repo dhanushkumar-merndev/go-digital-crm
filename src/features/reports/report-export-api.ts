@@ -6,6 +6,7 @@ const nullableUuid = z.uuid().nullable();
 const recordSchema = z.object({
   id: z.uuid(),
   report_key: z.string(),
+  file_format: z.enum(['CSV', 'XLSX', 'PDF']).catch('CSV'),
   branch_id: nullableUuid,
   requested_by: z.uuid(),
   requested_by_name: z.string().nullable(),
@@ -60,11 +61,13 @@ export async function fetchReportPermissions() {
 }
 
 const requestResult = z.object({ id: z.uuid(), status: z.string(), replayed: z.boolean() });
-export async function requestReportExport(reportKey: ReportKind) {
+export type ReportFileFormat = 'CSV' | 'XLSX' | 'PDF';
+export async function requestReportExport(reportKey: ReportKind, format: ReportFileFormat = 'CSV') {
   const { data, error } = await createClient().rpc('request_report_export', {
     target_report_key: reportKey,
     target_branch_id: null,
     target_request_id: crypto.randomUUID(),
+    target_file_format: format,
   });
   if (error) throw error;
   return requestResult.parse(data);

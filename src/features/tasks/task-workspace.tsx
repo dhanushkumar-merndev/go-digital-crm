@@ -19,7 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SummaryToggle } from '@/components/domain/summary-toggle';
@@ -615,11 +615,13 @@ export function TaskWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
       }
     : undefined;
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialCreateContext = useMemo(
     () => taskCreateContextFromUrl(searchParams),
     [searchParams],
   );
+  const createRequested = searchParams.get('action') === 'create';
   const salesConsultantCache = useSalesConsultantCache();
   const [query, setQuery] = useState<TaskQuery>(() => {
     const parsed = parseTaskQuery(searchParams);
@@ -629,10 +631,24 @@ export function TaskWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
   });
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [searchInput, setSearchInput] = useState(query.search);
-  const [createOpen, setCreateOpen] = useState(() => Boolean(initialCreateContext));
+  const [createOpenState, setCreateOpenState] = useState(false);
+  const createOpen = createOpenState || createRequested;
   const [createContext, setCreateContext] = useState<TaskCreateContext | null>(
     () => initialCreateContext,
   );
+  const clearCreateParams = useCallback(() => {
+    if (!createRequested) return;
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete('action');
+    nextParams.delete('lead');
+    nextParams.delete('customer');
+    nextParams.delete('phone');
+    nextParams.delete('model');
+    const nextQueryString = nextParams.toString();
+    router.replace(nextQueryString ? `${pathname}?${nextQueryString}` : pathname, {
+      scroll: false,
+    });
+  }, [createRequested, pathname, router, searchParams]);
   const [editing, setEditing] = useState<TaskRecord | null>(null);
   const [actionState, setActionState] = useState<{
     action: 'complete' | 'cancel';
@@ -648,10 +664,11 @@ export function TaskWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
     [debouncedSearch, query],
   );
   useEffect(() => {
+    if (createRequested) return;
     const queryString = toTaskQueryString(requestQuery);
     if (queryString === searchParams.toString()) return;
     replaceQueryString(pathname, queryString);
-  }, [pathname, requestQuery, searchParams]);
+  }, [createRequested, pathname, requestQuery, searchParams]);
   const legacyPermissions = useQuery({
     queryKey: ['task-workspace-permissions', ...queryScope, role],
     queryFn: fetchTaskPermissions,
@@ -766,11 +783,13 @@ export function TaskWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
           initialLead={createContext}
           open
           onOpenChange={(open) => {
-            setCreateOpen(open);
+            setCreateOpenState(open);
             if (!open) setCreateContext(null);
+            if (!open) clearCreateParams();
           }}
           onSaved={() => {
             setCreateContext(null);
+            clearCreateParams();
             invalidate();
           }}
         />

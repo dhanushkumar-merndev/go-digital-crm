@@ -175,35 +175,49 @@ function TimelineRecordRow({ record }: { record: ActivityTimelineRecord }) {
   const Icon = definition.icon;
   const text = activityRowText(record);
   return (
-    <div className="relative grid grid-cols-[58px_34px_minmax(0,1fr)_auto] gap-3 py-3 first:pt-1">
-      <p className="pt-2 text-right text-[11px] font-medium text-muted-foreground">
+    <div className="relative grid grid-cols-[58px_32px_minmax(0,1fr)_auto] gap-3 rounded-xl px-2 py-2.5 -mx-2 transition-colors hover:bg-slate-50/80">
+      <p className="pt-2 text-right text-[11px] font-medium tabular-nums text-muted-foreground">
         {activityTime(record.occurred_at)}
       </p>
-      <span className="relative z-10 grid size-8 place-items-center rounded-full border-4 border-white bg-slate-50">
+      <span className="relative z-10 grid size-8 place-items-center rounded-full bg-white ring-4 ring-white">
         <span className={cn('grid size-7 place-items-center rounded-full', definition.tone)}>
           <Icon className="size-3.5" />
         </span>
       </span>
-      <div className="min-w-0 pt-1">
+      <div className="min-w-0 pt-0.5">
         <p className="text-xs font-semibold text-heading">{text.title}</p>
         {text.detail && (
-          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{text.detail}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {text.detail}
+          </p>
         )}
-        <p className="mt-1 text-[10px] text-slate-500">
-          {record.customer_name} · {record.lead_reference}
+        <p className="mt-1 text-[11px] text-slate-500">
+          <span className="font-medium text-heading-soft">{record.customer_name}</span>
+          {' · '}
+          <span className="tabular-nums">{record.lead_reference}</span>
           {record.interested_model ? ` · ${record.interested_model}` : ''}
           {record.actor_name ? ` · ${record.actor_name}` : ''}
         </p>
       </div>
-      <div className="flex items-start gap-0.5 pt-1">
+      <div className="flex items-start gap-1 pt-0.5">
         {record.customer_phone && (
           <>
-            <Button asChild variant="ghost" size="icon" className="size-7 text-blue-600">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-7 rounded-lg text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+            >
               <a href={`tel:${record.customer_phone}`} aria-label={`Call ${record.customer_name}`}>
                 <Phone className="size-3.5" />
               </a>
             </Button>
-            <Button asChild variant="ghost" size="icon" className="size-7 text-emerald-600">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-7 rounded-lg text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+            >
               <a
                 href={toWhatsAppClickToChatUrl(record.customer_phone)}
                 target="_blank"
@@ -240,23 +254,31 @@ export function ActivityTimelineList({
 
   if (!records.length)
     return (
-      <div className="py-20 text-center">
-        <ClipboardList className="mx-auto size-7 text-slate-300" />
-        <p className="mt-3 text-sm font-semibold">{emptyTitle}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{emptyDetail}</p>
+      <div className="flex flex-col items-center px-6 py-16 text-center">
+        <span className="grid size-11 place-items-center rounded-full bg-blue-50 text-blue-600">
+          <ClipboardList className="size-5" />
+        </span>
+        <p className="mt-3 text-sm font-semibold text-heading">{emptyTitle}</p>
+        <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">{emptyDetail}</p>
       </div>
     );
 
   return (
-    <div className="relative px-4 pb-3 pt-4 before:absolute before:bottom-5 before:left-[87px] before:top-11 before:w-px before:bg-slate-200 sm:px-5">
-      {groups.map((records) => (
-        <section key={records[0]?.id} className="mb-4 last:mb-0">
-          <p className="mb-2 text-[11px] font-semibold text-heading-soft">
-            {dateHeading(records[0]?.occurred_at ?? '')}
-          </p>
-          {records.map((record) => (
-            <TimelineRecordRow key={record.id} record={record} />
-          ))}
+    <div className="space-y-5 px-4 py-4 sm:px-5">
+      {groups.map((group) => (
+        <section key={group[0]?.id}>
+          <div className="mb-2 flex items-center gap-3">
+            <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-heading-soft">
+              {dateHeading(group[0]?.occurred_at ?? '')}
+            </span>
+            <span className="h-px flex-1 bg-slate-100" aria-hidden />
+          </div>
+          {/* Vertical rail centered on the 32px icon column: 58px time + 12px gap + 16px center = 86px */}
+          <div className="relative before:absolute before:bottom-4 before:left-[86px] before:top-4 before:w-px before:bg-slate-200">
+            {group.map((record) => (
+              <TimelineRecordRow key={record.id} record={record} />
+            ))}
+          </div>
         </section>
       ))}
     </div>

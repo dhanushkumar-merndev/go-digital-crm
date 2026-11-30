@@ -1,11 +1,10 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link2, Plus, TriangleAlert } from 'lucide-react';
+import { Link2, Mail, Phone, Plus, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -20,6 +19,7 @@ import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
 import { fetchPossibleCustomerMatches, resolveLeadCustomer } from './customer-workspace-api';
 
@@ -40,15 +40,38 @@ function formatEnquiryDate(value: string | null) {
   }).format(new Date(value));
 }
 
+function getInitials(name: string) {
+  const result = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+  return result || 'C';
+}
+
+function formatMatchReason(reason: string) {
+  const normalized = reason.toUpperCase();
+  if (normalized === 'PHONE') return 'Phone match';
+  if (normalized === 'EMAIL') return 'Email match';
+  if (normalized === 'PHONE_AND_EMAIL' || normalized === 'PHONE_EMAIL') return 'Phone & email';
+  return reason
+    .toLowerCase()
+    .replaceAll('_', ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function ChoiceIndicator({ selected }: { selected: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${
-        selected ? 'border-blue-600' : 'border-slate-300'
-      }`}
+      className={cn(
+        'grid size-4 shrink-0 place-items-center rounded-full border transition-colors',
+        selected ? 'border-blue-500 bg-blue-500' : 'border-slate-300 bg-white',
+      )}
     >
-      {selected ? <span className="size-2 rounded-full bg-blue-600" /> : null}
+      {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
     </span>
   );
 }
@@ -116,13 +139,13 @@ export function CustomerMatchDialog({
           </DialogTitle>
           <DialogDescription>
             {nothingToReview
-              ? 'No existing customer shares this phone or email, so this enquiry starts a new customer UUID. Confirm the details below.'
-              : 'Phone and email are matching signals only. Review the candidates, then explicitly link one or create a separate customer UUID.'}
+              ? 'No existing customer matches this phone or email. Confirm the details below to create a new customer profile.'
+              : 'Existing customer profiles match this lead’s contact details. Link to the right profile or create a separate customer.'}
           </DialogDescription>
         </DialogHeader>
         {lead && (
           <form
-            className="mt-4 grid gap-5"
+            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (!effectiveResolution) return;
@@ -148,66 +171,95 @@ export function CustomerMatchDialog({
               });
             }}
           >
-            <Card className="shadow-none">
-              <CardContent className="grid gap-1 p-4 text-sm sm:grid-cols-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Lead customer</p>
-                  <p className="font-semibold">{lead.customer_name}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Phone</p>
-                  <p className="font-semibold">{lead.phone}</p>
-                </div>
+            <div className="grid gap-3 rounded-xl border bg-slate-50/70 px-4 py-3 text-sm sm:grid-cols-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-blue-600 shadow-2xs ring-1 ring-border/60">
+                  <UserRound className="size-4" />
+                </span>
                 <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">Email</p>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Lead customer
+                  </p>
+                  <p className="truncate font-semibold text-heading">{lead.customer_name}</p>
+                </div>
+              </div>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-border/60">
+                  <Phone className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Phone
+                  </p>
+                  <p className="truncate font-semibold tabular-nums text-heading">{lead.phone}</p>
+                </div>
+              </div>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-slate-600 shadow-2xs ring-1 ring-border/60">
+                  <Mail className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Email
+                  </p>
                   {lead.email ? (
                     // Long addresses overflowed the card; cap at 15ch and show
                     // the full address on hover or keyboard focus.
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <p tabIndex={0} className="max-w-[15ch] truncate font-semibold">
+                        <p
+                          tabIndex={0}
+                          className="max-w-[15ch] truncate font-semibold text-heading"
+                        >
                           {lead.email}
                         </p>
                       </TooltipTrigger>
                       <TooltipContent side="top">{lead.email}</TooltipContent>
                     </Tooltip>
                   ) : (
-                    <p className="font-semibold">—</p>
+                    <p className="font-medium text-muted-foreground">Not provided</p>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             <section className={`grid gap-3 ${nothingToReview ? 'hidden' : ''}`}>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold">Is this one of these customers?</h3>
-                  <p className="text-xs text-muted-foreground">
-                    They share this lead&apos;s phone or email. Link the enquiry to the right one so
-                    all their leads stay in one Customer 360.
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-heading">
+                    Is this one of these customers?
+                  </h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Link to an existing profile so all enquiries stay in one Customer 360.
                   </p>
                 </div>
                 {matches.data && (
-                  <Badge variant={matches.data.length ? 'warning' : 'success'}>
+                  <Badge
+                    variant={matches.data.length ? 'warning' : 'success'}
+                    className="shrink-0 whitespace-nowrap"
+                  >
                     {matches.data.length} possible {matches.data.length === 1 ? 'match' : 'matches'}
                   </Badge>
                 )}
               </div>
               {matches.isPending && (
-                <div className="rounded-lg border p-5 text-sm text-muted-foreground">
+                <div className="rounded-xl border bg-slate-50/40 p-5 text-sm text-muted-foreground">
                   Checking authorized customer records…
                 </div>
               )}
               {matches.isError && (
-                <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                   Possible matches could not be loaded. No customer decision has been saved.
                 </div>
               )}
-              <div role="radiogroup" aria-label="Customer decision" className="grid gap-2">
+              <div role="radiogroup" aria-label="Customer decision" className="grid gap-2.5">
                 {matches.data?.map((match) => {
                   const selected = choice === match.customer_id;
                   const latestDate = formatEnquiryDate(match.latest_enquiry_at);
+                  const contactSummary = [match.masked_phone, match.masked_email]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                     <button
                       key={match.customer_id}
@@ -215,31 +267,51 @@ export function CustomerMatchDialog({
                       role="radio"
                       aria-checked={selected}
                       onClick={() => setChoice(match.customer_id)}
-                      className={`flex w-full items-start justify-between gap-4 rounded-lg border p-4 text-left transition-colors ${
-                        selected ? 'border-blue-500 bg-blue-50/70' : 'hover:bg-muted/40'
-                      }`}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                        selected
+                          ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-500/20'
+                          : 'border-border bg-white hover:border-slate-300 hover:bg-slate-50/60',
+                      )}
                     >
-                      <span className="flex min-w-0 gap-3">
+                      <span className="flex min-w-0 items-center gap-3">
                         <ChoiceIndicator selected={selected} />
+                        <span
+                          className={cn(
+                            'grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold',
+                            selected ? 'bg-blue-500 text-white' : 'bg-slate-100 text-heading-soft',
+                          )}
+                        >
+                          {getInitials(match.full_name)}
+                        </span>
                         <span className="min-w-0">
-                          <span className="block text-xs font-medium text-blue-700">
-                            Link to this customer
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-semibold text-heading">
+                              {match.full_name}
+                            </span>
+                            {selected ? (
+                              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                                Selected
+                              </span>
+                            ) : null}
                           </span>
-                          <span className="block truncate font-semibold">{match.full_name}</span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {match.masked_phone ?? 'No phone'} · {match.masked_email ?? 'No email'}
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                            {contactSummary || 'No contact details'}
                           </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                             {match.lead_count} {match.lead_count === 1 ? 'lead' : 'leads'}
                             {match.latest_interested_model
-                              ? ` · latest: ${match.latest_interested_model}`
+                              ? ` · Latest: ${match.latest_interested_model}`
                               : ''}
                             {latestDate ? ` · ${latestDate}` : ''}
                           </span>
                         </span>
                       </span>
-                      <Badge variant="outline" className="shrink-0">
-                        {match.match_reason.replaceAll('_', ' ')}
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 whitespace-nowrap bg-white text-[11px] font-medium text-heading-soft"
+                      >
+                        {formatMatchReason(match.match_reason)}
                       </Badge>
                     </button>
                   );
@@ -250,25 +322,38 @@ export function CustomerMatchDialog({
                     role="radio"
                     aria-checked={choice === CREATE_NEW_CHOICE}
                     onClick={() => setChoice(CREATE_NEW_CHOICE)}
-                    className={`flex w-full items-start gap-3 rounded-lg border border-dashed p-4 text-left transition-colors ${
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                       choice === CREATE_NEW_CHOICE
-                        ? 'border-blue-500 bg-blue-50/70'
-                        : 'hover:bg-muted/40'
-                    }`}
+                        ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-500/20'
+                        : 'border-dashed border-slate-300 bg-white hover:border-slate-400 hover:bg-slate-50/60',
+                    )}
                   >
                     <ChoiceIndicator selected={choice === CREATE_NEW_CHOICE} />
-                    <span>
-                      <span className="block font-semibold">Create a separate customer</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        Only when this is a different person who shares the number, such as a family
-                        member or an office line.
+                    <span
+                      className={cn(
+                        'grid size-9 shrink-0 place-items-center rounded-full',
+                        choice === CREATE_NEW_CHOICE
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-slate-100 text-heading-soft',
+                      )}
+                    >
+                      <UserPlus className="size-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-heading">
+                        Create a separate customer
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Only when this is a different person sharing the number (e.g. family or
+                        office line).
                       </span>
                     </span>
                   </button>
                 ) : null}
               </div>
               {matches.data?.length === 0 && (
-                <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+                <div className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
                   No exact phone or email match was found. Create a new customer after confirming
                   the lead details.
                 </div>
@@ -276,7 +361,7 @@ export function CustomerMatchDialog({
             </section>
 
             {canCreate && effectiveResolution === 'CREATE_NEW' && (
-              <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+              <div className="grid gap-3 rounded-xl border bg-slate-50/40 p-4 sm:grid-cols-2">
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Customer name
                   <Input
@@ -284,6 +369,7 @@ export function CustomerMatchDialog({
                     defaultValue={lead.customer_name}
                     minLength={2}
                     maxLength={160}
+                    className="bg-white"
                     required
                   />
                 </label>
@@ -295,6 +381,7 @@ export function CustomerMatchDialog({
                     minLength={7}
                     maxLength={24}
                     inputMode="tel"
+                    className="bg-white"
                     required
                   />
                 </label>
@@ -305,6 +392,7 @@ export function CustomerMatchDialog({
                     defaultValue={lead.email ?? ''}
                     type="email"
                     maxLength={254}
+                    className="bg-white"
                   />
                 </label>
               </div>
@@ -313,7 +401,7 @@ export function CustomerMatchDialog({
             {nothingToReview ? (
               <>
                 <input type="hidden" name="reason" value={NO_MATCH_REASON} />
-                <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
+                <p className="rounded-xl border bg-slate-50/60 p-3 text-xs text-muted-foreground">
                   Recorded on the customer decision audit trail as: {NO_MATCH_REASON}
                 </p>
               </>
@@ -321,7 +409,10 @@ export function CustomerMatchDialog({
               <label
                 className={`grid gap-1.5 text-sm font-medium ${effectiveResolution ? '' : 'hidden'}`}
               >
-                Decision reason <span className="text-destructive">(required)</span>
+                <span>
+                  Decision reason{' '}
+                  <span className="text-xs font-normal text-destructive">(required)</span>
+                </span>
                 <Input
                   // Remount on a change of decision so the prefilled link
                   // reason never carries over into a create-new decision.
@@ -346,7 +437,7 @@ export function CustomerMatchDialog({
                 again.
               </p>
             )}
-            <DialogFooter>
+            <DialogFooter className="border-t pt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

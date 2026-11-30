@@ -4,3 +4,4 @@ prod.env
 secrets/
 monitoring/alertmanager.yml
 monitoring/targets/*.json
+live-calls.env

@@ -154,7 +154,7 @@ pub async fn create(
     let hold = state.calls.hold_guard(call_id);
     // The caller ID is always one of the organisation's own numbers. Without
     // Plivo the request is refused further down, after it is validated.
-    let from = if simulated || state.plivo.is_none() {
+    let from = if simulated || state.plivo().is_none() {
         None
     } else {
         Some(caller_id(state, tenant, req.from.as_deref()).await?)
@@ -332,6 +332,13 @@ pub(crate) async fn prepare_ai(
             ));
         }
     }
+    // The agent's chosen voice comes with its model, for every organisation
+    // (the model the voice belongs to is not a free choice of model).
+    if let Some(a) = &agent {
+        if req.tts_model.is_none() && req.voice.is_some() && req.voice == a.voice {
+            req.tts_model = a.tts_model.clone();
+        }
+    }
     if let Some(link) = &req.crm {
         link.validate()?;
     }
@@ -370,15 +377,10 @@ pub(crate) async fn prepare_ai(
             "give an `agent_id`, a `persona` or a `system_prompt`",
         ));
     }
+    let pricing = state.pricing();
     if let Some(model) = &req.llm_model {
-        if !state.assets.pricing.llm.contains_key(model) {
-            let mut known: Vec<&str> = state
-                .assets
-                .pricing
-                .llm
-                .keys()
-                .map(String::as_str)
-                .collect();
+        if !pricing.llm.contains_key(model) {
+            let mut known: Vec<&str> = pricing.llm.keys().map(String::as_str).collect();
             known.sort_unstable();
             return Err(AppError::bad_request(format!(
                 "unknown `llm_model` `{model}`; available: {}",
@@ -387,14 +389,8 @@ pub(crate) async fn prepare_ai(
         }
     }
     if let Some(model) = &req.tts_model {
-        if !state.assets.pricing.tts.contains_key(model) {
-            let mut known: Vec<&str> = state
-                .assets
-                .pricing
-                .tts
-                .keys()
-                .map(String::as_str)
-                .collect();
+        if !pricing.tts.contains_key(model) {
+            let mut known: Vec<&str> = pricing.tts.keys().map(String::as_str).collect();
             known.sort_unstable();
             return Err(AppError::bad_request(format!(
                 "unknown `tts_model` `{model}`; available: {}",
@@ -484,14 +480,14 @@ pub(crate) async fn prepare_ai(
     // any paid speech is made.
     if let Purpose::Dial { simulated: false } = purpose {
         check_call_hours(&cfg.call_hours)?;
-        if state.plivo.is_none() || cfg.plivo.from_number.is_none() {
+        if state.plivo().is_none() || cfg.plivo.from_number.is_none() {
             return Err(AppError::new(
                 ErrorCode::ProviderNotConfigured,
                 "Plivo is not configured (PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN, PLIVO_FROM_NUMBER)",
             ));
         }
     }
-    if !state.providers.configured {
+    if !state.providers().configured {
         return Err(AppError::new(
             ErrorCode::ProviderNotConfigured,
             "SARVAM_API_KEY is not configured",
@@ -548,11 +544,11 @@ pub(crate) async fn prepare_ai(
                     own.to_owned()
                 }
             } else {
-                lines
-                    .default_greeting
-                    .replace("{name}", req.lead_name.trim())
+                lines.default_greeting.clone()
             }
         });
+    // `{name}` in any greeting is the lead's name ("Hi {name}, I'm Riya…").
+    let greeting_body = fill_name(&greeting_body, &req.lead_name);
     // The fixed disclosure always comes first; the request cannot replace it.
     let greeting_text = format!("{} {}", lines.disclosure, greeting_body.trim());
 
@@ -560,12 +556,18 @@ pub(crate) async fn prepare_ai(
         .chars()
         .take(1000)
         .collect();
-    // Two clips: the disclosure is the same on every call for this voice (so
-    // it is cached once) and always plays in full; the body can be interrupted.
+    // Two clips: the disclosure is the same neutral voice on every call (made
+    // once for the platform at startup) and always plays in full; the body,
+    // in the agent's voice, can be interrupted.
+    let notice_voice = disclosure_voice(state, &initial_language);
     let (disclosure_audio, greeting_audio, kb_context) = tokio::join!(
-        state
-            .lines
-            .get_or_synthesize_billed(tenant, &voice, &lines.disclosure),
+        async {
+            state
+                .lines
+                .get_or_synthesize(DEFAULT_TENANT, &notice_voice, &lines.disclosure)
+                .await
+                .map(|a| (a, 0.0))
+        },
         state
             .lines
             .get_or_synthesize_billed(tenant, &voice, greeting_body.trim()),
@@ -597,6 +599,22 @@ pub(crate) async fn prepare_ai(
             .join("\n")
     });
 
+    // Models: the per-call choice (platform only), then the agent's, then
+    // the platform default (all live, so the admin's changes apply).
+    let catalog = state.catalog();
+    let llm_model = req
+        .llm_model
+        .clone()
+        .or_else(|| agent.as_ref().and_then(|a| a.llm_model.clone()))
+        .unwrap_or_else(|| catalog.defaults.llm.clone());
+    let stt_model = agent
+        .as_ref()
+        .and_then(|a| a.stt_model.clone())
+        .unwrap_or_else(|| catalog.defaults.stt.clone());
+    let endpoint = |m: &str| providers::llm::LlmEndpoint {
+        url: cfg.llm.url_for(m),
+        model: m.to_owned(),
+    };
     let params = CallParams {
         call_id: call_id.to_string(),
         lead_name: if inbound && req.lead_name.trim().is_empty() {
@@ -622,10 +640,9 @@ pub(crate) async fn prepare_ai(
         initial_language,
         voice_override: req.voice.clone(),
         tts_model: req.tts_model.clone(),
-        llm_primary: req.llm_model.as_ref().map(|m| providers::llm::LlmEndpoint {
-            url: cfg.llm.url_for(m),
-            model: m.clone(),
-        }),
+        llm_primary: Some(endpoint(&llm_model)),
+        llm_fallback: Some(endpoint(&catalog.defaults.llm_fallback)),
+        stt_model: Some(stt_model),
         greeting_text: greeting_text.clone(),
         disclosure_text: lines.disclosure.clone(),
         disclosure_audio,
@@ -752,7 +769,7 @@ pub(crate) async fn dial(
     from: Option<&str>,
     ring_timeout: u32,
 ) -> Result<(), AppError> {
-    let (Some(plivo), Some(from)) = (&state.plivo, from) else {
+    let (Some(plivo), Some(from)) = (&state.plivo(), from) else {
         return Err(AppError::new(
             ErrorCode::ProviderNotConfigured,
             "Plivo is not configured",
@@ -810,7 +827,7 @@ pub async fn prewarm(state: AppState, slot: Arc<CallSlot>) {
         return; // inbound calls are answered at once; nothing rings
     };
     let started = Instant::now();
-    let p = &state.providers;
+    let p = state.providers();
     let mut voice = state.assets.voices.resolve(
         &params.initial_language,
         &state.config.sarvam.tts_model,
@@ -821,7 +838,8 @@ pub async fn prewarm(state: AppState, slot: Arc<CallSlot>) {
     }
     let (stt, tts_a, tts_b, _) = tokio::join!(
         p.stt.open(SttOptions {
-            language: params.fixed_language.clone()
+            language: params.fixed_language.clone(),
+            model: params.stt_model.clone(),
         }),
         p.tts.open(&voice),
         p.tts.open(&voice),
@@ -866,6 +884,25 @@ pub async fn warm_all_voices(state: &AppState) {
             .assets
             .voices
             .resolve(&language, &state.config.sarvam.tts_model, None);
+        // The AI and recording notice, in its own voice.
+        let notice = disclosure_voice(state, &language);
+        let disclosure = state.assets.lines(&language).disclosure.clone();
+        if !disclosure.trim().is_empty()
+            && state.assets.line_languages().any(|l| l == language)
+            && !state.lines.has(&notice, &disclosure)
+        {
+            match state
+                .lines
+                .get_or_synthesize(tenant, &notice, &disclosure)
+                .await
+            {
+                Ok(_) => made += 1,
+                Err(e) => {
+                    failed += 1;
+                    tracing::debug!(%language, error = %e, "warm-up notice failed; will retry next start");
+                }
+            }
+        }
         let mut texts = line_texts(state, &language);
         texts.extend(
             state
@@ -937,8 +974,29 @@ pub async fn warm_llm(state: &AppState) {
 }
 
 /// Longest greeting a request may add after the fixed disclosure line
-/// (about 6 s of speech together with it).
-const MAX_GREETING_CHARS: usize = 100;
+/// (about 7 s of speech together with it).
+const MAX_GREETING_CHARS: usize = 130;
+
+/// How much faster than the language's normal voice the AI and recording
+/// notice is spoken.
+const DISCLOSURE_PACE: f32 = 1.15;
+
+/// The voice of the AI and recording notice: the language's neutral
+/// default voice, a little faster, the same for every agent.
+pub fn disclosure_voice(state: &AppState, language: &str) -> common::assets::Voice {
+    let mut v = state
+        .assets
+        .voices
+        .resolve(language, &state.config.sarvam.tts_model, None);
+    v.pace = (v.pace * DISCLOSURE_PACE).clamp(0.5, 2.0);
+    v
+}
+
+/// `{name}` in a greeting becomes the lead's name ("there" when unknown).
+pub fn fill_name(greeting: &str, lead_name: &str) -> String {
+    let name = lead_name.trim();
+    greeting.replace("{name}", if name.is_empty() { "there" } else { name })
+}
 
 /// A request's greeting must be short: the disclosure is added by the
 /// system, so the greeting only introduces the caller's reason for calling.
@@ -1035,7 +1093,7 @@ impl CallControl for PlivoControl {
         if self.slot.simulated {
             return;
         }
-        let (Some(plivo), Some(uuid)) = (&self.state.plivo, self.slot.plivo_uuid()) else {
+        let (Some(plivo), Some(uuid)) = (&self.state.plivo(), self.slot.plivo_uuid()) else {
             return;
         };
         if let Err(e) = plivo.hangup(&uuid).await {
@@ -1258,9 +1316,9 @@ pub(crate) async fn run_ai(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cmd_tx);
     let deps = Deps {
-        stt: state.providers.stt.clone(),
-        tts: state.providers.tts.clone(),
-        llm: state.providers.llm.clone(),
+        stt: state.providers().stt.clone(),
+        tts: state.providers().tts.clone(),
+        llm: state.providers().llm.clone(),
         vad,
         assets: state.assets.clone(),
         lines: state.lines.clone(),
@@ -1338,6 +1396,14 @@ mod tests {
         .is_ok());
         // Counted in characters, so Indic scripts get the same room as English.
         assert!(check_greeting("ಸ್ಟಾರ್ ಸ್ಮೈಲ್ ಡೆಂಟಲ್ ಕ್ಲಿನಿಕ್‌ನಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ. ನಿಮ್ಮ ಚೆಕ್-ಅಪ್ ಬುಕ್ ಮಾಡೋಣವೇ?").is_ok());
-        assert!(check_greeting(&"Hello and welcome, ".repeat(6)).is_err());
+        assert!(check_greeting(&"Hello and welcome, ".repeat(8)).is_err());
+        assert_eq!(
+            super::fill_name("Hi {name}, I'm Riya.", " Vinay "),
+            "Hi Vinay, I'm Riya."
+        );
+        assert_eq!(
+            super::fill_name("Hi {name}, I'm Riya.", ""),
+            "Hi there, I'm Riya."
+        );
     }
 }

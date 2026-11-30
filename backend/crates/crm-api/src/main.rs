@@ -183,7 +183,7 @@ async fn serve() -> anyhow::Result<()> {
     ));
     let auth_state = auth::AuthState {
         service: auth_service.clone(),
-        limiter: Arc::default(),
+        limiter: Arc::new(auth::Limiter::shared(db.primary.clone())),
     };
 
     let hub = realtime::Hub::new();
@@ -211,7 +211,7 @@ async fn serve() -> anyhow::Result<()> {
     };
     tracing::info!(ported = ?fn_state.registry.ported(), "functions ported to Rust");
 
-    let request_metrics = Arc::new(requests::RequestMetrics::default());
+    let request_metrics = Arc::new(requests::RequestMetrics::new(fn_state.registry.ported()));
     let state = AppState {
         db: db.clone(),
         hub: hub.clone(),
@@ -243,6 +243,7 @@ async fn serve() -> anyhow::Result<()> {
                 .route("/metrics", get(metrics))
                 .with_state(state),
         )
+        .layer(axum::middleware::from_fn(requests::client_ip))
         .layer(axum::middleware::from_fn_with_state(
             request_metrics,
             requests::detach,
@@ -346,6 +347,7 @@ async fn metrics(State(state): State<AppState>) -> Response {
         pool.num_idle(),
     );
     state.requests.render(&mut body);
+    platform::outbound::render(&mut body);
     (
         [(
             axum::http::header::CONTENT_TYPE,

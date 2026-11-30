@@ -684,6 +684,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   'plans-features': 'Commercial plans, their limits and the modules each one includes.',
   'modules-entitlements': 'Which modules each dealership can use, and how much they use them.',
   'data-retention': 'Soft-deleted dealerships, their purge dates and any legal holds.',
+  backups: 'Database backup history, the next scheduled backup and restore requests.',
   feedback: 'Delivery and service feedback requests, ratings and follow-up on low scores.',
   'complaints-escalations': 'Customer complaints and escalations, their owner and SLA.',
   'asset-library': 'Images and files approved for campaigns and social posts.',
@@ -704,6 +705,7 @@ const dashboardDescriptions: Partial<Record<RoleKey, string>> = {
   'super-admin': 'Dealerships, onboarding, provider health and support across the platform.',
   inventory: 'Stock on hand, allocations, ageing and what needs attention.',
   'inventory-executive': 'Stock on hand, allocations, ageing and what needs attention.',
+  'accessories-executive': 'Accessories to fit on bookings, fitment status and the catalogue.',
   'customer-care': 'Open customer cases, follow-ups, feedback and complaints.',
   'customer-relationship-executive': 'Your customer cases, follow-ups and feedback.',
   'digital-marketing': 'Leads and bookings by source and campaign, with posts and reviews.',
@@ -737,14 +739,6 @@ export function getPageSpec(role: RoleKey, slug: string): PageSpec | null {
           },
         ]
       : undefined;
-  const breadcrumbs =
-    slug === 'dashboard'
-      ? []
-      : [
-          { label: 'Dashboard', href: `/${role}/dashboard` },
-          ...(item.group ? [{ label: item.group.title }] : []),
-          { label: item.title },
-        ];
   return {
     ...config,
     description:
@@ -752,7 +746,6 @@ export function getPageSpec(role: RoleKey, slug: string): PageSpec | null {
       descriptionOverrides[slug] ??
       config.description,
     title: item.title,
-    breadcrumbs,
     category,
     access: `${roleNavigation[role].label} · ${roleNavigation[role].scope}`,
     readOnly,

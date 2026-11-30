@@ -206,16 +206,17 @@ export function SalesHandoffReport({
   const data = summary.data;
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="gap-1 pb-3">
+    <Card className="overflow-hidden shadow-none">
+      <CardHeader className="gap-2 border-b px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle className="text-base">{title}</CardTitle>
-            <CardDescription>{description}</CardDescription>
+          <div className="space-y-0.5">
+            <CardTitle className="text-sm font-semibold text-heading">{title}</CardTitle>
+            <CardDescription className="text-xs">{description}</CardDescription>
           </div>
           {hostRange ? null : (
             <PerformanceDateRangeSelector
               value={ownRange}
+              className="bg-white"
               onChange={(next) => {
                 setOwnRange(next);
                 setPage(1);
@@ -238,13 +239,13 @@ export function SalesHandoffReport({
           ]}
         />
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5 p-5">
         {summary.isPending ? (
           <SummarySkeleton />
         ) : summary.isError ? (
           <LoadError onRetry={() => void summary.refetch()} />
         ) : data && data.kpis.transferred === 0 ? (
-          <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed bg-slate-50/50 px-4 py-10 text-center text-sm text-muted-foreground">
             No leads were handed to Sales in this period.
           </p>
         ) : data ? (
@@ -259,13 +260,13 @@ export function SalesHandoffReport({
             ) : null}
             <div className="grid min-w-0 gap-4 xl:grid-cols-12">
               {/* The table has ten columns, so it takes the wider share. */}
-              <Card className="min-w-0 shadow-none xl:col-span-5">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">
+              <Card className="min-w-0 overflow-hidden shadow-none xl:col-span-5">
+                <CardHeader className="border-b px-4 py-3">
+                  <CardTitle className="text-sm font-semibold text-heading">
                     Where each consultant&apos;s leads are now
                   </CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-4">
                   <ConsultantStageChart rows={data.by_consultant} onHoverIndex={setHoveredIndex} />
                 </CardContent>
               </Card>
@@ -295,14 +296,14 @@ export function SalesHandoffReport({
         <div className="space-y-3 border-t pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-sm font-semibold">Handed-over leads</p>
+              <p className="text-sm font-semibold text-heading">Handed-over leads</p>
               <p className="text-xs text-muted-foreground">
                 Search a customer to see who has their enquiry and what stage it is at.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={searchInput}
                   onChange={(event) => {
@@ -310,7 +311,7 @@ export function SalesHandoffReport({
                     setPage(1);
                   }}
                   placeholder="Customer name or mobile"
-                  className="h-8 w-56 pl-8 text-xs"
+                  className="h-9 w-56 bg-white pl-9 text-xs"
                   maxLength={100}
                   aria-label="Search handed-over leads"
                 />
@@ -321,7 +322,7 @@ export function SalesHandoffReport({
                   chooseStage(value === 'ALL' ? null : (value as HandoffStageBucket))
                 }
               >
-                <SelectTrigger className="h-8 w-36 text-xs" aria-label="Filter by stage">
+                <SelectTrigger className="h-9 w-36 bg-white text-xs" aria-label="Filter by stage">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -442,10 +443,13 @@ function ConsultantTable({
 }) {
   const { containerRef, activeRowRef } = useChartTableScroll(hovered);
   return (
-    <div ref={containerRef} className="min-w-0 max-w-full rounded-lg border [&>div]:max-h-96">
+    <div
+      ref={containerRef}
+      className="min-w-0 max-w-full overflow-hidden rounded-xl border [&>div]:max-h-96"
+    >
       <Table>
-        <TableHeader className="sticky top-0 z-10 bg-background">
-          <TableRow>
+        <TableHeader className="sticky top-0 z-10 bg-slate-50/95 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
+          <TableRow className="hover:bg-transparent">
             <TableHead>Sales consultant</TableHead>
             <TableHead className="text-right">Received</TableHead>
             {stages.map((stage) => (
@@ -515,10 +519,10 @@ function TelecallerTable({
     return byTelecaller;
   }, [summary.matrix]);
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-hidden rounded-xl border">
       <Table>
-        <TableHeader>
-          <TableRow>
+        <TableHeader className="bg-slate-50/90 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
+          <TableRow className="hover:bg-transparent">
             <TableHead>Telecaller</TableHead>
             <TableHead className="text-right">Handed over</TableHead>
             <TableHead>Given to</TableHead>
@@ -571,10 +575,10 @@ function BranchTable({
   onSelect: (value: Pick) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-hidden rounded-xl border">
       <Table>
-        <TableHeader>
-          <TableRow>
+        <TableHeader className="bg-slate-50/90 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
+          <TableRow className="hover:bg-transparent">
             <TableHead>Branch</TableHead>
             <TableHead className="text-right">Handed over</TableHead>
             <TableHead className="text-right">In progress</TableHead>
@@ -701,11 +705,11 @@ function HandoffLeadTable({
 
   if (error) return <LoadError onRetry={onRetry} />;
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-hidden rounded-xl border">
       <Table>
-        <TableHeader>
+        <TableHeader className="bg-slate-50/90 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
           {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
+            <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => (
                 <TableHead key={header.id}>
                   {flexRender(header.column.columnDef.header, header.getContext())}

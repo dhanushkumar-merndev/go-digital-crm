@@ -4,6 +4,7 @@
 //! - Mailpit's send API locally (`MAILPIT_URL`), so nothing leaves the machine.
 //! - In-memory when neither is set.
 
+use platform::outbound::ObservedSend;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,7 +62,7 @@ impl EmailSender for BrevoSender {
                 .header("accept", "application/json")
                 .json(&body)
                 .timeout(Duration::from_secs(15))
-                .send()
+                .send_observed("brevo")
                 .await
                 .map_err(|error| EmailError::Unavailable(sanitize(&error.to_string())))?;
             let status = response.status();
@@ -126,7 +127,7 @@ impl EmailSender for MailpitSender {
                 ))
                 .json(&body)
                 .timeout(Duration::from_secs(10))
-                .send()
+                .send_observed("mailpit")
                 .await
                 .map_err(|error| EmailError::Unavailable(error.to_string()))?;
             if !response.status().is_success() {

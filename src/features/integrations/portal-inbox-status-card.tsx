@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
@@ -15,6 +15,7 @@ import {
   requestPortalInboxSync,
   type PortalInboxMessage,
 } from './portal-inbox-api';
+import { RefreshIcon } from '@/components/shared/refresh-icon';
 
 const errorMessages: Record<string, string> = {
   IMAP_AUTH_FAILED:
@@ -106,7 +107,7 @@ export function PortalInboxStatusCard({
             onClick={() => sync.mutate()}
             disabled={sync.isPending || !current}
           >
-            <RefreshCw className="size-4" />
+            <RefreshIcon className="size-4" spinning={sync.isPending} />
             {sync.isPending ? 'Requesting…' : 'Sync now'}
           </Button>
         )}

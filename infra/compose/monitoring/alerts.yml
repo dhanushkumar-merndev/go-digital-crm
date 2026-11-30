@@ -31,6 +31,15 @@ groups:
         annotations:
           summary: 'Less than 10% memory free on {{ $labels.instance }}'
 
+      # Shared-CPU plans (Contabo Cloud VPS): time the host gave our vCPUs to other customers.
+      # Above ~10% call audio can break up; sustained, move to a dedicated-core plan (Cloud VDS).
+      - alert: CpuStealHigh
+        expr: avg by (instance) (rate(node_cpu_seconds_total{mode="steal"}[5m])) > 0.10
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Other customers on the host are taking {{ $value | humanizePercentage }} of the CPU on {{ $labels.instance }} (steal time); AI call audio may break up'
+
       # infra/scripts/backup.sh writes gdm_backup_last_success_timestamp_seconds after each
       # base backup; a missing metric also fires, so a backup that never ran is caught.
       - alert: BackupLate
@@ -39,6 +48,14 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: 'No successful database backup in the last 26 hours'
+
+      # A Super Admin asked for a restore on the Backups page; an operator runs restore.sh
+      # and marks the request done there. Written each minute by `backup.sh pending`.
+      - alert: RestoreRequested
+        expr: gdm_restore_requests_open > 0
+        labels: { severity: critical }
+        annotations:
+          summary: 'A database restore was requested on the Super Admin Backups page'
 
       - alert: BackupRestoreCheckFailed
         expr: gdm_backup_restore_check_ok == 0
@@ -81,3 +98,187 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: 'CPU over 80% for 15 minutes on {{ $labels.instance }}; plan the next server size'
+
+  # ------------------------------------------------------------------ watchdog
+  # Always firing. Alertmanager sends it to Healthchecks.io every 5 minutes; when the
+  # pings stop (server, Prometheus or Alertmanager down) Healthchecks emails from outside.
+  - name: watchdog
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: 'Monitoring is alive (this alert always fires; it is the dead-man switch)'
+
+  # ------------------------------------------------------------------ reachability
+  - name: reachability
+    rules:
+      - alert: PublicSiteDown
+        expr: probe_success{job="blackbox-public"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.instance }} does not answer from the internet'
+
+      - alert: HealthCheckFailing
+        expr: probe_success{job="blackbox-health"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Health check {{ $labels.instance }} is failing'
+
+      - alert: CertExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox-public"} - time()) / 86400 < 14
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: 'TLS certificate for {{ $labels.instance }} expires in {{ $value | humanize }} days; Caddy should have renewed it'
+
+      - alert: TargetsMissing
+        expr: absent(up{job="crm-api"}) or absent(up{job="crm-worker"}) or absent(up{job="node"})
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Prometheus has no crm-api, crm-worker or node target; check monitoring/targets/*.json'
+
+      - alert: ContainerRestarting
+        # A restart in place (crash, out of memory) changes the start time of the same container;
+        # a deploy makes a new container, which is a new series and does not fire.
+        expr: changes(container_start_time_seconds{container_label_com_docker_compose_service!=""}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.container_label_com_docker_compose_service }} restarted on {{ $labels.instance }}'
+
+      - alert: ContainerNearMemoryLimit
+        expr: container_memory_working_set_bytes{container_label_com_docker_compose_service!=""} / (container_spec_memory_limit_bytes > 0) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.container_label_com_docker_compose_service }} uses over 90% of its memory limit on {{ $labels.instance }}'
+
+  # ------------------------------------------------------------------ crm-api
+  - name: crm-api
+    rules:
+      - alert: FunctionErrors
+        expr: |
+          sum by (function) (rate(crm_api_function_requests_total{status="5xx"}[10m]))
+            / clamp_min(sum by (function) (rate(crm_api_function_requests_total[10m])), 1e-9) > 0.05
+          and sum by (function) (increase(crm_api_function_requests_total[10m])) > 10
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Function {{ $labels.function }} fails over 5% of calls'
+
+      - alert: DatabasePoolExhausted
+        expr: min by (instance) (crm_api_db_pool_idle) == 0 and sum by (instance) (crm_api_requests_in_flight) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'crm-api on {{ $labels.instance }} has no free database connection'
+
+  # ------------------------------------------------------------------ worker and jobs
+  - name: jobs
+    rules:
+      - alert: WorkerNotRunning
+        expr: sum(up{job="crm-worker"}) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'No crm-worker is running: reminders, imports, reports and provider sync are stopped'
+
+      - alert: JobQueueStuck
+        expr: max by (task) (gdm_jobs_oldest_ready_seconds) > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Job {{ $labels.task }} has waited {{ $value | humanizeDuration }} to start'
+
+      - alert: JobsFailing
+        expr: |
+          sum by (task) (increase(crm_worker_jobs_total{outcome="failed"}[30m])) >= 5
+          and sum by (task) (increase(crm_worker_jobs_total{outcome="failed"}[30m]))
+            / clamp_min(sum by (task) (increase(crm_worker_jobs_total[30m])), 1) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Job {{ $labels.task }} failed {{ $value }} times in 30 minutes'
+
+  # ------------------------------------------------------------------ providers
+  - name: providers
+    rules:
+      - alert: ProviderFailing
+        expr: |
+          sum by (provider) (rate(crm_provider_calls_total{outcome!="ok"}[10m]))
+            / clamp_min(sum by (provider) (rate(crm_provider_calls_total[10m])), 1e-9) > 0.2
+          and sum by (provider) (increase(crm_provider_calls_total[10m])) >= 5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.provider }} fails over 20% of calls; check the provider status page and its credential'
+
+  # ------------------------------------------------------------------ voice
+  - name: voice
+    rules:
+      - alert: VoicePanics
+        expr: increase(voice_panics_total[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: 'The voice server panicked; calls may have dropped'
+
+      - alert: VoiceCallsFailing
+        expr: |
+          sum(increase(voice_calls_total{outcome=~"tts_unavailable|no_stream_start"}[30m]))
+            / clamp_min(sum(increase(voice_calls_total[30m])), 1) > 0.2
+          and sum(increase(voice_calls_total[30m])) >= 5
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Over 20% of AI calls end without audio (no stream or speech unavailable)'
+
+      - alert: VoiceReplySlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(voice_turn_stage_ms_bucket{stage="first_audio_sent"}[10m]))) > 2500
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'AI call replies take over 2.5 s at p95 after the caller stops talking'
+
+      - alert: SarvamErrors
+        expr: sum by (service) (increase(sarvam_errors_total[10m])) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Sarvam {{ $labels.service }} returned {{ $value }} errors in 10 minutes'
+
+  # ------------------------------------------------------------------ personal WhatsApp
+  - name: whatsapp
+    rules:
+      - alert: WhatsAppSessionsDropped
+        expr: sum(crm_whatsapp_sessions) < 0.5 * max_over_time(sum(crm_whatsapp_sessions)[1h:5m]) and max_over_time(sum(crm_whatsapp_sessions)[1h:5m]) >= 4
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Over half of the personal WhatsApp numbers disconnected in the last hour'
+
+      - alert: WhatsAppSendsFailing
+        expr: sum(increase(crm_whatsapp_send_failures_total[15m])) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Personal WhatsApp failed to send {{ $value }} messages in 15 minutes'
+
+  # ------------------------------------------------------------------ database extras
+  - name: database
+    rules:
+      - alert: ReplicationSlotRetainingWal
+        expr: max by (slot_name) (gdm_replication_slots_retained_bytes) > 5 * 1024 * 1024 * 1024
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Replication slot {{ $labels.slot_name }} holds over 5 GB of WAL; the disk will fill'
+
+      - alert: DatabaseDown
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: 'postgres-exporter cannot reach the database'

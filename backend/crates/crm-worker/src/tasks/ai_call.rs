@@ -7,6 +7,7 @@
 //! agree. A Sarvam job is asynchronous: a pass either submits it and parks the job, or
 //! collects a finished one. It never waits on the provider.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -214,7 +215,7 @@ async fn submit(
         .http
         .get(url)
         .timeout(Duration::from_secs(10 * 60))
-        .send()
+        .send_observed("tigris")
         .await
         .map_err(|error| format!("storage get: {}", error.without_url()))?;
     if !object.status().is_success() {

@@ -3,6 +3,8 @@ import { supabase } from './supabase';
 // AGENTS.md 9.2 canonical sources, in the order the web Add lead form lists them.
 export const leadSources = [
   'Manual',
+  'Walk-in',
+  'Tele-in',
   'Facebook',
   'Instagram',
   'Google Ads',

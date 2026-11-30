@@ -156,6 +156,8 @@ function whatsAppFailureMessage(error: unknown) {
   if (
     code.includes('PERSONAL_WHATSAPP_NOT_CONNECTED') ||
     code.includes('WHATSAPP_CONNECTION_UNAVAILABLE') ||
+    code.includes('WHATSAPP_CREDENTIAL_UNREADABLE') ||
+    code.includes('WHATSAPP_NOT_CONFIGURED') ||
     code.includes('LEAD_PHONE_INVALID') ||
     code.includes('MESSAGE_SEND_PERMISSION_REQUIRED')
   )

@@ -31,6 +31,7 @@ import { toast } from '@/components/ui/toast';
 import { useWorkspaceSession } from '@/components/providers/workspace-session-provider';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { PageSpec } from '@/lib/domain';
+import { AlertRulesPanel } from './alert-rules-panel';
 import { markHeaderNotificationRead, headerNotificationsKey } from './notification-api';
 import {
   fetchNotificationPage,
@@ -114,8 +115,10 @@ export function NotificationWorkspace({ spec }: { spec: PageSpec }) {
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Updates addressed to you. Read state is private to your account."
+        description="Notification rules for your dealership, and the updates addressed to you."
       />
+
+      <AlertRulesPanel />
 
       <Card className="shadow-none">
         <CardContent className="flex flex-col gap-3 p-4 lg:flex-row">

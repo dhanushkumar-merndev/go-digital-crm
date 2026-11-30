@@ -13,6 +13,7 @@
 //!   is authorised for that organisation and connection; the TS did both for any caller
 //!   when the function's own configuration was missing.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -125,13 +126,15 @@ async fn authorise(
     Ok(user)
 }
 
-/// The stored credential and its key version, decrypted.
+/// The stored credential and its key version, decrypted. The flag is true when a credential
+/// exists but cannot be decrypted (saved under another encryption key, e.g. a restored
+/// production copy): its values are then unknown and must be entered again.
 async fn stored_credential(
     state: &FnState,
     tx: &mut Transaction<'static, Postgres>,
     organization_id: &str,
     connection_id: &str,
-) -> Result<(Option<Map<String, Value>>, i32), Broken> {
+) -> Result<(Option<Map<String, Value>>, i32, bool), Broken> {
     let row = sqlx::query(
         "select encrypted_payload, key_version from public.integration_credentials \
          where organization_id = $1::uuid and connected_account_id = $2::uuid",
@@ -141,17 +144,31 @@ async fn stored_credential(
     .fetch_optional(&mut **tx)
     .await?;
     let Some(row) = row else {
-        return Ok((None, 0));
+        return Ok((None, 0, false));
     };
     let version: i32 = row.get::<Option<i32>, _>(1).unwrap_or(0);
     let Some(payload) = row.get::<Option<Vec<u8>>, _>(0) else {
-        return Ok((None, version));
+        return Ok((None, version, false));
     };
     let cipher = state.cipher.as_ref().ok_or(Broken)?;
-    Ok((
-        Some(cipher.decrypt_json(&payload).map_err(|_| Broken)?),
-        version,
-    ))
+    Ok(match cipher.decrypt_json(&payload) {
+        Ok(values) => (Some(values), version, false),
+        Err(_) => {
+            tracing::warn!(
+                connection = connection_id,
+                "stored Meta credential cannot be decrypted"
+            );
+            (None, version, true)
+        }
+    })
+}
+
+/// Which secret fields must be typed again because the saved ones cannot be read.
+fn reenter_message(fields: &[&str]) -> String {
+    format!(
+        "The saved secrets for this connection cannot be read. Enter the {} again, then save.",
+        fields.join(" and ")
+    )
 }
 
 fn stored_text(stored: Option<&Map<String, Value>>, key: &str) -> Option<String> {
@@ -381,7 +398,7 @@ async fn graph_get(
         .get(url)
         .bearer_auth(bearer)
         .timeout(GRAPH_TIMEOUT)
-        .send()
+        .send_observed("meta-graph")
         .await?;
     let status = response.status().as_u16();
     Ok((status, response.json().await.unwrap_or(Value::Null)))
@@ -701,10 +718,35 @@ async fn whatsapp_connect(
     let mut stored = None;
     if let Some(id) = connection_id.as_deref() {
         let mut tx = service_tx(state).await?;
-        stored = stored_credential(state, &mut tx, organization_id, id)
+        let (values, _, unreadable) =
+            stored_credential(state, &mut tx, organization_id, id).await?;
+        let own_app = existing_config(&mut tx, organization_id, id, "whatsapp_cloud")
             .await?
-            .0;
+            .and_then(|config| config.get("webhook_mode").cloned())
+            == Some(json!("DEALERSHIP_APP"));
         tx.commit().await.map_err(Broken::from)?;
+        if unreadable {
+            let blank = |value: Option<&str>| resolve_secret(value, None).is_none();
+            let mut missing = Vec::new();
+            if blank(input.access_token.as_deref()) {
+                missing.push("access token");
+            }
+            if own_app && blank(input.app_secret.as_deref()) {
+                missing.push("Meta app secret");
+            }
+            if own_app && blank(input.webhook_verify_token.as_deref()) {
+                missing.push("webhook verify token");
+            }
+            if !missing.is_empty() {
+                return Ok(fail(
+                    "WHATSAPP_CREDENTIAL_UNREADABLE",
+                    &reenter_message(&missing),
+                    StatusCode::CONFLICT,
+                    request_id,
+                ));
+            }
+        }
+        stored = values;
     }
     let app_secret = resolve_secret(
         input.app_secret.as_deref(),
@@ -878,6 +920,11 @@ async fn whatsapp_connect(
     let mut config = existing;
     config.insert("webhook_mode".into(), json!(webhook_mode));
     config.insert("webhook_url".into(), json!(webhook_url));
+    // Not a secret: kept here too so the edit form can show it (the credential is never read back).
+    config.insert(
+        "whatsapp_business_account_id".into(),
+        json!(input.whatsapp_business_account_id),
+    );
     sqlx::query("update public.connected_accounts set connection_config = $2 where id = $1")
         .bind(id)
         .bind(Value::Object(config))
@@ -1169,8 +1216,29 @@ async fn meta_connect(
             ));
         };
         existing = config;
-        let (stored, version) =
+        let (stored, version, unreadable) =
             stored_credential(state, &mut tx, organization_id, connection_id).await?;
+        if unreadable {
+            let blank = |value: Option<&str>| resolve_secret(value, None).is_none();
+            let mut missing = Vec::new();
+            if blank(input.page_access_token.as_deref()) {
+                missing.push("Page access token");
+            }
+            if blank(input.app_secret.as_deref()) {
+                missing.push("Meta app secret");
+            }
+            if blank(input.webhook_verify_token.as_deref()) {
+                missing.push("webhook verify token");
+            }
+            if !missing.is_empty() {
+                return Ok(fail(
+                    "META_CREDENTIAL_UNREADABLE",
+                    &reenter_message(&missing),
+                    StatusCode::CONFLICT,
+                    request_id,
+                ));
+            }
+        }
         previous_version = version;
         if let Some(token) = stored_text(stored.as_ref(), "webhook_route_token") {
             route_token = token;
@@ -1432,7 +1500,7 @@ async fn meta_connect(
             encode_component(&app_proof)
         ))
         .timeout(GRAPH_TIMEOUT)
-        .send()
+        .send_observed("meta-graph")
         .await
         .is_ok_and(|response| response.status().is_success());
     let subscription_status = if subscribed { "SUBSCRIBED" } else { "PENDING" };

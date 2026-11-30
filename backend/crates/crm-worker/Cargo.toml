@@ -34,4 +34,5 @@ uuid.workspace = true
 tokio-rustls = "0.26"
 webpki-roots = "1"
 mail-parser = "0.11"
+rust_xlsxwriter = "0.103"
 async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }

@@ -1,5 +1,25 @@
-# Local entry point. Same routing as production, without TLS.
+# Local entry point. Same routing and limits as production, without TLS.
+{
+	# Request counts and latency per site, served on :9180 below for Prometheus.
+	metrics {
+		per_host
+	}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+}
+
 :80 {
+	@auth path /auth/v1/*
+	request_body @auth {
+		max_size 64KB
+	}
+
 	@backend path /auth/v1/* /rest/v1/* /functions/v1/* /realtime/v1/* /health /metrics
 	handle @backend {
 		reverse_proxy crm-api:8080 {
@@ -7,8 +27,9 @@
 			health_interval 10s
 		}
 	}
-	# Built-in voice server: the staff desk socket and the phone provider's callbacks only.
-	@voice path /voice/desk/ws /voice/plivo/*
+	# Built-in voice server: the staff desk socket, the phone provider's callbacks and signed
+	# recording links (each checked against the organisation's link lifetime) only.
+	@voice path /voice/desk/ws /voice/plivo/* /voice/share/recordings/*
 	handle @voice {
 		uri strip_prefix /voice
 		reverse_proxy voice-server:8080
@@ -17,4 +38,9 @@
 	handle {
 		reverse_proxy {$WEB_UPSTREAM:host.docker.internal:3100}
 	}
+}
+
+# Prometheus scrapes this over the container network; it is never published on the host.
+http://:9180 {
+	metrics /metrics
 }

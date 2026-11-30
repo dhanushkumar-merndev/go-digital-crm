@@ -19,6 +19,8 @@ export const leadSourceOptions = [
     'Justdial',
     'IndiaMART',
     'Manual',
+    'Walk-in',
+    'Tele-in',
     'Other',
   ].map((value) => ({ value, label: value })),
 ];

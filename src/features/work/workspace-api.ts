@@ -193,25 +193,13 @@ export type WorkWorkspacePermissions = {
 
 function permissionKeys(kind: WorkKind) {
   const resource = kind === 'followups' ? 'followup' : 'appointment';
-  if (kind === 'followups') {
-    // Follow-ups are created from a lead context. The list is tracking-only,
-    // so it does not need to request the create permission or load the create
-    // dialog's customer/lead search endpoint.
-    return [
-      `${resource}.update`,
-      `${resource}.complete`,
-      `${resource}.cancel`,
-      `${resource}.assign`,
-      'followup.override_complete',
-    ];
-  }
   return [
     `${resource}.create`,
     `${resource}.update`,
     `${resource}.complete`,
     `${resource}.cancel`,
     `${resource}.assign`,
-    `${resource}.complete`,
+    kind === 'followups' ? 'followup.override_complete' : `${resource}.complete`,
   ];
 }
 
@@ -243,18 +231,17 @@ export async function fetchWorkWorkspacePermissions(
   );
   const failed = permissionResults.find((response) => response.error);
   if (failed?.error) throw failed.error;
-  const permissionOffset = kind === 'appointments' ? 1 : 0;
   return {
     organizationId: context.organization_id,
     userId: context.user_id,
     scopeKey: `${context.role_key ?? 'unknown'}:${context.data_scope ?? 'unknown'}`,
     dataScope: context.data_scope ?? null,
-    canCreate: kind === 'appointments' && Boolean(permissionResults[0]?.data),
-    canUpdate: Boolean(permissionResults[permissionOffset]?.data),
-    canComplete: Boolean(permissionResults[permissionOffset + 1]?.data),
-    canCancel: Boolean(permissionResults[permissionOffset + 2]?.data),
-    canAssign: Boolean(permissionResults[permissionOffset + 3]?.data),
-    canOverrideComplete: Boolean(permissionResults[permissionOffset + 4]?.data),
+    canCreate: Boolean(permissionResults[0]?.data),
+    canUpdate: Boolean(permissionResults[1]?.data),
+    canComplete: Boolean(permissionResults[2]?.data),
+    canCancel: Boolean(permissionResults[3]?.data),
+    canAssign: Boolean(permissionResults[4]?.data),
+    canOverrideComplete: Boolean(permissionResults[5]?.data),
   };
 }
 

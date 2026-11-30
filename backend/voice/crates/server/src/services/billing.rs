@@ -71,10 +71,11 @@ pub struct Rates {
 impl Default for Rates {
     fn default() -> Self {
         Self {
-            // Fees on top of real cost.
-            ai_per_min: 1.0,
-            staff_per_min: 1.0,
-            ivr_per_min: 0.5,
+            // Fees on top of real cost: none, so an organisation pays the real cost
+            // plus GST unless the platform owner sets a fee for it (2026-11-28).
+            ai_per_min: 0.0,
+            staff_per_min: 0.0,
+            ivr_per_min: 0.0,
             pulse_secs: 60,
             number_rental_per_month: 500.0,
             gst_percent: 18.0,
@@ -231,11 +232,12 @@ pub struct Line {
 }
 
 /// Rough real cost per minute, in paise, for holding money before a call
-/// starts (the real cost is only known after it ends). From live calls:
-/// AI about ₹0.86/min, staff about ₹1.30/min, menu about ₹0.45/min.
+/// starts (the real cost is only known after it ends). AI: a busy minute
+/// at the current prices and default models (see `catalog`). From live
+/// calls: staff about ₹1.30/min, menu about ₹0.45/min.
 fn estimated_cost_per_min_paise(kind: Kind) -> i64 {
     match kind {
-        Kind::Ai => 100,
+        Kind::Ai => super::catalog::ai_hold_paise_per_min(),
         Kind::Staff => 140,
         Kind::Ivr => 50,
     }

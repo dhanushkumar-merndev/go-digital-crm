@@ -236,3 +236,26 @@ export function updateTenantUser(
     },
   );
 }
+
+const unlockResultSchema = z.object({
+  unlocked: z.boolean(),
+  locks_cleared: z.number(),
+});
+
+/**
+ * Clears a sign-in or MFA lock left by repeated failed attempts (unlock_user_login,
+ * permission user.manage, audited as security.login_unlocked).
+ */
+export async function unlockUserLogin(userId: string) {
+  const { data, error } = await createClient().rpc('unlock_user_login', {
+    target_user_id: userId,
+  });
+  if (error)
+    throw new UserAdministrationError(
+      error.message === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : 'UNLOCK_FAILED',
+      error.message === 'PERMISSION_DENIED'
+        ? 'You do not have permission to clear sign-in locks.'
+        : 'The sign-in lock could not be cleared. Try again.',
+    );
+  return unlockResultSchema.parse(data);
+}

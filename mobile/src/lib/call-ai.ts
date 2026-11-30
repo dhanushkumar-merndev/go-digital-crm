@@ -131,6 +131,62 @@ export async function fetchCallAiReview(callId: string) {
   return data as CallAiReview;
 }
 
+/** What `call-recording-result` reports, in one answer for one call. */
+export type CallRecordingResultState =
+  | 'NO_RECORDING'
+  | 'RECORDING_FAILED'
+  | 'RECORDING_PENDING'
+  | 'NOT_REQUESTED'
+  | 'PROCESSING'
+  | 'READY'
+  | 'FAILED';
+
+export type CallRecordingResult = CallAiReview & {
+  state: CallRecordingResultState | (string & {});
+  recording: {
+    id: string;
+    object_file_id: string | null;
+    status: string;
+    source: string;
+    duration_seconds: number | null;
+    failure_code: string | null;
+    created_at: string;
+  } | null;
+  processing: {
+    id: string;
+    status: CallAiJobStatus | 'WAITING_PROVIDER';
+    safe_error_code: string | null;
+    attempts: number;
+    credits_consumed: number;
+    requested_at: string;
+    completed_at: string | null;
+  } | null;
+  /** A five-minute link to the recording; null until the recording is stored. */
+  audio: {
+    download_url: string;
+    expires_at: string;
+    file_name: string;
+    mime_type: string | null;
+    size_bytes: number;
+  } | null;
+  audio_error: string | null;
+};
+
+/**
+ * Audio link, transcript, summary and suggested lead fields for an uploaded recording.
+ * Poll it after an upload until `state` is READY or FAILED; it never starts the AI.
+ */
+export async function fetchCallRecordingResult(callId: string) {
+  const { data, error } = await supabase.functions.invoke<{
+    ok: boolean;
+    data: CallRecordingResult | null;
+    error: { code: string; message: string } | null;
+  }>('call-recording-result', { body: { call_id: callId } });
+  if (error || !data?.ok || !data.data)
+    throw error ?? new Error(data?.error?.code ?? 'CALL_RECORDING_RESULT_UNAVAILABLE');
+  return data.data;
+}
+
 export async function reviewCallAiFields(extractionRunId: string, decisions: CallAiDecision[]) {
   const { data, error } = await supabase.rpc('review_ai_call_fields', {
     target_extraction_run_id: extractionRunId,

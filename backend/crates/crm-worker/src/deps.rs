@@ -24,6 +24,11 @@ pub struct Deps {
     pub brevo_api_key: Option<String>,
     pub brevo_base_url: String,
     pub msg91_flow_url: String,
+    /// DigitalAdd SMS panel; plain HTTP until the panel offers HTTPS.
+    pub digitaladd_base_url: String,
+    /// LinkedIn, X and YouTube API bases; the env overrides point stress runs at the fakes.
+    pub social: integrations::social::Endpoints,
+    pub linkedin_api_version: Option<String>,
 }
 
 impl Deps {
@@ -52,6 +57,9 @@ impl Deps {
                 .unwrap_or_else(|| "https://api.brevo.com/v3".into()),
             msg91_flow_url: optional("MSG91_FLOW_URL")
                 .unwrap_or_else(|| integrations::msg91::FLOW_URL.into()),
+            digitaladd_base_url: integrations::digitaladd::base_url_from_env(),
+            social: integrations::social::Endpoints::from_env(),
+            linkedin_api_version: optional("LINKEDIN_API_VERSION"),
         })
     }
 

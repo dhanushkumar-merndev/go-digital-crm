@@ -3,7 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhoneCall } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useWorkspaceSession,
+  workspaceQueryScope,
+} from '@/components/providers/workspace-session-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +29,7 @@ import {
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { leadDetailHref } from '@/lib/navigation/record-links';
 import { cn } from '@/lib/utils';
 import {
   autoCallErrorMessage,
@@ -175,6 +180,45 @@ function RecentAutoCalls({
   );
 }
 
+/** Live wording for the AI call in progress. */
+function currentCallLabel(status: string) {
+  return status === 'IN_CALL' ? 'AI on call' : 'AI ringing';
+}
+
+/** A pulsing dot: a call is live right now. */
+function LiveDot() {
+  return (
+    <span className="relative flex size-2 shrink-0" aria-hidden>
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-violet-500 opacity-75" />
+      <span className="relative inline-flex size-2 rounded-full bg-violet-600" />
+    </span>
+  );
+}
+
+/**
+ * Marks the lead row the AI agent is calling right now. Reads the status the
+ * Auto call switch already polls, so it adds no request of its own.
+ */
+export function AutoCallLiveMark({ leadId }: { leadId: string }) {
+  const status = useQuery({
+    queryKey: myAutoCallStatusKey,
+    queryFn: ({ signal }) => fetchMyAutoCallStatus(signal),
+    enabled: false,
+  });
+  const current = status.data?.available ? status.data.current_call : null;
+  if (!current || current.lead_id !== leadId) return null;
+  return (
+    <Badge
+      variant="violet"
+      className="shrink-0 gap-1 px-1.5 py-0 text-[10px]"
+      title="The AI agent is calling this lead now"
+    >
+      <LiveDot />
+      {currentCallLabel(current.status)}
+    </Badge>
+  );
+}
+
 /**
  * The telecaller's Auto call switch, a compact control in the lead pages'
  * header. The status and today's counts sit in its tooltip and in the Auto
@@ -183,12 +227,31 @@ function RecentAutoCalls({
 export function AutoCallToggle() {
   const queryClient = useQueryClient();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const session = useWorkspaceSession();
+  const queryScope = useMemo(() => workspaceQueryScope(session), [session]);
   const status = useQuery({
     queryKey: myAutoCallStatusKey,
     queryFn: ({ signal }) => fetchMyAutoCallStatus(signal),
-    refetchInterval: (query) =>
-      query.state.data?.available && query.state.data.enabled ? 15_000 : false,
+    // Every few seconds while a call is live, so ringing → on call → done shows promptly.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data?.available) return false;
+      if (data.current_call) return 4_000;
+      return data.enabled ? 10_000 : false;
+    },
   });
+  // When a call ends, the lead's stage, temperature and the call list have changed.
+  const liveCallId = (status.data?.available && status.data.current_call?.call_id) || null;
+  const previousCallId = useRef<string | null>(null);
+  useEffect(() => {
+    if (previousCallId.current && previousCallId.current !== liveCallId) {
+      // Scoped: a bare ['lead-workspace'] would reach every tenant's cached lists.
+      void queryClient.invalidateQueries({ queryKey: ['lead-workspace', ...queryScope] });
+      void queryClient.invalidateQueries({ queryKey: ['lead-workspace-meta', ...queryScope] });
+      void queryClient.invalidateQueries({ queryKey: ['my-auto-calls'] });
+    }
+    previousCallId.current = liveCallId;
+  }, [liveCallId, queryClient, queryScope]);
   const toggle = useMutation({
     meta: { toast: false },
     mutationFn: setMyAutoCall,
@@ -262,6 +325,18 @@ export function AutoCallToggle() {
           ))}
         </TooltipContent>
       </Tooltip>
+      {data.current_call ? (
+        <Link
+          href={leadDetailHref('telecaller', data.current_call.lead_id)}
+          className="flex h-9 max-w-64 items-center gap-2 rounded-md border border-violet-200 bg-violet-50 px-3 text-sm font-medium text-violet-700 hover:bg-violet-100"
+          title="Open the lead the AI agent is calling"
+        >
+          <LiveDot />
+          <span className="truncate">
+            {currentCallLabel(data.current_call.status)} · {data.current_call.customer_name}
+          </span>
+        </Link>
+      ) : null}
       <RecentAutoCalls open={historyOpen} onOpenChange={setHistoryOpen} summary={summary} />
     </>
   );

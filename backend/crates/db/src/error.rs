@@ -41,6 +41,11 @@ pub fn status_for_sqlstate(code: &str, role: DbRole) -> StatusCode {
         "23503" | "23505" => return StatusCode::CONFLICT,
         "25006" => return StatusCode::METHOD_NOT_ALLOWED,
         "P0001" => return StatusCode::BAD_REQUEST,
+        // no_data_found: functions raise it for a record that is missing or outside the
+        // caller's scope (LEAD_NOT_FOUND and ~200 more). PostgREST let it fall into the P0
+        // class as a 500, which the web client retries as transient and monitoring counts
+        // as a server fault. It is an answer, not a failure.
+        "P0002" => return StatusCode::NOT_FOUND,
         "42883" | "42P01" => return StatusCode::NOT_FOUND,
         "42P17" => return StatusCode::INTERNAL_SERVER_ERROR,
         "53400" => return StatusCode::INTERNAL_SERVER_ERROR,
@@ -121,6 +126,14 @@ mod tests {
         assert_eq!(
             status_for_sqlstate("P0001", DbRole::Authenticated),
             StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            status_for_sqlstate("P0002", DbRole::Authenticated),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status_for_sqlstate("P0003", DbRole::Authenticated),
+            StatusCode::INTERNAL_SERVER_ERROR
         );
         assert_eq!(
             status_for_sqlstate("42501", DbRole::Anon),

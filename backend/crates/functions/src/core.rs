@@ -29,6 +29,7 @@ pub fn register(registry: &mut Registry) {
     registry.register("mobile-link-create", kit::handler(mobile_link_create));
     registry.register("mobile-link-exchange", kit::handler(mobile_link_exchange));
     registry.register("presign-download", kit::handler(presign_download));
+    registry.register("call-recording-result", kit::handler(call_recording_result));
     registry.register("presign-upload", kit::handler(presign_upload));
     registry.register(
         "support-session-accept",
@@ -799,16 +800,63 @@ async fn presign_download(state: FnState, request: FnRequest) -> Response {
     if auth_user(&state, &request).await.is_none() {
         return unauthenticated(&request_id);
     }
-    // supabase-js returned `data: null` on a query error, so an error reads as not found.
-    let Some(file) = load_object_file(&state, file_id).await.ok().flatten() else {
-        return fail(
+    match signed_download(&state, &request, file_id).await {
+        Ok(data) => ok(data, StatusCode::OK, &request_id),
+        Err(DownloadRefusal::NotFound) => fail(
             "OBJECT_FILE_NOT_FOUND",
             "The file was not found.",
             StatusCode::NOT_FOUND,
             &request_id,
-        );
+        ),
+        Err(DownloadRefusal::NotReady) => fail(
+            "ACCESS_NOT_READY",
+            "CRM access is not available.",
+            StatusCode::FORBIDDEN,
+            &request_id,
+        ),
+        Err(DownloadRefusal::Denied) => fail(
+            "PERMISSION_DENIED",
+            "You cannot download this file.",
+            StatusCode::FORBIDDEN,
+            &request_id,
+        ),
+        Err(DownloadRefusal::Failed) => failed(&request_id),
+    }
+}
+
+/// Why a download link was not issued.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DownloadRefusal {
+    NotFound,
+    NotReady,
+    Denied,
+    Failed,
+}
+
+impl DownloadRefusal {
+    fn code(self) -> &'static str {
+        match self {
+            Self::NotFound => "OBJECT_FILE_NOT_FOUND",
+            Self::NotReady => "ACCESS_NOT_READY",
+            Self::Denied => "PERMISSION_DENIED",
+            Self::Failed => "DOWNLOAD_PRESIGN_FAILED",
+        }
+    }
+}
+
+/// A five-minute download link for one stored file, after the same checks presign-download
+/// has always made: the caller's CRM access, the file's tenant, and the object's own
+/// DOWNLOAD authorization. The caller must already be signed in.
+async fn signed_download(
+    state: &FnState,
+    request: &FnRequest,
+    file_id: Uuid,
+) -> Result<Value, DownloadRefusal> {
+    // supabase-js returned `data: null` on a query error, so an error reads as not found.
+    let Some(file) = load_object_file(state, file_id).await.ok().flatten() else {
+        return Err(DownloadRefusal::NotFound);
     };
-    let context = access_context(&state, &request).await;
+    let context = access_context(state, request).await;
     let allowed = context.as_ref().is_some_and(|context| {
         let crm = text(context, "destination") == Some("CRM");
         let platform_reviewer = crm
@@ -818,25 +866,20 @@ async fn presign_download(state: FnState, request: FnRequest) -> Response {
             || text(context, "organization_id") == Some(file.organization_id.to_string().as_str()))
     });
     if !allowed {
-        return fail(
-            "ACCESS_NOT_READY",
-            "CRM access is not available.",
-            StatusCode::FORBIDDEN,
-            &request_id,
-        );
+        return Err(DownloadRefusal::NotReady);
     }
     let authorization = if file.resource_type == "report_export" {
         rpc(
-            &state,
-            &request,
+            state,
+            request,
             "authorize_report_export_download",
             json!({ "target_export_id": file.resource_id }),
         )
         .await
     } else {
         rpc(
-            &state,
-            &request,
+            state,
+            request,
             "authorize_object_action",
             json!({
                 "target_organization_id": file.organization_id,
@@ -849,15 +892,10 @@ async fn presign_download(state: FnState, request: FnRequest) -> Response {
         .await
     };
     if !authorization.as_ref().is_ok_and(truthy) {
-        return fail(
-            "PERMISSION_DENIED",
-            "You cannot download this file.",
-            StatusCode::FORBIDDEN,
-            &request_id,
-        );
+        return Err(DownloadRefusal::Denied);
     }
     let Some(presigner) = &state.presigner else {
-        return failed(&request_id);
+        return Err(DownloadRefusal::Failed);
     };
     let file_name = safe_object_file_name(
         Some(file.original_file_name.clone().unwrap_or_default())
@@ -878,17 +916,99 @@ async fn presign_download(state: FnState, request: FnRequest) -> Response {
         5 * 60,
         &extra,
     );
-    ok(
-        json!({
-            "download_url": download_url,
-            "expires_at": expires_at,
-            "file_name": file_name,
-            "mime_type": file.mime_type,
-            "size_bytes": file.size_bytes,
-        }),
-        StatusCode::OK,
-        &request_id,
+    Ok(json!({
+        "download_url": download_url,
+        "expires_at": expires_at,
+        "file_name": file_name,
+        "mime_type": file.mime_type,
+        "size_bytes": file.size_bytes,
+    }))
+}
+
+/// Everything about an uploaded call recording in one answer: `state` (NO_RECORDING,
+/// RECORDING_FAILED, NOT_REQUESTED, PROCESSING, READY or FAILED), the recording with a
+/// five-minute audio link, the AI job, the transcript, the summary and the suggested lead
+/// fields. Starting the AI stays an explicit request (`request_call_ai_processing`); this
+/// only reads, so a client can poll it until `state` is READY.
+async fn call_recording_result(state: FnState, request: FnRequest) -> Response {
+    let request_id = request.request_id.clone();
+    if let Some(response) = post_only(&request, &request_id) {
+        return response;
+    }
+    let call_id = json_body(&request.body).and_then(|body| {
+        check::object(&body)
+            .and_then(|object| check::uuid_field(object, "call_id"))
+            .ok()
+    });
+    let Some(call_id) = call_id else {
+        return fail(
+            "INVALID_PAYLOAD",
+            "Send the call_id of the call.",
+            UNPROCESSABLE,
+            &request_id,
+        );
+    };
+    if auth_user(&state, &request).await.is_none() {
+        return unauthenticated(&request_id);
+    }
+    let mut result = match rpc(
+        &state,
+        &request,
+        "get_call_recording_result",
+        json!({ "target_call_id": call_id }),
     )
+    .await
+    {
+        Ok(Value::Object(result)) => result,
+        Ok(_) => {
+            return fail(
+                "CALL_RESULT_FAILED",
+                "The call result could not be read.",
+                SERVER,
+                &request_id,
+            );
+        }
+        Err(error) if error.message == "CALL_NOT_FOUND" => {
+            return fail(
+                "CALL_NOT_FOUND",
+                "The call was not found.",
+                StatusCode::NOT_FOUND,
+                &request_id,
+            );
+        }
+        Err(error) if error.status == StatusCode::FORBIDDEN || error.code == "42501" => {
+            return fail(
+                "PERMISSION_DENIED",
+                "You cannot view this call.",
+                StatusCode::FORBIDDEN,
+                &request_id,
+            );
+        }
+        Err(_) => {
+            return fail(
+                "CALL_RESULT_FAILED",
+                "The call result could not be read.",
+                SERVER,
+                &request_id,
+            );
+        }
+    };
+    let file_id = result
+        .get("recording")
+        .and_then(Value::as_object)
+        .filter(|recording| text(recording, "status") == Some("READY"))
+        .and_then(|recording| text(recording, "object_file_id"))
+        .and_then(|id| Uuid::parse_str(id).ok());
+    let (audio, audio_error) = match file_id {
+        Some(file_id) => match signed_download(&state, &request, file_id).await {
+            Ok(link) => (link, Value::Null),
+            Err(refusal) => (Value::Null, Value::from(refusal.code())),
+        },
+        None => (Value::Null, Value::Null),
+    };
+    result.insert("audio".into(), audio);
+    result.insert("audio_error".into(), audio_error);
+    ok(Value::Object(result), StatusCode::OK, &request_id)
 }
 
 const MB: i64 = 1024 * 1024;
@@ -902,6 +1022,11 @@ fn upload_limit(resource_type: &str, mime: &str) -> Option<i64> {
         // Auto-call prompt recordings are played to customers by PIOPIY: short clips only.
         "auto_ivr_flow" => match mime {
             "audio/mpeg" | "audio/wav" | "audio/x-wav" => Some(5 * MB),
+            _ => None,
+        },
+        "marketing_asset" => match mime {
+            "image/jpeg" | "image/png" | "image/webp" => Some(20 * MB),
+            "video/mp4" => Some(250 * MB),
             _ => None,
         },
         _ => match mime {
@@ -940,6 +1065,8 @@ const UPLOAD_RESOURCE_TYPES: &[&str] = &[
     "delivery_case",
     "profile",
     "auto_ivr_flow",
+    // Images and MP4s for the marketing asset library (social posts, YouTube).
+    "marketing_asset",
 ];
 
 struct UploadInput {

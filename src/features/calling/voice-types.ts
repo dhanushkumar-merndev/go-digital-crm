@@ -24,6 +24,9 @@ export interface CallSummary {
   voice_to_voice_p50_ms: number | null;
   review_score: number | null;
   rating: Rating | null;
+  /** How the caller behaved, 1-5 stars (1-2: abusive language, flagged). */
+  caller_rating: number | null;
+  caller_rating_reason: string | null;
   /** What the organisation was charged, GST included; null until priced. */
   charge: number | null;
   charge_pending: boolean;
@@ -123,6 +126,12 @@ export interface Agent {
   avg_review_score?: number | null;
   /** Lessons waiting for approval. */
   suggested_lessons?: number;
+  /** TTS model of `voice`; null for each language's own voice. */
+  tts_model?: string | null;
+  /** What its calls were charged, GST included. */
+  calls_charged_inr?: number;
+  /** Times its prompt was edited with AI. */
+  ai_edits?: number;
 }
 
 export interface KnowledgeBase {
@@ -133,6 +142,59 @@ export interface KnowledgeBase {
   ready_documents: number;
   chunks: number;
   size_bytes: number;
+  /** What AI clean-up of this knowledge base has cost (₹). */
+  ai_cost_inr?: number;
+}
+
+export type KbDocumentStatus = 'pending' | 'processing' | 'ready' | 'failed';
+
+export interface KbDocument {
+  id: string;
+  filename: string;
+  status: KbDocumentStatus;
+  error: string | null;
+  size_bytes: number | null;
+  chunks: number;
+  created_at: string;
+  /** The page it came from (website import), or `kb-details:` for typed details. */
+  source_url: string | null;
+}
+
+export type KbCrawlStatus = 'crawling' | 'optimising' | 'saving' | 'done' | 'failed';
+
+export interface KbCrawl {
+  id: string;
+  url: string;
+  max_pages: number;
+  status: KbCrawlStatus;
+  pages_found: number;
+  pages_saved: number;
+  pages_skipped: number;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+  pages_optimised: number | null;
+  ai_cost_inr: number | null;
+  /** Key details (Working hours, Prices…) the site does not state. */
+  missing: string[] | null;
+}
+
+export interface KbCrawls {
+  ai_cost_total_inr: number;
+  document_runs: {
+    name: string;
+    result: string;
+    reason: string | null;
+    cost_inr: number;
+    created_at: string;
+  }[];
+  crawls: KbCrawl[];
+}
+
+export interface KbDetails {
+  checklist: string[];
+  missing: string[] | null;
+  details: Record<string, string>;
 }
 
 export type Role = 'super_admin' | 'org_admin' | 'staff';
@@ -438,4 +500,89 @@ export interface DeskCallState {
   reason?: string;
   /** Browser clock when the call connected (set by the desk). */
   since_ms?: number;
+}
+
+/** One speaker of a TTS model, from the voice server's catalog. */
+export interface TtsVoice {
+  id: string;
+  name: string;
+  /** Speaking style ("conversation"); empty for voices that speak every language. */
+  style: string;
+  languages: string[];
+}
+
+export interface TtsModel {
+  model: string;
+  label: string;
+  about: string;
+  /** Every voice speaks every language of the model. */
+  multilingual: boolean;
+  languages: string[];
+  inr_per_1k_chars: number;
+  voices: TtsVoice[];
+  /** Voices Sarvam no longer lists (still usable where already chosen). */
+  retired: string[];
+}
+
+export type ModelKind = 'stt' | 'llm' | 'tts';
+
+/** A model agents may use, with its cost per minute of a typical call (₹, before GST). */
+export interface VoiceModel {
+  kind: ModelKind;
+  id: string;
+  label: string;
+  note: string;
+  enabled: boolean;
+  added: boolean;
+  price: Record<string, number> | null;
+  per_min_low: number;
+  per_min_high: number;
+}
+
+/** `GET /v1/options`: what an agent or script may choose. */
+export interface VoiceOptions {
+  tts_catalog: TtsModel[];
+  /** The line a voice says on Play, by language. */
+  voice_samples: Record<string, string>;
+  models: VoiceModel[];
+  model_defaults: {
+    stt: string;
+    llm: string;
+    llm_fallback: string;
+    llm_extract: string;
+    tts: string;
+  };
+  default_llm_model: string;
+  default_tts_model: string;
+  embedding_model_ready: boolean;
+}
+
+/** One line of a call transcript. */
+export interface TranscriptLine {
+  seq: number;
+  role: 'user' | 'assistant' | 'tool' | 'staff';
+  text: string;
+  language: string | null;
+  interrupted: boolean;
+  at: string;
+}
+
+/** `GET /v1/calls/{id}`: the parts the CRM shows. */
+export interface CallDetail extends Omit<CallSummary, 'caller_rating' | 'caller_rating_reason'> {
+  transcript: TranscriptLine[];
+  extracted_fields: Record<string, unknown> | null;
+  follow_ups: { topic: string; at: string }[];
+  /** Short-lived link to the recording; null when there is none. */
+  recording_url: string | null;
+  caller_rating: number | null;
+  caller_rating_reason: string | null;
+  caller_flagged: boolean;
+  business_number: string | null;
+}
+
+/** `GET /v1/settings/sharing`. */
+export interface SharingSettings {
+  /** How long a recording link works; 0 = links are off. */
+  recording_link_hours: number;
+  max_hours: number;
 }

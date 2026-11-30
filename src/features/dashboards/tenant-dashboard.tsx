@@ -12,7 +12,6 @@ import {
   CircleAlert,
   Clock3,
   PhoneCall,
-  RefreshCw,
   Route,
   UserCheck,
   UsersRound,
@@ -29,7 +28,6 @@ import {
 import { AGGREGATE_REALTIME_MIN_INTERVAL_MS } from '@/lib/query/cache-policy';
 import { TenantDashboardSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Table,
@@ -58,6 +56,7 @@ import {
 } from './tenant-dashboard-api';
 import { useTenantDashboard } from './use-tenant-dashboard';
 import { leadTemperatureVariant } from '@/features/leads/lead-temperature-variant';
+import { DashboardRefreshControl } from './dashboard-refresh-control';
 
 /** One tile per column on wide screens, whatever the role's tile count. */
 
@@ -303,22 +302,29 @@ function DashboardHeader({
       spec={spec}
       title={heading ?? `${navigation.shortLabel} Workspace`}
       description={spec.description}
+      actionsPlacement="top"
+      refresh={false}
       actions={
-        <>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onRefresh}
-              disabled={refreshing || manualRefreshRemaining === 0}
-            >
-              <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
-              {generatedAt ? `Last synced ${formatTime(generatedAt)}` : 'Refresh'}
-            </Button>
-            <span>{manualRefreshRemaining}/3 manual refreshes left</span>
-            {manualRefreshMessage && <span className="text-rose-600">{manualRefreshMessage}</span>}
-          </div>
-        </>
+        <DashboardRefreshControl
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+          disabled={refreshing || manualRefreshRemaining === 0}
+          manualRefreshRemaining={manualRefreshRemaining}
+          message={manualRefreshMessage}
+          syncedTitle={generatedAt ? `Last synced ${formatTime(generatedAt)}` : 'Refresh'}
+          label={
+            generatedAt ? (
+              <>
+                <span className="sr-only">Last synced {formatTime(generatedAt)}</span>
+                <span aria-hidden className="tabular-nums">
+                  {formatTime(generatedAt)}
+                </span>
+              </>
+            ) : (
+              'Refresh'
+            )
+          }
+        />
       }
     />
   );

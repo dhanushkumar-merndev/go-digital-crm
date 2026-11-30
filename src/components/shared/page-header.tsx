@@ -1,15 +1,16 @@
-import { ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { PageRefreshButton } from '@/components/shared/page-refresh-button';
 import { Button } from '@/components/ui/button';
-import type { Breadcrumb, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
 import { cn } from '@/lib/utils';
 
 /**
- * The one page title. Every role's pages open the same way: a breadcrumb that
- * matches the sidebar (Dashboard › group › page), the title the sidebar shows,
- * one line of context, and the page's actions on the right. Pages used to
+ * The one page title. Every role's pages open the same way: the title the sidebar
+ * shows, one line of context, and the page's actions on the right. No breadcrumb
+ * trail (product decision 2026-11-28): the sidebar already shows where you are. Pages used to
  * hand-roll this in seven styles with the action button pushed down by
  * `sm:mt-7` beside it; the `actions` slot is where those buttons go now.
  *
@@ -19,27 +20,33 @@ export function PageHeader({
   spec,
   title,
   description,
-  breadcrumbs,
   meta,
   actions,
+  actionsPlacement = 'bottom',
   className,
   primaryActionHref,
   onPrimaryAction,
+  refresh = true,
 }: {
   spec?: PageSpec;
   /** Overrides the sidebar title. Keep it equal to the sidebar label. */
   title?: string;
   description?: ReactNode;
-  breadcrumbs?: Breadcrumb[];
   /** Badges or status shown beside the title. */
   meta?: ReactNode;
   /** Buttons, pickers or menus for the right side. */
   actions?: ReactNode;
+  /** 'top' keeps compact actions pinned at the top-right on mobile and tablet instead of stacking below. */
+  actionsPlacement?: 'bottom' | 'top';
   className?: string;
   primaryActionHref?: string;
   onPrimaryAction?: () => void;
+  /**
+   * Every page gets the same Refresh button (product decision 2026-11-28). Turn it off only
+   * where the page has its own quota-aware refresh control, like the dashboards.
+   */
+  refresh?: boolean;
 }) {
-  const crumbs = breadcrumbs ?? spec?.breadcrumbs ?? [];
   const heading = title ?? spec?.title ?? '';
   const context = description ?? spec?.description;
   const primary =
@@ -56,29 +63,17 @@ export function PageHeader({
         {spec.primaryAction}
       </Button>
     ) : null;
+  const topActions = actionsPlacement === 'top';
   return (
-    <div className={cn('flex flex-col justify-between gap-4 sm:flex-row sm:items-end', className)}>
-      <div className="min-w-0">
-        {crumbs.length ? (
-          <nav aria-label="Breadcrumb" className="mb-2">
-            <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-              {crumbs.map((crumb, index) => (
-                <li key={`${crumb.label}-${index}`} className="flex items-center gap-1">
-                  {index > 0 ? <ChevronRight className="size-3" aria-hidden /> : null}
-                  {crumb.href ? (
-                    <Link href={crumb.href} className="text-primary hover:underline">
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
-                      {crumb.label}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
-        ) : null}
+    <div
+      className={cn(
+        topActions
+          ? 'flex items-start justify-between gap-3'
+          : 'flex flex-col justify-between gap-4 sm:flex-row sm:items-end',
+        className,
+      )}
+    >
+      <div className={cn('min-w-0', topActions && 'flex-1')}>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-heading text-2xl font-bold tracking-tight md:text-[28px]">
             {heading}
@@ -90,8 +85,14 @@ export function PageHeader({
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">{context}</p>
         ) : null}
       </div>
-      {actions || primary ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+      {actions || primary || refresh ? (
+        <div
+          className={cn(
+            'flex shrink-0 flex-wrap items-center gap-2',
+            topActions && 'justify-end pt-0.5',
+          )}
+        >
+          {refresh ? <PageRefreshButton /> : null}
           {actions}
           {primary}
         </div>

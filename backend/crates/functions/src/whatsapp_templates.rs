@@ -10,6 +10,7 @@
 //! at the configured Graph host. The TS fetched whatever URL the reply named, with the
 //! dealership's access token attached.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -153,7 +154,7 @@ fn normalize(template: &Value) -> Value {
         matches!(
             kind.as_str(),
             "COPY_CODE" | "OTP" | "FLOW" | "CATALOG" | "MPM"
-        ) || (kind == "URL" && has_placeholder(button.get("url")))
+        ) || (kind == "URL" && placeholders(button.get("url")).len() > 1)
     }) {
         Some("Buttons that need a value".into())
     } else {
@@ -175,6 +176,18 @@ fn normalize(template: &Value) -> Value {
             placeholders(body.and_then(|body| body.get("text")))
                 .into_iter()
                 .map(|name| format!("body:{name}")),
+        )
+        // A link button may end in one variable (https://site/{{1}}); Meta takes its value by
+        // the button's position, so the field is named after that index.
+        .chain(
+            buttons
+                .iter()
+                .enumerate()
+                .filter(|(_, button)| {
+                    upper(button.get("type")).as_deref() == Some("URL")
+                        && has_placeholder(button.get("url"))
+                })
+                .map(|(index, _)| format!("button:{index}")),
         )
         .collect();
     json!({
@@ -204,6 +217,8 @@ fn normalize(template: &Value) -> Value {
             .map(|button| json!({
                 "type": or_null(button.get("type")),
                 "text": or_null(button.get("text")),
+                "url": or_null(button.get("url")),
+                "phone_number": or_null(button.get("phone_number")),
             }))
             .collect::<Vec<_>>(),
         "fields": fields,
@@ -406,7 +421,7 @@ async fn sync_run(state: &FnState, request: &FnRequest) -> Result<Response, Brok
             .get(url)
             .bearer_auth(&access_token)
             .timeout(GRAPH_TIMEOUT)
-            .send()
+            .send_observed("meta-graph")
             .await
             .map_err(|_| Broken)?;
         let status = response.status();
@@ -537,7 +552,7 @@ mod tests {
         assert_eq!(item["footer_text"], Value::Null);
         assert_eq!(
             item["buttons"],
-            json!([{ "type": "QUICK_REPLY", "text": "Yes" }])
+            json!([{ "type": "QUICK_REPLY", "text": "Yes", "url": null, "phone_number": null }])
         );
 
         let image = normalize(&json!({
@@ -549,7 +564,13 @@ mod tests {
         let url = normalize(&json!({
             "components": [{ "type": "BUTTONS", "buttons": [{ "type": "url", "url": "https://x/{{1}}" }] }],
         }));
-        assert_eq!(url["unsupported_reason"], "Buttons that need a value");
+        assert_eq!(url["supported"], true);
+        assert_eq!(url["fields"], json!(["button:0"]));
+        assert_eq!(url["buttons"][0]["url"], "https://x/{{1}}");
+        let two = normalize(&json!({
+            "components": [{ "type": "BUTTONS", "buttons": [{ "type": "URL", "url": "https://x/{{1}}/{{2}}" }] }],
+        }));
+        assert_eq!(two["unsupported_reason"], "Buttons that need a value");
         let otp = normalize(&json!({ "category": "authentication" }));
         assert_eq!(otp["unsupported_reason"], "Authentication (OTP) templates");
     }

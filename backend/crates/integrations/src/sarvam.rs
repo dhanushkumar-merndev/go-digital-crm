@@ -6,6 +6,7 @@
 //! Errors leave as fixed codes; a network failure leaves as plain text so callers store
 //! their own fallback. Provider bodies are never surfaced.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -102,7 +103,7 @@ impl Sarvam {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.map_err(network)?;
+        let response = request.send_observed("sarvam").await.map_err(network)?;
         if !response.status().is_success() {
             return Err(failure_code(response.status().as_u16()));
         }
@@ -159,7 +160,7 @@ impl Sarvam {
         if azure {
             put = put.header("x-ms-blob-type", "BlockBlob");
         }
-        let put = put.send().await.map_err(network)?;
+        let put = put.send_observed("sarvam").await.map_err(network)?;
         if !put.status().is_success() {
             return Err("SARVAM_UPLOAD_FAILED".into());
         }
@@ -197,7 +198,7 @@ impl Sarvam {
             .client
             .get(url)
             .timeout(Duration::from_secs(60))
-            .send()
+            .send_observed("sarvam")
             .await
             .map_err(network)?;
         if !response.status().is_success() {

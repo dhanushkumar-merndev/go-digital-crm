@@ -2,6 +2,7 @@
 //! with its SHA-256 checksum checked by the store, a streamed upload of a provider
 //! recording, and a delete for the retention purge.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use platform::s3::Method;
@@ -42,7 +43,7 @@ pub async fn put_object(
         .header("content-length", length)
         .body(body)
         .timeout(Duration::from_secs(120))
-        .send()
+        .send_observed("tigris")
         .await
         .map_err(|error| format!("storage put: {}", error.without_url()))?;
     if !response.status().is_success() {
@@ -64,7 +65,7 @@ pub async fn delete_object(
     let response = http
         .delete(url)
         .timeout(Duration::from_secs(30))
-        .send()
+        .send_observed("tigris")
         .await
         .map_err(|error| format!("storage delete: {}", error.without_url()))?;
     let status = response.status().as_u16();
@@ -154,7 +155,7 @@ impl<'a> StreamUpload<'a> {
             .header("content-type", "application/xml")
             .body(body)
             .timeout(Duration::from_secs(120))
-            .send()
+            .send_observed("tigris")
             .await
             .map_err(|error| format!("storage complete: {}", error.without_url()))?;
         let status = response.status();
@@ -184,7 +185,7 @@ impl<'a> StreamUpload<'a> {
             .http
             .delete(url)
             .timeout(Duration::from_secs(30))
-            .send()
+            .send_observed("tigris")
             .await;
     }
 
@@ -204,7 +205,7 @@ impl<'a> StreamUpload<'a> {
             .post(url)
             .header("content-type", &self.content_type)
             .timeout(Duration::from_secs(60))
-            .send()
+            .send_observed("tigris")
             .await
             .map_err(|error| format!("storage start: {}", error.without_url()))?;
         let status = response.status();
@@ -239,7 +240,7 @@ impl<'a> StreamUpload<'a> {
             .header("content-length", length)
             .body(part)
             .timeout(Duration::from_secs(300))
-            .send()
+            .send_observed("tigris")
             .await
             .map_err(|error| format!("storage part: {}", error.without_url()))?;
         let status = response.status();

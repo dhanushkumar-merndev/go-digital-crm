@@ -2,8 +2,8 @@
 
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Image as ImageIcon, Search, Tag } from 'lucide-react';
-import { useState } from 'react';
+import { Archive, Image as ImageIcon, LoaderCircle, Search, Tag, Upload } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -26,6 +26,11 @@ import {
   getAiImageUrl,
   marketingAssetLibraryKey,
 } from './ai-image-creation-api';
+import {
+  marketingAssetMimeTypes,
+  marketingAssetUploadMessage,
+  uploadMarketingAsset,
+} from './marketing-asset-upload-api';
 
 function formatSize(bytes: number) {
   return bytes > 1024 * 1024
@@ -74,6 +79,26 @@ export function AssetLibraryWorkspace({ spec }: { spec: PageSpec }) {
       }),
   });
 
+  const fileInput = useRef<HTMLInputElement>(null);
+  const upload = useMutation({
+    meta: { toast: false },
+    mutationFn: uploadMarketingAsset,
+    onSuccess: () => {
+      toast.add({
+        type: 'success',
+        title: 'Asset uploaded',
+        description: 'It can now be attached when publishing a post.',
+      });
+      void client.invalidateQueries({ queryKey: ['marketing-asset-library'] });
+    },
+    onError: (error) =>
+      toast.add({
+        type: 'error',
+        title: 'Upload failed',
+        description: marketingAssetUploadMessage(error),
+      }),
+  });
+
   if (library.isError)
     return (
       <div className="space-y-5">
@@ -119,6 +144,29 @@ export function AssetLibraryWorkspace({ spec }: { spec: PageSpec }) {
                   placeholder="Filter by tag"
                 />
               </div>
+              <input
+                ref={fileInput}
+                type="file"
+                className="hidden"
+                accept={marketingAssetMimeTypes.join(',')}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) upload.mutate(file);
+                }}
+              />
+              <Button
+                variant="outline"
+                disabled={upload.isPending}
+                onClick={() => fileInput.current?.click()}
+              >
+                {upload.isPending ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
+                Upload image or video
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto p-0">

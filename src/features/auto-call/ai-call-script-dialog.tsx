@@ -28,7 +28,6 @@ import {
   aiCallFields,
   aiCallLanguages,
   aiCallScriptSchema,
-  aiCallVoices,
   newQuestionId,
   starterAiCallScript,
   type AiCallLanguage,
@@ -41,13 +40,18 @@ import {
   type AutoCallAdminWorkspace,
   type AutoCallMode,
 } from './auto-call-api';
+import { voiceCallingEnabled } from '../calling/voice-flag';
+import { AiModelSelect, KnowledgeBaseSelect, VoicePicker } from '../calling/voice-picker';
 
 const NO_FIELD = 'none';
 
 /** Starts from the saved script when it is valid, else from the sample. */
 function initialScript(saved: AutoCallAdminWorkspace['settings']['ai_script']): AiCallScript {
   const parsed = aiCallScriptSchema.safeParse(saved);
-  return parsed.success ? parsed.data : starterAiCallScript();
+  if (!parsed.success) return starterAiCallScript();
+  // A voice without its model is a retired bulbul:v2 name the server no longer offers.
+  if (!parsed.data.tts_model) return { ...parsed.data, voice: undefined };
+  return parsed.data;
 }
 
 export function AiCallScriptDialog({
@@ -142,24 +146,15 @@ export function AiCallScriptDialog({
                 onChange={(event) => update({ agent_name: event.target.value })}
               />
             </div>
-            <div className="grid gap-1.5">
-              <Label>Voice</Label>
-              <Select
-                value={script.voice ?? 'anushka'}
-                onValueChange={(voice) => update({ voice })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {aiCallVoices.map((voice) => (
-                    <SelectItem key={voice.value} value={voice.value}>
-                      {voice.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {voiceCallingEnabled ? (
+              <div className="grid gap-1.5">
+                <Label>AI model</Label>
+                <AiModelSelect
+                  value={script.llm_model}
+                  onChange={(llm_model) => update({ llm_model })}
+                />
+              </div>
+            ) : null}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ai-intro">Opening line after the greeting (optional)</Label>
@@ -224,6 +219,37 @@ export function AiCallScriptDialog({
               here. The customer can also ask to switch during the call.
             </p>
           </div>
+
+          {voiceCallingEnabled ? (
+            <>
+              <div className="grid gap-1.5">
+                <Label>Voice</Label>
+                <VoicePicker
+                  languages={script.languages}
+                  defaultLanguage={script.default_language}
+                  value={{ tts_model: script.tts_model, voice: script.voice }}
+                  onChange={(choice) =>
+                    update({ tts_model: choice.tts_model, voice: choice.voice })
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  Press play to hear a voice exactly as it sounds on the phone. Only voices that
+                  speak every language above are listed, so the voice stays the same when the
+                  customer switches.
+                </p>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Knowledge base (optional)</Label>
+                <KnowledgeBaseSelect
+                  value={script.knowledge_base_id}
+                  onChange={(knowledge_base_id) => update({ knowledge_base_id })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  The agent looks up prices, offers and timings here when the customer asks.
+                </p>
+              </div>
+            </>
+          ) : null}
 
           <Separator />
           <div className="grid gap-3">

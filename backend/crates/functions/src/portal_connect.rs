@@ -14,6 +14,7 @@
 //! - The webhook URL never falls back to the hosted project address.
 //! - A failure answers with a fixed message, never the raw database or parser text.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -253,7 +254,7 @@ async fn indiamart_rejects(state: &FnState, mobile: &str, key: &str) -> bool {
         .http
         .get(url)
         .timeout(Duration::from_secs(8))
-        .send()
+        .send_observed("indiamart")
         .await
     else {
         return false;

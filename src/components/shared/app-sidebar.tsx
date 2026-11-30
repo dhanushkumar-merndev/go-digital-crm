@@ -2,8 +2,9 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useEffect, useId } from 'react';
 import { usePathname } from 'next/navigation';
-import { CircleHelp, ShieldCheck } from 'lucide-react';
+import { ChevronDown, CircleHelp, ShieldCheck } from 'lucide-react';
 import {
   EMPTY_NAVIGATION_ACCESS,
   filterNavigationItems,
@@ -76,39 +77,86 @@ function NavigationLink({
   );
 }
 
-// Every role's links render exactly like the Telecaller and Sales Consultant
-// sidebar; a group only adds a small section label above its links, so nothing
-// hides behind a collapsed folder.
+function isActiveSlug(pathname: string, role: RoleKey, slug: string) {
+  return pathname === `/${role}/${slug}` || pathname.startsWith(`/${role}/${slug}/`);
+}
+
+// A section opens and closes like an accordion (product decision 2026-11-26). The section
+// holding the current page starts open and reopens whenever you navigate into it; every
+// other section starts closed. The user's own choices are remembered per browser. Several
+// sections can be open at once.
 function NavigationGroup({
   title,
+  icon,
   items,
   role,
   pathname,
   onNavigate,
 }: {
   title: string;
+  icon: string;
   items: NavItem[];
   role: RoleKey;
   pathname: string;
   onNavigate?: () => void;
 }) {
-  const isActive = (slug: string) =>
-    pathname === `/${role}/${slug}` || pathname.startsWith(`/${role}/${slug}/`);
+  const panelId = useId();
+  const key = `${role}:${title}`;
+  const containsActive = items.some((item) => isActiveSlug(pathname, role, item.slug));
+  const stored = useUiStore((state) => state.navigationGroups[key]);
+  const setGroup = useUiStore((state) => state.setNavigationGroup);
+  const open = stored ?? containsActive;
+  // Arriving on a page inside a closed section (a link, a redirect) opens it.
+  useEffect(() => {
+    if (containsActive && stored === false) setGroup(key, true);
+  }, [containsActive, key, pathname, setGroup, stored]);
   return (
-    <div className="pt-3 first:pt-0">
-      <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-        {title}
-      </p>
-      <div className="space-y-1">
-        {items.map((item) => (
-          <NavigationLink
-            key={item.slug}
-            item={item}
-            href={`/${role}/${item.slug}`}
-            active={isActive(item.slug)}
-            onNavigate={onNavigate}
-          />
-        ))}
+    <div className="pt-1 first:pt-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setGroup(key, !open)}
+        className={cn(
+          'group flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors',
+          containsActive && !open
+            ? 'text-white'
+            : 'text-slate-400 hover:bg-white/5 hover:text-slate-200',
+        )}
+      >
+        <AppIcon name={icon} className="size-[15px] shrink-0" />
+        <span className="flex-1 truncate text-left">{title}</span>
+        {containsActive && !open ? (
+          <span className="size-1.5 rounded-full bg-blue-400" aria-hidden />
+        ) : null}
+        <ChevronDown
+          className={cn(
+            'size-3.5 shrink-0 transition-transform duration-200',
+            open ? '' : '-rotate-90',
+          )}
+          aria-hidden
+        />
+      </button>
+      <div
+        id={panelId}
+        className={cn(
+          'grid transition-[grid-template-rows] duration-200 ease-out',
+          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+        )}
+      >
+        <div className="overflow-hidden" inert={!open}>
+          <div className="space-y-1 pt-1 pb-2">
+            {items.map((item) => (
+              <NavigationLink
+                key={item.slug}
+                item={item}
+                href={`/${role}/${item.slug}`}
+                active={isActiveSlug(pathname, role, item.slug)}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -167,6 +215,7 @@ function SidebarContent({
               <NavigationGroup
                 key={`group:${entry.title}`}
                 title={entry.title}
+                icon={entry.icon}
                 items={entry.items}
                 role={role}
                 pathname={pathname}
@@ -241,6 +290,14 @@ export function AppSidebar({
 }) {
   const open = useUiStore((state) => state.mobileNavigationOpen);
   const setOpen = useUiStore((state) => state.setMobileNavigationOpen);
+  // Remembered open/closed sections load after the first render (see ui-store).
+  useEffect(() => {
+    try {
+      void useUiStore.persist.rehydrate();
+    } catch {
+      // Blocked storage: sections use their defaults.
+    }
+  }, []);
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col bg-sidebar text-slate-200 lg:flex">

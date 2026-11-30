@@ -9,6 +9,8 @@ import {
   CircleCheck,
   Clock3,
   ExternalLink,
+  Link2,
+  MessageSquare,
   MessageSquareHeart,
   Search,
   Send,
@@ -23,13 +25,15 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
+import { WhatsAppIcon } from '@/components/shared/whatsapp-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -72,14 +76,40 @@ const dayLabel = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC',
 });
 
+function ChannelLabel({ channel }: { channel: string }) {
+  const label = channelLabel[channel] ?? channel;
+  if (channel === 'WHATSAPP') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-heading-soft">
+        <WhatsAppIcon className="size-3.5 shrink-0 text-emerald-600" />
+        {label}
+      </span>
+    );
+  }
+  if (channel === 'SMS') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-heading-soft">
+        <MessageSquare className="size-3.5 shrink-0 text-blue-600" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-heading-soft">
+      <Link2 className="size-3.5 shrink-0 text-slate-500" />
+      {label}
+    </span>
+  );
+}
+
 function Stars({ rating }: { rating: number }) {
   return (
-    <span className="flex items-center gap-0.5" aria-label={`${rating} out of 5`}>
+    <span className="inline-flex items-center gap-0.5" aria-label={`${rating} out of 5`}>
       {[1, 2, 3, 4, 5].map((value) => (
         <Star
           key={value}
           className={
-            value <= rating ? 'size-3.5 fill-amber-400 text-amber-400' : 'size-3.5 text-muted'
+            value <= rating ? 'size-3.5 fill-amber-400 text-amber-400' : 'size-3.5 text-slate-200'
           }
         />
       ))}
@@ -99,8 +129,10 @@ function formatDate(value: string | null) {
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
+      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="text-sm font-medium text-heading">{children}</dd>
     </div>
   );
 }
@@ -119,9 +151,9 @@ function ReviewRequestDetailDialog({
   return (
     <Dialog open={Boolean(record)} onOpenChange={onOpenChange}>
       {record && badge ? (
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2 text-heading">
               {record.customer_name}
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </DialogTitle>
@@ -133,14 +165,21 @@ function ReviewRequestDetailDialog({
           </DialogHeader>
           <div className="space-y-4">
             {record.rating ? (
-              <div className="flex items-center gap-2">
-                <Stars rating={record.rating} />
-                <span className="text-sm font-medium">{record.rating} out of 5</span>
+              <div className="flex items-center justify-between rounded-xl border border-amber-200/70 bg-amber-50/40 px-3.5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Stars rating={record.rating} />
+                  <span className="text-sm font-semibold text-heading">
+                    {record.rating} out of 5
+                  </span>
+                </div>
+                <span className="text-xs font-medium text-amber-800">Customer rating</span>
               </div>
             ) : null}
             {record.keywords.length ? (
               <div className="space-y-1.5">
-                <p className="text-xs text-muted-foreground">What stood out</p>
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  What stood out
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {record.keywords.map((keyword) => (
                     <Badge key={keyword} variant="secondary">
@@ -151,15 +190,19 @@ function ReviewRequestDetailDialog({
               </div>
             ) : null}
             <div className="space-y-1.5">
-              <p className="text-xs text-muted-foreground">Review</p>
-              <p className="max-h-60 overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                Review
+              </p>
+              <p className="max-h-60 overflow-y-auto rounded-xl border bg-slate-50/60 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-heading-soft [overflow-wrap:anywhere]">
                 {record.comments ||
                   (record.state === 'FILLED' ? 'No written review.' : 'Not filled yet.')}
               </p>
             </div>
-            <dl className="grid grid-cols-2 gap-3">
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-slate-50/40 p-3.5">
               <Detail label="Sent">{formatDate(record.sent_at)}</Detail>
-              <Detail label="Sent via">{channelLabel[record.channel] ?? record.channel}</Detail>
+              <Detail label="Sent via">
+                <ChannelLabel channel={record.channel} />
+              </Detail>
               <Detail label={record.state === 'FILLED' ? 'Filled' : 'Link expires'}>
                 {formatDate(record.state === 'FILLED' ? record.completed_at : record.expires_at)}
               </Detail>
@@ -179,11 +222,14 @@ function ReviewRequestDetailDialog({
             ) : null}
           </div>
           {record.state !== 'FILLED' && record.lead_id ? (
-            <div className="flex justify-end">
-              <Button size="sm" variant="outline" onClick={() => onResend(record)}>
-                <Send className="size-3.5" /> Resend
+            <DialogFooter className="border-t pt-4">
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Close
               </Button>
-            </div>
+              <Button onClick={() => onResend(record)}>
+                <Send className="size-3.5" /> Resend request
+              </Button>
+            </DialogFooter>
           ) : null}
         </DialogContent>
       ) : null}
@@ -192,6 +238,73 @@ function ReviewRequestDetailDialog({
 }
 
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+
+function StarRatingsCard({
+  ratings,
+  averageRating,
+  filledCount,
+}: {
+  ratings: Array<{ rating: number; count: number }>;
+  averageRating: number | null;
+  filledCount: number;
+}) {
+  const byStar = new Map(ratings.map((row) => [row.rating, row.count]));
+  const rows = [5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: byStar.get(star) ?? 0,
+  }));
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+
+  return (
+    <Card className="flex flex-col overflow-hidden shadow-none">
+      <CardHeader className="border-b px-5 py-3.5">
+        <CardTitle className="text-sm font-semibold text-heading">Star ratings</CardTitle>
+        <CardDescription className="text-xs">Customer rating distribution</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
+        <div className="flex items-center justify-between gap-3 rounded-xl border bg-slate-50/60 px-4 py-3">
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold tracking-tight tabular-nums text-heading">
+              {averageRating !== null ? averageRating.toFixed(1) : '—'}
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">/ 5</span>
+          </div>
+          <div className="text-right">
+            <Stars rating={averageRating ? Math.round(averageRating) : 0} />
+            <p className="mt-1 text-[11px] tabular-nums text-muted-foreground">
+              {total > 0
+                ? `${total} ${total === 1 ? 'rating' : 'ratings'} · ${filledCount} filled`
+                : 'No ratings in this period'}
+            </p>
+          </div>
+        </div>
+        <div className="space-y-2.5">
+          {rows.map((row) => {
+            const share = total ? Math.round((row.count / total) * 100) : 0;
+            return (
+              <div key={row.star} className="flex items-center gap-3 text-xs">
+                <span className="inline-flex w-8 shrink-0 items-center gap-1 font-semibold tabular-nums text-heading-soft">
+                  {row.star}
+                  <Star className="size-3 fill-amber-400 text-amber-400" />
+                </span>
+                <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-amber-400 transition-[width] duration-300"
+                    style={{ width: `${share}%` }}
+                  />
+                </div>
+                <span className="w-12 shrink-0 text-right tabular-nums text-muted-foreground">
+                  <span className="font-semibold text-heading">{row.count}</span>
+                  <span className="ml-1 text-[11px]">({share}%)</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 /**
  * Reviews for a Telecaller or Sales Consultant: who they asked, who answered,
@@ -237,20 +350,19 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
       spec={{ ...spec, primaryAction: undefined }}
       description="Ask customers for a review and see who answered, the stars they gave and who went on to Google."
       actions={
-        <>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <PerformanceDateRangeSelector
-              value={range}
-              onChange={(next) => {
-                setRange(next);
-                setPage(1);
-              }}
-            />
-            <Button onClick={() => setSending({ target: null })}>
-              <Send /> Ask for a review
-            </Button>
-          </div>
-        </>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <PerformanceDateRangeSelector
+            value={range}
+            className="bg-white"
+            onChange={(next) => {
+              setRange(next);
+              setPage(1);
+            }}
+          />
+          <Button className="h-9" onClick={() => setSending({ target: null })}>
+            <Send className="size-4" /> Ask for a review
+          </Button>
+        </div>
       }
     />
   );
@@ -274,7 +386,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
 
   if (query.isPending)
     return (
-      <div className="mx-auto w-full space-y-5">
+      <div className="mx-auto w-full space-y-5 pb-16">
         {header}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           {Array.from({ length: 6 }, (_, index) => (
@@ -291,7 +403,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
     );
   if (query.isError)
     return (
-      <div className="mx-auto w-full space-y-5">
+      <div className="mx-auto w-full space-y-5 pb-16">
         {header}
         <Card className="shadow-none">
           <CardContent className="p-10 text-center">
@@ -334,7 +446,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
     },
     {
       label: 'Average rating',
-      value: kpis.average_rating === null ? '—' : `${kpis.average_rating.toFixed(1)} ★`,
+      value: kpis.average_rating === null ? '—' : `${kpis.average_rating.toFixed(1)} / 5`,
       icon: Star,
       tone: 'bg-yellow-50 text-yellow-600',
       helper: `${kpis.five_star} five-star`,
@@ -356,46 +468,41 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
   ];
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <div className="mx-auto w-full space-y-5 pb-16">
       {header}
       <KpiGrid metrics={metrics} />
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="shadow-none xl:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-sm">Requests sent vs filled</CardTitle>
+        <Card className="overflow-hidden shadow-none xl:col-span-2">
+          <CardHeader className="border-b px-5 py-3.5">
+            <CardTitle className="text-sm font-semibold text-heading">
+              Requests sent vs filled
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Daily trend of review requests sent and customer responses
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            {/* Bars, so a day where every request was filled still shows Sent
-                instead of hiding it behind the Filled line. */}
+          <CardContent className="p-4 pt-3">
             <EChart
-              kind="bar"
+              kind="line"
+              className="h-64"
+              seriesNames={['Sent', 'Filled']}
               data={daily.map((row) => ({
                 name: dayLabel.format(new Date(`${row.day}T12:00:00Z`)),
                 value: row.sent,
+                secondary: row.filled,
               }))}
-              series={[
-                { name: 'Sent', values: daily.map((row) => row.sent) },
-                { name: 'Filled', values: daily.map((row) => row.filled) },
-              ]}
-              colors={['#2563eb', '#14b8a6']}
             />
           </CardContent>
         </Card>
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-sm">Star ratings</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EChart
-              kind="bar"
-              data={ratings.map((row) => ({ name: `${row.rating} ★`, value: row.count }))}
-              series={[{ name: 'Reviews', values: ratings.map((row) => row.count) }]}
-            />
-          </CardContent>
-        </Card>
+        <StarRatingsCard
+          ratings={ratings}
+          averageRating={kpis.average_rating}
+          filledCount={kpis.filled}
+        />
       </div>
-      <Card className="shadow-none">
-        <CardHeader className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="flex flex-col gap-3 border-b bg-white px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <Tabs
             value={view}
             onValueChange={(value) => {
@@ -403,28 +510,43 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
               setPage(1);
             }}
           >
-            <TabsList>
-              <TabsTrigger value="ALL">All</TabsTrigger>
-              <TabsTrigger value="AWAITING">Awaiting</TabsTrigger>
-              <TabsTrigger value="FILLED">Filled</TabsTrigger>
-              <TabsTrigger value="EXPIRED">Expired</TabsTrigger>
+            <TabsList className="h-9 bg-slate-100/90 p-1">
+              {(
+                [
+                  { value: 'ALL', label: 'All', count: kpis.sent },
+                  { value: 'AWAITING', label: 'Awaiting', count: kpis.awaiting },
+                  { value: 'FILLED', label: 'Filled', count: kpis.filled },
+                  { value: 'EXPIRED', label: 'Expired', count: kpis.expired },
+                ] as const
+              ).map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="h-7 gap-1.5 px-3 text-xs data-[state=active]:bg-white data-[state=active]:text-heading data-[state=active]:shadow-xs"
+                >
+                  <span>{tab.label}</span>
+                  <span className="rounded bg-slate-200/70 px-1.5 py-0.2 text-[10px] font-semibold tabular-nums text-heading-soft">
+                    {tab.count}
+                  </span>
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           <div className="relative w-full sm:w-72">
-            <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={term}
               onChange={(event) => setTerm(event.target.value)}
               placeholder="Search customer or phone"
-              className="pl-8"
+              className="h-9 bg-white pl-9 text-xs"
               aria-label="Search review requests"
             />
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <Table>
-            <TableHeader>
-              <TableRow>
+            <TableHeader className="bg-slate-50/90 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
+              <TableRow className="hover:bg-transparent">
                 <TableHead>Customer</TableHead>
                 <TableHead>Model</TableHead>
                 <TableHead>Sent</TableHead>
@@ -443,31 +565,46 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
                   return (
                     <TableRow
                       key={record.feedback_id}
-                      className="cursor-pointer"
+                      className="cursor-pointer transition-colors hover:bg-slate-50/70"
                       onClick={() => setViewing(record)}
                     >
                       <TableCell>
-                        <p className="font-medium">{record.customer_name}</p>
+                        <p className="font-semibold text-heading">{record.customer_name}</p>
                         {record.phone ? (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs tabular-nums text-muted-foreground">
                             {formatNationalPhone(record.phone)}
                           </p>
                         ) : null}
                       </TableCell>
-                      <TableCell>{record.interested_model ?? '—'}</TableCell>
-                      <TableCell className="whitespace-nowrap">
+                      <TableCell className="text-xs font-medium text-heading-soft">
+                        {record.interested_model ?? (
+                          <span className="font-normal text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs tabular-nums text-heading-soft">
                         {formatDate(record.sent_at)}
                       </TableCell>
-                      <TableCell>{channelLabel[record.channel] ?? record.channel}</TableCell>
+                      <TableCell>
+                        <ChannelLabel channel={record.channel} />
+                      </TableCell>
                       <TableCell>
                         <Badge variant={badge.variant}>{badge.label}</Badge>
                       </TableCell>
                       <TableCell>
-                        {record.rating ? <Stars rating={record.rating} /> : '—'}
+                        {record.rating ? (
+                          <div className="flex items-center gap-1.5">
+                            <Stars rating={record.rating} />
+                            <span className="text-xs font-semibold tabular-nums text-heading-soft">
+                              {record.rating}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </TableCell>
-                      <TableCell className="max-w-80">
+                      <TableCell className="max-w-72">
                         {record.comments ? (
-                          <p className="line-clamp-2 text-xs text-muted-foreground">
+                          <p className="line-clamp-2 text-xs leading-relaxed text-heading-soft">
                             {record.comments}
                           </p>
                         ) : record.keywords.length ? (
@@ -475,7 +612,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
                             {record.keywords.join(', ')}
                           </p>
                         ) : (
-                          '—'
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell>
@@ -490,17 +627,19 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
                           <Button
                             size="sm"
                             variant="outline"
+                            className="h-7 gap-1.5 bg-white text-xs"
                             onClick={(event) => {
                               event.stopPropagation();
                               resend(record);
                             }}
                           >
-                            Resend
+                            <Send className="size-3" /> Resend
                           </Button>
                         ) : (
                           <Button
                             size="sm"
                             variant="ghost"
+                            className="h-7 text-xs font-semibold text-blue-600 hover:bg-blue-50 hover:text-blue-700"
                             onClick={(event) => {
                               event.stopPropagation();
                               setViewing(record);
@@ -515,7 +654,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={9} className="h-28 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="h-32 text-center text-sm text-muted-foreground">
                     {kpis.sent
                       ? 'No requests in this view.'
                       : 'No review requests yet. Use “Ask for a review” to send your first one.'}

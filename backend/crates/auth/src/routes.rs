@@ -13,34 +13,99 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::{API_VERSION, API_VERSION_HEADER, AuthError, AuthResult};
 use crate::service::{AuthService, ClientInfo};
 
-/// Fixed-window counter per (bucket, IP). In memory, so per crm-api copy; Caddy in front
-/// adds the shared limit. Good enough for brute-force protection on a password form.
+/// Rate limits for the auth endpoints. With a pool (every crm-api copy), counters live in
+/// `cache.consume_window`, so all copies share one limit and a restart does not reset it;
+/// if that counter cannot be read the request is refused, never waved through. Without a
+/// pool (unit tests) a per-process window stands in.
 #[derive(Default)]
 pub struct Limiter {
-    windows: Mutex<HashMap<(&'static str, IpAddr), (Instant, u32)>>,
+    pool: Option<PgPool>,
+    local: Mutex<HashMap<String, (Instant, u32)>>,
 }
 
 impl Limiter {
-    fn allow(&self, bucket: &'static str, ip: Option<IpAddr>, per_minute: u32) -> bool {
-        let Some(ip) = ip else { return true };
-        let Ok(mut windows) = self.windows.lock() else {
-            return true;
+    pub fn shared(pool: PgPool) -> Self {
+        Self {
+            pool: Some(pool),
+            local: Mutex::default(),
+        }
+    }
+
+    /// One rule per client address. Addresses in `RATE_LIMIT_EXEMPT_CIDRS` (our own
+    /// containers) pass; a request with no address shares one bucket instead of passing.
+    pub async fn check_ip(
+        &self,
+        bucket: &str,
+        ip: Option<IpAddr>,
+        limit: u32,
+        window_seconds: u32,
+    ) -> Result<(), AuthError> {
+        let ip = ip.unwrap_or(platform::net::UNKNOWN_CLIENT);
+        if platform::net::rate_limit_exempt(ip) {
+            return Ok(());
+        }
+        self.check(&format!("{bucket}:ip:{ip}"), limit, window_seconds)
+            .await
+    }
+
+    /// One rule for any key (an email hash, a user id). Never exempt.
+    pub async fn check(&self, key: &str, limit: u32, window_seconds: u32) -> Result<(), AuthError> {
+        let window_ms = i32::try_from(window_seconds.saturating_mul(1000)).unwrap_or(i32::MAX);
+        let (used, retry_after_ms) = match &self.pool {
+            Some(pool) => match Self::consume(pool, key, window_ms).await {
+                Ok((used, retry)) => (u32::try_from(used).unwrap_or(u32::MAX), retry),
+                Err(error) => {
+                    tracing::error!(%error, "auth rate limit unavailable; refusing");
+                    return Err(AuthError::rate_limited().with_retry_after(5));
+                }
+            },
+            None => self.local_window(key, window_seconds),
+        };
+        if used <= limit {
+            Ok(())
+        } else {
+            let seconds = u64::try_from(retry_after_ms).unwrap_or(0).div_ceil(1000);
+            Err(AuthError::rate_limited().with_retry_after(seconds))
+        }
+    }
+
+    /// The cache schema belongs to `service_role`, not to the crm-api login.
+    async fn consume(pool: &PgPool, key: &str, window_ms: i32) -> Result<(i32, i64), sqlx::Error> {
+        let mut tx = pool.begin().await?;
+        sqlx::query("set local role service_role")
+            .execute(&mut *tx)
+            .await?;
+        let row = sqlx::query_as("select used, retry_after_ms from cache.consume_window($1, $2)")
+            .bind(format!("auth-rl:{key}"))
+            .bind(window_ms)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    fn local_window(&self, key: &str, window_seconds: u32) -> (u32, i64) {
+        let Ok(mut windows) = self.local.lock() else {
+            return (u32::MAX, 1000);
         };
         let now = Instant::now();
+        let window = u64::from(window_seconds);
         if windows.len() > 50_000 {
-            windows.retain(|_, (start, _)| now.duration_since(*start).as_secs() < 60);
+            windows.retain(|_, (start, _)| now.duration_since(*start).as_secs() < window);
         }
-        let entry = windows.entry((bucket, ip)).or_insert((now, 0));
-        if now.duration_since(entry.0).as_secs() >= 60 {
+        let entry = windows.entry(key.to_owned()).or_insert((now, 0));
+        if now.duration_since(entry.0).as_secs() >= window {
             *entry = (now, 0);
         }
         entry.1 += 1;
-        entry.1 <= per_minute
+        let left = window.saturating_sub(now.duration_since(entry.0).as_secs());
+        (entry.1, i64::try_from(left * 1000).unwrap_or(i64::MAX))
     }
 }
 
@@ -93,8 +158,8 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     (!token.is_empty()).then_some(token)
 }
 
-/// Caddy sets `X-Forwarded-For` to the real client (it ignores the incoming header from
-/// untrusted peers), so the first entry is the client.
+/// crm-api's edge middleware rewrites `X-Forwarded-For` to the one trusted client address
+/// (`platform::net::trusted_client_ip`), so the first entry is the client.
 pub fn client_info(headers: &HeaderMap) -> ClientInfo {
     let ip = headers
         .get("x-forwarded-for")
@@ -165,6 +230,19 @@ async fn settings() -> Response {
     }))
 }
 
+/// Password sign-in, per address: a burst limit and an hourly one. The per-account limit
+/// runs inside `password_grant`.
+async fn password_limits(state: &AuthState, client: &ClientInfo) -> Result<(), AuthError> {
+    state
+        .limiter
+        .check_ip("password", client.ip, 10, 60)
+        .await?;
+    state
+        .limiter
+        .check_ip("password-hour", client.ip, 100, 3600)
+        .await
+}
+
 #[derive(Deserialize)]
 struct GrantQuery {
     grant_type: String,
@@ -179,8 +257,8 @@ async fn token(
     let client = client_info(&headers);
     let outcome = match query.grant_type.as_str() {
         "password" => {
-            if !state.limiter.allow("password", client.ip, 30) {
-                return AuthError::rate_limited().into_response();
+            if let Err(error) = password_limits(&state, &client).await {
+                return error.into_response();
             }
             state
                 .service
@@ -192,8 +270,8 @@ async fn token(
                 .await
         }
         "refresh_token" => {
-            if !state.limiter.allow("refresh", client.ip, 600) {
-                return AuthError::rate_limited().into_response();
+            if let Err(error) = state.limiter.check_ip("refresh", client.ip, 120, 60).await {
+                return error.into_response();
             }
             state
                 .service
@@ -201,6 +279,9 @@ async fn token(
                 .await
         }
         "pkce" => {
+            if let Err(error) = state.limiter.check_ip("pkce", client.ip, 30, 60).await {
+                return error.into_response();
+            }
             state
                 .service
                 .pkce_grant(
@@ -262,8 +343,24 @@ async fn recover(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if !state.limiter.allow("recover", client_info(&headers).ip, 5) {
-        return AuthError::rate_limited().into_response();
+    if let Err(error) = state
+        .limiter
+        .check_ip("recover", client_info(&headers).ip, 5, 3600)
+        .await
+    {
+        return error.into_response();
+    }
+    // Three emails an hour per address typed, known or not. Over that, the reply is the
+    // same empty success, so this cannot be used to find out which emails have accounts.
+    let email_key =
+        platform::crypto::sha256_hex(str_field(&body, "email").trim().to_lowercase().as_bytes());
+    if state
+        .limiter
+        .check(&format!("recover-email:{email_key}"), 3, 3600)
+        .await
+        .is_err()
+    {
+        return ok(json!({}));
     }
     let redirect = query
         .redirect_to
@@ -297,6 +394,13 @@ async fn verify_get(
     Query(query): Query<VerifyQuery>,
     headers: HeaderMap,
 ) -> Response {
+    if let Err(error) = state
+        .limiter
+        .check_ip("verify", client_info(&headers).ip, 20, 60)
+        .await
+    {
+        return error.into_response();
+    }
     let target = state
         .service
         .verify_link_redirect(
@@ -314,8 +418,12 @@ async fn verify_post(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if !state.limiter.allow("verify", client_info(&headers).ip, 30) {
-        return AuthError::rate_limited().into_response();
+    if let Err(error) = state
+        .limiter
+        .check_ip("verify", client_info(&headers).ip, 20, 60)
+        .await
+    {
+        return error.into_response();
     }
     let token = body
         .get("token_hash")
@@ -343,6 +451,13 @@ async fn challenge(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
+    if let Err(error) = state
+        .limiter
+        .check_ip("mfa_challenge", client_info(&headers).ip, 20, 60)
+        .await
+    {
+        return error.into_response();
+    }
     let outcome = match parse_id(&id, "mfa_factor_not_found") {
         Ok(id) => {
             state
@@ -361,17 +476,18 @@ async fn verify_factor(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if !state
+    if let Err(error) = state
         .limiter
-        .allow("mfa_verify", client_info(&headers).ip, 30)
+        .check_ip("mfa_verify", client_info(&headers).ip, 10, 60)
+        .await
     {
-        return AuthError::rate_limited().into_response();
+        return error.into_response();
     }
     let outcome = match parse_id(&id, "mfa_factor_not_found") {
         Ok(id) => {
             state
                 .service
-                .verify_factor(bearer(&headers), id, &body)
+                .verify_factor(bearer(&headers), id, &body, &client_info(&headers))
                 .await
         }
         Err(error) => Err(error),
@@ -518,14 +634,30 @@ async fn admin_delete_factor(
 mod tests {
     use super::*;
 
-    #[test]
-    fn limiter_counts_per_bucket_and_ip() {
+    #[tokio::test]
+    async fn limiter_counts_per_key() {
         let limiter = Limiter::default();
-        let ip: IpAddr = "10.0.0.1".parse().unwrap();
-        assert!((0..3).all(|_| limiter.allow("a", Some(ip), 3)));
-        assert!(!limiter.allow("a", Some(ip), 3));
-        assert!(limiter.allow("b", Some(ip), 3));
-        assert!(limiter.allow("a", Some("10.0.0.2".parse().unwrap()), 3));
+        for _ in 0..3 {
+            assert!(limiter.check("a", 3, 60).await.is_ok());
+        }
+        let refused = limiter.check("a", 3, 60).await.unwrap_err();
+        assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(refused.retry_after.is_some_and(|seconds| seconds >= 1));
+        assert!(limiter.check("b", 3, 60).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn public_addresses_are_limited_and_missing_ones_share_a_bucket() {
+        let limiter = Limiter::default();
+        let public: IpAddr = "203.0.113.9".parse().unwrap();
+        for _ in 0..2 {
+            assert!(limiter.check_ip("p", Some(public), 2, 60).await.is_ok());
+        }
+        assert!(limiter.check_ip("p", Some(public), 2, 60).await.is_err());
+        for _ in 0..2 {
+            assert!(limiter.check_ip("p", None, 2, 60).await.is_ok());
+        }
+        assert!(limiter.check_ip("p", None, 2, 60).await.is_err());
     }
 
     #[test]

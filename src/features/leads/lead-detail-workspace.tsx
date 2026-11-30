@@ -23,11 +23,13 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { WhatsAppIcon } from '@/components/shared/whatsapp-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RecordEditHistory } from '@/components/domain/record-edit-history';
 import { LeadJourney } from './lead-journey';
 import { LeadBuyerCard } from './lead-company-card';
 import { LeadRequirementsCards } from './lead-requirements-panel';
 import { LeadWebsiteAnswers } from './lead-website-answers';
 import { LeadCallLanguage } from '@/features/auto-call/lead-call-language';
+import { LeadAiCallSuggestions } from '@/features/auto-call/lead-ai-call-suggestions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
@@ -57,6 +59,7 @@ import {
   CustomerMatchDialog,
   type MatchableLead,
 } from '@/features/customers/customer-match-dialog';
+import { VoiceCallHistory } from '@/features/calling/voice-call-history';
 import { updateLead } from './lead-workspace-api';
 import { fetchLeadDetail, type LeadDetail } from './lead-detail-api';
 
@@ -102,9 +105,11 @@ function LeadHeaderValue({ label, children }: { label: string; children: React.R
 }
 
 function LeadOverview({
+  role,
   data,
   onRequirementsSaved,
 }: {
+  role: string;
   data: LeadDetail;
   onRequirementsSaved: () => void;
 }) {
@@ -248,13 +253,20 @@ function LeadOverview({
           </CardContent>
         </Card>
         {lead.source === 'Website' && <LeadWebsiteAnswers leadId={lead.id} />}
-        {data.latest_ai_summary && (
+        {(data.latest_ai_summary || data.latest_ai_call_id) && (
           <Card className="border-violet-200 bg-violet-50/40 shadow-none">
             <CardHeader className="px-5 py-4">
               <CardTitle className="text-sm">Latest call AI summary</CardTitle>
             </CardHeader>
-            <CardContent className="px-5 pb-5 text-sm leading-6 text-slate-700">
-              {data.latest_ai_summary}
+            <CardContent className="grid gap-3 px-5 pb-5 text-sm leading-6 text-slate-700">
+              {data.latest_ai_summary ? <p>{data.latest_ai_summary}</p> : null}
+              {data.latest_ai_call_id ? (
+                <LeadAiCallSuggestions
+                  callId={data.latest_ai_call_id}
+                  role={role}
+                  onApplied={onRequirementsSaved}
+                />
+              ) : null}
             </CardContent>
           </Card>
         )}
@@ -458,6 +470,7 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
           <TabsList className="h-auto min-w-max justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
+            <TabsTrigger value="edit-history">Edit history</TabsTrigger>
             {data.access.can_calls && (
               <TabsTrigger value="calls">
                 Calls{' '}
@@ -487,6 +500,7 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
         </div>
         <TabsContent value="overview">
           <LeadOverview
+            role={role}
             data={data}
             onRequirementsSaved={() => {
               void detail.refetch();
@@ -501,9 +515,17 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
             <LeadJourney leadId={lead.id} />
           </Card>
         </TabsContent>
+        <TabsContent value="edit-history">
+          <Card className="shadow-none">
+            <RecordEditHistory resourceType="LEAD" resourceId={lead.id} />
+          </Card>
+        </TabsContent>
         {data.access.can_calls && (
           <TabsContent value="calls">
-            <LeadActivityPanel key={leadId} leadId={leadId} kind="calls" />
+            <div className="space-y-5">
+              <LeadActivityPanel key={leadId} leadId={leadId} kind="calls" />
+              <VoiceCallHistory phone={lead.phone} />
+            </div>
           </TabsContent>
         )}
         {data.access.can_messages && (

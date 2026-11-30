@@ -9,7 +9,15 @@ const optionsSchema = z.object({
 const resultSchema = z.object({
   id: z.uuid(),
   status: z.literal('DRAFT'),
-  platform: z.enum(['FACEBOOK', 'INSTAGRAM', 'GOOGLE_BUSINESS_PROFILE', 'OTHER']),
+  platform: z.enum([
+    'FACEBOOK',
+    'INSTAGRAM',
+    'GOOGLE_BUSINESS_PROFILE',
+    'LINKEDIN',
+    'YOUTUBE',
+    'X',
+    'OTHER',
+  ]),
   branch_id: z.uuid().nullable(),
   replayed: z.boolean(),
 });

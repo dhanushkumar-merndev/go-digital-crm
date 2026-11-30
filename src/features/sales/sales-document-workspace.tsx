@@ -20,6 +20,7 @@ import {
   Plus,
   Search,
   Send,
+  Wallet,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -91,6 +92,7 @@ import {
   type PricedBookingSource,
   type QuotationAction,
 } from './sales-document-dialogs';
+import { BookingPaymentsSheet } from './booking-payments-sheet';
 import { QuotationCreateView } from './quotation-create-view';
 import {
   bookingStatusFilters,
@@ -573,6 +575,7 @@ export function SalesDocumentWorkspace({
     kind === 'quotations' && searchParams.get('action') === 'create' ? 'create' : 'list',
   );
   const [editingQuotation, setEditingQuotation] = useState<QuotationRecord | null>(null);
+  const [paymentsFor, setPaymentsFor] = useState<BookingRecord | null>(null);
   const [actionState, setActionState] = useState<{
     record: QuotationRecord | BookingRecord;
     action: QuotationAction | BookingAction;
@@ -962,6 +965,15 @@ export function SalesDocumentWorkspace({
                   <Eye className="size-4" />
                 </Link>
               </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 text-emerald-600"
+                aria-label="Booking payments"
+                onClick={() => setPaymentsFor(record)}
+              >
+                <Wallet className="size-4" />
+              </Button>
               {permissions?.canManage && actions.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -991,7 +1003,7 @@ export function SalesDocumentWorkspace({
         },
       },
     ],
-    [permissions?.canManage, role, setActionState],
+    [permissions?.canManage, role, setActionState, setPaymentsFor],
   );
 
   if (
@@ -1192,6 +1204,17 @@ export function SalesDocumentWorkspace({
           onOpenChange={(open) => !open && setBookingSource(null)}
           priced={bookingSource}
           onSaved={() => invalidateBooked(bookingSource.leadId)}
+        />
+      )}
+      {paymentsFor && (
+        <BookingPaymentsSheet
+          key={paymentsFor.id}
+          bookingId={paymentsFor.id}
+          bookingNumber={paymentsFor.booking_number}
+          canManage={Boolean(permissions?.canManage)}
+          open
+          onOpenChange={(open) => !open && setPaymentsFor(null)}
+          onChanged={invalidate}
         />
       )}
       {actionState && (

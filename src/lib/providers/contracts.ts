@@ -19,6 +19,8 @@ export type CanonicalLeadInput = {
     | 'Justdial'
     | 'IndiaMART'
     | 'Manual'
+    | 'Walk-in'
+    | 'Tele-in'
     | 'Other';
   customerName: string;
   phone: string;

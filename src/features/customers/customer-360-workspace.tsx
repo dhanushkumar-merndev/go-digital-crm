@@ -21,13 +21,18 @@ import { leadDetailHref } from '@/lib/navigation/record-links';
 import { toWhatsAppClickToChatUrl } from '@/lib/phone';
 import { WhatsAppIcon } from '@/components/shared/whatsapp-icon';
 import { LeadJourney } from '@/features/leads/lead-journey';
-import { LeadBuyerCard } from '@/features/leads/lead-company-card';
-import { LeadRequirementsCards } from '@/features/leads/lead-requirements-panel';
 import { useMemo, useState, type ReactNode } from 'react';
 import { CustomerOperationsPanel, useCustomerOperationalCases } from './customer-operational-cases';
 import { CustomerDripPanel } from './customer-drip-panel';
 import { CustomerAdditionalFields } from './customer-additional-fields';
+import { VoiceCallHistory } from '@/features/calling/voice-call-history';
 import { CustomerPhoneEnquiries } from './customer-phone-enquiries';
+import {
+  CustomerAiSummaryCard,
+  CustomerNotesCard,
+  CustomerVehiclesCard,
+  EnquiryRequirements,
+} from './customer-360-overview-cards';
 import {
   hasWorkspacePermission,
   useWorkspaceSession,
@@ -56,6 +61,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { RecordEditHistory } from '@/components/domain/record-edit-history';
 import {
   createCustomerDocumentDownload,
   fetchCustomer360,
@@ -92,6 +98,7 @@ const customer360Tabs = [
   'documents',
   'drip',
   'timeline',
+  'edit-history',
 ] as const;
 
 type Customer360Tab = (typeof customer360Tabs)[number];
@@ -289,12 +296,20 @@ function Overview({
   data,
   role,
   onRecordChanged,
+  leadOptions,
+  eager,
 }: {
   data: Customer360;
   role: string;
   onRecordChanged?: () => void;
+  leadOptions: Customer360LeadOption[];
+  /** The eager payload carries vehicles and bookings; the hot path loads them on demand. */
+  eager: boolean;
 }) {
-  const canEditRequirements = hasWorkspacePermission(useWorkspaceSession(), 'lead.update');
+  const workspaceSession = useWorkspaceSession();
+  const canEditRequirements = hasWorkspacePermission(workspaceSession, 'lead.update');
+  const canAddNote =
+    hasWorkspacePermission(workspaceSession, 'customer.update') || canEditRequirements;
   const primaryAddress =
     data.addresses.find((address) => address.address_type === 'HOME') ?? data.addresses[0];
   const addressText =
@@ -385,27 +400,12 @@ function Overview({
             )}
           </CardContent>
         </Card>
-        {opportunity && (
-          <LeadBuyerCard
-            leadId={opportunity.id}
-            buyerType={opportunity.buyer_type}
-            company={opportunity.company}
-            canEdit={canEditRequirements}
-            onSaved={() => onRecordChanged?.()}
-          />
-        )}
-        {opportunity && (
-          <LeadRequirementsCards
-            leadId={opportunity.id}
-            customerId={data.customer.id}
-            interestedModel={opportunity.interested_model}
-            requirements={opportunity.requirements}
-            exchangeVehicle={opportunity.exchange_vehicle}
-            exchangeCase={opportunity.exchange_case}
-            canEdit={canEditRequirements}
-            onSaved={() => onRecordChanged?.()}
-          />
-        )}
+        <EnquiryRequirements
+          data={data}
+          leadOptions={leadOptions}
+          canEdit={canEditRequirements}
+          onSaved={() => onRecordChanged?.()}
+        />
         <CustomerAdditionalFields customerId={data.customer.id} />
         {data.custom_fields.length > 0 && (
           <Card className="shadow-none">
@@ -426,6 +426,7 @@ function Overview({
         )}
       </div>
       <div className="space-y-6">
+        <CustomerAiSummaryCard customerId={data.customer.id} />
         {callSummary && (
           <Card className="shadow-none">
             <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
@@ -472,25 +473,13 @@ function Overview({
             )}
           </CardContent>
         </Card>
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Recent notes</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {data.notes.length ? (
-              data.notes.slice(0, 8).map((note) => (
-                <div key={note.id} className="rounded-lg border bg-muted/20 p-3">
-                  <p className="text-sm leading-6">{note.body}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {note.created_by_name ?? 'CRM user'} · {formatDate(note.created_at)}
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground">No customer notes yet.</p>
-            )}
-          </CardContent>
-        </Card>
+        <CustomerVehiclesCard data={data} eager={eager} leadOptions={leadOptions} />
+        <CustomerNotesCard
+          customerId={data.customer.id}
+          notes={data.notes}
+          canAdd={canAddNote}
+          onAdded={() => onRecordChanged?.()}
+        />
       </div>
     </div>
   );
@@ -716,6 +705,7 @@ function Customer360Content({
             )}
             {canViewDrip && <TabsTrigger value="drip">Drip</TabsTrigger>}
             {data.section_access.timeline && <TabsTrigger value="timeline">Timeline</TabsTrigger>}
+            <TabsTrigger value="edit-history">Edit history</TabsTrigger>
           </TabsList>
         </div>
         {onCreateForTab && createLabel ? (
@@ -755,7 +745,13 @@ function Customer360Content({
       ) : (
         <>
           <TabsContent value="overview">
-            <Overview data={data} role={role} onRecordChanged={onRecordChanged} />
+            <Overview
+              data={data}
+              role={role}
+              onRecordChanged={onRecordChanged}
+              leadOptions={leadOptions}
+              eager={filterRecordsByLead}
+            />
           </TabsContent>
           {data.section_access.leads && (
             <TabsContent value="leads">
@@ -792,7 +788,7 @@ function Customer360Content({
             </TabsContent>
           )}
           {data.section_access.calls && (
-            <TabsContent value="calls">
+            <TabsContent value="calls" className="space-y-5">
               <DetailTable
                 headers={[
                   'Date & time',
@@ -824,6 +820,7 @@ function Customer360Content({
                   ),
                 ])}
               />
+              <VoiceCallHistory phone={data.customer.primary_phone} />
             </TabsContent>
           )}
           {data.section_access.followups && (
@@ -1039,6 +1036,11 @@ function Customer360Content({
               />
             </TabsContent>
           )}
+          <TabsContent value="edit-history">
+            <Card className="shadow-none">
+              <RecordEditHistory resourceType="CUSTOMER" resourceId={data.customer.id} />
+            </Card>
+          </TabsContent>
           {showLazyStatus && (
             <div className="mt-4 flex flex-col justify-between gap-3 rounded-lg border bg-card p-3 text-sm sm:flex-row sm:items-center">
               <p className="text-muted-foreground">

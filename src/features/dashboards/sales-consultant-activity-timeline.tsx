@@ -87,30 +87,36 @@ function SideRail({
   const roleKinds = roleActivityKinds[role];
   return (
     <aside className="space-y-4">
-      <Card className="shadow-none">
-        <CardHeader className="border-b px-4 py-3">
-          <CardTitle className="text-sm">Activity summary</CardTitle>
-          <CardDescription>
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="border-b px-4 py-3.5">
+          <CardTitle className="text-sm font-semibold text-heading">Activity summary</CardTitle>
+          <CardDescription className="text-xs">
             {selectedDate ? activityDayLabel(selectedDate) : 'Last 7 days'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 p-4">
+        <CardContent className="grid grid-cols-2 gap-2.5 p-4">
           {selectedDate
             ? roleKinds.map((kind) => {
                 const definition = activityKindDefinitions[kind];
                 const Icon = definition.icon;
                 return (
-                  <div key={kind} className="flex items-center gap-2">
+                  <div
+                    key={kind}
+                    className="flex items-center gap-2.5 rounded-xl border bg-slate-50/60 p-2.5"
+                  >
                     <span
-                      className={cn('grid size-7 place-items-center rounded-md', definition.tone)}
+                      className={cn(
+                        'grid size-8 shrink-0 place-items-center rounded-lg',
+                        definition.tone,
+                      )}
                     >
                       <Icon className="size-3.5" />
                     </span>
-                    <span>
-                      <span className="block text-[10px] text-muted-foreground">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[10px] font-medium text-muted-foreground">
                         {definition.label.replace(' logged', '').replace(' activity', '')}
                       </span>
-                      <span className="block text-sm font-bold text-heading">
+                      <span className="block text-sm font-bold tabular-nums text-heading">
                         {dayTotals?.[kind] ?? 0}
                       </span>
                     </span>
@@ -118,85 +124,104 @@ function SideRail({
                 );
               })
             : summaryItems(data, role).map(([label, value, Icon, tone]) => (
-                <div key={label} className="flex items-center gap-2">
-                  <span className={cn('grid size-7 place-items-center rounded-md', tone)}>
+                <div
+                  key={label}
+                  className="flex items-center gap-2.5 rounded-xl border bg-slate-50/60 p-2.5"
+                >
+                  <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', tone)}>
                     <Icon className="size-3.5" />
                   </span>
-                  <span>
-                    <span className="block text-[10px] text-muted-foreground">{label}</span>
-                    <span className="block text-sm font-bold text-heading">{value}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[10px] font-medium text-muted-foreground">
+                      {label}
+                    </span>
+                    <span className="block text-sm font-bold tabular-nums text-heading">
+                      {value}
+                    </span>
                   </span>
                 </div>
               ))}
         </CardContent>
       </Card>
 
-      <Card className="shadow-none">
-        <CardHeader className="flex-row items-center justify-between border-b px-4 py-3">
-          <CardTitle className="text-sm">Upcoming follow-ups</CardTitle>
-          <Link href={`${rolePath}/follow-ups`} className="text-[11px] font-medium text-blue-600">
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3.5">
+          <CardTitle className="text-sm font-semibold text-heading">Upcoming follow-ups</CardTitle>
+          <Link
+            href={`${rolePath}/follow-ups`}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+          >
             View all
           </Link>
         </CardHeader>
-        <CardContent className="space-y-3 p-4">
+        <CardContent className="space-y-2 p-3.5">
           {data.upcoming_followups.length ? (
             data.upcoming_followups.map((item) => (
               <Link
                 key={item.id}
                 href={`${rolePath}/follow-ups`}
-                className="flex items-start gap-2 rounded-md p-1 transition-colors hover:bg-slate-50"
+                className="flex items-start gap-2.5 rounded-xl border border-transparent p-2 transition-colors hover:border-slate-200 hover:bg-slate-50/70"
               >
-                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-violet-50 text-violet-600">
-                  <CalendarClock className="size-3" />
+                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                  <CalendarClock className="size-3.5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-semibold text-heading">
+                  <span className="block truncate text-xs font-semibold text-heading">
                     {item.customer_name}
                   </span>
-                  <span className="block truncate text-[10px] text-muted-foreground">
+                  <span className="block truncate text-[11px] text-muted-foreground">
                     {item.detail ?? 'Follow-up'}
                   </span>
-                  <span className="block text-[10px] text-slate-500">
+                  <span className="mt-0.5 block text-[10px] tabular-nums text-slate-500">
                     {activityFullDate(item.due_at)}
                   </span>
                 </span>
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
                   {item.priority}
                 </Badge>
               </Link>
             ))
           ) : (
-            <p className="py-5 text-center text-xs text-muted-foreground">
+            <p className="px-2 py-6 text-center text-xs leading-relaxed text-muted-foreground">
               Nothing scheduled ahead. Overdue follow-ups are on the Follow-ups page.
             </p>
           )}
         </CardContent>
       </Card>
 
-      <Card className="shadow-none">
-        <CardHeader className="flex-row items-center justify-between border-b px-4 py-3">
-          <CardTitle className="text-sm">Recent notes</CardTitle>
-          <Link href={`${rolePath}/my-leads`} className="text-[11px] font-medium text-blue-600">
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3.5">
+          <CardTitle className="text-sm font-semibold text-heading">Recent notes</CardTitle>
+          <Link
+            href={`${rolePath}/my-leads`}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+          >
             View leads
           </Link>
         </CardHeader>
-        <CardContent className="space-y-3 p-4">
+        <CardContent className="space-y-2.5 p-3.5">
           {data.recent_notes.length ? (
             data.recent_notes.map((note) => (
-              <div key={note.id} className="flex gap-2">
-                <NotebookPen className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+              <div key={note.id} className="flex gap-2.5 rounded-xl border bg-slate-50/50 p-2.5">
+                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600">
+                  <NotebookPen className="size-3.5" />
+                </span>
                 <div className="min-w-0">
-                  <p className="line-clamp-2 text-[11px] leading-4 text-heading-soft">
+                  <p className="line-clamp-2 text-xs leading-relaxed text-heading-soft">
                     {note.body}
                   </p>
                   <p className="mt-1 text-[10px] text-muted-foreground">
-                    {note.customer_name} · {activityFullDate(note.created_at)}
+                    <span className="font-medium text-heading-soft">{note.customer_name}</span>
+                    {' · '}
+                    <span className="tabular-nums">{activityFullDate(note.created_at)}</span>
                   </p>
                 </div>
               </div>
             ))
           ) : (
-            <p className="py-5 text-center text-xs text-muted-foreground">No customer notes yet.</p>
+            <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+              No customer notes yet.
+            </p>
           )}
         </CardContent>
       </Card>
@@ -305,12 +330,12 @@ export function SalesConsultantActivityTimeline({
   const isFetching = date ? dayFeed.isFetching : timeline.isFetching;
 
   return (
-    <PageShell>
+    <PageShell className="pb-16">
       <PageHeader
         spec={spec}
         description="Every customer interaction across your assigned leads, day by day."
         actions={
-          <Button asChild size="sm">
+          <Button asChild size="sm" className="h-9 px-3.5">
             <Link href={`${rolePath}/my-leads`}>
               <Send className="size-3.5" /> Open my leads
             </Link>
@@ -318,33 +343,40 @@ export function SalesConsultantActivityTimeline({
         }
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_316px]">
         <Card className="overflow-hidden shadow-none">
-          <CardHeader className="border-b px-4 py-3 sm:px-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <CardHeader className="border-b px-4 py-3.5 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-sm">{consultantName}&apos;s customer activity</CardTitle>
-                <CardDescription>
+                <CardTitle className="text-sm font-semibold text-heading">
+                  {consultantName}&apos;s customer activity
+                </CardTitle>
+                <CardDescription className="text-xs">
                   Events are limited to your assigned opportunities.
                 </CardDescription>
               </div>
-              <Badge variant="secondary">{totalCount} activities</Badge>
+              <Badge
+                variant="outline"
+                className="border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-blue-700"
+              >
+                {totalCount} {totalCount === 1 ? 'activity' : 'activities'}
+              </Badge>
             </div>
           </CardHeader>
-          <div className="flex max-w-full items-center gap-1 border-b px-3 pt-1">
+          <div className="flex max-w-full items-center gap-1 border-b bg-white px-3 pt-1">
             <ActivityTabStrip
               tabs={roleTabs}
               active={query.kind}
               onChange={(kind) => updateQuery({ kind, page: 1 })}
             />
           </div>
-          <div className="grid gap-2 border-b bg-slate-50/60 p-3 md:grid-cols-[minmax(0,1fr)_auto_140px_130px]">
+          <div className="grid gap-2 border-b bg-slate-50/70 p-3.5 md:grid-cols-[minmax(0,1fr)_auto_140px_130px]">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query.search}
                 onChange={(event) => updateQuery({ search: event.target.value, page: 1 })}
-                className="h-9 bg-white pl-8 text-xs"
+                className="h-9 bg-white pl-9 text-xs"
                 placeholder="Search customer, lead, model or activity"
               />
             </div>

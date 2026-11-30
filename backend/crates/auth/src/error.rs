@@ -14,6 +14,8 @@ pub struct AuthError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// Seconds until a retry can succeed; sent as `Retry-After`.
+    pub retry_after: Option<u64>,
 }
 
 pub type AuthResult<T> = Result<T, AuthError>;
@@ -24,7 +26,31 @@ impl AuthError {
             status,
             code,
             message: message.into(),
+            retry_after: None,
         }
+    }
+
+    pub fn with_retry_after(mut self, seconds: u64) -> Self {
+        self.retry_after = Some(seconds.max(1));
+        self
+    }
+
+    /// Too many failed attempts for one account or MFA factor. Worded the same whether or
+    /// not the account exists.
+    pub fn locked(seconds: u64) -> Self {
+        let minutes = seconds.div_ceil(60).max(1);
+        let wait = if minutes >= 60 {
+            let hours = minutes.div_ceil(60);
+            format!("{hours} hour{}", if hours == 1 { "" } else { "s" })
+        } else {
+            format!("{minutes} minute{}", if minutes == 1 { "" } else { "s" })
+        };
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "over_request_rate_limit",
+            format!("Too many attempts. Try again in {wait}."),
+        )
+        .with_retry_after(seconds)
     }
 
     pub fn invalid_credentials() -> Self {
@@ -112,9 +138,13 @@ impl IntoResponse for AuthError {
             "message": self.message,
         });
         let mut response = (self.status, axum::Json(body)).into_response();
-        response
-            .headers_mut()
-            .insert(API_VERSION_HEADER, HeaderValue::from_static(API_VERSION));
+        let headers = response.headers_mut();
+        headers.insert(API_VERSION_HEADER, HeaderValue::from_static(API_VERSION));
+        if let Some(seconds) = self.retry_after
+            && let Ok(value) = HeaderValue::from_str(&seconds.to_string())
+        {
+            headers.insert(axum::http::header::RETRY_AFTER, value);
+        }
         response
     }
 }

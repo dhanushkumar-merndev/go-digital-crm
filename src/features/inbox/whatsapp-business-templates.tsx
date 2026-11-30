@@ -45,7 +45,23 @@ function fieldName(key: string) {
   return key.replace(/^(header|body):/, '');
 }
 
-function placeholderLabel(key: string) {
+/** `button:0` -> 0 for a link button whose address ends in a variable. */
+function buttonIndex(key: string) {
+  const match = /^button:(\d+)$/.exec(key);
+  return match ? Number(match[1]) : null;
+}
+
+/** The part of the link before its {{1}}, shown so the sender knows what to type. */
+function linkPrefix(url: string | null | undefined) {
+  return url ? url.replace(placeholderPattern, '').trim() : '';
+}
+
+function placeholderLabel(key: string, template?: WhatsAppReplyTemplate) {
+  const index = buttonIndex(key);
+  if (index !== null) {
+    const button = template?.sections?.buttons?.[index];
+    return `${button?.text || 'Button'} link`;
+  }
   const name = fieldName(key);
   const prefix = key.startsWith('header:') ? 'Header ' : '';
   if (/^\d+$/.test(name)) return `${prefix}${prefix ? '' : 'Field '}{{${name}}}`;
@@ -93,7 +109,11 @@ function templateSendError(code: string) {
     case 'WHATSAPP_PROVIDER_REJECTED':
       return 'WhatsApp rejected this template. Check the template name and language in Meta.';
     case 'WHATSAPP_CONNECTION_UNAVAILABLE':
-      return 'Official WhatsApp is not connected for this branch.';
+      return 'Official WhatsApp is not connected, or its connection needs attention. Ask your admin to open Integrations → WhatsApp Business and click Test and save.';
+    case 'WHATSAPP_CREDENTIAL_UNREADABLE':
+      return 'The saved WhatsApp access token cannot be read. Ask your admin to replace the credential in Integrations → WhatsApp Business.';
+    case 'WHATSAPP_NOT_CONFIGURED':
+      return 'Official WhatsApp is not set up on this server yet. Contact support.';
     case 'RECIPIENT_NOT_CONFIGURED':
       return 'This conversation has no valid mobile number.';
     case 'LEAD_CONTEXT_CHANGED':
@@ -205,7 +225,15 @@ function TemplateSendForm({
   const [error, setError] = useState<string>();
   const template = state.templates.find((item) => item.id === templateId) ?? state.templates[0]!;
   const placeholders = orderedPlaceholders(template);
-  const valueOf = (key: string) => values[key] ?? state.suggestions[fieldName(key)] ?? '';
+  const valueOf = (key: string) =>
+    values[key] ?? (buttonIndex(key) === null ? state.suggestions[fieldName(key)] : '') ?? '';
+  const buttons = template.sections?.buttons ?? [];
+  const buttonLink = (index: number) => {
+    const url = buttons[index]?.url;
+    if (!url) return null;
+    const value = valueOf(`button:${index}`).trim();
+    return url.replace(placeholderPattern, (match) => value || match);
+  };
   const missing = placeholders.some((key) => !valueOf(key).trim());
   const fill = (text: string, prefix: string) =>
     text.replace(placeholderPattern, (match, name: string) => {
@@ -288,9 +316,14 @@ function TemplateSendForm({
         <div className="grid gap-3 sm:grid-cols-2">
           {placeholders.map((name) => (
             <label key={name} className="grid min-w-0 gap-1.5 text-sm font-medium">
-              {placeholderLabel(name)}
+              {placeholderLabel(name, template)}
               <Input
                 value={valueOf(name)}
+                placeholder={
+                  buttonIndex(name) !== null
+                    ? `Text after ${linkPrefix(buttons[buttonIndex(name)!]?.url)}`
+                    : undefined
+                }
                 maxLength={1024}
                 onChange={(event) => {
                   setValues((current) => ({ ...current, [name]: event.target.value }));
@@ -306,6 +339,28 @@ function TemplateSendForm({
           Customer sees
         </p>
         <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900">{preview}</p>
+        {buttons.length ? (
+          <div className="mt-2 grid gap-1 border-t border-emerald-200 pt-2">
+            {buttons.map((button, index) => (
+              <div key={index} className="text-sm">
+                <span className="font-medium text-emerald-800">{button.text || 'Button'}</span>
+                {button.url ? (
+                  <span className="ml-2 break-all text-xs text-muted-foreground">
+                    → {buttonLink(index)}
+                  </span>
+                ) : button.phone_number ? (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    → calls {button.phone_number}
+                  </span>
+                ) : button.type?.toUpperCase() === 'URL' ? (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    → link set in Meta (sync templates to show it)
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           Meta template: {template.provider_template_id}
         </p>

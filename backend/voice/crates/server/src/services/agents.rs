@@ -76,6 +76,12 @@ pub struct Agent {
     pub language: String,
     /// TTS speaker override.
     pub voice: Option<String>,
+    /// TTS model `voice` belongs to; `None` uses each language's own model.
+    pub tts_model: Option<String>,
+    /// Speech-to-text model; `None` = the platform default.
+    pub stt_model: Option<String>,
+    /// AI model for replies; `None` = the platform default.
+    pub llm_model: Option<String>,
     /// Lets the agent check and book appointments.
     pub booking: bool,
     /// Call length cap.
@@ -117,6 +123,16 @@ pub struct AgentInput {
     /// TTS speaker override.
     #[serde(default)]
     pub voice: Option<String>,
+    /// TTS model of `voice` (from the voice catalog). Left out with a
+    /// `voice`, it is looked up in the catalog.
+    #[serde(default)]
+    pub tts_model: Option<String>,
+    /// Speech-to-text model (an enabled one); left out = platform default.
+    #[serde(default)]
+    pub stt_model: Option<String>,
+    /// AI model for replies (an enabled one); left out = platform default.
+    #[serde(default)]
+    pub llm_model: Option<String>,
     /// Appointment booking on or off.
     #[serde(default)]
     pub booking: bool,
@@ -167,13 +183,34 @@ pub async fn validate(
         .voice
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty());
-    let language = input.language.as_deref().map(str::trim).unwrap_or("auto");
+    let language = input
+        .language
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("auto")
+        .to_owned();
+    let language = language.as_str();
     if !is_language(language) {
         return Err(AppError::bad_request(
             "`language` must be `auto` or a BCP-47 code like hi-IN",
         ));
     }
     input.language = Some(language.to_owned());
+    input.tts_model = check_voice(
+        &state.voices.get(),
+        &state.pricing(),
+        language,
+        input.voice.as_deref(),
+        input.tts_model.take(),
+    )?;
+    let catalog = state.catalog();
+    let pick = |m: Option<String>| m.map(|m| m.trim().to_owned()).filter(|m| !m.is_empty());
+    input.stt_model = pick(input.stt_model.take());
+    input.llm_model = pick(input.llm_model.take());
+    use super::catalog::Kind;
+    catalog.check(Kind::Stt, input.stt_model.as_deref())?;
+    catalog.check(Kind::Llm, input.llm_model.as_deref())?;
+    catalog.check(Kind::Tts, input.tts_model.as_deref())?;
     if input
         .max_duration_secs
         .is_some_and(|d| !(10..=3600).contains(&d))
@@ -205,6 +242,63 @@ pub async fn validate(
         }
     }
     Ok(input)
+}
+
+/// Checks an agent's voice choice against the voice catalog and returns
+/// the TTS model to store: `None` without a voice (each language's own
+/// voice), else the given model or the catalog model that has the voice.
+pub fn check_voice(
+    catalog: &common::assets::VoiceCatalog,
+    pricing: &common::assets::Pricing,
+    language: &str,
+    voice: Option<&str>,
+    tts_model: Option<String>,
+) -> Result<Option<String>, AppError> {
+    let tts_model = tts_model
+        .map(|m| m.trim().to_owned())
+        .filter(|m| !m.is_empty());
+    let Some(voice) = voice else {
+        if tts_model.is_some() {
+            return Err(AppError::bad_request(
+                "`tts_model` needs `voice` (speaker names differ between models)",
+            ));
+        }
+        return Ok(None);
+    };
+    let model = match tts_model {
+        Some(m) => m,
+        None => match catalog.model_of(voice) {
+            Some(m) => m.to_owned(),
+            None => {
+                return Err(AppError::bad_request(format!(
+                    "unknown `voice` `{voice}`; pick one from the voice list"
+                )))
+            }
+        },
+    };
+    if !pricing.tts.contains_key(&model) {
+        let mut known: Vec<&str> = pricing.tts.keys().map(String::as_str).collect();
+        known.sort_unstable();
+        return Err(AppError::bad_request(format!(
+            "unknown `tts_model` `{model}`; available: {}",
+            known.join(", ")
+        )));
+    }
+    // A model missing from the catalog is not checked further, so a voice
+    // Sarvam adds can be used before the catalog lists it.
+    if let Some(entry) = catalog.models.get(&model) {
+        let Some(langs) = entry.speaker_languages(voice) else {
+            return Err(AppError::bad_request(format!(
+                "`{voice}` is not a {model} voice"
+            )));
+        };
+        if language != "auto" && !langs.iter().any(|l| l == language) {
+            return Err(AppError::bad_request(format!(
+                "`{voice}` does not speak {language}; pick a voice for that language or a bulbul:v3 voice"
+            )));
+        }
+    }
+    Ok(Some(model))
 }
 
 /// Trims a field list and rejects what extraction could not use.
@@ -365,11 +459,7 @@ pub fn clean_custom(fields: &[LeadField], raw: Option<&Value>) -> serde_json::Ma
                 .unwrap_or(Value::Null);
             let v = match (f.kind, &v) {
                 (FieldKind::Number, Value::Number(_)) => v,
-                (FieldKind::Number, Value::String(s)) => s
-                    .replace(',', "")
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
+                (FieldKind::Number, Value::String(s)) => number_in(s)
                     .and_then(serde_json::Number::from_f64)
                     .map_or(Value::Null, Value::Number),
                 (FieldKind::Boolean, Value::Bool(_)) => v,
@@ -388,10 +478,33 @@ pub fn clean_custom(fields: &[LeadField], raw: Option<&Value>) -> serde_json::Ma
         .collect()
 }
 
+/// The number in an answer written as text: "3,000", "3000 people",
+/// "around 60". For a range ("50 to 60", "50-60") the higher number.
+fn number_in(text: &str) -> Option<f64> {
+    text.replace(',', "")
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .filter_map(|t| t.trim_matches('.').parse::<f64>().ok())
+        .reduce(f64::max)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn numbers_from_text() {
+        assert_eq!(number_in("3000"), Some(3000.0));
+        assert_eq!(number_in("3,000 people"), Some(3000.0));
+        assert_eq!(number_in("around 60"), Some(60.0));
+        assert_eq!(number_in("50 to 60"), Some(60.0));
+        assert_eq!(number_in("50-60 guests"), Some(60.0));
+        assert_eq!(number_in("2.5"), Some(2.5));
+        assert_eq!(number_in("not sure"), None);
+        let f = [field("guests", FieldKind::Number, &[])];
+        let out = clean_custom(&f, Some(&serde_json::json!({ "guests": "about 3,000" })));
+        assert_eq!(out["guests"], serde_json::json!(3000.0));
+    }
 
     fn field(key: &str, kind: FieldKind, options: &[&str]) -> LeadField {
         LeadField {

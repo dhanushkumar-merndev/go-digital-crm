@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/utils';
 import { ArrowLeft, Check, Copy, Loader2, Pencil, Sparkles, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -50,14 +51,37 @@ export function RatingStep({
   rating,
   context,
   onChange,
+  advanceKey,
+  advanceMs,
+  onNext,
 }: {
   rating: number;
   context: string;
   onChange: (value: number) => void;
+  /** Changes on each 4 or 5 star tap, restarting the line that fills before the next step. */
+  advanceKey: number;
+  advanceMs: number;
+  onNext: () => void;
 }) {
   const face = RATING_FACES[rating - 1];
+  const automatic = rating >= 4;
   return (
     <div className="space-y-4 px-6 pt-4 pb-8 text-center">
+      <div
+        className={cn(
+          'h-1 overflow-hidden rounded-full',
+          automatic && advanceKey > 0 && 'bg-muted',
+        )}
+        aria-hidden
+      >
+        {automatic && advanceKey > 0 ? (
+          <div
+            key={advanceKey}
+            className="review-advance-line h-full origin-left rounded-full bg-primary"
+            style={{ animationDuration: `${advanceMs}ms` }}
+          />
+        ) : null}
+      </div>
       <div className="grid h-20 place-items-center" aria-hidden>
         {face ? (
           <span className="text-6xl leading-none">{face.emoji}</span>
@@ -75,6 +99,11 @@ export function RatingStep({
         <Badge variant="outline" role="status">
           {face.label} — {rating} star{rating === 1 ? '' : 's'}
         </Badge>
+      ) : null}
+      {rating > 0 && (!automatic || advanceKey === 0) ? (
+        <Button type="button" className="w-full" onClick={onNext}>
+          Next
+        </Button>
       ) : null}
     </div>
   );

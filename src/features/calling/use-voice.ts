@@ -4,13 +4,18 @@ import { useQuery } from '@tanstack/react-query';
 import { voiceGet } from './voice-api';
 
 /** One voice-server read, cached under `['voice', path]` so writes can invalidate by path. */
-export function useVoice<T>(path: string | null, refetchMs?: number) {
+/** `refetchMs` may be a function of the current data, to poll only while work is running. */
+export function useVoice<T>(
+  path: string | null,
+  refetchMs?: number | ((data: T | undefined) => number | false),
+) {
   return useQuery({
     queryKey: ['voice', path],
     queryFn: ({ signal }) => voiceGet<T>(path!, signal),
     enabled: Boolean(path),
-    staleTime: refetchMs ? 0 : 60_000,
-    refetchInterval: refetchMs,
+    staleTime: typeof refetchMs === 'number' ? 0 : 60_000,
+    refetchInterval:
+      typeof refetchMs === 'function' ? (query) => refetchMs(query.state.data) : refetchMs,
     placeholderData: (previous) => previous,
   });
 }

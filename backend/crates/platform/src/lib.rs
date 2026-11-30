@@ -5,6 +5,8 @@ pub mod config;
 pub mod crypto;
 pub mod email;
 pub mod envelope;
+pub mod net;
+pub mod outbound;
 pub mod s3;
 pub mod telemetry;
 

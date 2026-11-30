@@ -41,6 +41,7 @@ import {
 import { toast } from '@/components/ui/toast';
 import { testIntegrationConnection } from '@/features/integrations/integration-workspace-api';
 import { AiCallScriptDialog } from './ai-call-script-dialog';
+import { AutoCallCampaigns } from './auto-call-campaigns';
 import { aiCallLanguageLabel, aiCallScriptSchema } from './ai-call-script-definition';
 import {
   archiveAutoIvrFlow,
@@ -948,6 +949,10 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
                 </div>
               )}
             </section>
+
+            <AutoCallCampaigns
+              scriptReady={aiCallScriptSchema.safeParse(workspace.data.settings.ai_script).success}
+            />
           </>
         )}
       </CardContent>

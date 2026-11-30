@@ -15,6 +15,8 @@ import { test, expect as baseExpect } from '@playwright/test';
 // E2E_AUDIT_DIR=<dir> also saves a full-page screenshot of every page and tab and a
 // <dir>/<role>/manifest.json with each page's Supabase calls, their durations and
 // its KPI tile count, for the manual UI and latency audit.
+// Every page is also held to the enforced Content-Security-Policy: a blocked script, style,
+// frame or connection, or an uncaught page error, fails the role.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,6 +61,7 @@ const allRoles = [
   'super-admin',
   'inventory',
   'inventory-executive',
+  'accessories-executive',
   'finance',
   'finance-executive',
   'insurance',
@@ -119,6 +122,22 @@ const brokenStates = [
 ];
 
 const auditDir = process.env.E2E_AUDIT_DIR;
+
+// Content-Security-Policy violations and uncaught errors, each tagged with the page URL.
+function trackPageProblems(page) {
+  const problems = [];
+  const where = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}`;
+  };
+  page.on('console', (message) => {
+    const text = message.text();
+    if (/Content Security Policy|Refused to (load|execute|connect|frame|apply)/i.test(text))
+      problems.push(`${where()}: ${text.split('\n')[0]}`);
+  });
+  page.on('pageerror', (error) => problems.push(`${where()}: ${error.message.split('\n')[0]}`));
+  return problems;
+}
 
 // Supabase calls finished since the last reset, as { name, status, ms }.
 function trackSupabaseCalls(page) {
@@ -209,6 +228,7 @@ async function expectRenderedPage(page, href) {
 for (const role of roles) {
   test(`${role}: every sidebar page renders`, async ({ page }) => {
     test.setTimeout(15 * 60_000);
+    const pageProblems = trackPageProblems(page);
     await signInAs(page, role);
     await page.goto(`${baseURL}/${role}/dashboard`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('aside nav a').first()).toBeVisible();
@@ -277,5 +297,6 @@ for (const role of roles) {
       );
 
     expect(failures, `${role} pages in a broken state`).toEqual([]);
+    expect([...new Set(pageProblems)], `${role} CSP violations or page errors`).toEqual([]);
   });
 }

@@ -26,7 +26,15 @@ use crate::totp;
 
 const INSTANCE_ID: &str = "00000000-0000-0000-0000-000000000000";
 /// Runs bcrypt when the email is unknown, so response time does not reveal accounts.
-const DUMMY_HASH: &str = "$2a$10$7EqJtq98hPqEX7fNZaFWoOhi5BWX4Z7Gvz5l7PCaJ7jV3nRk1Mx5.";
+const DUMMY_HASH: &str = "$2a$12$6W1CVIiyPOzYjBl/qXpqyeBqqHr8YLsWGLAmwTnqZyGTKq6yz3jOe";
+/// Failed sign-ins per account inside `FAILURE_WINDOW_SECONDS` before it locks.
+const MAX_PASSWORD_FAILURES: i32 = 5;
+const FAILURE_WINDOW_SECONDS: i32 = 900;
+/// Wrong MFA codes: per challenge before it is discarded, and per user per hour before MFA
+/// locks for 30 minutes.
+const MAX_CHALLENGE_FAILURES: i32 = 5;
+const MAX_MFA_FAILURES: i32 = 10;
+const MFA_WINDOW_SECONDS: i32 = 3600;
 
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
@@ -54,7 +62,7 @@ impl Default for AuthConfig {
             otp_ttl: 3600,
             invite_ttl: 86_400,
             totp_issuer: "Go Digital CRM".into(),
-            bcrypt_cost: 10,
+            bcrypt_cost: 12,
         }
     }
 }
@@ -120,6 +128,63 @@ impl LinkKind {
             Self::MagicLink => "magiclink",
         }
     }
+}
+
+const MIN_PASSWORD_LENGTH: usize = 10;
+const MAX_PASSWORD_BYTES: usize = 72;
+
+/// Passwords seen in breaches, 10 characters or longer (shorter ones fail the length
+/// rule anyway), lower-cased. From SecLists' NCSC top 100,000.
+fn common_passwords() -> &'static std::collections::HashSet<&'static str> {
+    static SET: std::sync::OnceLock<std::collections::HashSet<&'static str>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        include_str!("../data/common-passwords.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect()
+    })
+}
+
+fn weak_password(message: &str) -> AuthError {
+    AuthError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "weak_password",
+        message.to_owned(),
+    )
+}
+
+fn check_password(password: &str, email: &str) -> AuthResult<()> {
+    if password.chars().count() < MIN_PASSWORD_LENGTH {
+        return Err(weak_password("Password should be at least 10 characters."));
+    }
+    // bcrypt reads only the first 72 bytes; a longer password would silently be cut.
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(weak_password("Password should be at most 72 bytes."));
+    }
+    let lowered = password.to_lowercase();
+    let distinct: std::collections::HashSet<char> = lowered.chars().collect();
+    if distinct.len() < 4 || common_passwords().contains(lowered.as_str()) {
+        return Err(weak_password(
+            "This password is too common. Choose a longer or less predictable one.",
+        ));
+    }
+    let email = email.trim().to_lowercase();
+    let local_part = email.split('@').next().unwrap_or("");
+    if !email.is_empty()
+        && (lowered.contains(&email) || (local_part.len() >= 4 && lowered.contains(local_part)))
+    {
+        return Err(weak_password(
+            "Password should not contain your email address.",
+        ));
+    }
+    Ok(())
+}
+
+/// The cost in a `$2a$12$...` hash.
+fn bcrypt_cost(hash: &str) -> Option<u32> {
+    hash.split('$').nth(2)?.parse().ok()
 }
 
 fn now_unix() -> i64 {
@@ -430,19 +495,76 @@ impl AuthService {
         if email.is_empty() || password.is_empty() {
             return Err(AuthError::invalid_credentials());
         }
+        // Counted by the email as typed, so an unknown email locks exactly like a real one.
+        let subject = sha256_hex(email.as_bytes());
         let mut tx = self.tx().await?;
+        let locked: i32 = sqlx::query_scalar("select auth.login_lock_seconds($1, 'password')")
+            .bind(&subject)
+            .fetch_one(&mut *tx)
+            .await?;
+        if locked > 0 {
+            tx.commit().await?;
+            return Err(AuthError::locked(u64::try_from(locked).unwrap_or(60)));
+        }
         let user = Self::user_by_email(&mut tx, &email).await?;
         let hash = user
             .as_ref()
             .and_then(|user| user.encrypted_password.clone())
             .filter(|hash| !hash.is_empty())
             .unwrap_or_else(|| DUMMY_HASH.to_owned());
+        let stored_hash = hash.clone();
         let candidate = password.to_owned();
         let matches =
             tokio::task::spawn_blocking(move || bcrypt::verify(candidate, &hash).unwrap_or(false))
                 .await
                 .map_err(AuthError::internal)?;
-        let Some(user) = user.filter(|_| matches) else {
+        if !matches {
+            let ip = client.ip.map(|ip| ip.to_string());
+            let (lock_seconds, newly_locked): (i32, bool) = sqlx::query_as(
+                "select lock_seconds, newly_locked \
+                 from auth.record_login_failure($1, 'password', $2::inet, $3, $4)",
+            )
+            .bind(&subject)
+            .bind(ip.as_deref())
+            .bind(MAX_PASSWORD_FAILURES)
+            .bind(FAILURE_WINDOW_SECONDS)
+            .fetch_one(&mut *tx)
+            .await?;
+            if let Some(user) = &user {
+                Self::audit_security(
+                    &mut tx,
+                    user.id,
+                    "security.login_failed",
+                    ip.as_deref(),
+                    json!({}),
+                )
+                .await?;
+                if newly_locked {
+                    Self::audit_security(
+                        &mut tx,
+                        user.id,
+                        "security.login_locked",
+                        ip.as_deref(),
+                        json!({ "lock_seconds": lock_seconds }),
+                    )
+                    .await?;
+                }
+            }
+            tx.commit().await?;
+            if newly_locked {
+                if user.is_some() {
+                    let reset = format!(
+                        "{}/forgot-password",
+                        self.cfg.site_url.trim_end_matches('/')
+                    );
+                    self.send(mail::login_locked(&email, lock_seconds, &reset))
+                        .await;
+                }
+                return Err(AuthError::locked(u64::try_from(lock_seconds).unwrap_or(60)));
+            }
+            return Err(AuthError::invalid_credentials());
+        }
+        let Some(user) = user else {
             return Err(AuthError::invalid_credentials());
         };
         if user.is_banned(Utc::now()) {
@@ -459,9 +581,44 @@ impl AuthService {
                 "Email not confirmed",
             ));
         }
+        sqlx::query("select auth.clear_login_failures($1, 'password')")
+            .bind(&subject)
+            .execute(&mut *tx)
+            .await?;
+        // Hashes from before the cost was raised are upgraded the first time they are used.
+        if bcrypt_cost(&stored_hash).is_some_and(|cost| cost < self.cfg.bcrypt_cost) {
+            let candidate = password.to_owned();
+            let cost = self.cfg.bcrypt_cost;
+            if let Ok(Ok(upgraded)) =
+                tokio::task::spawn_blocking(move || bcrypt::hash(candidate, cost)).await
+            {
+                sqlx::query("update auth.users set encrypted_password = $2 where id = $1")
+                    .bind(user.id)
+                    .bind(upgraded)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
         let response = self.sign_in(&mut tx, &user, "password", client).await?;
         tx.commit().await?;
         Ok(response)
+    }
+
+    async fn audit_security(
+        tx: &mut Transaction<'_, Postgres>,
+        user_id: Uuid,
+        action: &str,
+        ip: Option<&str>,
+        metadata: Value,
+    ) -> AuthResult<()> {
+        sqlx::query("select auth.audit_login_event($1, $2, $3, $4)")
+            .bind(user_id)
+            .bind(action)
+            .bind(ip)
+            .bind(metadata)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
     }
 
     pub async fn refresh_grant(&self, refresh_token: &str) -> AuthResult<Value> {
@@ -639,7 +796,12 @@ impl AuthService {
         let caller = self.caller(token).await?;
         let mut tx = self.tx().await?;
         if let Some(password) = body.get("password").and_then(Value::as_str) {
-            let hash = self.hash_password(password).await?;
+            let current = Self::user_by_id(&mut tx, caller.user_id)
+                .await?
+                .ok_or_else(AuthError::user_not_found)?;
+            let hash = self
+                .hash_password(password, current.email.as_deref().unwrap_or(""))
+                .await?;
             sqlx::query(
                 "update auth.users set encrypted_password = $2, updated_at = now() where id = $1",
             )
@@ -647,6 +809,12 @@ impl AuthService {
             .bind(hash)
             .execute(&mut *tx)
             .await?;
+            // Every other session ends, so a stolen session does not outlive the change.
+            sqlx::query("delete from auth.sessions where user_id = $1 and id <> $2")
+                .bind(caller.user_id)
+                .bind(caller.session_id)
+                .execute(&mut *tx)
+                .await?;
         }
         if let Some(data) = body.get("data").filter(|value| value.is_object()) {
             sqlx::query(
@@ -692,14 +860,10 @@ impl AuthService {
         Ok(())
     }
 
-    async fn hash_password(&self, password: &str) -> AuthResult<String> {
-        if password.chars().count() < 6 {
-            return Err(AuthError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "weak_password",
-                "Password should be at least 6 characters.",
-            ));
-        }
+    /// Hashes a password someone is setting. Existing passwords keep working; the rules
+    /// apply when one is set or changed.
+    async fn hash_password(&self, password: &str, email: &str) -> AuthResult<String> {
+        check_password(password, email)?;
         let password = password.to_owned();
         let cost = self.cfg.bcrypt_cost;
         tokio::task::spawn_blocking(move || bcrypt::hash(password, cost))
@@ -1133,6 +1297,7 @@ impl AuthService {
         token: Option<&str>,
         factor_id: Uuid,
         body: &Value,
+        client: &ClientInfo,
     ) -> AuthResult<Value> {
         let caller = self.caller(token).await?;
         let challenge_id = body
@@ -1142,6 +1307,14 @@ impl AuthService {
             .ok_or_else(|| AuthError::validation("challenge_id is required"))?;
         let code = body.get("code").and_then(Value::as_str).unwrap_or("");
         let mut tx = self.tx().await?;
+        let locked: i32 = sqlx::query_scalar("select auth.login_lock_seconds($1, 'mfa')")
+            .bind(caller.user_id.to_string())
+            .fetch_one(&mut *tx)
+            .await?;
+        if locked > 0 {
+            tx.commit().await?;
+            return Err(AuthError::locked(u64::try_from(locked).unwrap_or(60)));
+        }
         let sql = format!(
             "select {FACTOR_COLUMNS} from auth.mfa_factors where id = $1 and user_id = $2 for update"
         );
@@ -1184,13 +1357,26 @@ impl AuthService {
             ));
         }
         let secret = factor.secret.clone().unwrap_or_default();
-        if !totp::verify(&secret, code, now_unix()) {
-            return Err(AuthError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "mfa_verification_failed",
-                "Invalid TOTP code entered",
-            ));
-        }
+        let last_step: Option<i64> =
+            sqlx::query_scalar("select last_used_step from auth.mfa_factors where id = $1")
+                .bind(factor_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        // A code is accepted once: one from a step already used is refused like a wrong one.
+        let Some(step) = totp::matched_step(&secret, code, now_unix())
+            .filter(|step| last_step.is_none_or(|last| *step > last))
+        else {
+            return Self::mfa_failure(tx, caller.user_id, challenge_id, client).await;
+        };
+        sqlx::query("update auth.mfa_factors set last_used_step = $2 where id = $1")
+            .bind(factor_id)
+            .bind(step)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("select auth.clear_login_failures($1, 'mfa')")
+            .bind(caller.user_id.to_string())
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("update auth.mfa_challenges set verified_at = now() where id = $1")
             .bind(challenge_id)
             .execute(&mut *tx)
@@ -1216,6 +1402,74 @@ impl AuthService {
             .await?;
         tx.commit().await?;
         Ok(response)
+    }
+
+    /// A wrong or reused code: counts against the challenge and the user, and commits so
+    /// the counts survive the error.
+    async fn mfa_failure(
+        mut tx: Transaction<'static, Postgres>,
+        user_id: Uuid,
+        challenge_id: Uuid,
+        client: &ClientInfo,
+    ) -> AuthResult<Value> {
+        let ip = client.ip.map(|ip| ip.to_string());
+        let attempts: i32 = sqlx::query_scalar(
+            "update auth.mfa_challenges set failed_attempts = failed_attempts + 1 \
+             where id = $1 returning failed_attempts",
+        )
+        .bind(challenge_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if attempts >= MAX_CHALLENGE_FAILURES {
+            sqlx::query("delete from auth.mfa_challenges where id = $1")
+                .bind(challenge_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let (lock_seconds, newly_locked): (i32, bool) = sqlx::query_as(
+            "select lock_seconds, newly_locked \
+             from auth.record_login_failure($1, 'mfa', $2::inet, $3, $4)",
+        )
+        .bind(user_id.to_string())
+        .bind(ip.as_deref())
+        .bind(MAX_MFA_FAILURES)
+        .bind(MFA_WINDOW_SECONDS)
+        .fetch_one(&mut *tx)
+        .await?;
+        Self::audit_security(
+            &mut tx,
+            user_id,
+            "security.mfa_failed",
+            ip.as_deref(),
+            json!({}),
+        )
+        .await?;
+        if newly_locked {
+            Self::audit_security(
+                &mut tx,
+                user_id,
+                "security.mfa_locked",
+                ip.as_deref(),
+                json!({ "lock_seconds": lock_seconds }),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        if newly_locked {
+            return Err(AuthError::locked(u64::try_from(lock_seconds).unwrap_or(60)));
+        }
+        if attempts >= MAX_CHALLENGE_FAILURES {
+            return Err(AuthError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "mfa_challenge_expired",
+                "Too many wrong codes for this challenge. Request a new code.",
+            ));
+        }
+        Err(AuthError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "mfa_verification_failed",
+            "Invalid TOTP code entered",
+        ))
     }
 
     pub async fn unenroll_factor(&self, token: Option<&str>, factor_id: Uuid) -> AuthResult<Value> {
@@ -1416,7 +1670,7 @@ impl AuthService {
             ));
         }
         let hash = match body.get("password").and_then(Value::as_str) {
-            Some(password) => Some(self.hash_password(password).await?),
+            Some(password) => Some(self.hash_password(password, &email).await?),
             None => None,
         };
         let metadata = body
@@ -1452,11 +1706,13 @@ impl AuthService {
 
     pub async fn admin_update_user(&self, id: Uuid, body: &Value) -> AuthResult<Value> {
         let mut tx = self.tx().await?;
-        Self::user_by_id(&mut tx, id)
+        let target = Self::user_by_id(&mut tx, id)
             .await?
             .ok_or_else(AuthError::user_not_found)?;
         if let Some(password) = body.get("password").and_then(Value::as_str) {
-            let hash = self.hash_password(password).await?;
+            let hash = self
+                .hash_password(password, target.email.as_deref().unwrap_or(""))
+                .await?;
             sqlx::query(
                 "update auth.users set encrypted_password = $2, updated_at = now() where id = $1",
             )
@@ -1464,6 +1720,10 @@ impl AuthService {
             .bind(hash)
             .execute(&mut *tx)
             .await?;
+            sqlx::query("delete from auth.sessions where user_id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
         }
         if body.get("email_confirm").and_then(Value::as_bool) == Some(true) {
             sqlx::query("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = $1")
@@ -1585,6 +1845,11 @@ impl AuthService {
                 )
             })?;
         Self::delete_factor(&mut tx, user_id, factor_id).await?;
+        // An MFA reset signs the user out everywhere; they sign in and enrol again.
+        sqlx::query("delete from auth.sessions where user_id = $1")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(factor_json(&factor))
     }
@@ -1633,6 +1898,39 @@ mod tests {
         assert!(parse_ban_duration("24h").unwrap().is_some());
         assert!(parse_ban_duration("876000h").unwrap().is_some());
         assert!(parse_ban_duration("2d").is_err());
+    }
+
+    #[test]
+    fn password_rules() {
+        let email = "ravi.kumar@dealer.in";
+        for weak in [
+            "short",
+            "1234567890",
+            "qwertyuiop",
+            "aaaaaaaaaaaaaa",
+            "ravi.kumar-2026!",
+            "my ravi.kumar@dealer.in",
+            &"x".repeat(80),
+        ] {
+            assert!(
+                check_password(weak, email).is_err(),
+                "{weak} should be refused"
+            );
+        }
+        for strong in ["Correct-Horse-Battery", "showroom whitefield 77"] {
+            assert!(
+                check_password(strong, email).is_ok(),
+                "{strong} should pass"
+            );
+        }
+        assert!(common_passwords().len() > 5_000);
+    }
+
+    #[test]
+    fn reads_bcrypt_cost() {
+        assert_eq!(bcrypt_cost(DUMMY_HASH), Some(12));
+        assert_eq!(bcrypt_cost("$2a$10$abc"), Some(10));
+        assert_eq!(bcrypt_cost("plain"), None);
     }
 
     #[test]

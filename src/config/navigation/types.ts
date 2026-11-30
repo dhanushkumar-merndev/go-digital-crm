@@ -10,6 +10,7 @@ export type RoleKey =
   | 'super-admin'
   | 'inventory'
   | 'inventory-executive'
+  | 'accessories-executive'
   | 'finance'
   | 'insurance'
   | 'rto'

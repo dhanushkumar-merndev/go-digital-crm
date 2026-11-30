@@ -71,15 +71,27 @@ services:
       APP_BASE_URL: ${SITE_URL}
       # Website lead source: the embed snippet, the Lead API URL and the CRM origin check.
       PUBLIC_CRM_BASE_URL: ${SITE_URL}
-      PUBLIC_EDGE_FUNCTION_BASE_URL: http://127.0.0.1:56080/functions/v1
+      # Live mode sets this to the tunnel, so webhook links shown to Meta and others are reachable.
+      PUBLIC_EDGE_FUNCTION_BASE_URL: ${PUBLIC_EDGE_FUNCTION_BASE_URL:-http://127.0.0.1:56080/functions/v1}
       MAILPIT_URL: http://mailpit:8025
       # The `voice` bridge function signs CRM users into the built-in voice server.
       VOICE_API_URL: http://voice-server:8080
       VOICE_BACKEND_URL: http://voice-server:8080
       VOICE_BACKEND_API_KEY: ${VOICE_API_KEY:?set in local.env}
+      # Checks the signature on the voice server's call reports; the voice server signs with
+      # the same value. Locally it defaults to the voice API key.
+      AI_AGENT_SERVICE_SECRET: ${AI_AGENT_SERVICE_SECRET:-${VOICE_API_KEY}}
       # Personal WhatsApp: crm-whatsapp on the private network (signed requests).
       PERSONAL_WHATSAPP_GATEWAY_URL: http://crm-whatsapp:10000
       PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP: 'true'
+      # Official WhatsApp sends (send-message) and template sync run here, not only in the
+      # worker. Empty unless set: infra/scripts/local-live-calls.sh fills them in live mode.
+      META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
+      META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
+      # Platform AI for review drafts and summaries when a dealership has no AI connection of
+      # its own. Empty unless set: live mode fills them from live-calls.env.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_ANALYSIS_MODEL: ${GROQ_ANALYSIS_MODEL:-}
     depends_on: { db: { condition: service_healthy } }
     ports: ['127.0.0.1:56081:8080']
     networks: [data, edge]
@@ -112,11 +124,14 @@ services:
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_API_URL: ${BREVO_API_URL:-}
       MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
+      DIGITALADD_BASE_URL: ${DIGITALADD_BASE_URL:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_ANALYSIS_MODEL: ${GROQ_ANALYSIS_MODEL:-openai/gpt-oss-120b}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
-      IVR_RECORDING_ALLOWED_HOSTS: ${IVR_RECORDING_ALLOWED_HOSTS:-}
-      PUBLIC_EDGE_FUNCTION_BASE_URL: http://127.0.0.1:56080/functions/v1
+      # Plus the voice bucket's own address: the voice server links recordings as <bucket>.t3.storage.dev.
+      IVR_RECORDING_ALLOWED_HOSTS: ${IVR_RECORDING_ALLOWED_HOSTS:-},${VOICE_BUCKET:-gdm-dev}.t3.storage.dev
+      # Live mode sets this to the tunnel, so webhook links shown to Meta and others are reachable.
+      PUBLIC_EDGE_FUNCTION_BASE_URL: ${PUBLIC_EDGE_FUNCTION_BASE_URL:-http://127.0.0.1:56080/functions/v1}
       <<: *tigris
       RUST_LOG: info,sqlx=warn
     depends_on:
@@ -186,12 +201,36 @@ services:
       S3_BUCKET: ${VOICE_BUCKET:?set in local.env (a dev bucket)}
       S3_ACCESS_KEY: ${TIGRIS_ACCESS_KEY_ID}
       S3_SECRET_KEY: ${TIGRIS_SECRET_ACCESS_KEY}
+      # Bucket-style links (<bucket>.t3.storage.dev) so crm-worker's recording allow-list can
+      # name this bucket alone; path-style is only for MinIO.
+      S3_FORCE_PATH_STYLE: 'false'
       # Phone line. Empty: real calls are off. `--profile fakes` points these at fake-plivo
       # (see local.env.example), so calls run end to end with no account or internet.
       PLIVO_API_BASE: ${PLIVO_API_BASE:-https://api.plivo.com}
       PLIVO_AUTH_ID: ${PLIVO_AUTH_ID:-}
       PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-}
       PLIVO_FROM_NUMBER: ${PLIVO_FROM_NUMBER:-}
+      # Live mode only (infra/scripts/local-live-calls.sh): speech, voice and the reply model,
+      # as in compose.prod.yml, and the numbers it may ring. Empty in fake mode, where the
+      # code defaults apply (+91 for the prefixes).
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LLM_BASE_URL: ${VOICE_LLM_BASE_URL:-}
+      LLM_MODEL: ${VOICE_LLM_MODEL:-}
+      CALL_ALLOWED_PREFIXES: ${VOICE_CALL_ALLOWED_PREFIXES:-}
+      # Daily fetch of Sarvam's speaker list from docs.sarvam.ai. Off locally: the
+      # bundled config/tts_voices.toml is used and nothing leaves the machine.
+      VOICE_SYNC: ${VOICE_SYNC:-false}
+      # Encrypts provider keys saved from the voice admin screens. Empty: keys come
+      # from env only.
+      SECRETS_KEY: ${VOICE_SECRETS_KEY:-}
+      # Call reports back to the CRM (summary, answers, recording), signed for crm-api.
+      CRM_EDGE_BASE_URL: http://crm-api:8080/functions/v1
+      CRM_SERVICE_SECRET: ${AI_AGENT_SERVICE_SECRET:-${VOICE_API_KEY}}
+      # Turn-taking tuned on real calls in the voice repo (agents-code .env):
+      # start the reply on a stable partial transcript, and a firmer speech detector.
+      EAGER_LLM: ${VOICE_EAGER_LLM:-true}
+      VAD_THRESHOLD: ${VOICE_VAD_THRESHOLD:-0.6}
+      VAD_THREADS: ${VOICE_VAD_THREADS:-4}
       RUST_LOG: info,sqlx=warn
     depends_on: { db: { condition: service_healthy } }
     networks: [data, edge]
@@ -306,6 +345,53 @@ services:
       resources:
         limits: { memory: 256m }
 
+  # Optional: logs and probes as in production. Start with --profile monitoring.
+  blackbox-exporter:
+    profiles: [monitoring]
+    image: quay.io/prometheus/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    logging: *logging
+    command: ['--config.file=/etc/blackbox/blackbox.yml']
+    volumes: ['./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro']
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 64m }
+
+  loki:
+    profiles: [monitoring]
+    image: grafana/loki:3.5.5
+    restart: unless-stopped
+    logging: *logging
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - ./monitoring/loki-rules:/etc/loki/rules:ro
+      - loki-data:/loki
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  alloy:
+    profiles: [monitoring]
+    image: grafana/alloy:v1.10.2
+    restart: unless-stopped
+    logging: *logging
+    command:
+      ['run', '--storage.path=/var/lib/alloy', '--disable-reporting', '/etc/alloy/config.alloy']
+    environment:
+      LOKI_URL: http://loki:3100/loki/api/v1/push
+      NODE_NAME: local
+    volumes:
+      - ./monitoring/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy
+    networks: [edge]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
 networks:
   # data: database and stores. The web container is never attached to it.
   data: { internal: false }
@@ -315,3 +401,5 @@ volumes:
   db-data:
   prom-data:
   grafana-data:
+  loki-data:
+  alloy-data:

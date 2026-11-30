@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, Duration, Utc};
 use platform::envelope::RequestId;
+use platform::outbound::ObservedSend;
 use platform::s3::Method;
 use serde_json::{Map, Value, json};
 use sqlx::Row;
@@ -97,7 +98,7 @@ async fn head_object(state: &FnState, bucket: &str, key: &str) -> Result<Head, S
         .head(url)
         .header("x-amz-checksum-mode", "ENABLED")
         .timeout(std::time::Duration::from_secs(20))
-        .send()
+        .send_observed("tigris")
         .await
         .map_err(|error| error.to_string())?;
     if !response.status().is_success() {

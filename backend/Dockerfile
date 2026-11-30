@@ -8,13 +8,18 @@ ARG RUST_VERSION=1.99
 # ---- build -------------------------------------------------------------------
 FROM rust:${RUST_VERSION}-bookworm AS builder
 ARG BIN
+# Parallel compile jobs; `default` = one per core (cargo reads this variable itself, and refuses an empty one). infra/scripts/build-images.sh sets it so a
+# build leaves the machine usable.
+ARG CARGO_BUILD_JOBS=default
 WORKDIR /src
 COPY . .
 RUN test -n "$BIN" || (echo "pass --build-arg BIN=<binary>" && exit 1)
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin "$BIN" \
+# sharing=locked: two image builds at once wait for each other on the crate cache instead
+# of unpacking the same crate together ("File exists").
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    cargo build --release --locked ${CARGO_BUILD_JOBS:+-j "$CARGO_BUILD_JOBS"} --bin "$BIN" \
  && cp "target/release/$BIN" /usr/local/bin/app
 
 # ---- runtime -----------------------------------------------------------------

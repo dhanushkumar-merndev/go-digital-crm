@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use sqlx::PgPool;
 
 /// Tables read directly by the web and mobile apps, plus the ones the acceptance scripts and
-/// e2e suites read (`bookings`, `stock_units`, `test_drives`, `test_drive_appointments`), and
+/// e2e suites read (`bookings`, `lead_requirements`, `stock_units`, `test_drives`,
+/// `test_drive_appointments`), and
 /// `integration_credentials` for service-key callers (only `service_role` holds a grant on it,
 /// so other roles are refused by Postgres). Row-level security applies to every read.
 /// Everything else is RPC only.
@@ -20,6 +21,7 @@ pub const READABLE_TABLES: &[&str] = &[
     "integration_branch_mappings",
     "integration_credentials",
     "lead_api_keys",
+    "lead_requirements",
     "leads",
     "notifications",
     "organization_onboarding_documents",

@@ -1,0 +1,106 @@
+name: Release images
+
+# Builds the production images and pushes them to GitHub's registry, tagged with the commit:
+#   ghcr.io/<owner>/gdm/{crm-api,crm-worker,crm-whatsapp,voice-server,db,web}:<git sha>
+# Deploy that commit with: infra/scripts/deploy.sh ... --tag <git sha>
+# (prod.env: IMAGE_REGISTRY=ghcr.io/<owner>/gdm, REGISTRY_USERNAME and a read:packages
+# REGISTRY_PASSWORD so the servers can pull.)
+#
+# The web image compiles its public settings in. Set them as repository variables
+# (Settings > Secrets and variables > Actions > Variables), never secrets with real keys:
+#   NEXT_PUBLIC_SUPABASE_URL       https://<crm domain>
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY  the anon JWT from prod.env (public by design)
+
+on:
+  push:
+    branches:
+      - vps-self-hosted
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: crm-api
+            context: backend
+            file: backend/Dockerfile
+            args: BIN=crm-api
+          - name: crm-worker
+            context: backend
+            file: backend/Dockerfile
+            args: BIN=crm-worker
+          - name: crm-whatsapp
+            context: backend
+            file: backend/Dockerfile
+            args: BIN=crm-whatsapp
+          - name: voice-server
+            context: backend
+            file: backend/Dockerfile.voice
+            args: ''
+          - name: db
+            context: infra/docker
+            file: infra/docker/db.Dockerfile
+            args: ''
+          - name: web
+            context: .
+            file: infra/docker/web.Dockerfile
+            args: web
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build and push
+        env:
+          NAME: ${{ matrix.name }}
+          CONTEXT: ${{ matrix.context }}
+          FILE: ${{ matrix.file }}
+          ARGS: ${{ matrix.args }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          PUBLIC_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/gdm"
+          image="$registry/$NAME"
+          build_args=()
+          if [ "$ARGS" = web ]; then
+            if [ -z "$PUBLIC_URL" ] || [ -z "$PUBLIC_ANON_KEY" ]; then
+              echo "::error::set repository variables NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY"
+              exit 1
+            fi
+            build_args+=(--build-arg "NEXT_PUBLIC_SUPABASE_URL=$PUBLIC_URL")
+            build_args+=(--build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUBLIC_ANON_KEY")
+          elif [ -n "$ARGS" ]; then
+            build_args+=(--build-arg "$ARGS")
+          fi
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx create --use --name gdm >/dev/null
+          docker buildx build \
+            --file "$FILE" \
+            "${build_args[@]}" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --cache-from "type=registry,ref=$image:buildcache" \
+            --cache-to "type=registry,ref=$image:buildcache,mode=max" \
+            --tag "$image:$SHA" \
+            --push \
+            "$CONTEXT"
+          echo "pushed $image:$SHA" >>"$GITHUB_STEP_SUMMARY"

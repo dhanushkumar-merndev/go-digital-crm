@@ -525,6 +525,128 @@ export async function verifyAutoContact(callId: string) {
   if (error) throw error;
 }
 
+// ------------------------------------------------------------ Campaigns
+
+export const campaignTemperatures = ['HOT', 'WARM', 'COLD'] as const;
+
+export const campaignFiltersSchema = z
+  .object({
+    branch_ids: z.array(z.uuid()).min(1).max(50).optional(),
+    lifecycle: z
+      .array(
+        z.enum([
+          'New',
+          'Contacted',
+          'Qualified',
+          'Appointment Scheduled',
+          'Transferred to Sales',
+          'Lost',
+        ]),
+      )
+      .min(1)
+      .max(6)
+      .optional(),
+    // DORMANT means "do not contact" and can never be picked.
+    temperatures: z.array(z.enum(campaignTemperatures)).min(1).max(3).optional(),
+    sources: z.array(z.string().min(1).max(80)).min(1).max(50).optional(),
+    created_from: z.iso.date().optional(),
+    created_to: z.iso.date().optional(),
+    uncontacted_only: z.boolean().optional(),
+  })
+  .strict();
+export type CampaignFilters = z.infer<typeof campaignFiltersSchema>;
+
+const campaignPreviewSchema = z.object({
+  matching: z.coerce.number().int(),
+  capped: z.boolean(),
+  hot: z.coerce.number().int(),
+  warm: z.coerce.number().int(),
+  cold: z.coerce.number().int(),
+  unrated: z.coerce.number().int(),
+});
+export type CampaignPreview = z.infer<typeof campaignPreviewSchema>;
+
+export const campaignStatusSchema = z.enum(['RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED']);
+
+const campaignSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  status: campaignStatusSchema,
+  paused_reason: nullableString,
+  filters: z.record(z.string(), z.unknown()),
+  max_parallel: z.coerce.number().int(),
+  max_attempts: z.coerce.number().int(),
+  total_leads: z.coerce.number().int(),
+  created_by_name: nullableString,
+  created_at: z.string(),
+  completed_at: nullableString,
+  queued: z.coerce.number().int(),
+  calling: z.coerce.number().int(),
+  done: z.coerce.number().int(),
+  skipped: z.coerce.number().int(),
+  answered: z.coerce.number().int(),
+  no_answer: z.coerce.number().int(),
+  failed: z.coerce.number().int(),
+});
+export type AutoCallCampaign = z.infer<typeof campaignSchema>;
+
+export const autoCallCampaignsKey = ['auto-call-campaigns'] as const;
+
+export async function fetchAutoCallCampaigns(signal?: AbortSignal) {
+  const request = createClient().rpc('get_auto_call_campaigns');
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return z.array(campaignSchema).parse(data);
+}
+
+export async function previewAutoCallCampaign(filters: CampaignFilters, signal?: AbortSignal) {
+  const request = createClient().rpc('preview_auto_call_campaign', {
+    target_filters: campaignFiltersSchema.parse(filters),
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return campaignPreviewSchema.parse(data);
+}
+
+export async function startAutoCallCampaign(input: {
+  name: string;
+  filters: CampaignFilters;
+  maxParallel: number;
+  maxAttempts: number;
+}) {
+  const { data, error } = await createClient().rpc('start_auto_call_campaign', {
+    target_name: input.name.trim(),
+    target_filters: campaignFiltersSchema.parse(input.filters),
+    target_max_parallel: input.maxParallel,
+    target_max_attempts: input.maxAttempts,
+  });
+  if (error) throw error;
+  return z.object({ id: z.uuid(), total_leads: z.coerce.number().int() }).parse(data);
+}
+
+export async function setAutoCallCampaignStatus(
+  campaignId: string,
+  action: 'PAUSE' | 'RESUME' | 'CANCEL',
+) {
+  const { error } = await createClient().rpc('set_auto_call_campaign_status', {
+    target_campaign_id: campaignId,
+    target_action: action,
+  });
+  if (error) throw error;
+}
+
+export async function fetchCampaignBranches(signal?: AbortSignal) {
+  const request = createClient()
+    .from('branches')
+    .select('id,name')
+    .eq('active', true)
+    .is('deleted_at', null)
+    .order('name');
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return z.array(z.object({ id: z.uuid(), name: z.string() })).parse(data ?? []);
+}
+
 const errorMessages: Record<string, string> = {
   AUTO_CALL_NOT_CONFIGURED: 'Your Client Admin has not switched Auto call on yet.',
   AUTO_IVR_FLOW_NOT_PUBLISHED: 'No published question flow is set for Auto call.',
@@ -547,6 +669,13 @@ const errorMessages: Record<string, string> = {
   AI_SCRIPT_QUESTION_INVALID: 'Every question needs text and a valid CRM field.',
   AI_SCRIPT_TEXT_TOO_LONG: 'The intro or closing is too long.',
   LEAD_CALL_LANGUAGE_INVALID: 'Choose one of the supported call languages.',
+  AUTO_CALL_MANAGE_PERMISSION_REQUIRED: 'Only a Client Admin can run campaigns.',
+  AUTO_CALL_CAMPAIGN_INVALID: 'Give the campaign a name, 1-10 calls at once and 1-3 tries.',
+  AUTO_CALL_CAMPAIGN_FILTER_INVALID: 'One of the filters is not valid.',
+  AUTO_CALL_CAMPAIGN_EMPTY:
+    'No lead matches. Leads already waiting in another campaign are not added twice.',
+  AUTO_CALL_CAMPAIGN_NOT_FOUND: 'This campaign no longer exists.',
+  AUTO_CALL_CAMPAIGN_STATUS_CONFLICT: 'The campaign changed meanwhile. Reload and try again.',
 };
 
 /** A safe, specific message for a known RPC error; generic otherwise. */
@@ -575,4 +704,5 @@ export const pausedReasonLabels: Record<string, string> = {
   VOICE_AI_NOT_CONNECTED: 'AI calling is not set up for this branch',
   VOICE_AI_NOT_CONFIGURED: 'The AI voice server is not set up',
   VOICE_AI_AUTH_FAILED: 'The AI voice server rejected the CRM',
+  PAUSED_BY_USER: 'Paused',
 };

@@ -28,12 +28,31 @@ pub use token::ApiKeys;
 /// see their own change even when a read copy lags.
 const READ_YOUR_WRITES: Duration = Duration::from_secs(5);
 
+/// The web server's per-request access check; limited on its own (see `gate_calls`).
+const ACCESS_CHECK_FUNCTION: &str = "get_workspace_bootstrap";
+
+fn is_access_check(function: Option<&str>) -> bool {
+    function == Some(ACCESS_CHECK_FUNCTION)
+}
+
 #[derive(Clone)]
 pub struct GatewayState {
     pub db: Db,
     pub catalog: Arc<Catalog>,
     pub keys: ApiKeys,
     recent_writers: Arc<Mutex<HashMap<String, Instant>>>,
+    /// Per signed-in user: 20 calls a second, bursts of 60 (a page load fires a dozen).
+    /// `GATEWAY_USER_RATE_PER_SECOND` / `GATEWAY_USER_BURST` change it; the stress stack
+    /// raises it because its load tester shares a few accounts across hundreds of users.
+    user_calls: Arc<platform::net::TokenBuckets>,
+    /// Per signed-in user, for the access check alone (`get_workspace_bootstrap`). The web
+    /// server runs it on every page load and every sidebar-link prefetch, with the user's
+    /// token, so a page with a long sidebar spends dozens in a second. Counted on its own,
+    /// prefetching cannot use up the allowance the page's data calls need. 100 a second,
+    /// bursts of 400 (`GATEWAY_GATE_RATE_PER_SECOND` / `GATEWAY_GATE_BURST`).
+    gate_calls: Arc<platform::net::TokenBuckets>,
+    /// Per address for calls without a user token.
+    anon_calls: Arc<platform::net::TokenBuckets>,
 }
 
 impl GatewayState {
@@ -43,7 +62,55 @@ impl GatewayState {
             catalog,
             keys,
             recent_writers: Arc::default(),
+            user_calls: Arc::new(platform::net::TokenBuckets::new(
+                env_rate("GATEWAY_USER_RATE_PER_SECOND", 20.0),
+                env_rate("GATEWAY_USER_BURST", 60.0),
+            )),
+            gate_calls: Arc::new(platform::net::TokenBuckets::new(
+                env_rate("GATEWAY_GATE_RATE_PER_SECOND", 100.0),
+                env_rate("GATEWAY_GATE_BURST", 400.0),
+            )),
+            anon_calls: Arc::new(platform::net::TokenBuckets::new(
+                env_rate("GATEWAY_ANON_RATE_PER_SECOND", 30.0),
+                env_rate("GATEWAY_ANON_BURST", 60.0),
+            )),
         }
+    }
+
+    /// Per-caller ceiling, checked before any database work. In memory per crm-api copy:
+    /// a shared counter would cost a write on every call. Our own services (service role)
+    /// and our own containers' addresses are not limited.
+    fn admit(
+        &self,
+        ctx: &RequestContext,
+        headers: &HeaderMap,
+        function: Option<&str>,
+    ) -> Result<(), GatewayError> {
+        let outcome = match ctx.role {
+            db::DbRole::ServiceRole => Ok(()),
+            db::DbRole::Authenticated => match Self::subject(ctx) {
+                Some(subject) if is_access_check(function) => self.gate_calls.take(&subject),
+                Some(subject) => self.user_calls.take(&subject),
+                None => Ok(()),
+            },
+            db::DbRole::Anon => {
+                let ip = platform::net::client_ip_from_headers(headers)
+                    .unwrap_or(platform::net::UNKNOWN_CLIENT);
+                if platform::net::rate_limit_exempt(ip) {
+                    Ok(())
+                } else {
+                    self.anon_calls.take(&ip.to_string())
+                }
+            }
+        };
+        outcome.map_err(|seconds| {
+            GatewayError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "PGRST429",
+                "Too many requests. Try again shortly.",
+            )
+            .with_retry_after(seconds)
+        })
     }
 
     fn subject(ctx: &RequestContext) -> Option<String> {
@@ -117,6 +184,7 @@ async fn call_inner(
     body: &Bytes,
 ) -> Result<Response, GatewayError> {
     let ctx = state.keys.resolve(headers)?;
+    state.admit(&ctx, headers, Some(name))?;
     let map = rpc::parse_body(body)?;
     let prepared = rpc::prepare(&state.catalog, name, &map).await?;
     let function = &prepared.function;
@@ -198,6 +266,7 @@ async fn read_inner(
         ));
     }
     let ctx = state.keys.resolve(headers)?;
+    state.admit(&ctx, headers, None)?;
     let snapshot = state.catalog.snapshot();
     let columns = snapshot
         .tables
@@ -283,4 +352,42 @@ async fn read_inner(
         response.headers_mut().insert(header::CONTENT_RANGE, value);
     }
     Ok(response)
+}
+
+/// A positive number from the environment, else `default`.
+fn env_rate(name: &str, default: f64) -> f64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(default)
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_access_check_uses_its_own_allowance() {
+        assert!(is_access_check(Some("get_workspace_bootstrap")));
+        assert!(!is_access_check(Some("get_lead_workspace_page_v2")));
+        assert!(!is_access_check(Some("get_workspace_bootstrap_v2")));
+        // Table reads pass no function name.
+        assert!(!is_access_check(None));
+    }
+
+    #[test]
+    fn spending_one_allowance_leaves_the_other_untouched() {
+        let data = platform::net::TokenBuckets::new(20.0, 60.0);
+        let gate = platform::net::TokenBuckets::new(100.0, 400.0);
+        // A page with a long sidebar: hundreds of access checks in a moment.
+        for _ in 0..400 {
+            assert!(gate.take("user-1").is_ok());
+        }
+        assert!(gate.take("user-1").is_err());
+        // The page's own data calls still go through.
+        for _ in 0..60 {
+            assert!(data.take("user-1").is_ok());
+        }
+    }
 }

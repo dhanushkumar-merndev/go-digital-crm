@@ -4,6 +4,20 @@
 # environment placeholders before parsing, so each entry becomes its own upstream.
 {
 	email {$ACME_EMAIL}
+	# Slow or stuck clients cannot hold connections open. No write timeout: realtime
+	# sockets and streamed responses stay open as long as they are in use.
+	# Request counts and latency per site, served on :9180 below for Prometheus.
+	metrics {
+		per_host
+	}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
 }
 
 {$CRM_DOMAIN} {
@@ -13,6 +27,12 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
+	}
+
+	# Sign-in bodies are a few hundred bytes; cap them so a flood of huge bodies is cheap.
+	@auth path /auth/v1/*
+	request_body @auth {
+		max_size 64KB
 	}
 
 	# Metrics stay on the private network (Prometheus scrapes them directly).
@@ -31,8 +51,9 @@
 		}
 	}
 
-	# Built-in voice server: the staff desk socket and the phone provider's callbacks only.
-	@voice path /voice/desk/ws /voice/plivo/*
+	# Built-in voice server: the staff desk socket, the phone provider's callbacks and signed
+	# recording links (each checked against the organisation's link lifetime) only.
+	@voice path /voice/desk/ws /voice/plivo/* /voice/share/recordings/*
 	handle @voice {
 		uri strip_prefix /voice
 		reverse_proxy voice-server:8080
@@ -48,4 +69,9 @@
 			fail_duration 30s
 		}
 	}
+}
+
+# Prometheus scrapes this over the container network; it is never published on the host.
+http://:9180 {
+	metrics /metrics
 }

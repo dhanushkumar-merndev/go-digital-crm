@@ -274,13 +274,23 @@ async fn health(State(app): State<App>) -> Response {
 }
 
 async fn metrics(State(app): State<App>) -> impl IntoResponse {
+    let counters = app.gateway.counters();
     format!(
         "# TYPE crm_whatsapp_sessions gauge\ncrm_whatsapp_sessions {}\n\
          # TYPE crm_whatsapp_rss_bytes gauge\ncrm_whatsapp_rss_bytes {}\n\
-         # TYPE crm_whatsapp_forwarded_total counter\ncrm_whatsapp_forwarded_total {}\n",
+         # TYPE crm_whatsapp_forwarded_total counter\ncrm_whatsapp_forwarded_total {}\n\
+         # TYPE crm_whatsapp_disconnects_total counter\n\
+         crm_whatsapp_disconnects_total{{reason=\"logged_out\"}} {}\n\
+         crm_whatsapp_disconnects_total{{reason=\"banned\"}} {}\n\
+         crm_whatsapp_disconnects_total{{reason=\"dropped\"}} {}\n\
+         # TYPE crm_whatsapp_send_failures_total counter\ncrm_whatsapp_send_failures_total {}\n",
         app.gateway.session_count(),
         whatsapp::crypto::rss_bytes(),
-        app.forwarded.load(Ordering::Relaxed)
+        app.forwarded.load(Ordering::Relaxed),
+        counters.logged_out,
+        counters.banned,
+        counters.dropped,
+        counters.send_failures,
     )
 }
 

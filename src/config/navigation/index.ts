@@ -124,6 +124,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Sales Teams', 'sales-teams', 'UsersRound'],
         ['Showroom Targets', 'showroom-targets', 'Goal'],
         ['Performance', 'performance', 'ChartNoAxesCombined'],
+        ...calling(['Calling Cost', 'calling-cost', 'Coins']),
       ]),
       ['Escalations', 'escalations', 'TriangleAlert'],
       ['Reports', 'reports', 'FileChartColumn'],
@@ -140,6 +141,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ...group('Analytics', 'ChartNoAxesCombined', [
         ['Sales Analytics', 'sales-performance', 'ChartNoAxesCombined'],
         ['Lead Source Performance', 'lead-source-performance', 'Waypoints'],
+        ...calling(['Calling Cost', 'calling-cost', 'Coins']),
       ]),
       ...group('Sales', 'BadgeIndianRupee', [
         ['Sales Leads', 'sales-leads', 'Users'],
@@ -187,6 +189,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ]),
       ...group('Governance', 'ScrollText', [
         ['Company & Compliance', 'company-compliance', 'Landmark'],
+        ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
         ['Audit Logs', 'audit-logs', 'ScrollText'],
       ]),
       ['Reports', 'reports', 'FileChartColumn'],
@@ -276,6 +279,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Security', 'security', 'LockKeyhole'],
         ['Audit Logs', 'audit-logs', 'ScrollText'],
         ['Data Retention & Deletion', 'data-retention', 'ArchiveX'],
+        ['Backups', 'backups', 'DatabaseBackup'],
       ]),
       ['Reports', 'reports', 'FileChartColumn'],
     ]),
@@ -308,6 +312,16 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ['Stock Ageing', 'stock-ageing', 'History'],
       ['Stock Movement', 'stock-transfer', 'ArrowLeftRight'],
       ['Accessories', 'accessories', 'Package'],
+    ]),
+  },
+  'accessories-executive': {
+    label: 'Accessories Executive',
+    shortLabel: 'Accessories',
+    scope: 'MG Road Branch',
+    group: 'Operations',
+    items: items([
+      ['Dashboard', 'dashboard', 'LayoutDashboard'],
+      ['Stock Check', 'stock-check', 'Search'],
     ]),
   },
   finance: {

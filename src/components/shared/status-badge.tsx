@@ -55,8 +55,11 @@ const statusVariants: Record<string, BadgeVariant> = {
   STALE: 'warning',
   RETURNED: 'warning',
   ONBOARDING: 'warning',
+  UNPAID: 'warning',
+  PARTIAL: 'warning',
   // Done
   COMPLETED: 'success',
+  PAID: 'success',
   APPROVED: 'success',
   ACCEPTED: 'success',
   RESOLVED: 'success',

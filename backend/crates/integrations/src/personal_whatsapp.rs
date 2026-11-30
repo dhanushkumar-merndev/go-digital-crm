@@ -6,6 +6,7 @@
 //! `PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP=true`, for a gateway reached over the private
 //! compose network rather than the internet. Without that flag only `https:` is used.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use reqwest::{Method, Url, redirect};
@@ -126,7 +127,10 @@ impl PersonalGateway {
             request = request.body(body);
         }
         let failed = || REQUEST_FAILED.to_owned();
-        let response = request.send().await.map_err(|_| failed())?;
+        let response = request
+            .send_observed("personal-whatsapp")
+            .await
+            .map_err(|_| failed())?;
         let status = response.status();
         // `redirect: 'error'` made fetch throw on any redirect.
         if status.is_redirection() {

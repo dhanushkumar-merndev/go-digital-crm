@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, WalletCards } from 'lucide-react';
+import { Coins, Pencil, Plus, WalletCards } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
@@ -44,6 +44,14 @@ import { toast } from '@/components/ui/toast';
 import type { PageSpec } from '@/lib/domain';
 import { inr, useVoice } from './use-voice';
 import { voiceErrorMessage, voiceSend } from './voice-api';
+import {
+  CallingPriceFields,
+  callingPriceFrom,
+  callingPriceValid,
+  saveCallingPrice,
+  type CallingPrice,
+} from './calling-price';
+import { ProvidersWorkspace } from './voice-providers';
 import type { AdminNumbers, BillingOverview, OrgFeatures, OrgSummary } from './voice-types';
 
 /**
@@ -51,7 +59,7 @@ import type { AdminNumbers, BillingOverview, OrgFeatures, OrgSummary } from './v
  * number pool and who each number belongs to, credits, and this month's margin. Every
  * active dealership is listed, registered with the voice server on first view.
  */
-const views = ['dealerships', 'numbers', 'billing'] as const;
+const views = ['dealerships', 'numbers', 'billing', 'providers'] as const;
 type View = (typeof views)[number];
 
 function useWrite(paths: string[]) {
@@ -84,6 +92,60 @@ const featureLabel: Record<keyof OrgFeatures, string> = {
   api: 'API',
 };
 
+/** The extra a dealership pays per minute on top of the real cost (blank = none). */
+function PricingDialog({ org, onClose }: { org: OrgSummary; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [price, setPrice] = useState<CallingPrice>(() =>
+    callingPriceFrom(org.billing.custom_rates),
+  );
+  const save = useMutation({
+    meta: { toast: false },
+    mutationFn: () => saveCallingPrice(org.id, price),
+    onSuccess: () => {
+      toast.add({ type: 'success', title: 'Calling price saved' });
+      for (const path of ['admin/orgs', 'admin/billing/overview'])
+        void queryClient.invalidateQueries({ queryKey: ['voice', path] });
+      onClose();
+    },
+    onError: () =>
+      toast.add({
+        type: 'error',
+        title: 'Not saved',
+        description: 'Check the amounts and try again.',
+      }),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>Calling price · {org.name}</DialogTitle>
+          <DialogDescription>
+            Applies to calls that start after saving. Earlier calls keep the price they were
+            charged.
+          </DialogDescription>
+        </DialogHeader>
+        <CallingPriceFields
+          value={price}
+          onChange={setPrice}
+          defaults={org.billing.rates}
+          idPrefix={`price-${org.id}`}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={save.isPending || !callingPriceValid(price)}
+            onClick={() => save.mutate()}
+          >
+            Save price
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Dealerships() {
   const orgs = useVoice<{ orgs: OrgSummary[] }>('admin/orgs');
   const write = useWrite(['admin/orgs', 'admin/billing/overview']);
@@ -93,6 +155,7 @@ function Dealerships() {
   const [maxCalls, setMaxCalls] = useState('10');
   const [active, setActive] = useState(true);
   const [crediting, setCrediting] = useState<OrgSummary | null>(null);
+  const [pricing, setPricing] = useState<OrgSummary | null>(null);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   if (orgs.isPending) return <Skeleton className="h-64" />;
@@ -109,7 +172,7 @@ function Dealerships() {
               <TableHead>Features</TableHead>
               <TableHead className="text-right">Calls (30 days)</TableHead>
               <TableHead className="text-right">Balance</TableHead>
-              <TableHead className="w-24" />
+              <TableHead className="w-32" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -143,6 +206,14 @@ function Dealerships() {
                   ) : null}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Calling price for ${org.name}`}
+                    onClick={() => setPricing(org)}
+                  >
+                    <Coins className="size-3.5" />
+                  </Button>
                   <Button
                     size="icon"
                     variant="ghost"
@@ -250,6 +321,10 @@ function Dealerships() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {pricing ? (
+        <PricingDialog key={pricing.id} org={pricing} onClose={() => setPricing(null)} />
+      ) : null}
 
       <Dialog open={Boolean(crediting)} onOpenChange={(open) => !open && setCrediting(null)}>
         <DialogContent>
@@ -503,6 +578,7 @@ const viewLabel: Record<View, string> = {
   dealerships: 'Dealerships',
   numbers: 'Numbers',
   billing: 'Billing',
+  providers: 'Providers',
 };
 
 export function PlatformCallingWorkspace({ spec }: { spec: PageSpec }) {
@@ -522,7 +598,7 @@ export function PlatformCallingWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={spec}
-        description="Which dealerships have calling, the number pool, credits and this month's margin."
+        description="Which dealerships have calling, the number pool, credits, this month's margin and the provider keys and prices."
       />
       <Tabs value={view} onValueChange={select}>
         <TabsList>
@@ -540,6 +616,9 @@ export function PlatformCallingWorkspace({ spec }: { spec: PageSpec }) {
         </TabsContent>
         <TabsContent value="billing" className="mt-4">
           {view === 'billing' ? <Billing /> : null}
+        </TabsContent>
+        <TabsContent value="providers" className="mt-4">
+          {view === 'providers' ? <ProvidersWorkspace /> : null}
         </TabsContent>
       </Tabs>
     </PageShell>

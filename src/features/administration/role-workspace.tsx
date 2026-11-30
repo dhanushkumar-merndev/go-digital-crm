@@ -1,5 +1,6 @@
 'use client';
 
+import { PermissionMatrix } from './permission-matrix';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -250,6 +251,14 @@ function RoleEditorDialog({
                 placeholder="Filter your permission ceiling"
               />
             </div>
+            {permissions.data && permissions.data.length > 0 && (
+              <PermissionMatrix
+                permissions={permissions.data}
+                selected={selectedDelegablePermissions}
+                limitReached={selectedDelegablePermissions.length >= 50}
+                onChange={setSelectedPermissions}
+              />
+            )}
             <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border p-3">
               {permissions.isPending && (
                 <p className="text-sm text-muted-foreground">Loading delegable permissions…</p>

@@ -23,7 +23,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { useSalesConsultantCache } from '@/features/sales-consultant/sales-consultant-cache';
@@ -1280,8 +1280,7 @@ export function WorkWorkspace({
         userId: workspaceSession!.userId,
         scopeKey: workspaceSession!.scopeKey,
         dataScope: workspaceSession!.dataScope,
-        canCreate:
-          kind === 'appointments' && hasWorkspacePermission(workspaceSession, `${resource}.create`),
+        canCreate: hasWorkspacePermission(workspaceSession, `${resource}.create`),
         canUpdate: hasWorkspacePermission(workspaceSession, `${resource}.update`),
         canComplete: hasWorkspacePermission(workspaceSession, `${resource}.complete`),
         canCancel: hasWorkspacePermission(workspaceSession, `${resource}.cancel`),
@@ -1293,13 +1292,23 @@ export function WorkWorkspace({
       }
     : undefined;
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState<WorkQuery>(() => parseWorkQuery(searchParams, kind));
   const [view, setView] = useState<'table' | 'calendar'>('table');
   const [summaryOpen, setSummaryOpen] = useState(true);
-  const [createOpen, setCreateOpen] = useState(
-    () => kind === 'appointments' && searchParams.get('action') === 'create',
-  );
+  const createRequested = searchParams.get('action') === 'create';
+  const [createOpen, setCreateOpen] = useState(false);
+  const createDialogOpen = createOpen || createRequested;
+  const clearCreateParam = useCallback(() => {
+    if (!createRequested) return;
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete('action');
+    const nextQueryString = nextParams.toString();
+    router.replace(nextQueryString ? `${pathname}?${nextQueryString}` : pathname, {
+      scroll: false,
+    });
+  }, [createRequested, pathname, router, searchParams]);
   const [editingRecord, setEditingRecord] = useState<WorkRecord | null>(null);
   const [actionState, setActionState] = useState<{
     action: 'complete' | 'cancel';
@@ -1535,12 +1544,18 @@ export function WorkWorkspace({
           />
         )}
       </div>
-      {kind === 'appointments' && permissions.canCreate && createOpen && (
+      {permissions.canCreate && createDialogOpen && (
         <WorkCreateDialog
-          kind="appointments"
+          kind={kind}
           open
-          onOpenChange={setCreateOpen}
-          onCreated={invalidate}
+          onOpenChange={(open) => {
+            setCreateOpen(open);
+            if (!open) clearCreateParam();
+          }}
+          onCreated={() => {
+            clearCreateParam();
+            invalidate();
+          }}
         />
       )}
       {editingRecord && (

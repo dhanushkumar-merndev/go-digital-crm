@@ -1,8 +1,10 @@
 'use client';
 
 import {
+  ArrowRight,
   Bell,
   Building2,
+  CalendarClock,
   CalendarDays,
   CarFront,
   CheckCheck,
@@ -25,7 +27,10 @@ import { roleHasNavigationSlug, roleNavigation } from '@/config/navigation';
 import type { RoleKey } from '@/config/navigation/types';
 import { useFixedCanvas } from '@/components/shared/viewport-scale';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { headerChipClass, headerChipShape } from './header-chip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,6 +67,7 @@ import {
 } from '@/features/notifications/notification-api';
 import { FollowupReminderManager } from '@/features/notifications/followup-reminder-manager';
 import { NotificationCenterSheet } from '@/features/notifications/notification-center-sheet';
+import { notificationVisual } from '@/features/notifications/notification-item-ui';
 import { notificationDetailHref } from '@/lib/navigation/record-links';
 
 function getInitials(value: string) {
@@ -132,13 +138,21 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
   const quickAddItems = (
     [
       { slug: 'my-leads', label: 'Add lead', icon: UserRoundPlus },
+      { slug: 'follow-ups', label: 'Add follow-up', icon: CalendarClock },
       { slug: 'test-drives', label: 'Book test drive', icon: CarFront },
       { slug: 'quotations', label: 'Create quotation', icon: FileText },
+      { slug: 'tasks', label: 'Add task', icon: ClipboardList },
     ] as const
-  ).filter((item) => roleHasNavigationSlug(role, item.slug));
-  const canNavigateTasks =
-    roleHasNavigationSlug(role, 'tasks') &&
-    (previewMode || hasWorkspacePermission(workspaceSession, 'task.view'));
+  ).filter(
+    (item) =>
+      roleHasNavigationSlug(role, item.slug) &&
+      (item.slug !== 'follow-ups' ||
+        previewMode ||
+        hasWorkspacePermission(workspaceSession, 'followup.create')) &&
+      (item.slug !== 'tasks' ||
+        previewMode ||
+        hasWorkspacePermission(workspaceSession, 'task.create')),
+  );
   const notifications = useQuery({
     queryKey: [
       ...headerNotificationsKey,
@@ -237,20 +251,24 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
           {salesWorkspace && (
             <>
               <span
-                className="hidden h-9 max-w-[220px] items-center gap-2 rounded-lg border bg-white px-3 text-[11px] font-medium text-heading-soft xl:flex"
+                className={cn(headerChipClass, 'hidden max-w-[220px] xl:flex')}
                 title={dealershipName}
               >
                 <Building2 className="size-3.5 shrink-0 text-blue-600" />
                 <span className="truncate">{dealershipName}</span>
               </span>
-              <span className="hidden h-9 items-center gap-2 rounded-lg border bg-white px-3 text-[11px] font-medium text-heading-soft xl:flex">
+              <span className={cn(headerChipClass, 'hidden xl:flex')}>
                 <CalendarDays className="size-3.5 text-blue-600" /> {currentDate}
               </span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     size="sm"
-                    className={quickAddItems.length ? 'hidden sm:inline-flex' : 'hidden'}
+                    className={cn(
+                      headerChipShape,
+                      'text-xs font-semibold',
+                      quickAddItems.length ? 'hidden sm:inline-flex' : 'hidden',
+                    )}
                   >
                     <Plus className="size-3.5" /> Quick add
                   </Button>
@@ -271,16 +289,6 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
               </DropdownMenu>
             </>
           )}
-          {canNavigateTasks ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="hidden xl:inline-flex"
-              onClick={() => router.push(`/${role}/tasks`)}
-            >
-              <ClipboardList className="size-4" /> Tasks
-            </Button>
-          ) : null}
           <DropdownMenu
             onOpenChange={(open) => {
               if (open) void notifications.refetch();
@@ -296,64 +304,90 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
                 )}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-0">
-              <div className="flex items-center justify-between border-b px-3 py-2.5">
-                <div>
-                  <p className="text-sm font-semibold text-heading">Notifications</p>
-                  <p className="text-xs text-muted-foreground">
-                    {unreadCount ? `${unreadCount} unread` : 'You are up to date'}
-                  </p>
+            <DropdownMenuContent
+              align="end"
+              className="w-[min(25rem,calc(100vw-2rem))] overflow-hidden p-0"
+            >
+              <div className="flex items-center justify-between gap-2 border-b bg-white px-4 py-3">
+                <p className="text-sm font-semibold text-heading">Notifications</p>
+                <div className="flex items-center gap-2">
+                  {notifications.isFetching && (
+                    <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
+                  )}
+                  {unreadCount > 0 ? (
+                    <Badge
+                      variant="outline"
+                      className="border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700"
+                    >
+                      {unreadCount} unread
+                    </Badge>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">Up to date</span>
+                  )}
                 </div>
-                {notifications.isFetching && (
-                  <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
-                )}
               </div>
-              <div className="max-h-[min(28rem,calc(100vh-10rem))] overflow-y-auto p-1.5">
+              <div className="max-h-[min(26rem,calc(100vh-11rem))] space-y-1 overflow-y-auto p-1.5">
                 {notifications.isError ? (
                   <p className="p-5 text-center text-sm text-muted-foreground">
                     Notifications could not be loaded. Try again in a moment.
                   </p>
                 ) : notifications.isPending ? (
                   <div className="space-y-2 p-2" aria-label="Loading notifications">
-                    <div className="h-14 animate-pulse rounded-md bg-slate-100" />
-                    <div className="h-14 animate-pulse rounded-md bg-slate-100" />
+                    <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+                    <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
                   </div>
                 ) : notifications.data?.length ? (
-                  notifications.data.map((notification) => (
-                    <DropdownMenuItem
-                      key={notification.id}
-                      className="relative block cursor-pointer whitespace-normal rounded-md px-3 py-3 focus:bg-blue-50"
-                      onSelect={(event) => {
-                        const href = notificationDetailHref(
-                          role,
-                          notification.resource_type,
-                          notification.resource_id,
-                        );
-                        if (href) router.push(href);
-                        else event.preventDefault();
-                        if (!notification.read_at) markRead.mutate(notification.id);
-                      }}
-                    >
-                      <div className="flex gap-3">
-                        <span
-                          className={`mt-1.5 size-2 shrink-0 rounded-full ${notification.read_at ? 'bg-slate-300' : 'bg-blue-500'}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-3">
-                            <p className="truncate text-sm font-semibold text-heading">
-                              {notification.title}
+                  notifications.data.map((notification) => {
+                    const { icon: Icon, chipClass } = notificationVisual(
+                      notification.event_type,
+                      notification.resource_type,
+                    );
+                    return (
+                      <DropdownMenuItem
+                        key={notification.id}
+                        className="relative block cursor-pointer whitespace-normal rounded-lg px-2.5 py-2.5 focus:bg-neutral-100"
+                        onSelect={(event) => {
+                          const href = notificationDetailHref(
+                            role,
+                            notification.resource_type,
+                            notification.resource_id,
+                          );
+                          if (href) router.push(href);
+                          else event.preventDefault();
+                          if (!notification.read_at) markRead.mutate(notification.id);
+                        }}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span
+                            className={cn(
+                              'mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg',
+                              chipClass,
+                            )}
+                          >
+                            <Icon className="size-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="truncate text-[13px] font-semibold text-heading">
+                                {notification.title}
+                              </p>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="text-[11px] tabular-nums text-muted-foreground">
+                                  {notificationTime(notification.created_at)}
+                                </span>
+                                {!notification.read_at ? (
+                                  <span className="size-2 rounded-full bg-blue-500" />
+                                ) : null}
+                              </div>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                              {notification.body}
                             </p>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                              {notificationTime(notification.created_at)}
-                            </span>
                           </div>
-                          <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
-                            {notification.body}
-                          </p>
                         </div>
-                      </div>
-                    </DropdownMenuItem>
-                  ))
+                      </DropdownMenuItem>
+                    );
+                  })
                 ) : (
                   <div className="flex flex-col items-center p-7 text-center">
                     <span className="grid size-10 place-items-center rounded-full bg-blue-50 text-blue-600">
@@ -366,16 +400,15 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
                   </div>
                 )}
               </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="justify-center py-2 text-xs font-semibold text-blue-700 focus:text-blue-800"
-                onSelect={(event) => {
-                  event.preventDefault();
-                  setNotificationCenterOpen(true);
-                }}
-              >
-                View notification center
-              </DropdownMenuItem>
+              <div className="border-t bg-slate-50/70 p-1.5">
+                <DropdownMenuItem
+                  className="cursor-pointer justify-center gap-1.5 rounded-md py-2 text-xs font-semibold text-blue-600 focus:bg-neutral-100 focus:text-blue-700"
+                  onSelect={() => setNotificationCenterOpen(true)}
+                >
+                  View notification center
+                  <ArrowRight className="size-3.5" />
+                </DropdownMenuItem>
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
           <div className="hidden h-8 w-px bg-border sm:block" />
@@ -492,6 +525,7 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
         <ProfileSettingsDialog
           open={profileSettingsOpen}
           onOpenChange={setProfileSettingsOpen}
+          phone={previewMode ? null : (workspaceSession?.phone ?? null)}
           profile={{
             fullName: profile.displayName,
             avatarObjectFileId: profile.avatarObjectFileId,

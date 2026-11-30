@@ -1,15 +1,28 @@
 'use client';
 
+import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { parseYearMonth, RangeCalendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
+
+const dayDisplayFormat = new Intl.DateTimeFormat('en-IN', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+function formatDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  return dayDisplayFormat.format(new Date(`${day}T12:00:00Z`));
+}
 
 /**
  * A compact "which day am I looking at" control for per-day activity views.
- * Wraps the browser's native date input (a real calendar picker on every
- * platform) instead of shipping a bespoke calendar-grid dependency, and adds
- * Prev/Today/Next affordances so stepping through days doesn't require
- * reopening the picker each time.
+ * Opens a theme-matched calendar popover and adds Prev/Today/Next affordances
+ * so stepping through days doesn't require reopening the picker each time.
  */
 export function DayPicker({
   value,
@@ -25,6 +38,15 @@ export function DayPicker({
   className?: string;
 }) {
   const today = max ?? istToday();
+  const [open, setOpen] = useState(false);
+  const [viewMonth, setViewMonth] = useState(
+    () =>
+      parseYearMonth(value || today) ?? {
+        year: new Date().getUTCFullYear(),
+        month: new Date().getUTCMonth(),
+      },
+  );
+
   const shift = (days: number) => {
     const base = value || today;
     const next = new Date(`${base}T00:00:00`);
@@ -32,6 +54,14 @@ export function DayPicker({
     const nextValue = toDateInputValue(next);
     if (nextValue > today) return;
     onChange(nextValue);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      const target = parseYearMonth(value || today);
+      if (target) setViewMonth(target);
+    }
+    setOpen(nextOpen);
   };
 
   return (
@@ -46,29 +76,59 @@ export function DayPicker({
       >
         <ChevronLeft className="size-4" />
       </Button>
-      <label className="relative flex h-9 min-w-0 flex-1 items-center rounded-lg border border-input bg-white px-2.5 text-xs font-semibold text-heading focus-within:ring-2 focus-within:ring-ring sm:w-44 sm:flex-none">
-        <CalendarDays className="mr-1.5 size-3.5 shrink-0 text-muted-foreground" />
-        <input
-          type="date"
-          value={value}
-          max={today}
-          onChange={(event) => onChange(event.target.value)}
-          className="w-full min-w-0 bg-transparent outline-none [color-scheme:light]"
-        />
-        {value && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              onChange('');
-            }}
-            className="ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Clear selected day"
+      <PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
+        <div className="relative flex h-9 min-w-0 flex-1 items-center rounded-lg border border-input bg-white text-xs font-semibold text-heading focus-within:ring-2 focus-within:ring-ring sm:w-44 sm:flex-none">
+          <PopoverPrimitive.Trigger asChild>
+            <button
+              type="button"
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2.5 text-left outline-none"
+              aria-label={value ? `Selected day ${formatDay(value)}` : 'Filter by day'}
+            >
+              <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
+              <span
+                className={cn(
+                  'truncate tabular-nums',
+                  value ? 'text-heading' : 'font-normal text-muted-foreground',
+                )}
+              >
+                {value ? formatDay(value) : 'All days'}
+              </span>
+            </button>
+          </PopoverPrimitive.Trigger>
+          {value ? (
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="mr-1.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-slate-100 hover:text-heading"
+              aria-label="Clear selected day"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
+            align="start"
+            sideOffset={6}
+            className="z-50 w-72 rounded-xl border bg-white p-0 shadow-lg outline-none"
           >
-            <X className="size-3.5" />
-          </button>
-        )}
-      </label>
+            <RangeCalendar
+              from={value}
+              to={value}
+              activeTarget="from"
+              today={today}
+              max={today}
+              viewMonth={viewMonth}
+              onViewMonthChange={setViewMonth}
+              onSelectDay={(iso) => {
+                onChange(iso);
+                setOpen(false);
+              }}
+              className="border-0"
+            />
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </PopoverPrimitive.Root>
       <Button
         type="button"
         variant="outline"

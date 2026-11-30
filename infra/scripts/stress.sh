@@ -94,7 +94,17 @@ mkdir -p "$out"
 
 # ---------------------------------------------------------------- 1. images
 echo "== building images"
-dc --profile load build crm-api crm-worker load fake-brevo fake-meta >"$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }
+# One image at a time with half the cores (capped by free memory), as build-images.sh does:
+# five full-speed Rust builds together freeze the machine the test runs on.
+jobs="${JOBS:-$(( $(nproc) / 2 ))}"
+by_memory=$(( $(awk '/MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo) / 3 ))
+[ -n "${JOBS:-}" ] || [ "$jobs" -le "$by_memory" ] || jobs="$by_memory"
+[ "$jobs" -ge 1 ] || jobs=1
+for svc in crm-api crm-worker load fake-brevo fake-meta; do
+  nice -n 19 docker compose -p "$project" -f "$compose_dir/compose.stress.yml" --env-file "$env_file" \
+    --profile load build --build-arg "CARGO_BUILD_JOBS=$jobs" "$svc" >>"$out/build.log" 2>&1 \
+    || { tail -30 "$out/build.log"; exit 1; }
+done
 
 # ---------------------------------------------------------------- 3. clean data
 dc --profile load down --remove-orphans >/dev/null 2>&1 || true
@@ -106,6 +116,19 @@ if docker volume inspect "$clean_volume" >/dev/null 2>&1; then
   docker run --rm -v "$clean_volume":/from:ro -v "$data_volume":/to pgvector/pgvector:0.8.7-pg17 \
     bash -c 'cp -a /from/. /to/'
   dc up -d --wait db
+  # The env file lives in /run/user and is gone after a reboot, while the snapshot keeps the
+  # passwords it was made with. Re-apply the current ones over the local socket so the
+  # services can always log in.
+  docker exec -i "$project-db-1" psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 \
+    -v crm_api_password="$(copy_value CRM_API_DB_PASSWORD "$env_file")" \
+    -v crm_worker_password="$(copy_value CRM_WORKER_DB_PASSWORD "$env_file")" \
+    -v crm_whatsapp_password="$(copy_value CRM_WHATSAPP_DB_PASSWORD "$env_file")" \
+    -v voice_password="$(copy_value VOICE_DB_PASSWORD "$env_file")" \
+    -v metrics_password="$(copy_value METRICS_DB_PASSWORD "$env_file")" \
+    <"$root/backend/db/platform/01_service_logins.sql" >/dev/null
+  printf '%s\n' "select format('alter role postgres password %L', :'pw') \gexec" \
+    | docker exec -i "$project-db-1" psql -X -q -U postgres -d postgres -v ON_ERROR_STOP=1 \
+      -v pw="$(copy_value POSTGRES_PASSWORD "$env_file")" >/dev/null
 else
   echo "== first run: loading schema and data snapshot (a few minutes)"
   docker volume rm -f "$data_volume" >/dev/null 2>&1 || true
@@ -118,6 +141,11 @@ else
     bash -c 'cp -a /from/. /to/'
   dc up -d --wait db
 fi
+# The snapshot holds the schema from when it was made. Apply every later migration, so a run
+# always measures the database code in this checkout.
+DB_CONTAINER="$project-db-1" "$root/infra/scripts/db-migrate.sh" >"$out/migrate.log" 2>&1 \
+  || { tail -30 "$out/migrate.log"; exit 1; }
+echo "   $(tail -n 1 "$out/migrate.log")"
 
 # ---------------------------------------------------------------- 4. safety
 echo "== safety checks"

@@ -10,9 +10,10 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         destructive: 'bg-destructive text-white hover:bg-destructive/90',
-        outline: 'border border-border bg-background hover:bg-muted',
+        outline: 'border border-border bg-background hover:bg-neutral-100',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-muted',
+        // A translucent neutral grey, so it stays grey on tinted rows (the pink overdue rows).
+        ghost: 'hover:bg-black/[0.06]',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {

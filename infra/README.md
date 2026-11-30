@@ -18,11 +18,12 @@ scaling: both providers bill servers by the month.
 | `compose/compose.local.yml` | The whole product on a laptop                                              |
 | `compose/compose.prod.yml`  | The servers. Profile `main` adds the database, voice, Caddy and monitoring |
 | `compose/Caddyfile.prod`    | HTTPS, routing and load balancing                                          |
-| `compose/monitoring/`       | Prometheus scrape config, alert rules, Alertmanager email template         |
+| `compose/monitoring/`       | Prometheus scrape config, alert rules, Alertmanager, blackbox, Loki, Alloy |
 | `compose/prod.env.example`  | Every setting the servers need. Copy to `prod.env`; never commit it        |
 | `docker/`                   | Images: `db` (Postgres 17 + pgvector + WAL-G), `web` (Next.js standalone)  |
 | `terraform/`                | Servers as code: Contabo main and app servers, Hostinger standby, DNS      |
 | `scripts/deploy.sh`         | Ships one release to every server                                          |
+| `scripts/build-images.sh`   | Builds the local images, one at a time, sized to the machine               |
 | `scripts/db-load.sh`        | Loads an empty database (schema, then optional data snapshot)              |
 | `scripts/db-migrate.sh`     | Applies later database changes once each (`app_private.schema_versions`)   |
 | `scripts/backup.sh`         | Daily full backup, weekly test restore (runs on the main server)           |
@@ -30,11 +31,17 @@ scaling: both providers bill servers by the month.
 
 ## First setup
 
-1. **Images.** CI builds and pushes, tagged with the commit:
-   `crm-api`, `crm-worker`, `crm-whatsapp`, `voice-server` (from `backend/`), `db` and `web`
-   (from `infra/docker/`). The web image needs the build arguments
-   `NEXT_PUBLIC_SUPABASE_URL=https://<domain>` and `NEXT_PUBLIC_SUPABASE_ANON_KEY=<ANON_KEY>`,
-   because Next.js puts public values into the build.
+1. **Images.** `.github/workflows/images.yml` builds and pushes them to
+   `ghcr.io/<owner>/gdm/<name>:<git sha>` on every push to `vps-self-hosted` (or run it by
+   hand): `crm-api`, `crm-worker`, `crm-whatsapp`, `voice-server` (from `backend/`), `db` and
+   `web` (from `infra/docker/`). Next.js puts public values into the build, so set the
+   repository variables `NEXT_PUBLIC_SUPABASE_URL=https://<domain>` and
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY=<ANON_KEY>` first. The voice image carries its speech and
+   knowledge-base models, pinned and checksum-checked in `backend/Dockerfile.voice`.
+   Servers only pull: set `IMAGE_REGISTRY=ghcr.io/<owner>/gdm`, `REGISTRY_USERNAME` and a
+   `read:packages` token as `REGISTRY_PASSWORD` in `prod.env`.
+   Locally, `scripts/build-images.sh` builds the `gdm/*:local` images one at a time with
+   half the cores, so the machine stays usable.
 2. **Settings.** `cp compose/prod.env.example compose/prod.env` and fill it. Keep
    `INTEGRATION_ENCRYPTION_KEY` the same as hosted, or saved connector secrets will not
    decrypt. Keep a copy of `BACKUP_ENCRYPTION_KEY` off the servers: backups cannot be read
@@ -111,13 +118,48 @@ Grafana listens on the main server's loopback only:
 ssh -L 3001:127.0.0.1:3001 deploy@<main_ip>    # then open http://127.0.0.1:3001
 ```
 
-Alerts go by email (Alertmanager, `ALERT_*` settings). Add an outside uptime check on
-`https://<domain>/health` so you also hear about it when the whole server is unreachable.
+Start at **CRM overview**: it shows whether every service is up, whether the public site
+answers, how many days the TLS certificate has left, the age of the last backup, and every
+alert firing now. Each board links to the others (top right, "CRM boards").
 
-The **CRM capacity** dashboard is the home page. It shows signed-in browser tabs (roughly
-the people online), requests per second, p50/p95/p99 reply times, errors, CPU and memory per
-container, and the database. `RepliesSlow` and `CpuBusy` fire when the server nears the
-user count the stress test measured for its size: time for the next size up.
+### What is monitored
+
+| Service | How Prometheus reads it | Board | Alerts |
+| --- | --- | --- | --- |
+| crm-api | `/metrics`: requests and latency per surface **and per function** (`crm_api_function_*`), in flight, realtime sockets, DB pool | crm-api, CRM capacity | ServerErrors, RepliesSlow, FunctionErrors, DatabasePoolExhausted |
+| crm-worker | `/metrics`: jobs by task and outcome, running; plus the queue in Postgres (`gdm_jobs_*`: ready, oldest wait, failed in the last hour) | Worker and jobs | WorkerNotRunning, JobQueueStuck, JobsFailing |
+| Outside providers (Brevo, Tigris, Meta Graph, WhatsApp Cloud, MSG91, AI providers, Groq, Sarvam, IndiaMART, Turnstile, voice server) | `crm_provider_calls_total{provider,outcome}` and latency, counted by crm-api and crm-worker (`platform::outbound`) | Providers | ProviderFailing |
+| voice-server | `/metrics`: live calls, calls by outcome, per-turn latency, Sarvam errors, LLM fallbacks, cost, panics | Voice AI | VoicePanics, VoiceCallsFailing, VoiceReplySlow, SarvamErrors |
+| crm-whatsapp | `/metrics`: connected numbers, disconnects by reason, send failures, memory | Personal WhatsApp | WhatsAppSessionsDropped, WhatsAppSendsFailing |
+| web | blackbox probe of `/api/health` | CRM overview | HealthCheckFailing |
+| Caddy | `:9180/metrics` (container network only) | — (in Prometheus) | via PublicSiteDown |
+| Public site and TLS | blackbox-exporter probes `https://<domain>/`, `/health`, `/auth/v1/health` | CRM overview | PublicSiteDown, CertExpiringSoon |
+| Postgres | postgres-exporter, plus `monitoring/pg-queries.yml` | Postgres | DatabaseDown, DatabaseConnectionsHigh, WalArchiveFailing, ReplicationSlotRetainingWal |
+| Backups | node-exporter textfile from `backup.sh` | CRM overview | BackupLate, BackupRestoreCheckFailed, RestoreRequested |
+| Servers | node-exporter (every server) | Servers and containers | ServiceDown, DiskFilling, DiskNearlyFull, MemoryLow, CpuBusy, CpuStealHigh |
+| Containers | cadvisor (every server) | Servers and containers | ContainerRestarting, ContainerNearMemoryLimit |
+| Logs | alloy on every server → Loki on main, 14 days | Logs | ServicePanicked, ErrorLogBurst (Loki ruler, `monitoring/loki-rules/`) |
+| Monitoring itself | Watchdog → Healthchecks.io; Prometheus scrapes Prometheus, Alertmanager, Loki | — | Watchdog, TargetsMissing |
+
+Boards are generated: edit `compose/grafana/dashboards/generate.py`, run it, commit the JSON.
+`crm-capacity.json` is hand-made and left alone.
+
+### Alerts
+
+Alerts go by email (Alertmanager, `ALERT_*` settings). Two things cannot be watched from
+the main server itself, because they take the watcher down with them. Set both up once:
+
+1. **Dead-man switch.** On [healthchecks.io](https://healthchecks.io) (free) add a check with
+   period 5 minutes and grace 10 minutes, and put its ping URL in `prod.env` as
+   `HEALTHCHECKS_PING_URL`. The always-firing `Watchdog` alert pings it every 5 minutes;
+   when the server, Prometheus or Alertmanager stops, the pings stop and Healthchecks emails
+   you. Until it is set, `deploy.sh` warns on every deploy.
+2. **Outside uptime check.** On UptimeRobot or Better Stack (free) add an HTTPS monitor for
+   `https://<domain>/health`, every 5 minutes, alerting your email. This catches a network
+   or DNS fault the server cannot see.
+
+`RepliesSlow` and `CpuBusy` fire when the server nears the user count the stress test
+measured for its size: time for the next size up.
 
 ## Stress test: how many users a size holds
 

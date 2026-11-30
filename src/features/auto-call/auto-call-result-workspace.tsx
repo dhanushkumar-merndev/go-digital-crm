@@ -124,7 +124,16 @@ function AiConversationCard({ data }: { data: AutoCallResult }) {
   );
 }
 
-function Suggestions({ callId, data }: { callId: string; data: AutoCallResult }) {
+/** The fields an auto call picked up, each applied only when the user switches it on. */
+export function AutoCallSuggestions({
+  callId,
+  data,
+  onApplied,
+}: {
+  callId: string;
+  data: AutoCallResult;
+  onApplied?: () => void;
+}) {
   const queryClient = useQueryClient();
   const applicable = Object.keys(data.suggestions).filter(
     (field) => field !== 'callback_requested' && !(field in data.applied),
@@ -136,6 +145,7 @@ function Suggestions({ callId, data }: { callId: string; data: AutoCallResult })
       applyAutoCallSuggestions({ callId, fields: selected, requestId: crypto.randomUUID() }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: autoCallResultKey(callId) });
+      onApplied?.();
       toast.add({ type: 'success', title: 'Lead updated from the call' });
     },
     onError: (error) =>
@@ -412,7 +422,11 @@ export function AutoCallResultWorkspace({ callId, role }: { callId: string; role
         </CardHeader>
         <CardContent>
           {data.call.finalized ? (
-            <Suggestions key={Object.keys(data.applied).join(',')} callId={callId} data={data} />
+            <AutoCallSuggestions
+              key={Object.keys(data.applied).join(',')}
+              callId={callId}
+              data={data}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">Suggestions appear when the call ends.</p>
           )}

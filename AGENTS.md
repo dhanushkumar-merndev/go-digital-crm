@@ -1822,9 +1822,13 @@ lists above. The groups live in `src/config/navigation/index.ts`
 (`group(title, icon, [...])`). `roleNavigation[role].items` stays a flat list, so
 `roleHasNavigationSlug` and the dashboard quick actions are unaffected.
 Telecaller and Sales Consultant are not grouped. Every role's links render
-exactly like the Telecaller and Sales Consultant sidebar; a group is only a small
-section label above its links, never a collapsed folder (product decision
-2026-10-21).
+exactly like the Telecaller and Sales Consultant sidebar. A group is an
+accordion section (product decision 2026-11-26, replacing the plain labels of
+2026-10-21): its header shows the group icon, title and a chevron; the section
+holding the current page starts open and reopens when you navigate into it,
+other sections start closed, several can be open at once, and the user's
+open/closed choices are remembered per browser (`useUiStore.navigationGroups`).
+A closed section that holds the current page shows a dot.
 
 - **Team Manager:** Leads (Team Leads, Duplicate Approvals, Lead Assignment, Lost
   Leads) · Activity (Follow-ups, Team Calls, Team Activity, Appointments, Test

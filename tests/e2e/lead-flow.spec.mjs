@@ -919,7 +919,7 @@ async function transitionBooking(page, targetStatus) {
     );
   }
   await expect(transition).toBeHidden({ timeout: 25_000 });
-  await expect(row.getByText(targetStatus.replaceAll('_', ' '), { exact: true })).toBeVisible({
+  await expect(row.getByText(statusText(targetStatus))).toBeVisible({
     timeout: 25_000,
   });
 }
@@ -978,7 +978,7 @@ async function transitionStockLifecycle(page, targetStatus) {
     );
   }
   await expect(
-    stock.locator('div.inline-flex').filter({ hasText: targetLabelText }).first(),
+    stock.locator('.inline-flex').filter({ hasText: targetLabelText }).first(),
   ).toContainText(targetLabelText, { timeout: 25_000 });
 }
 
@@ -1991,7 +1991,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(salesFlowLeadName)}`,
     );
     bookingRow = matchingRows(page, salesFlowLeadName).first();
-    await expect(bookingRow.getByText('AWAITING ALLOCATION', { exact: true })).toBeVisible({
+    await expect(bookingRow.getByText(statusText('AWAITING_ALLOCATION'))).toBeVisible({
       timeout: 25_000,
     });
     await bookingRow.getByRole('button', { name: 'Booking actions' }).click();

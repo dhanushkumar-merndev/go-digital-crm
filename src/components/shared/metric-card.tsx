@@ -47,9 +47,8 @@ export function MetricCard({
     <Card
       data-kpi
       className={cn(
-        'h-full min-w-0 border-slate-200/90 shadow-none',
-        href &&
-          'transition-all group-hover:-translate-y-0.5 group-hover:border-blue-200 group-hover:shadow-sm',
+        'h-full min-w-0 border-slate-200/90 shadow-none transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm',
+        href && 'group-hover:-translate-y-0.5 group-hover:border-blue-200 group-hover:shadow-sm',
         className,
       )}
     >

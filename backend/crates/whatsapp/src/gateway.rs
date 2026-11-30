@@ -11,7 +11,7 @@
 //! reopened from the database rather than buffering without limit.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -179,6 +179,20 @@ pub struct Gateway {
     starting: Mutex<HashMap<Uuid, Pending>>,
     seen: Mutex<HashMap<Uuid, i64>>,
     closing: AtomicBool,
+    /// For `/metrics`: sessions WhatsApp ended (logged out or replaced, banned, dropped
+    /// connections) and messages whose send did not succeed.
+    logged_out: AtomicU64,
+    banned: AtomicU64,
+    dropped: AtomicU64,
+    send_failures: AtomicU64,
+}
+
+/// Counters behind the `crm_whatsapp_*_total` metrics.
+pub struct GatewayCounters {
+    pub logged_out: u64,
+    pub banned: u64,
+    pub dropped: u64,
+    pub send_failures: u64,
 }
 
 impl Gateway {
@@ -191,7 +205,20 @@ impl Gateway {
             starting: Mutex::new(HashMap::new()),
             seen: Mutex::new(HashMap::new()),
             closing: AtomicBool::new(false),
+            logged_out: AtomicU64::new(0),
+            banned: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            send_failures: AtomicU64::new(0),
         })
+    }
+
+    pub fn counters(&self) -> GatewayCounters {
+        GatewayCounters {
+            logged_out: self.logged_out.load(Ordering::Relaxed),
+            banned: self.banned.load(Ordering::Relaxed),
+            dropped: self.dropped.load(Ordering::Relaxed),
+            send_failures: self.send_failures.load(Ordering::Relaxed),
+        }
     }
 
     pub fn db(&self) -> &GatewayDb {
@@ -537,15 +564,18 @@ impl Gateway {
                 session.failures.store(0, Ordering::Release);
             }
             Event::LoggedOut(_) | Event::StreamReplaced(_) => {
+                self.logged_out.fetch_add(1, Ordering::Relaxed);
                 self.op(session, "logged_out", json!({})).await?;
                 self.stop(session, false, "release").await;
             }
             Event::TemporaryBan(_) => {
+                self.banned.fetch_add(1, Ordering::Relaxed);
                 self.op(session, "error", json!({})).await?;
                 self.stop(session, false, "release").await;
             }
             Event::Disconnected(d) if d.reason.is_clean_shutdown() => {}
             Event::Disconnected(_) | Event::ConnectFailure(_) => {
+                self.dropped.fetch_add(1, Ordering::Relaxed);
                 if session.failures.fetch_add(1, Ordering::AcqRel) + 1 > MAX_FAILURES {
                     self.op(session, "error", json!({})).await?;
                     self.stop(session, false, "release").await;
@@ -706,7 +736,12 @@ impl Gateway {
                 SendOptions::default().with_message_id(provider_id),
             )
             .await;
-        let status = if sent.is_ok() { "SENT" } else { "UNKNOWN" };
+        let status = if sent.is_ok() {
+            "SENT"
+        } else {
+            self.send_failures.fetch_add(1, Ordering::Relaxed);
+            "UNKNOWN"
+        };
         self.db
             .send_result(identity.connection_id, message_id, status)
             .await?;

@@ -82,10 +82,6 @@
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
-.overflow-auto,
-.overflow-y-auto {
-  scrollbar-gutter: stable;
-}
 body {
   background: var(--background);
   color: var(--foreground);
@@ -224,6 +220,20 @@ html[data-auth-direction='back'] {
 }
 
 /* Focused Record Highlight (when navigating from Dashboard or cross-record links) */
+/* Public review form: the line that fills before a 4 or 5 star rating moves on. */
+@keyframes review-advance-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.review-advance-line {
+  animation: review-advance-line linear forwards;
+}
+
 @keyframes focused-row-pulse {
   0%,
   100% {

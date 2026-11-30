@@ -45,7 +45,15 @@ Do these in order. Nothing rings a customer until step 4.
 `compose.prod.yml` passes them on: the voice server gets its public address
 (`https://<domain>/voice`) and the CRM's address, and crm-api gets `VOICE_BACKEND_URL` and
 `VOICE_BACKEND_API_KEY` for the dialer. On app servers they point at the main server's private
-address. Add the Tigris host to `IVR_RECORDING_ALLOWED_HOSTS` so recording copies are accepted.
+address. Add `<VOICE_BUCKET>.t3.storage.dev` to `IVR_RECORDING_ALLOWED_HOSTS` so recording copies are accepted.
+`AI_AGENT_SERVICE_SECRET` goes to both crm-api and the voice server: the voice server signs its
+call reports with it and crm-api checks them, so a mismatch drops every AI call's result.
+
+AI auto calls are placed by the platform organisation (the CRM uses the platform API key), so
+they ring from `PLIVO_FROM_NUMBER`. Keep that number for the platform: once the Super Admin gives
+it to a dealership under Calling → Numbers, the platform has no caller ID left and every AI call
+fails with `VOICE_AI_REJECTED` (crm-api logs "this organisation has no phone number yet"). Buy a
+separate number for each dealership's incoming calls and staff calling.
 
 ### 2. Deploy
 

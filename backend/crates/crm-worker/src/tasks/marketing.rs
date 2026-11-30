@@ -6,10 +6,11 @@
 //! them. A send failure is written back through the queue's own retry RPC, which decides
 //! from the attempt count whether to try again; nothing here retries on its own.
 
+use platform::outbound::ObservedSend;
 use std::sync::Arc;
 
 use chrono::{Timelike, Utc};
-use integrations::{brevo, msg91, whatsapp_cloud};
+use integrations::{brevo, digitaladd, msg91, whatsapp_cloud};
 use jobs::JobCtx;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -228,28 +229,69 @@ async fn drip_email(ctx: &JobCtx, deps: &Deps, message: &Outgoing) -> Result<Str
     send_brevo(ctx, deps, "DRIP", &api_key, message, "customer-drip").await
 }
 
+/// The connected SMS provider sends it: MSG91 fills its own template from the template id,
+/// DigitalAdd is sent the panel's registered text with the variables filled in.
 async fn drip_sms(ctx: &JobCtx, deps: &Deps, message: &Outgoing) -> Result<String, Failure> {
     let account = message
         .connected_account_id
         .ok_or_else(|| "DRIP_SMS_NOT_CONNECTED".to_owned())?;
-    let credential: msg91::Msg91Credential = deps
-        .credential(
-            ctx,
-            account,
-            message.organization_id,
-            "DRIP_SMS_CREDENTIAL_NOT_FOUND",
-        )
-        .await?;
-    msg91::send_template_sms(
-        &ctx.http,
-        &deps.msg91_flow_url,
-        &credential,
-        message.template_provider_id.as_deref().unwrap_or(""),
-        message.recipient.as_deref().unwrap_or(""),
-        &message.variables,
+    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+    let provider_key: Option<String> = sqlx::query_scalar(
+        "select provider_key from public.connected_accounts \
+         where id = $1 and organization_id = $2 and status = 'CONNECTED' and deleted_at is null",
     )
+    .bind(account)
+    .bind(message.organization_id)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(|error| error.code)
+    .map_err(|_| "DRIP_SMS_NOT_CONNECTED".to_owned())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    let template_id = message.template_provider_id.as_deref().unwrap_or("");
+    let recipient = message.recipient.as_deref().unwrap_or("");
+    match provider_key.as_deref() {
+        Some(digitaladd::PROVIDER_KEY) => {
+            let credential: digitaladd::DigitalAddCredential = deps
+                .credential(
+                    ctx,
+                    account,
+                    message.organization_id,
+                    "DRIP_SMS_CREDENTIAL_NOT_FOUND",
+                )
+                .await?;
+            digitaladd::send_template_sms(
+                &ctx.http,
+                &deps.digitaladd_base_url,
+                &credential,
+                &account.to_string(),
+                template_id,
+                recipient,
+                &message.variables,
+            )
+            .await
+            .map_err(|error| error.code)
+        }
+        Some("msg91") => {
+            let credential: msg91::Msg91Credential = deps
+                .credential(
+                    ctx,
+                    account,
+                    message.organization_id,
+                    "DRIP_SMS_CREDENTIAL_NOT_FOUND",
+                )
+                .await?;
+            msg91::send_template_sms(
+                &ctx.http,
+                &deps.msg91_flow_url,
+                &credential,
+                template_id,
+                recipient,
+                &message.variables,
+            )
+            .await
+            .map_err(|error| error.code)
+        }
+        _ => Err("DRIP_SMS_NOT_CONNECTED".into()),
+    }
 }
 
 /// `deliver` in drip-dispatch.ts.
@@ -377,6 +419,9 @@ const REVIEW_PERMANENT: &[&str] = &[
     "REVIEW_SMS_AUTH_FAILED",
     "REVIEW_SMS_IP_NOT_ALLOWED",
     "REVIEW_SMS_REJECTED",
+    "REVIEW_SMS_SENDER_INVALID",
+    "REVIEW_SMS_ENTITY_INVALID",
+    "REVIEW_SMS_ACCOUNT_INACTIVE",
     "REVIEW_EMAIL_NOT_CONNECTED",
     "REVIEW_EMAIL_CREDENTIAL_NOT_FOUND",
     "REVIEW_EMAIL_CREDENTIAL_INVALID",
@@ -672,7 +717,7 @@ async fn graph_post(ctx: &JobCtx, url: String, body: Value) -> Result<(u16, Valu
         .post(url)
         .json(&body)
         .timeout(std::time::Duration::from_secs(60))
-        .send()
+        .send_observed("meta-graph")
         .await
         .map_err(|_| "network error".to_owned())?;
     let status = response.status().as_u16();
@@ -687,10 +732,146 @@ fn rate_limited_or_rejected(status: u16) -> Failure {
     }
 }
 
+/// The post's first media file as the adapters need it: a 15-minute signed GET plus
+/// what `object_files` records about it.
+async fn social_media(
+    ctx: &JobCtx,
+    deps: &Deps,
+    post: &SocialRow,
+) -> Result<Option<integrations::social::Media>, Failure> {
+    let Some(id) = post
+        .media_object_file_ids
+        .as_deref()
+        .and_then(<[Uuid]>::first)
+        .copied()
+    else {
+        return Ok(None);
+    };
+    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+    let file: Option<(String, String, String, Option<i64>)> = sqlx::query_as(
+        "select bucket, object_key, mime_type, size_bytes from public.object_files \
+         where id = $1 and organization_id = $2 and deleted_at is null",
+    )
+    .bind(id)
+    .bind(post.organization_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| error.to_string())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    let (bucket, key, mime, size) = file.ok_or_else(|| "SOCIAL_MEDIA_NOT_FOUND".to_owned())?;
+    Ok(Some(integrations::social::Media {
+        url: deps
+            .storage()?
+            .presign(platform::s3::Method::Get, Some(&bucket), &key, 900, &[]),
+        mime,
+        size: size.and_then(|size| u64::try_from(size).ok()),
+    }))
+}
+
+/// LinkedIn, YouTube and X tokens expire within hours or weeks. The credential is refreshed
+/// when close to expiry and the new one stored before the post goes out.
+async fn fresh_credential(
+    ctx: &JobCtx,
+    deps: &Deps,
+    provider: integrations::oauth::Provider,
+    account: Uuid,
+    organization_id: Uuid,
+) -> Result<integrations::oauth::Credential, Failure> {
+    let current: integrations::oauth::Credential = deps
+        .credential(ctx, account, organization_id, "SOCIAL_CREDENTIAL_NOT_FOUND")
+        .await?;
+    let (credential, refreshed) = integrations::oauth::OAuthClient::new(&ctx.http)
+        .refresh_credential(provider, current)
+        .await?;
+    if refreshed {
+        let cipher = deps
+            .cipher
+            .as_ref()
+            .ok_or_else(|| "INTEGRATION_ENCRYPTION_KEY_MISSING".to_owned())?;
+        let payload = cipher
+            .encrypt_json_bytes(&credential)
+            .map_err(|_| "INTEGRATION_CREDENTIAL_ENCRYPT_FAILED".to_owned())?;
+        let expires_at = credential
+            .get("expires_at")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+        sqlx::query(
+            "update public.integration_credentials \
+             set encrypted_payload = $1, expires_at = $2::timestamptz, updated_at = now() \
+             where connected_account_id = $3 and organization_id = $4",
+        )
+        .bind(payload)
+        .bind(expires_at)
+        .bind(account)
+        .bind(organization_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| error.to_string())?;
+        tx.commit().await.map_err(|error| error.to_string())?;
+    }
+    Ok(credential)
+}
+
+/// LinkedIn, YouTube and X, through `integrations::social`.
+async fn publish_social(
+    ctx: &JobCtx,
+    deps: &Deps,
+    post: &SocialRow,
+    account: Uuid,
+) -> Result<String, Failure> {
+    use integrations::oauth::Provider;
+    use integrations::social;
+    let provider = match post.platform.as_str() {
+        "LINKEDIN" => Provider::LinkedIn,
+        "YOUTUBE" => Provider::YouTube,
+        _ => Provider::X,
+    };
+    let credential = fresh_credential(ctx, deps, provider, account, post.organization_id).await?;
+    let token = credential
+        .get("access_token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| "SOCIAL_RECONNECT_REQUIRED".to_owned())?;
+    let media = social_media(ctx, deps, post).await?;
+    let endpoints = &deps.social;
+    match provider {
+        Provider::LinkedIn => {
+            let author = credential
+                .get("external_account_id")
+                .and_then(Value::as_str)
+                .filter(|urn| urn.starts_with("urn:li:organization:"))
+                .ok_or_else(|| "LINKEDIN_PAGE_NOT_CONFIGURED".to_owned())?;
+            let version = deps
+                .linkedin_api_version
+                .as_deref()
+                .ok_or_else(|| "LINKEDIN_NOT_CONFIGURED".to_owned())?;
+            social::linkedin_post(
+                &ctx.http,
+                endpoints,
+                version,
+                token,
+                author,
+                &post.content,
+                media.as_ref(),
+            )
+            .await
+        }
+        Provider::YouTube => {
+            let video = media.ok_or_else(|| "SOCIAL_VIDEO_REQUIRED".to_owned())?;
+            social::youtube_upload(&ctx.http, endpoints, token, &post.content, &video).await
+        }
+        _ => social::x_post(&ctx.http, endpoints, token, &post.content, media.as_ref()).await,
+    }
+}
+
 async fn publish(ctx: &JobCtx, deps: &Deps, post: &SocialRow) -> Result<String, Failure> {
     let account = post
         .connected_account_id
         .ok_or_else(|| "SOCIAL_CONNECTION_NOT_AVAILABLE".to_owned())?;
+    if matches!(post.platform.as_str(), "LINKEDIN" | "YOUTUBE" | "X") {
+        return publish_social(ctx, deps, post, account).await;
+    }
     let credential: MetaCredential = deps
         .credential(
             ctx,
@@ -778,8 +959,21 @@ pub async fn social(ctx: &JobCtx, deps: &Deps) -> StepResult {
         )
         .await?,
     )?;
+    let (published, retried) = publish_claimed(ctx, deps, &claimed).await?;
+    Ok(
+        json!({ "released": count(released), "claimed": claimed.len(), "published": published, "retried": retried }),
+    )
+}
+
+/// Publishes leased posts: each one is completed with the provider's post ID or put back
+/// for a retry with a safe error code. Returns (published, retried).
+async fn publish_claimed(
+    ctx: &JobCtx,
+    deps: &Deps,
+    claimed: &[SocialRow],
+) -> Result<(usize, usize), Failure> {
     let (mut published, mut retried) = (0, 0);
-    for post in &claimed {
+    for post in claimed {
         let outcome = match publish(ctx, deps, post).await {
             Ok(provider_id) => rpc(
                 ctx,
@@ -811,9 +1005,7 @@ pub async fn social(ctx: &JobCtx, deps: &Deps) -> StepResult {
             }
         }
     }
-    Ok(
-        json!({ "released": count(released), "claimed": claimed.len(), "published": published, "retried": retried }),
-    )
+    Ok((published, retried))
 }
 
 // ---------------------------------------------------------------------------------
@@ -939,5 +1131,485 @@ mod tests {
             ])
         );
         assert_eq!(body_parameters(&Map::new()), json!([]));
+    }
+
+    const TEST_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+
+    /// The worker context on the test database, and the demo client admin (who may manage
+    /// integrations). None when WORKER_TEST_DATABASE_URL is unset.
+    async fn test_ctx() -> Option<(JobCtx, Uuid, Uuid)> {
+        let Some(url) = platform::config::optional("WORKER_TEST_DATABASE_URL") else {
+            eprintln!("WORKER_TEST_DATABASE_URL not set; skipping");
+            return None;
+        };
+        let db = db::Db::connect(
+            &url,
+            None,
+            &db::PoolSettings {
+                max_connections: 4,
+                acquire_timeout: std::time::Duration::from_secs(10),
+            },
+        )
+        .await
+        .expect("connect");
+        let ctx = JobCtx {
+            catalog: Arc::new(
+                gateway::Catalog::load(db.primary.clone())
+                    .await
+                    .expect("catalog"),
+            ),
+            db: db.clone(),
+            http: integrations::http_client().expect("http"),
+            api_url: "http://127.0.0.1:9".into(),
+            service_key: "unused".into(),
+        };
+        let (organization_id, user_id): (Uuid, Uuid) = sqlx::query_as(
+            "select p.organization_id, p.id from public.profiles p \
+             join public.organizations o on o.id = p.organization_id \
+             where o.slug = 'go-digital-demo-test' and p.email like 'client-admin@%' limit 1",
+        )
+        .fetch_one(&db.primary)
+        .await
+        .expect("demo organization");
+        Some((ctx, organization_id, user_id))
+    }
+
+    fn test_deps(base: &str) -> Deps {
+        Deps {
+            cipher: Some(platform::crypto::SecretCipher::from_base64url(TEST_KEY).expect("key")),
+            storage: None,
+            graph_version: Some("v99.0".into()),
+            graph_base_url: base.into(),
+            template_language: None,
+            brevo_api_key: None,
+            brevo_base_url: format!("{base}/v3"),
+            msg91_flow_url: format!("{base}/msg91/flow"),
+            digitaladd_base_url: base.into(),
+            social: integrations::social::Endpoints {
+                linkedin_api: base.into(),
+                x_api: base.into(),
+                youtube_upload: base.into(),
+            },
+            linkedin_api_version: Some("202611".into()),
+        }
+    }
+
+    /// A connected account with a credential encrypted under the test key, written as the
+    /// worker's service role (connected accounts are guarded for everyone else).
+    async fn add_account(
+        tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+        organization_id: Uuid,
+        user_id: Uuid,
+        provider: &str,
+        credential: &Value,
+    ) -> Uuid {
+        let payload = platform::crypto::SecretCipher::from_base64url(TEST_KEY)
+            .expect("key")
+            .encrypt_json_bytes(credential)
+            .expect("encrypt");
+        let id: Uuid = sqlx::query_scalar(
+            "insert into public.connected_accounts \
+             (organization_id, provider_key, display_name, scope_mode, status, created_by) \
+             values ($1, $2, 'worker test', 'ALL_BRANCHES', 'CONNECTED', $3) returning id",
+        )
+        .bind(organization_id)
+        .bind(provider)
+        .bind(user_id)
+        .fetch_one(&mut **tx)
+        .await
+        .expect("account");
+        sqlx::query(
+            "insert into public.integration_credentials \
+             (organization_id, connected_account_id, encrypted_payload, key_version, \
+              replaced_by) values ($1, $2, $3, 1, $4)",
+        )
+        .bind(organization_id)
+        .bind(id)
+        .bind(payload)
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await
+        .expect("credential");
+        id
+    }
+
+    async fn remove_accounts(
+        tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+        accounts: &[Uuid],
+    ) {
+        sqlx::query(
+            "delete from public.integration_credentials where connected_account_id = any($1)",
+        )
+        .bind(accounts)
+        .execute(&mut **tx)
+        .await
+        .expect("cleanup credentials");
+        sqlx::query("delete from public.connected_accounts where id = any($1)")
+            .bind(accounts)
+            .execute(&mut **tx)
+            .await
+            .expect("cleanup accounts");
+    }
+
+    /// Drip, review and bulk sends share `deliver`: WhatsApp template, Brevo email, MSG91
+    /// and DigitalAdd SMS, each from a stored credential to a local fake, plus the refusals
+    /// that never reach a provider. Needs WORKER_TEST_DATABASE_URL; skipped otherwise.
+    #[tokio::test]
+    async fn drip_delivery_channels_on_fakes() {
+        use axum::{
+            Router,
+            extract::{Path, Query},
+            http::HeaderMap,
+            http::StatusCode,
+            response::IntoResponse,
+            routing::{get, post},
+        };
+        let Some((ctx, organization_id, user_id)) = test_ctx().await else {
+            return;
+        };
+        fn header(headers: &HeaderMap, name: &str) -> String {
+            headers
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_owned()
+        }
+        let app = Router::new()
+            .route(
+                "/{version}/{phone}/messages",
+                post(
+                    |Path((version, phone)): Path<(String, String)>,
+                     headers: HeaderMap,
+                     body: String| async move {
+                        if header(&headers, "authorization") != "Bearer wa-token" {
+                            return (
+                                StatusCode::UNAUTHORIZED,
+                                axum::Json(json!({ "error": { "code": 190 } })),
+                            )
+                                .into_response();
+                        }
+                        let ok = version == "v99.0"
+                            && phone == "PN1"
+                            && body.contains("\"to\":\"919845012345\"")
+                            && body.contains("delivery_update")
+                            && body.contains("Ravi");
+                        if !ok {
+                            return StatusCode::BAD_REQUEST.into_response();
+                        }
+                        axum::Json(json!({ "messages": [{ "id": "wamid.1" }] })).into_response()
+                    },
+                ),
+            )
+            .route(
+                "/v3/smtp/email",
+                post(|headers: HeaderMap, body: String| async move {
+                    if header(&headers, "api-key") != "brevo-key"
+                        || header(&headers, "idempotency-key").is_empty()
+                        || !body.contains("ravi@example.com")
+                    {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    (
+                        StatusCode::CREATED,
+                        axum::Json(json!({ "messageId": "<m1@brevo>" })),
+                    )
+                        .into_response()
+                }),
+            )
+            .route(
+                "/msg91/flow",
+                post(|headers: HeaderMap, body: String| async move {
+                    if header(&headers, "authkey") != "sms-key" || !body.contains("919845012345") {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    axum::Json(json!({ "type": "success", "message": "req-1" })).into_response()
+                }),
+            )
+            .route(
+                "/api/v2/Template",
+                get(
+                    |Query(query): Query<std::collections::HashMap<String, String>>| async move {
+                        if query.get("ApiKey").map(String::as_str) != Some("da-key")
+                            || query.get("ClientId").map(String::as_str) != Some("da-client")
+                        {
+                            return axum::Json(json!({ "ErrorCode": 7, "Data": null }));
+                        }
+                        axum::Json(json!({ "ErrorCode": 0, "Data": [{
+                        "dltTemplateId": "1207160000000000002",
+                        "messageTemplate": "Hi {#var#}, your car is ready.",
+                        "isApproved": true, "isActive": true
+                    }] }))
+                    },
+                ),
+            )
+            .route(
+                "/api/v2/SendSMS",
+                post(|axum::Json(body): axum::Json<Value>| async move {
+                    let ok = body["ApiKey"] == "da-key"
+                        && body["ClientId"] == "da-client"
+                        && body["MobileNumbers"] == "919845012345"
+                        && body["Message"] == "Hi Ravi, your car is ready."
+                        && body["TemplateId"] == "1207160000000000002"
+                        && body["PrincipleEntityId"] == "1201160000000000001"
+                        && body["SenderId"] == "GODIGI";
+                    if !ok {
+                        return axum::Json(json!({ "ErrorCode": 24, "Data": null }));
+                    }
+                    axum::Json(json!({ "ErrorCode": 0, "Data": [{
+                        "MobileNumber": "919845012345", "MessageId": "da-1"
+                    }] }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let base = format!("http://{}", listener.local_addr().expect("addr"));
+        tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+        let deps = test_deps(&base);
+
+        let mut tx = ctx.service_tx().await.expect("service tx");
+        let mut account = async |provider: &str, credential: Value| {
+            add_account(&mut tx, organization_id, user_id, provider, &credential).await
+        };
+        let whatsapp = account(
+            "whatsapp_cloud",
+            json!({ "access_token": "wa-token", "phone_number_id": "PN1" }),
+        )
+        .await;
+        let stale_whatsapp = account(
+            "whatsapp_cloud",
+            json!({ "access_token": "revoked", "phone_number_id": "PN1" }),
+        )
+        .await;
+        let brevo = account("brevo", json!({ "api_key": "brevo-key" })).await;
+        let msg91 = account("msg91", json!({ "authkey": "sms-key" })).await;
+        let digitaladd = account(
+            "digitaladd",
+            json!({
+                "api_key": "da-key", "client_id": "da-client",
+                "sender_id": "GODIGI", "entity_id": "1201160000000000001"
+            }),
+        )
+        .await;
+        tx.commit().await.expect("setup commit");
+
+        let mut variables = Map::new();
+        variables.insert("name".into(), json!("Ravi"));
+        let message =
+            |channel: &str, template: Option<&str>, recipient: &str, account: Option<Uuid>| {
+                Outgoing {
+                    organization_id,
+                    channel: channel.into(),
+                    template_provider_id: template.map(str::to_owned),
+                    variables: variables.clone(),
+                    recipient: Some(recipient.into()),
+                    connected_account_id: account,
+                    reference: Uuid::new_v4().to_string(),
+                    template_language: None,
+                    template_components: None,
+                }
+            };
+        let phone = "+91 98450 12345";
+        let mut results = Vec::new();
+        for outgoing in [
+            message("WHATSAPP", Some("delivery_update"), phone, Some(whatsapp)),
+            message("EMAIL", Some("12"), "ravi@example.com", Some(brevo)),
+            message("SMS", Some("flow-1"), "98450 12345", Some(msg91)),
+            message(
+                "WHATSAPP",
+                Some("delivery_update"),
+                phone,
+                Some(stale_whatsapp),
+            ),
+            message("WHATSAPP", None, phone, Some(whatsapp)),
+            message("WHATSAPP", Some("delivery_update"), "12", Some(whatsapp)),
+            message("EMAIL", Some("12"), "not-an-email", Some(brevo)),
+            message("WHATSAPP", Some("delivery_update"), phone, None),
+            message(
+                "SMS",
+                Some("1207160000000000002"),
+                "98450 12345",
+                Some(digitaladd),
+            ),
+            message(
+                "SMS",
+                Some("1207160000000000009"),
+                "98450 12345",
+                Some(digitaladd),
+            ),
+        ] {
+            results.push(deliver(&ctx, &deps, &outgoing).await);
+        }
+
+        let mut tx = ctx.service_tx().await.expect("service tx");
+        remove_accounts(
+            &mut tx,
+            &[whatsapp, stale_whatsapp, brevo, msg91, digitaladd],
+        )
+        .await;
+        tx.commit().await.expect("cleanup commit");
+
+        assert_eq!(results[0], Ok("wamid.1".into()));
+        assert_eq!(results[1], Ok("<m1@brevo>".into()));
+        assert_eq!(results[2], Ok("req-1".into()));
+        assert!(
+            results[3]
+                .as_ref()
+                .is_err_and(|code| code.starts_with("DRIP_WHATSAPP_")),
+            "{:?}",
+            results[3]
+        );
+        assert_eq!(results[4], Err("DRIP_TEMPLATE_NOT_APPROVED".into()));
+        assert_eq!(results[5], Err("DRIP_RECIPIENT_INVALID".into()));
+        assert_eq!(results[6], Err("DRIP_RECIPIENT_INVALID".into()));
+        assert_eq!(results[7], Err("DRIP_WHATSAPP_NOT_CONNECTED".into()));
+        // DigitalAdd: the panel's own template text, filled; an unknown DLT id is refused.
+        assert_eq!(results[8], Ok("da-1".into()));
+        assert_eq!(results[9], Err("DRIP_SMS_TEMPLATE_INVALID".into()));
+    }
+
+    /// The publish pass for LinkedIn, X and YouTube against a local fake, on the real
+    /// database: published posts store the provider's ID, failures go back for a retry with
+    /// a safe code. Posts are pre-leased so a running worker never picks them up, and every
+    /// row is removed afterwards. Needs WORKER_TEST_DATABASE_URL; skipped otherwise.
+    #[tokio::test]
+    async fn social_publish_pass_on_fakes() {
+        use axum::{
+            Router, http::HeaderMap, http::StatusCode, response::IntoResponse, routing::post,
+        };
+        let Some((ctx, organization_id, user_id)) = test_ctx().await else {
+            return;
+        };
+        let authorized = |headers: &HeaderMap| {
+            headers.get("authorization").and_then(|v| v.to_str().ok()) == Some("Bearer tok")
+        };
+        let app = Router::new()
+            .route(
+                "/rest/posts",
+                post(move |headers: HeaderMap, body: String| async move {
+                    if !authorized(&headers) || !body.contains("urn:li:organization:42") {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    (StatusCode::CREATED, [("x-restli-id", "urn:li:share:99")]).into_response()
+                }),
+            )
+            .route(
+                "/2/tweets",
+                post(move |headers: HeaderMap, body: String| async move {
+                    if !authorized(&headers) {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    if body.contains("reject me") {
+                        return (StatusCode::BAD_REQUEST, "duplicate").into_response();
+                    }
+                    (
+                        StatusCode::CREATED,
+                        axum::Json(json!({ "data": { "id": "T1" } })),
+                    )
+                        .into_response()
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let base = format!("http://{}", listener.local_addr().expect("addr"));
+        tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+        let deps = test_deps(&base);
+        let credential = json!({
+            "access_token": "tok",
+            "external_account_id": "urn:li:organization:42",
+            "expires_at": "2099-01-01T00:00:00Z",
+        });
+
+        let mut tx = ctx.service_tx().await.expect("service tx");
+        let mut accounts = Vec::new();
+        for provider in ["linkedin", "x", "youtube"] {
+            accounts
+                .push(add_account(&mut tx, organization_id, user_id, provider, &credential).await);
+        }
+        let cases = [
+            ("LINKEDIN", accounts[0], "New Elevate offer"),
+            ("X", accounts[1], "Test drive this weekend"),
+            ("X", accounts[1], "reject me"),
+            ("YOUTUBE", accounts[2], "Walkaround video"),
+        ];
+        let mut claimed = Vec::new();
+        for (platform, account, content) in cases {
+            let lease_token = format!("worker-test:{}", Uuid::new_v4());
+            let id: Uuid = sqlx::query_scalar(
+                "insert into public.social_posts \
+                 (organization_id, connected_account_id, platform, content, status, \
+                  created_by, lease_token, attempts) \
+                 values ($1, $2, $3, $4, 'PUBLISH_REQUESTED', $5, $6, 1) returning id",
+            )
+            .bind(organization_id)
+            .bind(account)
+            .bind(platform)
+            .bind(content)
+            .bind(user_id)
+            .bind(&lease_token)
+            .fetch_one(&mut *tx)
+            .await
+            .expect("post");
+            claimed.push(SocialRow {
+                id,
+                organization_id,
+                platform: platform.into(),
+                content: content.into(),
+                connected_account_id: Some(account),
+                media_object_file_ids: None,
+                lease_token,
+            });
+        }
+        tx.commit().await.expect("setup commit");
+
+        let outcome = publish_claimed(&ctx, &deps, &claimed).await;
+        let ids: Vec<Uuid> = claimed.iter().map(|post| post.id).collect();
+        let rows: Vec<(Uuid, String, Option<String>, Option<String>, Option<String>)> =
+            sqlx::query_as(
+                "select id, status, provider_post_id, safe_error_code, lease_token \
+                 from public.social_posts where id = any($1)",
+            )
+            .bind(&ids)
+            .fetch_all(&ctx.db.primary)
+            .await
+            .expect("rows");
+        let mut tx = ctx.service_tx().await.expect("service tx");
+        sqlx::query("delete from public.social_posts where id = any($1)")
+            .bind(&ids)
+            .execute(&mut *tx)
+            .await
+            .expect("cleanup posts");
+        remove_accounts(&mut tx, &accounts).await;
+        tx.commit().await.expect("cleanup commit");
+
+        let row = |index: usize| {
+            rows.iter()
+                .find(|row| row.0 == ids[index])
+                .cloned()
+                .expect("post row")
+        };
+        assert_eq!(outcome, Ok((2, 2)));
+        assert_eq!(
+            (row(0).1, row(0).2),
+            ("PUBLISHED".into(), Some("urn:li:share:99".into()))
+        );
+        assert_eq!(
+            (row(1).1, row(1).2),
+            ("PUBLISHED".into(), Some("T1".into()))
+        );
+        for (index, code) in [(2, None), (3, Some("SOCIAL_VIDEO_REQUIRED"))] {
+            let (_, status, provider_id, safe_code, lease) = row(index);
+            assert_eq!(status, "PUBLISH_REQUESTED", "row {index} waits for a retry");
+            assert!(
+                provider_id.is_none() && lease.is_none(),
+                "row {index} released"
+            );
+            let safe_code = safe_code.expect("safe code stored");
+            assert!(
+                code.is_none_or(|code| code == safe_code),
+                "row {index}: {safe_code}"
+            );
+        }
     }
 }

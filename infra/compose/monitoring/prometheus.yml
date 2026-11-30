@@ -1,5 +1,6 @@
 # Production Prometheus (main server). Targets on app servers come from files deploy.sh
 # writes into monitoring/targets/, so adding a server needs no edit here.
+# What each job is for, and which board and alerts use it: infra/README.md "Monitoring".
 global:
   scrape_interval: 15s
   evaluation_interval: 30s
@@ -26,3 +27,35 @@ scrape_configs:
   - job_name: voice-server
     metrics_path: /metrics
     static_configs: [{ targets: ['voice-server:8080'] }]
+  - job_name: caddy
+    static_configs: [{ targets: ['caddy:9180'] }]
+  - job_name: loki
+    static_configs: [{ targets: ['loki:3100'] }]
+  - job_name: alertmanager
+    static_configs: [{ targets: ['alertmanager:9093'] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ['localhost:9090'] }]
+
+  # Outside-in checks through Caddy and TLS, as a customer sees the site. probe.json is
+  # written by deploy.sh from CRM_DOMAIN.
+  - job_name: blackbox-public
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    file_sd_configs: [{ files: [/etc/prometheus/targets/probe.json] }]
+    relabel_configs: &blackbox
+      - { source_labels: [__address__], target_label: __param_target }
+      - { source_labels: [__param_target], target_label: instance }
+      - { target_label: __address__, replacement: 'blackbox-exporter:9115' }
+
+  # Each service's own health endpoint, over the container network.
+  - job_name: blackbox-health
+    metrics_path: /probe
+    params: { module: [http_health] }
+    static_configs:
+      - targets:
+          - http://crm-api:8080/health
+          - http://web:3000/api/health
+          - http://voice-server:8080/healthz
+          - http://crm-whatsapp:10000/health
+          - http://crm-worker:9100/health
+    relabel_configs: *blackbox

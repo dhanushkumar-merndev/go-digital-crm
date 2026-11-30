@@ -2,3 +2,8 @@ target/
 .env
 .env.*
 **/*.rs.bk
+# Not needed to build; models come from the models stage of Dockerfile.voice.
+voice/target/
+voice/models/
+voice/samples/
+voice/stress-results/

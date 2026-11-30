@@ -11,6 +11,7 @@ use chrono::Utc;
 use integrations::lead_forms;
 use integrations::oauth::{Credential, OAuthClient, Provider};
 use platform::crypto::{constant_time_eq, sha256_base64url};
+use platform::outbound::ObservedSend;
 use serde_json::{Map, Value, json};
 use sqlx::{Postgres, Row, Transaction};
 
@@ -996,7 +997,7 @@ async fn indiamart_rejects(state: &FnState, mobile: &str, key: &str) -> bool {
         .http
         .get(url)
         .timeout(std::time::Duration::from_secs(6))
-        .send()
+        .send_observed("indiamart")
         .await
     else {
         return false;
@@ -1118,6 +1119,50 @@ async fn integration_test_run(state: &FnState, request: &FnRequest) -> Result<Re
             ));
         }
         return succeeded(kit::iso(Utc::now()), Value::from("AI voice server")).await;
+    }
+    if provider_key == integrations::digitaladd::PROVIDER_KEY {
+        let stored = stored_credential(&mut tx, &organization_id, &connection_id)
+            .await
+            .ok()
+            .flatten();
+        tx.commit().await?;
+        let Some((payload, _)) = stored else {
+            return Ok(fail(
+                "CREDENTIAL_NOT_CONFIGURED",
+                "This provider credential has not been configured.",
+                StatusCode::CONFLICT,
+                request_id,
+            ));
+        };
+        let credential: integrations::digitaladd::DigitalAddCredential =
+            serde_json::from_value(Value::Object(decrypt(state, &payload)?)).map_err(|_| Broken)?;
+        let base = integrations::digitaladd::base_url_from_env();
+        return match integrations::digitaladd::balance(&state.http, &base, &credential).await {
+            Ok(credits) => {
+                succeeded(
+                    kit::iso(Utc::now()),
+                    Value::from(format!("DigitalAdd SMS ({credits:.0} credits)")),
+                )
+                .await
+            }
+            Err(error) => Ok(fail(
+                "CONNECTION_TEST_FAILED",
+                match error.code.as_str() {
+                    "DRIP_SMS_IP_NOT_ALLOWED" => {
+                        "DigitalAdd refused this server's IP address. Check the panel's API IP whitelist."
+                    }
+                    "DRIP_SMS_AUTH_FAILED" => {
+                        "DigitalAdd rejected the stored API key or client ID."
+                    }
+                    "DRIP_SMS_ACCOUNT_INACTIVE" => {
+                        "The DigitalAdd account is locked, inactive or expired."
+                    }
+                    _ => "DigitalAdd could not be reached. Try again shortly.",
+                },
+                StatusCode::BAD_GATEWAY,
+                request_id,
+            )),
+        };
     }
     let oauth_provider = Provider::from_key(&provider_key);
     let portal = PORTAL_PROVIDERS.contains(&provider_key.as_str());

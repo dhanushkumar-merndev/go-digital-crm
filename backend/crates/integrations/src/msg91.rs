@@ -7,6 +7,7 @@
 //!   authkey: <tenant authkey>
 //!   { "template_id", "short_url": "0", "recipients": [{ "mobiles", ...variables }] }
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -154,7 +155,7 @@ pub async fn send_template_sms(
         .header("accept", "application/json")
         .json(&body)
         .timeout(Duration::from_secs(30))
-        .send()
+        .send_observed("msg91")
         .await
         .map_err(|_| ProviderError::retryable("DRIP_SMS_PROVIDER_UNAVAILABLE"))?;
     let status = response.status().as_u16();

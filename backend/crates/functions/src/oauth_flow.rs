@@ -36,7 +36,14 @@ pub fn register(registry: &mut Registry) {
     );
 }
 
-const PROVIDERS: &[&str] = &["meta", "google_ads", "google_business_profile"];
+const PROVIDERS: &[&str] = &[
+    "meta",
+    "google_ads",
+    "google_business_profile",
+    "linkedin",
+    "youtube",
+    "x",
+];
 const SCOPE_MODES: &[&str] = &["ONE_BRANCH", "SELECTED_BRANCHES", "ALL_BRANCHES"];
 const DEFAULT_REDIRECT: &str = "/client-admin/settings/integrations";
 const CIPHER_VERSION: &str = "AES-256-GCM-v1";

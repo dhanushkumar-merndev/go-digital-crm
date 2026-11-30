@@ -250,7 +250,7 @@
       "id": 5,
       "type": "stat",
       "title": "Server CPU used",
-      "description": "All server containers over the size's vCPUs. Keep under 70% for headroom.",
+      "description": "All server containers over the size's vCPUs. Keep under 70% for headroom. Steal: CPU time the host gave to other customers (shared-CPU plans); above 10% for long, move to a dedicated-core plan.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -270,6 +270,15 @@
           "expr": "sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service=~\"db|crm-api|crm-worker|caddy|web|voice-server|crm-whatsapp\"}[1m])) / $cores",
           "legendFormat": "of the server",
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "avg(rate(node_cpu_seconds_total{mode=\"steal\"}[5m]))",
+          "legendFormat": "steal (other customers)",
+          "refId": "B"
         }
       ],
       "fieldConfig": {

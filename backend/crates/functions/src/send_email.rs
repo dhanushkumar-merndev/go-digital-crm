@@ -12,6 +12,7 @@
 //! `localeCompare`, which has no exact equivalent here; comparing the stored fields gives
 //! the same answer for every row, including rows hosted wrote. The hash is still stored.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -270,7 +271,7 @@ async fn brevo_send(
             "tags": ["go-digital-crm"],
         }))
         .timeout(PROVIDER_TIMEOUT)
-        .send()
+        .send_observed("brevo")
         .await
         .map_err(|_| ())?;
     let status = response.status();

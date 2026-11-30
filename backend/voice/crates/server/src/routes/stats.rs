@@ -181,7 +181,7 @@ async fn fresh_stats(state: &AppState, p: &Principal, days: i64) -> ApiResult<Va
     .fetch_all(&state.db)
     .await
     .map_err(AppError::from)?;
-    let gst = 1.0 + state.assets.pricing.telephony.gst_percent / 100.0;
+    let gst = 1.0 + state.pricing().telephony.gst_percent / 100.0;
     // What calls really cost is the platform's business; organisations see charges.
     let platform = p.is_platform();
     let series: Vec<Value> = (0..days)
@@ -299,13 +299,18 @@ async fn fresh_stats(state: &AppState, p: &Principal, days: i64) -> ApiResult<Va
     // Per-call figures use call spend only; the total includes off-call spend.
     let calls_excl = t.ai + t.telephony;
     let excl = calls_excl + other.total;
-    let rental = state.assets.pricing.telephony.number_rental_inr_per_month;
+    let numbers: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM phone_numbers WHERE tenant_id = $1")
+            .bind(p.tenant.0)
+            .fetch_one(&state.db)
+            .await?;
+    let rental = state.pricing().telephony.number_rental_inr_per_month * numbers as f64;
     let mut out = json!({
         "currency": "INR",
         "from": first,
         "to": today,
         "days": days,
-        "gst_percent": state.assets.pricing.telephony.gst_percent,
+        "gst_percent": state.pricing().telephony.gst_percent,
         "totals": {
             "calls": t.calls,
             "answered": t.answered,
@@ -334,6 +339,7 @@ async fn fresh_stats(state: &AppState, p: &Principal, days: i64) -> ApiResult<Va
             "telephony": inr(t.telephony),
             "telephony_pending_calls": t.telephony_pending,
             "number_rental_per_month": inr(rental),
+            "numbers": numbers,
             "total_excl_gst": inr(excl),
             "total_incl_gst": inr(excl * gst),
             "per_talk_minute_excl_gst": (talk_min > 0.0).then(|| inr(calls_excl / talk_min)),
@@ -406,10 +412,32 @@ pub async fn options(State(state): State<AppState>, p: Principal) -> Json<Value>
         })
         .collect();
     languages.sort_by(|x, y| x["code"].as_str().cmp(&y["code"].as_str()));
-    let mut llm_models: Vec<&String> = a.pricing.llm.keys().collect();
+    let pricing = state.pricing();
+    let mut llm_models: Vec<&String> = pricing.llm.keys().collect();
     llm_models.sort();
-    let mut tts_models: Vec<&String> = a.pricing.tts.keys().collect();
+    let mut tts_models: Vec<&String> = pricing.tts.keys().collect();
     tts_models.sort();
+    // The voice picker: every model with a rate, newest first.
+    let catalog = state.voices.get();
+    let mut tts_catalog: Vec<Value> = catalog
+        .models
+        .iter()
+        .filter_map(|(name, m)| {
+            let rate = pricing.tts.get(name)?;
+            Some(json!({
+                "model": name,
+                "label": m.label,
+                "about": m.about,
+                "multilingual": m.multilingual,
+                "languages": m.languages,
+                "inr_per_1k_chars": rate.inr_per_1k_chars,
+                "voices": m.voices(),
+                "retired": m.retired,
+            }))
+        })
+        .collect();
+    tts_catalog.sort_by(|x, y| y["model"].as_str().cmp(&x["model"].as_str()));
+    let models = state.catalog();
     let hours = &cfg.call_hours;
     let hour = Utc::now().with_timezone(&hours.timezone).hour();
     Json(json!({
@@ -420,8 +448,18 @@ pub async fn options(State(state): State<AppState>, p: Principal) -> Json<Value>
         "default_llm_model": cfg.llm.model,
         "tts_models": tts_models,
         "default_tts_model": cfg.sarvam.tts_model,
+        "tts_catalog": tts_catalog,
+        // Models agents may pick (the platform admin turns them on), with prices.
+        "models": models
+            .models
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|m| models.model_json(m))
+            .collect::<Vec<_>>(),
+        "model_defaults": models.defaults,
+        "voice_samples": catalog.samples,
         "default_max_duration_secs": cfg.pipeline.default_max_duration_secs,
-        "greeting_max_chars": 100,
+        "greeting_max_chars": 130,
         "call_hours": {
             "enforced": hours.enforced,
             "start_hour": hours.start_hour,
@@ -446,7 +484,9 @@ pub(crate) struct OffCallSpend {
     pub tts_cache: f64,
     /// "Edit with AI" prompt edits.
     pub prompt_edit: f64,
-    /// Both.
+    /// Knowledge bases optimised with AI (website imports, uploaded files).
+    pub kb_optimise: f64,
+    /// Everything in the ledger, whatever its kind.
     pub total: f64,
 }
 
@@ -456,6 +496,7 @@ impl OffCallSpend {
         json!({
             "tts_cache": inr(self.tts_cache),
             "prompt_edit": inr(self.prompt_edit),
+            "kb_optimise": inr(self.kb_optimise),
             "total": inr(self.total),
         })
     }
@@ -469,18 +510,22 @@ pub(crate) async fn off_call_spend(
     window: &str,
     first: NaiveDate,
 ) -> Result<OffCallSpend, AppError> {
-    let (tts_cache, prompt_edit): (f64, f64) = sqlx::query_as(&format!(
-        "SELECT COALESCE(sum(cost_inr) FILTER (WHERE kind = 'tts_cache'), 0), \
-           COALESCE(sum(cost_inr) FILTER (WHERE kind = 'prompt_edit'), 0) \
+    let (tts_cache, prompt_edit, kb_optimise, total): (f64, f64, f64, f64) =
+        sqlx::query_as(&format!(
+            "SELECT COALESCE(sum(cost_inr) FILTER (WHERE kind = 'tts_cache'), 0), \
+           COALESCE(sum(cost_inr) FILTER (WHERE kind = 'prompt_edit'), 0), \
+           COALESCE(sum(cost_inr) FILTER (WHERE kind = 'kb_optimise'), 0), \
+           COALESCE(sum(cost_inr), 0) \
          FROM spend_ledger WHERE tenant_id = $1 AND {window}"
-    ))
-    .bind(tenant.0)
-    .bind(first)
-    .fetch_one(&state.db)
-    .await?;
+        ))
+        .bind(tenant.0)
+        .bind(first)
+        .fetch_one(&state.db)
+        .await?;
     Ok(OffCallSpend {
         tts_cache,
         prompt_edit,
-        total: tts_cache + prompt_edit,
+        kb_optimise,
+        total,
     })
 }

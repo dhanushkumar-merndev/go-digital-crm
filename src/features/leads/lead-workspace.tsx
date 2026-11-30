@@ -30,7 +30,6 @@ import {
   Phone,
   PhoneCall,
   Smartphone,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Star,
@@ -126,13 +125,14 @@ import {
   FollowupCompleteDialog,
   WorkActionDialog,
   WorkCreateDialog,
+  WorkEditDialog,
   appointmentTypes,
   followupReasons,
   type AppointmentType,
   type FollowupReason,
 } from '@/features/work/workspace-dialogs';
 import { fetchLeadOpenFollowup } from '@/features/work/workspace-api';
-import { AutoCallToggle } from '@/features/auto-call/auto-call-card';
+import { AutoCallLiveMark, AutoCallToggle } from '@/features/auto-call/auto-call-card';
 import { InterestedModelPicker } from './interested-model-picker';
 import {
   assignLead,
@@ -227,6 +227,8 @@ const leadSources = [
   'Justdial',
   'IndiaMART',
   'Manual',
+  'Walk-in',
+  'Tele-in',
   'Other',
 ] as const;
 
@@ -1191,7 +1193,7 @@ function PendingFollowupDialog({
   onOpenChange: (open: boolean) => void;
   onResolved: (resume: () => void) => void;
 }) {
-  const [action, setAction] = useState<'complete' | 'cancel' | null>(null);
+  const [action, setAction] = useState<'complete' | 'cancel' | 'reschedule' | null>(null);
   const lead = request?.lead ?? null;
   const followup = useQuery({
     queryKey: ['lead-open-followup', lead?.id],
@@ -1206,12 +1208,13 @@ function PendingFollowupDialog({
   return (
     <>
       <Dialog open={Boolean(request) && !action} onOpenChange={onOpenChange}>
-        <DialogContent>
+        {/* Wide enough for the three resolutions on one row. */}
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Follow-up still pending</DialogTitle>
             <DialogDescription>
               {lead?.customer_name} has a scheduled follow-up. Complete or cancel it to continue
-              with {request?.actionLabel}.
+              with {request?.actionLabel}, or reschedule it to a new time.
             </DialogDescription>
           </DialogHeader>
           {followup.isPending ? (
@@ -1247,7 +1250,7 @@ function PendingFollowupDialog({
                 : 'No open follow-up is visible in your scope. Ask its owner to complete or cancel it.'}
             </p>
           )}
-          {/* The header's close control dismisses; the footer holds only the two resolutions. */}
+          {/* The header's close control dismisses; the footer holds the ways to resolve it. */}
           <DialogFooter>
             <Button
               type="button"
@@ -1256,6 +1259,15 @@ function PendingFollowupDialog({
               onClick={() => setAction('cancel')}
             >
               Cancel follow-up
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!record}
+              onClick={() => setAction('reschedule')}
+            >
+              <CalendarDays className="size-4" aria-hidden />
+              Reschedule
             </Button>
             <Button type="button" disabled={!record} onClick={() => setAction('complete')}>
               Complete follow-up
@@ -1276,6 +1288,23 @@ function PendingFollowupDialog({
             onResolved(() => {
               if (outcome !== 'TRANSFER_TO_SALES') resume?.();
             });
+          }}
+        />
+      )}
+      {record && action === 'reschedule' && (
+        <WorkEditDialog
+          key={`lead-followup-reschedule-${record.id}-${record.version}`}
+          kind="followups"
+          record={record}
+          open
+          onOpenChange={(open) => {
+            if (!open) setAction(null);
+          }}
+          onUpdated={() => {
+            setAction(null);
+            // The same follow-up moves to a new time and stays open, so the blocked
+            // action does not run: there is still one follow-up owed on this lead.
+            onResolved(() => undefined);
           }}
         />
       )}
@@ -2343,6 +2372,7 @@ function LeadTable({
                 </span>
                 {companyMark}
                 {autoMark}
+                {role === 'telecaller' ? <AutoCallLiveMark leadId={id} /> : null}
               </span>
             );
           return (
@@ -2356,6 +2386,7 @@ function LeadTable({
               </Link>
               {companyMark}
               {autoMark}
+              {role === 'telecaller' ? <AutoCallLiveMark leadId={id} /> : null}
             </span>
           );
         },
@@ -3612,6 +3643,8 @@ function LeadTable({
                       }
                       title={row.original.read_only ? 'Open read-only lead details' : undefined}
                       className={cn(
+                        row.original.read_only &&
+                          'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                         highlightedLeadId === row.original.id
                           ? row.original.next_followup_at &&
                             Date.parse(row.original.next_followup_at) < Date.now() &&
@@ -4440,6 +4473,18 @@ export function LeadWorkspace({
     mutationFn: ({ lead, channel }: { lead: LeadRecord; channel: LeadWhatsAppChannel }) =>
       openLeadWhatsAppConversation({ leadId: lead.id, channel }),
     onSuccess: (conversation, { lead }) => {
+      // My WhatsApp and Official WhatsApp open the chat in the Inbox (product decision
+      // 2026-11-28), not the lead's Customer 360. A role without an Inbox keeps the
+      // lead's Conversations tab.
+      if (roleHasNavigationSlug(role, 'messages')) {
+        const params = new URLSearchParams({
+          channel: conversation.channel,
+          conversation: conversation.conversation_id,
+          lead: lead.id,
+        });
+        router.push(`/${role}/messages?${params.toString()}`);
+        return;
+      }
       const params = new URLSearchParams({
         tab: 'messages',
         channel: conversation.channel,
@@ -4512,22 +4557,24 @@ export function LeadWorkspace({
             {role === 'telecaller' ? <AutoCallToggle /> : null}
             {!spec.readOnly && permissions?.canCreate && slug !== 'lost-leads' ? (
               <>
-                <Button variant="outline" onClick={() => setBulkImportOpen(true)}>
-                  <FileUp className="size-4" /> Import CSV
-                </Button>
-                <Button onClick={() => setCreateOpen(true)}>
-                  <UserRoundPlus className="size-4" /> Add lead
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button>
+                      <UserRoundPlus className="size-4" /> Add lead
+                      <ChevronDown className="size-4 opacity-80" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-48">
+                    <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
+                      <UserRoundPlus className="size-4" /> Add one lead
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setBulkImportOpen(true)}>
+                      <FileUp className="size-4" /> Import CSV
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             ) : null}
-            <Button
-              variant="outline"
-              onClick={() => void workspace.refetch()}
-              disabled={workspace.isFetching}
-            >
-              <RefreshCw className={`size-4 ${workspace.isFetching ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
           </>
         }
       />

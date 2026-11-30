@@ -7,7 +7,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { createClient } from '@/lib/supabase/client';
-import { Badge } from '@/components/ui/badge';
+import { headerChipClass } from './header-chip';
 
 export function HeaderCreditBalance() {
   const session = useWorkspaceSession();
@@ -24,9 +24,8 @@ export function HeaderCreditBalance() {
   });
   if (!session?.organizationId) return null;
   return (
-    <Badge
-      variant="outline"
-      className="gap-1.5 whitespace-nowrap"
+    <span
+      className={`${headerChipClass} whitespace-nowrap`}
       title={
         query.isError
           ? 'Credit balance unavailable'
@@ -36,8 +35,8 @@ export function HeaderCreditBalance() {
             (query.data?.tracking ?? '…')
       }
     >
-      <Coins className="size-3.5" />
+      <Coins className="size-3.5 shrink-0 text-blue-600" />
       AI {query.isError ? '—' : (query.data?.ai.toLocaleString('en-IN') ?? '…')}
-    </Badge>
+    </span>
   );
 }

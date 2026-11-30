@@ -136,7 +136,7 @@ function optionFor(
           width: side ? '66%' : '96%',
           min: funnelMode === 'staged' ? 1 : undefined,
           max: funnelMode === 'staged' ? Math.max(funnelData.length, 1) : undefined,
-          minSize: funnelMode === 'staged' ? '34%' : '25%',
+          minSize: funnelMode === 'staged' ? '40%' : '25%',
           maxSize: '100%',
           sort: funnelMode === 'staged' ? 'none' : 'descending',
           funnelAlign: 'center',
@@ -153,9 +153,16 @@ function optionFor(
               }
             : {
                 // Inside the band: ECharts puts funnel labels outside by default,
-                // where white text on the card was invisible.
+                // where white text on the card was invisible. A long name on the
+                // narrow last band wraps onto a second line inside the band (size set
+                // in labelLayout), and only past that is it cut with an ellipsis, so
+                // white text never spills past the band onto the white card.
                 position: 'inside',
                 color: '#fff',
+                overflow: 'break',
+                lineOverflow: 'truncate',
+                ellipsis: '…',
+                lineHeight: px(13),
                 fontSize: px(11),
                 fontWeight: 500,
                 formatter:
@@ -165,7 +172,14 @@ function optionFor(
                         `${params.name}  ${Number(params.value).toLocaleString('en-IN')}`,
               },
           // Every label starts at the same x, so the names and counts read as one column.
-          labelLayout: side ? { x: '71%', align: 'left' } : undefined,
+          labelLayout: side
+            ? { x: '71%', align: 'left' }
+            : // A band is a trapezoid: its box is as wide as its top edge, the label
+              // sits half way down, so keep it inside the narrower middle.
+              ({ rect }: { rect: { width: number; height: number } }) => ({
+                width: Math.max(rect.width * 0.84 - px(8), 0),
+                height: Math.max(rect.height - px(4), 0),
+              }),
           labelLine: { show: false },
           itemStyle: { borderColor: '#fff', borderWidth: extra.gradients ? 0 : px(1) },
           emphasis: { label: { fontSize: side ? undefined : px(11) } },
@@ -216,8 +230,8 @@ function optionFor(
     },
     grid:
       extra.legendPosition === 'bottom'
-        ? { ...grid, left: px(12), bottom: px(52), containLabel: true }
-        : { ...grid, bottom: px(categoryLabels.bottom) },
+        ? { ...grid, left: px(12), top: px(16), bottom: px(52), containLabel: true }
+        : { ...grid, top: px(38), bottom: px(categoryLabels.bottom) },
     legend:
       extra.legendPosition === 'bottom'
         ? {
@@ -225,9 +239,18 @@ function optionFor(
             bottom: 0,
             left: 'center',
             width: '92%',
+            itemWidth: px(12),
+            itemHeight: px(10),
             textStyle: { color: text, ...textStyle },
           }
-        : { top: 0, right: 0, textStyle: { color: text, ...textStyle } },
+        : {
+            top: 0,
+            right: px(4),
+            itemWidth: px(12),
+            itemHeight: px(10),
+            itemGap: px(14),
+            textStyle: { color: text, ...textStyle },
+          },
     xAxis: {
       type: 'category' as const,
       data: data.map((item) => item.name),

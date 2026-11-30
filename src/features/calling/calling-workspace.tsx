@@ -44,6 +44,10 @@ import { toast } from '@/components/ui/toast';
 import type { PageSpec } from '@/lib/domain';
 import { duration, inr, useVoice, when } from './use-voice';
 import { voiceErrorMessage, voiceSend } from './voice-api';
+import { CallerStars } from './caller-stars';
+import { callStatus, handledByLabel } from './voice-call-labels';
+import { VoiceCallSheet } from './voice-call-sheet';
+import { KnowledgeWorkspace } from './voice-knowledge';
 import { VoiceLiveBoard } from './voice-live-board';
 import type {
   Agent,
@@ -51,11 +55,11 @@ import type {
   CallList,
   IvrAction,
   IvrMenu,
-  KnowledgeBase,
   Me,
   PhoneNumber,
   Team,
   User,
+  SharingSettings,
 } from './voice-types';
 
 /**
@@ -729,8 +733,10 @@ function AgentsTab() {
             <TableRow>
               <TableHead>Agent</TableHead>
               <TableHead>Language</TableHead>
+              <TableHead>Voice</TableHead>
               <TableHead>Booking</TableHead>
               <TableHead className="text-right">Calls</TableHead>
+              <TableHead className="text-right">Charged</TableHead>
               <TableHead className="text-right">Review score</TableHead>
               <TableHead className="text-right">Lessons to review</TableHead>
             </TableRow>
@@ -743,13 +749,28 @@ function AgentsTab() {
                   <div className="text-xs text-muted-foreground">{agent.description}</div>
                 </TableCell>
                 <TableCell>{agent.language}</TableCell>
+                <TableCell>
+                  {agent.voice && agent.tts_model ? (
+                    <span className="capitalize">{agent.voice}</span>
+                  ) : (
+                    <span className="text-muted-foreground">Each language&apos;s own</span>
+                  )}
+                </TableCell>
                 <TableCell>{agent.booking ? 'Yes' : 'No'}</TableCell>
                 <TableCell className="text-right tabular-nums">{agent.calls ?? 0}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {inr(agent.calls_charged_inr ?? 0)}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {agent.avg_review_score?.toFixed(1) ?? '—'}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {agent.suggested_lessons ?? 0}
+                  {agent.ai_edits ? (
+                    <div className="text-xs text-muted-foreground">
+                      {agent.ai_edits} AI {agent.ai_edits === 1 ? 'edit' : 'edits'}
+                    </div>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}
@@ -762,66 +783,67 @@ function AgentsTab() {
   );
 }
 
-function KnowledgeTab() {
-  const kbs = useVoice<{ knowledge_bases: KnowledgeBase[] }>('knowledge-bases');
-  if (kbs.isPending) return <Loading />;
-  if (kbs.isError) return <Failed reference="GDM-VOICE-KB" onRetry={() => void kbs.refetch()} />;
+/** How long a recording link keeps working; 0 turns links off (and ends shared ones). */
+function RecordingLinkSetting() {
+  const sharing = useVoice<SharingSettings>('settings/sharing');
+  const write = useVoiceWrite(['settings/sharing']);
+  const [hours, setHours] = useState<string | null>(null);
+  if (!sharing.data) return null;
+  const current = hours ?? String(sharing.data.recording_link_hours);
+  const parsed = Number(current);
+  const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= sharing.data.max_hours;
   return (
     <SectionCard
-      title="Knowledge bases"
-      description="What AI agents can look up during a call."
-      flush
+      title="Recording links"
+      description="A copied recording link opens without signing in. Shortening this also ends links already shared; 0 turns links off."
     >
-      {kbs.data.knowledge_bases.length ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead className="text-right">Documents</TableHead>
-              <TableHead className="text-right">Ready</TableHead>
-              <TableHead className="text-right">Size</TableHead>
-              <TableHead>Created</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {kbs.data.knowledge_bases.map((kb) => (
-              <TableRow key={kb.id}>
-                <TableCell className="font-medium">{kb.name}</TableCell>
-                <TableCell className="text-right tabular-nums">{kb.documents}</TableCell>
-                <TableCell className="text-right tabular-nums">{kb.ready_documents}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {(kb.size_bytes / 1_048_576).toFixed(1)} MB
-                </TableCell>
-                <TableCell>{when(kb.created_at)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <EmptyState bare title="No knowledge bases yet" />
-      )}
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!valid) return;
+          write.mutate(
+            {
+              method: 'PUT',
+              path: 'settings/sharing',
+              body: { recording_link_hours: parsed },
+              done: parsed === 0 ? 'Recording links turned off' : 'Recording link lifetime saved',
+            },
+            { onSuccess: () => setHours(null) },
+          );
+        }}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="recording-link-hours">Links work for (hours)</Label>
+          <Input
+            id="recording-link-hours"
+            type="number"
+            min={0}
+            max={sharing.data.max_hours}
+            className="w-32"
+            value={current}
+            onChange={(event) => setHours(event.target.value)}
+          />
+        </div>
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={!valid || write.isPending || hours === null}
+        >
+          Save
+        </Button>
+        {!valid ? (
+          <p className="text-xs text-destructive">Between 0 and {sharing.data.max_hours} hours.</p>
+        ) : null}
+      </form>
     </SectionCard>
   );
 }
 
-const callStatus: Record<
-  string,
-  { label: string; variant: 'success' | 'warning' | 'destructive' | 'info' | 'secondary' }
-> = {
-  completed: { label: 'Completed', variant: 'success' },
-  in_progress: { label: 'In progress', variant: 'warning' },
-  ringing: { label: 'Ringing', variant: 'info' },
-  queued: { label: 'Queued', variant: 'info' },
-  failed: { label: 'Failed', variant: 'destructive' },
-  no_answer: { label: 'No answer', variant: 'secondary' },
-  busy: { label: 'Busy', variant: 'secondary' },
-};
-
-const handledByLabel = { ai: 'AI agent', staff: 'Staff', ivr: 'IVR' };
-
 function CallsTab() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [openCall, setOpenCall] = useState<string | null>(null);
   const calls = useVoice<CallList>(
     `calls?limit=${pageSize}&offset=${(page - 1) * pageSize}`,
     15_000,
@@ -830,69 +852,94 @@ function CallsTab() {
   if (calls.isError)
     return <Failed reference="GDM-VOICE-CALLS" onRetry={() => void calls.refetch()} />;
   return (
-    <SectionCard title="Calls" description="Every call through the dealership's numbers." flush>
-      {calls.data.calls.length ? (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>When</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Direction</TableHead>
-                <TableHead>Handled by</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Length</TableHead>
-                <TableHead className="text-right">Charge</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {calls.data.calls.map((call) => {
-                const status = callStatus[call.status] ?? {
-                  label: call.status,
-                  variant: 'secondary' as const,
-                };
-                return (
-                  <TableRow key={call.call_id}>
-                    <TableCell>{when(call.created_at)}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{call.lead_name || call.to}</div>
-                      <div className="text-xs text-muted-foreground">{call.to}</div>
-                    </TableCell>
-                    <TableCell>{call.direction === 'inbound' ? 'Incoming' : 'Outgoing'}</TableCell>
-                    <TableCell>
-                      {handledByLabel[call.handled_by]}
-                      {call.staff_name ? ` · ${call.staff_name}` : ''}
-                      {call.agent_name ? ` · ${call.agent_name}` : ''}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {duration(call.duration_secs)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {call.charge_pending ? 'Pending' : inr(call.charge)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-          <TablePagination
-            page={page}
-            pageSize={pageSize}
-            total={calls.data.total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        </>
-      ) : (
-        <EmptyState bare title="No calls yet" />
-      )}
-    </SectionCard>
+    <div className="space-y-5">
+      <SectionCard
+        title="Calls"
+        description="Every call through the dealership's numbers. Open a call for its transcript and recording."
+        flush
+      >
+        {calls.data.calls.length ? (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Direction</TableHead>
+                  <TableHead>Handled by</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Caller</TableHead>
+                  <TableHead className="text-right">Length</TableHead>
+                  <TableHead className="text-right">Charge</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {calls.data.calls.map((call) => {
+                  const status = callStatus[call.status] ?? {
+                    label: call.status,
+                    variant: 'secondary' as const,
+                  };
+                  return (
+                    <TableRow
+                      key={call.call_id}
+                      className="cursor-pointer"
+                      tabIndex={0}
+                      onClick={() => setOpenCall(call.call_id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') setOpenCall(call.call_id);
+                      }}
+                    >
+                      <TableCell>{when(call.created_at)}</TableCell>
+                      <TableCell>
+                        <div className="font-medium">{call.lead_name || call.to}</div>
+                        <div className="text-xs text-muted-foreground">{call.to}</div>
+                      </TableCell>
+                      <TableCell>
+                        {call.direction === 'inbound' ? 'Incoming' : 'Outgoing'}
+                      </TableCell>
+                      <TableCell>
+                        {handledByLabel[call.handled_by]}
+                        {call.staff_name ? ` · ${call.staff_name}` : ''}
+                        {call.agent_name ? ` · ${call.agent_name}` : ''}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={status.variant}>{status.label}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <CallerStars
+                          rating={call.caller_rating}
+                          reason={call.caller_rating_reason}
+                        />
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {duration(call.duration_secs)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {call.charge_pending ? 'Pending' : inr(call.charge)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <TablePagination
+              page={page}
+              pageSize={pageSize}
+              total={calls.data.total}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </>
+        ) : (
+          <EmptyState bare title="No calls yet" />
+        )}
+      </SectionCard>
+      <RecordingLinkSetting />
+      {openCall ? <VoiceCallSheet callId={openCall} onClose={() => setOpenCall(null)} /> : null}
+    </div>
   );
 }
 
@@ -961,7 +1008,7 @@ export function CallingWorkspace({ spec }: { spec: PageSpec }) {
           {view === 'agents' ? <AgentsTab /> : null}
         </TabsContent>
         <TabsContent value="knowledge" className="mt-4">
-          {view === 'knowledge' ? <KnowledgeTab /> : null}
+          {view === 'knowledge' ? <KnowledgeWorkspace /> : null}
         </TabsContent>
         <TabsContent value="calls" className="mt-4">
           {view === 'calls' ? <CallsTab /> : null}

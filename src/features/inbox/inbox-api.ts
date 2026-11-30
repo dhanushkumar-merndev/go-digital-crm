@@ -132,6 +132,16 @@ const replyTemplateSchema = z.object({
       header: z.string().optional(),
       body: z.string().optional(),
       footer: z.string().optional(),
+      buttons: z
+        .array(
+          z.object({
+            type: z.string().nullable().optional(),
+            text: z.string().nullable().optional(),
+            url: z.string().nullable().optional(),
+            phone_number: z.string().nullable().optional(),
+          }),
+        )
+        .optional(),
     })
     .nullable()
     .optional(),

@@ -3,11 +3,10 @@
 import { ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Cable, CircleAlert, RefreshCw, Workflow } from 'lucide-react';
+import { Activity, Cable, CircleAlert, Workflow } from 'lucide-react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { SystemHealthSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -24,6 +23,7 @@ import {
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { fetchSystemHealthWorkspace } from './system-health-workspace-api';
+import { WhatsappLatencyCard } from './whatsapp-latency-card';
 
 function formatTime(value: string | null) {
   if (!value) return 'Not recorded';
@@ -88,18 +88,6 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Provider connections and sync status in your branch scope. This view does not claim external uptime, latency, backups, or tenant-wide error monitoring."
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <RefreshCw className="size-4" /> Refresh
-            </Button>
-          </>
-        }
       />
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -215,6 +203,8 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
           </CardContent>
         </Card>
       </div>
+
+      <WhatsappLatencyCard />
 
       <Card className="overflow-hidden shadow-none">
         <CardHeader>

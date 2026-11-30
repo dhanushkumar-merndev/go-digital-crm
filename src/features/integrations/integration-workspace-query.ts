@@ -69,7 +69,9 @@ export function isTrustedProviderAuthorizationUrl(value: string) {
     const url = new URL(value);
     return (
       url.protocol === 'https:' &&
-      ['www.facebook.com', 'accounts.google.com'].includes(url.hostname)
+      ['www.facebook.com', 'accounts.google.com', 'www.linkedin.com', 'x.com'].includes(
+        url.hostname,
+      )
     );
   } catch {
     return false;

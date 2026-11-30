@@ -11,6 +11,8 @@ export const canonicalLeadSourceSchema = z.enum([
   'Justdial',
   'IndiaMART',
   'Manual',
+  'Walk-in',
+  'Tele-in',
   'Other',
 ]);
 

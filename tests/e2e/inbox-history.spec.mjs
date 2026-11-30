@@ -56,6 +56,19 @@ test('refreshes inbox messages and syncs history only for the selected chat', as
       (row) => row.channel === 'WHATSAPP_PERSONAL',
     );
     expect(personalChats.length).toBeGreaterThanOrEqual(2);
+    // WhatsApp fetches older messages starting from one it already knows, and the CRM only
+    // offers that within 30 days (PERSONAL_WHATSAPP_SYNC_NO_ANCHOR otherwise). The chat that is
+    // synced below must therefore have a message from the last 30 days.
+    const recent = Date.now() - 29 * 24 * 60 * 60 * 1000;
+    const syncable = personalChats.findIndex(
+      (row) => row.last_message_at && Date.parse(row.last_message_at) > recent,
+    );
+    expect(syncable, 'A personal chat with a message from the last 30 days').toBeGreaterThanOrEqual(
+      0,
+    );
+    // Open another chat first, then switch to the syncable one.
+    const other = personalChats.find((_, index) => index !== syncable);
+    personalChats = [other, personalChats[syncable]];
     const chat = personalChats[0];
     await page
       .locator('aside button')
@@ -82,7 +95,11 @@ test('refreshes inbox messages and syncs history only for the selected chat', as
       .filter({ hasText: chat.customer_name })
       .filter({ hasText: 'My WhatsApp' })
       .click();
-    await expect(page.locator('main').getByText(chat.customer_name, { exact: true })).toBeVisible();
+    // The chat list sits inside <main> too, and one customer can have several chats, so the
+    // name appears in list rows as well; the open chat's own panel renders it last.
+    await expect(
+      page.locator('main').getByText(chat.customer_name, { exact: true }).last(),
+    ).toBeVisible();
     const sync = page.getByRole('button', { name: 'Sync chat', exact: true });
     await expect(sync).toBeEnabled();
     const response = page.waitForResponse(

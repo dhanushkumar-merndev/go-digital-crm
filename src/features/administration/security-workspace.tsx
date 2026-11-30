@@ -1,5 +1,6 @@
 'use client';
 
+import { UserSessionsCard } from './user-sessions-card';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { humanizeEnum } from '@/lib/format';
 import { PageHeader } from '@/components/shared/page-header';
@@ -167,6 +168,7 @@ export function SecurityWorkspace({ spec }: { spec: PageSpec }) {
           </CardContent>
         </Card>
       </div>
+      <UserSessionsCard scopeKey={workspaceQueryScope(session)} />
     </div>
   );
 }

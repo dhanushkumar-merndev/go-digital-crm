@@ -666,6 +666,18 @@ async fn resolve_template(
     if !body_parameters.is_empty() {
         components.push(json!({ "type": "body", "parameters": body_parameters }));
     }
+    for (key, index) in fields
+        .iter()
+        .filter_map(|key| key.strip_prefix("button:").map(|index| (key, index)))
+    {
+        let text = js_trim(content.variable(key).unwrap_or_default());
+        components.push(json!({
+            "type": "button",
+            "sub_type": "url",
+            "index": index,
+            "parameters": [{ "type": "text", "text": text }],
+        }));
+    }
     let parts = [
         header
             .filter(|h| !h.is_empty())
@@ -702,6 +714,12 @@ async fn run(
     active: &mut Option<Active>,
 ) -> Result<Response, Broken> {
     let request_id = &request.request_id;
+    // Sign-in first: a caller without a verified user token learns nothing about the
+    // payload rules (AGENTS.md section 13, step 1). `auth_user` below still confirms the
+    // session is live.
+    if kit::verified_user_id(request).is_none() {
+        return Ok(unauthenticated(request_id));
+    }
     let body = json_body(&request.body).ok_or(Broken)?;
     let Ok(input) = input(&body) else {
         return Ok(fail(
@@ -883,17 +901,34 @@ async fn run(
             request_id,
         ));
     };
-    let credential: WhatsAppCredential = state
-        .cipher
-        .as_ref()
-        .ok_or(Broken)?
-        .decrypt_json(&secret)
-        .map_err(|_| Broken)?;
+    // Server settings missing: no retry can fix this, so say so instead of a bare 500.
     let graph_version = std::env::var("META_GRAPH_API_VERSION")
         .ok()
         .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .ok_or(Broken)?;
+        .filter(|value| !value.is_empty());
+    let (Some(cipher), Some(graph_version)) = (state.cipher.as_ref(), graph_version) else {
+        tracing::error!(
+            cipher = state.cipher.is_some(),
+            "send-message: INTEGRATION_ENCRYPTION_KEY or META_GRAPH_API_VERSION is not set"
+        );
+        return Ok(fail(
+            "WHATSAPP_NOT_CONFIGURED",
+            "Official WhatsApp is not set up on this server.",
+            StatusCode::SERVICE_UNAVAILABLE,
+            request_id,
+        ));
+    };
+    // A key stored under another encryption key (a restored production copy, or a rotated
+    // key) cannot be read: the connection's credential has to be entered again.
+    let Ok(credential) = cipher.decrypt_json::<WhatsAppCredential>(&secret) else {
+        tracing::warn!(connection = %connection_id, "send-message: stored WhatsApp credential cannot be decrypted");
+        return Ok(fail(
+            "WHATSAPP_CREDENTIAL_UNREADABLE",
+            "Reconnect Official WhatsApp: its saved access token cannot be read.",
+            CONFLICT,
+            request_id,
+        ));
+    };
     let hashed = js_ordered(&json!({
         "conversation_id": conversation.id,
         "recipient": recipient,

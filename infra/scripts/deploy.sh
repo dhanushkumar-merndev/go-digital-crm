@@ -62,6 +62,9 @@ if [ -n "$(env_value WALG_S3_PREFIX)" ]; then
 else
   echo "warning: WALG_S3_PREFIX is empty, so no off-site backups (the BackupLate alert will fire)" >&2
 fi
+if [ -z "$(env_value HEALTHCHECKS_PING_URL)" ]; then
+  echo "warning: HEALTHCHECKS_PING_URL is empty, so nobody is told when the main server itself is down" >&2
+fi
 
 main_ip="$(jq -r '.main.public_ip' "$inventory")"
 main_private="$(jq -r '.main.private_ip // empty' "$inventory")"
@@ -73,7 +76,7 @@ if [ "$app_count" -gt 0 ] && [ -z "$main_private" ]; then
 fi
 
 # Secrets only the main server's database, backups, monitoring and voice server use.
-main_only='POSTGRES_PASSWORD|VOICE_DB_PASSWORD|METRICS_DB_PASSWORD|GRAFANA_ADMIN_PASSWORD|BACKUP_[A-Z_]+|WALG_S3_PREFIX|ALERT_SMTP_PASSWORD|PLIVO_[A-Z_]+|VOICE_BUCKET|VOICE_LLM_[A-Z_]+'
+main_only='HEALTHCHECKS_PING_URL|POSTGRES_PASSWORD|VOICE_DB_PASSWORD|METRICS_DB_PASSWORD|GRAFANA_ADMIN_PASSWORD|BACKUP_[A-Z_]+|WALG_S3_PREFIX|ALERT_SMTP_PASSWORD|PLIVO_[A-Z_]+|VOICE_BUCKET|VOICE_LLM_[A-Z_]+'
 # crm-api never needs these either, nor the other services' database logins.
 api_deny="$main_only|CRM_WORKER_DB_PASSWORD|CRM_WHATSAPP_DB_PASSWORD|PERSONAL_WHATSAPP_ENCRYPTION_KEY|REGISTRY_[A-Z_]+|ALERT_[A-Z_]+"
 
@@ -86,6 +89,9 @@ stage_common() {
   local dir="$1"
   mkdir -p "$dir/secrets"
   cp "$root/infra/compose/compose.prod.yml" "$dir/"
+  # Every server runs alloy, which ships its container logs to Loki on the main server.
+  mkdir -p "$dir/monitoring"
+  cp "$root/infra/compose/monitoring/alloy.alloy" "$dir/monitoring/"
   grep -Ev "^($api_deny)=" "$env_file" >"$dir/api.env"
 }
 
@@ -110,7 +116,10 @@ stage_common "$main_dir"
 stage_db "$main_dir"
 cp "$root/infra/compose/Caddyfile.prod" "$main_dir/"
 mkdir -p "$main_dir/monitoring/targets" "$main_dir/grafana"
-cp "$root/infra/compose/monitoring/prometheus.yml" "$root/infra/compose/monitoring/alerts.yml" "$main_dir/monitoring/"
+for file in prometheus.yml alerts.yml blackbox.yml loki.yml pg-queries.yml; do
+  cp "$root/infra/compose/monitoring/$file" "$main_dir/monitoring/"
+done
+cp -r "$root/infra/compose/monitoring/loki-rules" "$main_dir/monitoring/"
 cp -r "$root/infra/compose/grafana/." "$main_dir/grafana/"
 cp "$root/backend/db/schema.sql" "$main_dir/db/backend/db/"
 mkdir -p "$main_dir/bin"
@@ -121,6 +130,9 @@ target_json "$main_dir/monitoring/targets/crm-worker.json" crm-worker:9100 9101
 target_json "$main_dir/monitoring/targets/crm-whatsapp.json" crm-whatsapp:10000 10000
 target_json "$main_dir/monitoring/targets/node.json" node-exporter:9100 9102
 target_json "$main_dir/monitoring/targets/cadvisor.json" cadvisor:8080 9103
+# What blackbox-exporter checks from outside: the site, the API and sign-in.
+jq -n --arg d "$domain" '[{targets: ["https://\($d)/", "https://\($d)/health", "https://\($d)/auth/v1/health"], labels: {}}]' \
+  >"$main_dir/monitoring/targets/probe.json"
 (
   export ALERT_SMTP_HOST ALERT_EMAIL_FROM ALERT_SMTP_USER ALERT_EMAIL_TO
   ALERT_SMTP_HOST="$(env_value ALERT_SMTP_HOST)"
@@ -131,6 +143,10 @@ target_json "$main_dir/monitoring/targets/cadvisor.json" cadvisor:8080 9103
     <"$root/infra/compose/monitoring/alertmanager.yml.tmpl" >"$main_dir/monitoring/alertmanager.yml"
 )
 env_value ALERT_SMTP_PASSWORD >"$main_dir/secrets/smtp_password"
+# Alertmanager reads the dead-man ping URL from a file; a closed local port when unset, so
+# the config stays valid and the warning above is the reminder.
+ping_url="$(env_value HEALTHCHECKS_PING_URL)"
+printf '%s' "${ping_url:-http://127.0.0.1:9/healthchecks-not-configured}" >"$main_dir/secrets/healthchecks_url"
 cp "$env_file" "$main_dir/prod.env"
 
 api_upstreams="crm-api:8080"
@@ -154,6 +170,8 @@ done
   echo "DB_HOST=db"
   echo "API_UPSTREAMS=$api_upstreams"
   echo "WEB_UPSTREAMS=$web_upstreams"
+  echo "NODE_NAME=main"
+  echo "LOKI_URL=http://loki:3100/loki/api/v1/push"
 } >"$main_dir/node.env"
 
 for idx in $(seq 0 $((app_count - 1))); do
@@ -170,6 +188,8 @@ for idx in $(seq 0 $((app_count - 1))); do
     echo "DB_HOST=$main_private"
     echo "VOICE_API_URL=http://$main_private:8081"
     echo "WHATSAPP_ADVERTISE_URL=http://$ip:10000"
+    echo "NODE_NAME=app-$idx"
+    echo "LOKI_URL=http://$main_private:3100/loki/api/v1/push"
   } >"$dir/node.env"
 done
 
@@ -193,6 +213,7 @@ ship() {
   # Alertmanager runs as "nobody" inside its container, so this one file is world-readable;
   # /opt/gdm is the deploy user's folder and nobody else logs in to the server.
   [ -f "$dir/secrets/smtp_password" ] && chmod 644 "$dir/secrets/smtp_password"
+  [ -f "$dir/secrets/healthchecks_url" ] && chmod 644 "$dir/secrets/healthchecks_url"
   # --delete keeps the server's copy exact, except what lives only on the server.
   rsync -a --delete --filter='P /role' --filter='P /backups/' \
     -e "ssh ${ssh_opts[*]}" "$dir/" "$ssh_user@$host:/opt/gdm/"
@@ -261,9 +282,11 @@ if [ "$role" = main ]; then
   # The deploy user's own crontab (no root needed). Times are the server's clock (UTC).
   mkdir -p /opt/gdm/backups
   crontab - <<'CRON'
-# GDM backups, managed by deploy.sh: full backup daily, test restore weekly.
+# GDM backups, managed by deploy.sh: full backup daily, test restore weekly, and each
+# minute any backup asked for on the Super Admin Backups page.
 30 21 * * * /opt/gdm/bin/backup.sh base >>/opt/gdm/backups/backup.log 2>&1
 0 23 * * 6 /opt/gdm/bin/backup.sh verify >>/opt/gdm/backups/backup.log 2>&1
+* * * * * /opt/gdm/bin/backup.sh pending >>/opt/gdm/backups/backup.log 2>&1
 CRON
 else
   services="crm-api crm-worker crm-whatsapp web node-exporter"

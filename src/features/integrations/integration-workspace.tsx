@@ -105,6 +105,7 @@ import {
   connectCarDekho,
   connectCarWale,
   connectMsg91,
+  connectDigitalAdd,
   connectBrevo,
   connectIndiaMart,
   connectJustdial,
@@ -135,11 +136,24 @@ import {
 } from './integration-workspace-query';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
+/** Connected by signing in at the provider (integration-oauth-start). */
+const oauthProviderKeys: readonly string[] = [
+  'meta',
+  'google_ads',
+  'google_business_profile',
+  'linkedin',
+  'youtube',
+  'x',
+];
+
 type AdminIntegrationProviderKey = Exclude<IntegrationProviderKey, 'whatsapp_personal_baileys'>;
 const providerOptions: Array<{ value: AdminIntegrationProviderKey; label: string }> = [
   { value: 'meta', label: 'Meta / Facebook / Instagram' },
   { value: 'google_ads', label: 'Google Ads' },
   { value: 'google_business_profile', label: 'Google Business Profile' },
+  { value: 'linkedin', label: 'LinkedIn Page (publishing)' },
+  { value: 'youtube', label: 'YouTube channel (video publishing)' },
+  { value: 'x', label: 'X account (publishing)' },
   { value: 'whatsapp_cloud', label: 'WhatsApp Business Platform' },
   { value: 'indiamart', label: 'IndiaMART Seller Leads' },
   { value: 'carwale', label: 'CarWale Dealer Leads' },
@@ -150,6 +164,7 @@ const providerOptions: Array<{ value: AdminIntegrationProviderKey; label: string
   { value: 'groq', label: 'Groq transcription & AI analysis' },
   { value: 'telecmi', label: 'TeleCMI IVR calling & recordings' },
   { value: 'msg91', label: 'MSG91 SMS (DLT templates)' },
+  { value: 'digitaladd', label: 'DigitalAdd SMS (DLT templates)' },
   { value: 'brevo', label: 'Brevo Email' },
 ];
 
@@ -301,6 +316,7 @@ type ConnectRequest =
         | 'cardekho'
         | 'justdial'
         | 'msg91'
+        | 'digitaladd'
         | 'brevo'
         | 'website'
       >;
@@ -362,6 +378,14 @@ type ConnectRequest =
       senderId?: string;
       testMobile?: string;
       testTemplateId?: string;
+    }
+  | {
+      kind: 'digitaladd';
+      displayName: string;
+      apiKey: string;
+      clientId: string;
+      senderId: string;
+      entityId: string;
     }
   | { kind: 'brevo'; displayName: string; apiKey: string }
   | { kind: 'website'; displayName: string; widget: WebsiteWidgetConfig }
@@ -431,6 +455,7 @@ function ProviderConnectionDialog({
       'cardekho',
       'justdial',
       'msg91',
+      'digitaladd',
       'brevo',
       'website',
     ].includes(existing?.provider_key ?? '')
@@ -620,6 +645,20 @@ function ProviderConnectionDialog({
           senderId: request.senderId,
           testMobile: request.testMobile,
           testTemplateId: request.testTemplateId,
+        });
+        return { authorizationUrl: null };
+      }
+      if (request.kind === 'digitaladd') {
+        await connectDigitalAdd({
+          organizationId,
+          connectionId: existing?.id,
+          displayName: request.displayName,
+          scopeMode,
+          branchIds: effectiveBranchIds,
+          apiKey: request.apiKey,
+          clientId: request.clientId,
+          senderId: request.senderId,
+          entityId: request.entityId,
         });
         return { authorizationUrl: null };
       }
@@ -955,6 +994,19 @@ function ProviderConnectionDialog({
                   senderId: String(form.get('msg91SenderId') ?? '').trim() || undefined,
                   testMobile: String(form.get('msg91TestMobile') ?? '').trim() || undefined,
                   testTemplateId: String(form.get('msg91TestTemplateId') ?? '').trim() || undefined,
+                });
+                return;
+              }
+              if (providerKey === 'digitaladd') {
+                mutation.mutate({
+                  kind: 'digitaladd',
+                  displayName,
+                  apiKey: String(form.get('digitaladdApiKey') ?? '').trim(),
+                  clientId: String(form.get('digitaladdClientId') ?? '').trim(),
+                  senderId: String(form.get('digitaladdSenderId') ?? '')
+                    .trim()
+                    .toUpperCase(),
+                  entityId: String(form.get('digitaladdEntityId') ?? '').trim(),
                 });
                 return;
               }
@@ -1411,6 +1463,12 @@ function ProviderConnectionDialog({
                   WhatsApp Business Account ID
                   <Input
                     name="whatsappBusinessAccountId"
+                    defaultValue={
+                      existing?.provider_key === 'whatsapp_cloud' &&
+                      typeof existing.connection_config?.whatsapp_business_account_id === 'string'
+                        ? existing.connection_config.whatsapp_business_account_id
+                        : ''
+                    }
                     required
                     minLength={3}
                     maxLength={80}
@@ -1699,6 +1757,92 @@ function ProviderConnectionDialog({
                 <p className="text-[11px] text-muted-foreground sm:col-span-2">
                   With a test mobile and template id, one real SMS is sent before saving, which
                   proves the key works. Nothing is saved if it fails.
+                </p>
+              </div>
+            )}
+            {providerKey === 'digitaladd' && (
+              <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Template SMS for drip campaigns and customer updates. Each CRM SMS template
+                  records its DLT template id; the message text is taken from the template
+                  registered in the DigitalAdd panel, so it always matches DLT.
+                </p>
+                <Alert className="sm:col-span-2">
+                  <AlertTitle>Lock the API key to this server</AlertTitle>
+                  <AlertDescription>
+                    The DigitalAdd panel only accepts plain HTTP, so the key is not encrypted on the
+                    way to the provider. In the panel, allow only this server&rsquo;s IP address for
+                    the API. A copied key then cannot be used anywhere else.
+                  </AlertDescription>
+                </Alert>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  API key
+                  <Input
+                    name="digitaladdApiKey"
+                    type="password"
+                    required={!existingSecretStored}
+                    minLength={8}
+                    maxLength={200}
+                    placeholder={storedSecretPlaceholder ?? 'Paste the API key'}
+                    autoComplete="new-password"
+                  />
+                  <span className="text-[11px] text-muted-foreground">
+                    {existingSecretStored
+                      ? 'Stored encrypted. Leave blank to keep it, or enter a new key to rotate it.'
+                      : 'Panel → Developer API → API Credentials.'}
+                  </span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Client ID
+                  <Input
+                    name="digitaladdClientId"
+                    type="password"
+                    required={!existingSecretStored}
+                    minLength={8}
+                    maxLength={200}
+                    placeholder={storedSecretPlaceholder ?? 'Paste the client ID'}
+                    autoComplete="new-password"
+                  />
+                  <span className="text-[11px] text-muted-foreground">
+                    {existingSecretStored
+                      ? 'Stored encrypted. Leave blank to keep it.'
+                      : 'Shown next to the API key in the panel.'}
+                  </span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Sender ID
+                  <Input
+                    name="digitaladdSenderId"
+                    required
+                    maxLength={6}
+                    pattern="[A-Za-z]{6}"
+                    defaultValue={existing?.connection_config.sender_id ?? ''}
+                    placeholder="e.g. GODIGI"
+                    autoComplete="off"
+                  />
+                  <span className="text-[11px] text-muted-foreground">
+                    Your DLT-approved 6-letter header.
+                  </span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  DLT entity ID
+                  <Input
+                    name="digitaladdEntityId"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{10,25}"
+                    maxLength={25}
+                    defaultValue={existing?.connection_config.entity_id ?? ''}
+                    placeholder="Principal entity (PE) id"
+                    autoComplete="off"
+                  />
+                  <span className="text-[11px] text-muted-foreground">
+                    The PE id from your DLT portal registration.
+                  </span>
+                </label>
+                <p className="text-[11px] text-muted-foreground sm:col-span-2">
+                  Saving checks the key with a balance lookup; no SMS is sent. Nothing is saved if
+                  the check fails.
                 </p>
               </div>
             )}
@@ -2639,9 +2783,7 @@ function ConnectionDetailSheet({
   onMap: () => void;
   onReplace: () => void;
 }) {
-  const isOAuth = ['meta', 'google_ads', 'google_business_profile'].includes(
-    connection.provider_key,
-  );
+  const isOAuth = oauthProviderKeys.includes(connection.provider_key);
   const isAi = ['openrouter', 'groq'].includes(connection.provider_key);
   const models = connection.connection_config.models;
   const capabilities = connection.connection_config.capabilities ?? [];
@@ -2794,7 +2936,7 @@ function ConnectionDetailSheet({
           {canManage &&
             (isOAuth ||
               isAi ||
-              ['indiamart', 'carwale', 'cardekho', 'justdial'].includes(
+              ['indiamart', 'carwale', 'cardekho', 'justdial', 'digitaladd'].includes(
                 connection.provider_key,
               )) && (
               <Button variant="outline" onClick={onTest} disabled={testing}>
@@ -2817,6 +2959,7 @@ function ConnectionDetailSheet({
               'whatsapp_cloud',
               'telecmi',
               'msg91',
+              'digitaladd',
               'brevo',
               'openrouter',
               'groq',
@@ -2926,9 +3069,7 @@ function IntegrationTable({
                 View
               </Button>
             );
-          const oauth = ['meta', 'google_ads', 'google_business_profile'].includes(
-            record.provider_key,
-          );
+          const oauth = oauthProviderKeys.includes(record.provider_key);
           const aiProvider = ['openrouter', 'groq'].includes(record.provider_key);
           return (
             <div className="flex flex-wrap gap-2">
@@ -2975,6 +3116,22 @@ function IntegrationTable({
                 <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
                   Edit settings
                 </Button>
+              )}
+              {record.provider_key === 'digitaladd' && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={testingId === record.id}
+                    onClick={() => onTest(record)}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    Test
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
+                    Replace credential
+                  </Button>
+                </>
               )}
               {['indiamart', 'carwale', 'cardekho', 'justdial'].includes(record.provider_key) && (
                 <>

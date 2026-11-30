@@ -1,6 +1,6 @@
 'use client';
 
-import { ImagePlus, LoaderCircle, Trash2, UserRoundPen } from 'lucide-react';
+import { ImagePlus, LoaderCircle, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -50,6 +50,7 @@ export function ProfileSettingsDialog({
   open,
   onOpenChange,
   profile,
+  phone,
   organizationId,
   userId,
   currentAvatarUrl,
@@ -58,6 +59,8 @@ export function ProfileSettingsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   profile: CurrentProfile;
+  /** Shown read-only: an admin sets it on the Users page. */
+  phone: string | null;
   organizationId: string | null;
   userId: string;
   currentAvatarUrl?: string;
@@ -150,9 +153,6 @@ export function ProfileSettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <div className="mb-2 grid size-10 place-items-center rounded-lg bg-blue-50 text-blue-700">
-            <UserRoundPen className="size-5" />
-          </div>
           <DialogTitle>My profile</DialogTitle>
           <DialogDescription>
             Update the name and photo shown across your CRM workspace.
@@ -239,6 +239,22 @@ export function ProfileSettingsDialog({
             />
             <p className="text-xs text-muted-foreground">
               Use the name colleagues should see in the CRM.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="profile-phone">Mobile number</Label>
+            <Input
+              id="profile-phone"
+              value={phone ?? 'Not added'}
+              readOnly
+              disabled
+              tabIndex={-1}
+              className="disabled:opacity-100 text-muted-foreground"
+            />
+            <p className="text-xs text-muted-foreground">
+              Set by your admin. Calls from the CRM ring this phone first; ask your admin to change
+              it.
             </p>
           </div>
 

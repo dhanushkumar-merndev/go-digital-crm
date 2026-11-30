@@ -148,6 +148,7 @@ async fn metrics_page(State(state): State<MetricsState>) -> impl IntoResponse {
         pool.size()
     );
     state.worker.render(&mut body);
+    platform::outbound::render(&mut body);
     ([("content-type", "text/plain; version=0.0.4")], body)
 }
 

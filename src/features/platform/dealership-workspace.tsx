@@ -45,6 +45,15 @@ import type { Metric, PageSpec } from '@/lib/domain';
 import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import { fetchDealerships, provisionDealership, type DealershipRecord } from './dealership-api';
 import {
+  CallingPriceFields,
+  callingPriceIsSet,
+  callingPriceValid,
+  emptyCallingPrice,
+  saveCallingPrice,
+} from '@/features/calling/calling-price';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
+import { toast } from '@/components/ui/toast';
+import {
   dealershipStatuses,
   parseDealershipQuery,
   toDealershipQueryString,
@@ -90,9 +99,23 @@ function ProvisionDealershipDialog({
   const [organizationName, setOrganizationName] = useState('');
   const [organizationSlug, setOrganizationSlug] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
+  const [price, setPrice] = useState(emptyCallingPrice);
   const mutation = useMutation({
     mutationFn: provisionDealership,
-    onSuccess: () => {
+    onSuccess: async (tenant) => {
+      // The tenant exists now; a price that fails to save must not look like a failed tenant.
+      if (voiceCallingEnabled && callingPriceIsSet(price) && tenant.organization_id) {
+        try {
+          await saveCallingPrice(tenant.organization_id, price);
+        } catch {
+          toast.add({
+            type: 'error',
+            title: 'Dealership created, calling price not saved',
+            description: 'Set it from Calling → Dealerships once the dealership is active.',
+          });
+        }
+      }
+      setPrice(emptyCallingPrice);
       onProvisioned();
       onOpenChange(false);
     },
@@ -181,6 +204,14 @@ function ProvisionDealershipDialog({
             Owner email
             <Input name="ownerEmail" type="email" required maxLength={254} autoComplete="email" />
           </label>
+          {voiceCallingEnabled ? (
+            <>
+              <div className="mt-1 border-t pt-4">
+                <p className="text-sm font-semibold">Calling price</p>
+              </div>
+              <CallingPriceFields value={price} onChange={setPrice} idPrefix="new-tenant-price" />
+            </>
+          ) : null}
           {mutation.isError && (
             <Alert variant="destructive">
               <AlertTitle>Tenant was not created</AlertTitle>
@@ -194,7 +225,12 @@ function ProvisionDealershipDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={organizationSlug.length < 3 || mutation.isPending}>
+            <Button
+              type="submit"
+              disabled={
+                organizationSlug.length < 3 || mutation.isPending || !callingPriceValid(price)
+              }
+            >
               {mutation.isPending ? 'Creating and inviting…' : 'Create tenant & invite owner'}
             </Button>
           </DialogFooter>

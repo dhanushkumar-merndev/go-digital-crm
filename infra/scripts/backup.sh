@@ -5,6 +5,9 @@
 #   backup.sh verify   weekly: restore the latest backup into a throwaway container and check
 #                      it opens with real data
 #   backup.sh list     show the backups in the bucket
+#   backup.sh pending  every minute: run a full backup a Super Admin asked for on the
+#                      Backups page, and export the open restore-request count for alerts
+# Each full backup and restore check is recorded in public.backup_runs for that page.
 # Between full backups Postgres ships every WAL segment itself (archive_command), so a
 # restore can reach any moment up to about a minute ago.
 #
@@ -37,12 +40,42 @@ walg() {
   docker exec -u postgres -e PGHOST=/var/run/postgresql -e PGUSER=postgres "$db" wal-g "$@"
 }
 
+sql() {
+  docker exec -i "$db" psql -X -At -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"
+}
+
+# run_start <FULL|VERIFY> <SCHEDULE|MANUAL>: the backup_runs id, empty when nothing to claim.
+# Recording never stops a backup: if the database cannot be reached the backup still runs.
+run_start() {
+  sql -c "select app_private.backup_run_start('$1', '$2')" 2>/dev/null || true
+}
+
+# run_finish <id> <true|false> [error]: records the end with the newest backup's name and size.
+run_finish() {
+  [ -n "$1" ] || return 0
+  local list
+  list="$(walg backup-list --json --detail 2>/dev/null || true)"
+  # Only the newest entries matter; keep the argument small.
+  printf '%s' "$list" | grep -q '^\[' || list='[]'
+  # Variables are substituted only in SQL read from stdin, never with -c.
+  echo "select app_private.backup_run_finish(:'id'::uuid, :'ok'::boolean, :'list'::jsonb, nullif(:'err', ''))" |
+    sql -v id="$1" -v ok="$2" -v err="${3:-}" -v list="$list" >/dev/null 2>&1 || true
+}
+
 base() {
-  local started
+  local started run trigger="${1:-SCHEDULE}"
   started="$(date +%s)"
-  echo "$(date -Is) full backup"
-  walg backup-push /var/lib/postgresql/data
+  run="$(run_start FULL "$trigger")"
+  if [ "$trigger" = MANUAL ] && [ -z "$run" ]; then
+    return 0
+  fi
+  echo "$(date -Is) full backup ($trigger)"
+  if ! walg backup-push /var/lib/postgresql/data; then
+    run_finish "$run" false "wal-g backup-push failed; see backup.log"
+    return 1
+  fi
   walg delete retain FULL "$(value BACKUP_RETAIN_FULL | grep -E '^[0-9]+$' || echo 14)" --confirm
+  run_finish "$run" true
   metric gdm_backup \
     "# HELP gdm_backup_last_success_timestamp_seconds When the last full backup finished." \
     "# TYPE gdm_backup_last_success_timestamp_seconds gauge" \
@@ -54,6 +87,31 @@ base() {
 }
 
 verify() {
+  local run status=0
+  run="$(run_start VERIFY SCHEDULE)"
+  verify_restore || status=$?
+  if [ "$status" = 0 ]; then
+    run_finish "$run" true
+  else
+    run_finish "$run" false "restore check failed; see backup.log"
+  fi
+  return "$status"
+}
+
+pending() {
+  local open
+  open="$(sql -c 'select app_private.open_restore_request_count()' 2>/dev/null || echo 0)"
+  metric gdm_restore_requests \
+    "# HELP gdm_restore_requests_open Restore requests filed on the Backups page and not yet resolved." \
+    "# TYPE gdm_restore_requests_open gauge" \
+    "gdm_restore_requests_open ${open:-0}"
+  # flock: a manual backup that takes longer than a minute is not started twice.
+  exec 9>"${TMPDIR:-/tmp}/gdm-backup-manual.lock"
+  flock -n 9 || return 0
+  base MANUAL
+}
+
+verify_restore() {
   local name="gdm-restore-check" volume="gdm-restore-check-data" image envs ok=0
   image="$(docker inspect -f '{{.Config.Image}}' "$db")"
   envs="$(mktemp)"
@@ -132,8 +190,9 @@ CONF
 }
 
 case "${1:-}" in
-  base) base ;;
+  base) base SCHEDULE ;;
   verify) verify ;;
+  pending) pending ;;
   list) walg backup-list --detail ;;
-  *) echo "usage: backup.sh base|verify|list" >&2; exit 2 ;;
+  *) echo "usage: backup.sh base|verify|pending|list" >&2; exit 2 ;;
 esac

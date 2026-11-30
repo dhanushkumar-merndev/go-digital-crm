@@ -12,14 +12,14 @@ use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use common::{
-    assets::{Pricing, Voice},
+    assets::Voice,
     ids::{TenantId, DEFAULT_TENANT},
     storage::Storage,
     AppError, ErrorCode,
 };
 use moka::sync::Cache;
 use pipeline::LineAudio;
-use providers::tts::{self, TtsProvider};
+use providers::tts;
 use sqlx::PgPool;
 
 use super::{
@@ -36,8 +36,7 @@ pub struct LineCache {
     memory: Cache<String, Bytes>,
     db: PgPool,
     storage: Storage,
-    tts: Arc<dyn TtsProvider>,
-    pricing: Pricing,
+    live: Arc<super::live::Live>,
 }
 
 impl std::fmt::Debug for LineCache {
@@ -61,7 +60,7 @@ pub fn key(voice: &Voice, text: &str) -> String {
 
 impl LineCache {
     /// Creates the cache.
-    pub fn new(db: PgPool, storage: Storage, tts: Arc<dyn TtsProvider>, pricing: Pricing) -> Self {
+    pub fn new(db: PgPool, storage: Storage, live: Arc<super::live::Live>) -> Self {
         Self {
             memory: Cache::builder()
                 .weigher(|_k: &String, v: &Bytes| u32::try_from(v.len()).unwrap_or(u32::MAX))
@@ -69,8 +68,7 @@ impl LineCache {
                 .build(),
             db,
             storage,
-            tts,
-            pricing,
+            live,
         }
     }
 
@@ -134,11 +132,13 @@ impl LineCache {
             }
         }
 
-        let audio = tts::synthesize(&*self.tts, voice, text, SYNTH_TIMEOUT)
+        let audio = tts::synthesize(&*self.live.providers().tts, voice, text, SYNTH_TIMEOUT)
             .await
             .map_err(|e| AppError::new(ErrorCode::ProviderError, format!("tts failed: {e}")))?;
         // Billed even if storing fails below: the synthesis happened.
         let cost = self
+            .live
+            .catalog()
             .pricing
             .tts_cost(&voice.model, text.chars().count() as u64)
             .unwrap_or(0.0);

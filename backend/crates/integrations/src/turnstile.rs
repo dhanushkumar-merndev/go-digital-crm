@@ -2,6 +2,7 @@
 //! <https://developers.cloudflare.com/turnstile/get-started/server-side-validation/>
 //! Tokens are single use and valid for 300 s, so the widget fetches a fresh one per submit.
 
+use platform::outbound::ObservedSend;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -84,7 +85,7 @@ pub async fn verify(http: &reqwest::Client, input: Verify<'_>) -> Outcome {
         .post(input.endpoint)
         .json(&Value::Object(body))
         .timeout(Duration::from_secs(5))
-        .send()
+        .send_observed("turnstile")
         .await;
     let result: Value = match response {
         Ok(response) if response.status().is_success() => match response.json().await {

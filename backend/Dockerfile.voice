@@ -5,16 +5,44 @@
 # context; this one builds the same binary here.
 #   docker build -f backend/Dockerfile.voice -t gdm/voice-server backend
 
+#   The voice stress test (backend/voice/scripts/stress.sh) also needs the load tools:
+#   docker build -f backend/Dockerfile.voice --build-arg VOICE_BINS="voice-server voice-sim voice-load" \
+#     -t voice-stress:latest backend
+
 ARG RUST_VERSION=1.99
 
 FROM rust:${RUST_VERSION}-bookworm AS builder
+ARG VOICE_BINS=voice-server
+ARG CARGO_BUILD_JOBS=default
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin voice-server \
- && cp target/release/voice-server /usr/local/bin/voice-server
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    cargo build --release --locked ${CARGO_BUILD_JOBS:+-j "$CARGO_BUILD_JOBS"} $(printf -- '--bin %s ' $VOICE_BINS) \
+ && for bin in $VOICE_BINS; do cp "target/release/$bin" /usr/local/bin/; done
+
+# The ONNX models the server loads from MODELS_DIR: Silero (speech detection on live calls)
+# and bge-m3 (knowledge-base search). Pinned by release and commit, checked by SHA-256, so
+# a changed upstream file fails the build instead of shipping. Same files as
+# voice/scripts/download_models.sh.
+FROM debian:bookworm-slim AS models
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+ARG SILERO_URL=https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx
+ARG BGE_M3_URL=https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858
+WORKDIR /models
+RUN set -eux; \
+    mkdir bge-m3; \
+    curl -fsSL --retry 3 -o silero_vad.onnx "$SILERO_URL"; \
+    curl -fsSL --retry 3 -o bge-m3/model_quantized.onnx "$BGE_M3_URL/onnx/model_quantized.onnx"; \
+    curl -fsSL --retry 3 -o bge-m3/tokenizer.json "$BGE_M3_URL/tokenizer.json"; \
+    printf '%s\n' \
+      '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f  silero_vad.onnx' \
+      '0826f8c1ab9edf1801db86c61919d4d108e8bfc0b809ec823ad366882ff0b77d  bge-m3/model_quantized.onnx' \
+      '6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790  bge-m3/tokenizer.json' \
+      | sha256sum -c -
 
 # debian-slim, not distroless: ONNX Runtime (knowledge-base embeddings) needs glibc.
 FROM debian:bookworm-slim
@@ -24,9 +52,10 @@ RUN apt-get update \
  && groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home /app voice
 WORKDIR /app
-COPY --from=builder /usr/local/bin/voice-server /usr/local/bin/voice-server
+COPY --from=builder /usr/local/bin/voice-* /usr/local/bin/
 COPY voice/prompts ./prompts
 COPY voice/config ./config
+COPY --from=models /models ./models
 ENV BIND_ADDR=0.0.0.0:8080 \
     PROMPTS_DIR=/app/prompts \
     CONFIG_DIR=/app/config \

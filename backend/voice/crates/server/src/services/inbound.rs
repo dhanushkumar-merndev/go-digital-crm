@@ -412,13 +412,13 @@ async fn transcribe(
     language: &str,
     audio: &[u8],
 ) -> Option<String> {
-    let key = state.config.sarvam.api_key.as_ref()?;
+    let key = state.sarvam_key()?;
     if state.config.provider_mode == common::config::ProviderMode::Fake {
         return None;
     }
     let config = providers::sarvam::SarvamBatchSttConfig {
         url: state.config.sarvam.stt_rest_url.clone(),
-        model: state.config.sarvam.stt_rest_model.clone(),
+        model: state.catalog().defaults.stt.clone(),
         api_key: key.expose().to_owned(),
         // The menu's language: callers mostly answer in it.
         language: Some(language.to_owned()).filter(|l| !l.is_empty()),
@@ -437,7 +437,7 @@ async fn transcribe(
             Err(e) => tracing::warn!(%call, error = %e, "voicemail transcription failed"),
         }
     }
-    let cost = state.assets.pricing.stt_cost(billed);
+    let cost = state.pricing().stt_cost(billed);
     if cost > 0.0 {
         postcall::record_cost("stt", "stt_voicemail", cost);
         let _ = postcall::add_cost(state, call, "stt_voicemail", cost).await;

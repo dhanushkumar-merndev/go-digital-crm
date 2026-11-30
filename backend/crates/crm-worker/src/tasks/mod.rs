@@ -129,6 +129,8 @@ pub async fn auto_call(ctx: &JobCtx) -> StepResult {
     let active: bool = sqlx::query_scalar(
         "select exists (select 1 from public.auto_call_dialers \
                          where enabled and paused_reason is null) \
+             or exists (select 1 from public.auto_call_campaigns \
+                         where status = 'RUNNING') \
              or exists (select 1 from public.auto_call_jobs \
                          where status in ('DIALING', 'IN_CALL'))",
     )

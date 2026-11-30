@@ -1,9 +1,10 @@
 'use client';
 
+import { UserSessionsCard } from '../user-sessions-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Pencil, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { LockOpen, Pencil, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -51,6 +52,7 @@ import {
   fetchUserWorkspace,
   describeInviteTelecmiOutcome,
   inviteTenantUser,
+  unlockUserLogin,
   type InviteTelecmiOutcome,
   updateTenantUser,
   UserAdministrationError,
@@ -569,6 +571,16 @@ function UserEditorDialog({
               </AlertDescription>
             </Alert>
           )}
+          {record && mode === 'USER_ADMIN' && (
+            <SignInLockControl userId={record.id} onCleared={onSaved} />
+          )}
+          {record && mode === 'USER_ADMIN' && (
+            <UserSessionsCard
+              userId={record.id}
+              scopeKey={['user-admin']}
+              title="This user's signed-in devices"
+            />
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -580,6 +592,64 @@ function UserEditorDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Five wrong passwords lock an account for 15 minutes or more (ten wrong MFA codes lock MFA
+ * for 30). An administrator can clear the lock early once the user is verified.
+ */
+function SignInLockControl({
+  userId,
+  onCleared,
+}: {
+  userId: string;
+  onCleared: (message: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const unlock = useMutation({
+    mutationFn: () => unlockUserLogin(userId),
+    onSuccess: (result) => {
+      setConfirming(false);
+      onCleared(
+        result.unlocked ? 'Sign-in lock cleared' : 'This user had no sign-in lock to clear',
+      );
+    },
+  });
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+      <div className="min-w-0 text-sm">
+        <p className="font-medium">Sign-in lock</p>
+        <p className="text-muted-foreground">
+          Repeated wrong passwords or MFA codes pause sign-in. Clear it only after confirming it is
+          really this user.
+        </p>
+        {unlock.isError && (
+          <p className="mt-1 text-destructive">
+            {unlock.error instanceof Error ? unlock.error.message : 'The lock was not cleared.'}
+          </p>
+        )}
+      </div>
+      {confirming ? (
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+            Keep lock
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={unlock.isPending}
+            onClick={() => unlock.mutate()}
+          >
+            {unlock.isPending ? 'Clearing…' : 'Confirm clear'}
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+          <LockOpen className="size-3.5" /> Clear sign-in lock
+        </Button>
+      )}
+    </div>
   );
 }
 

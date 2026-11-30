@@ -33,7 +33,8 @@ describe('production deployment contracts', () => {
       'cargo clippy --workspace',
       'cargo test --workspace',
       'infra/scripts/check-port-ledger.sh',
-      'supabase db reset',
+      'infra/scripts/db-load.sh',
+      'infra/scripts/db-migrate.sh --dry-run',
     ]) {
       expect(workflow).toContain(command);
     }

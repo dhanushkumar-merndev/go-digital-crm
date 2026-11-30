@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
 import { demoJson } from './demo-api.mjs';
@@ -17,6 +18,9 @@ import { demoJson } from './demo-api.mjs';
 // E2E_KEEP_REVIEW_LINK=true.
 //
 // Needs `next dev` with DEMO_ROLE_LOGIN_ENABLED=true (E2E_BASE_URL, default :3000).
+//
+// Against the local Rust stack set E2E_DB_CONTAINER (e.g. gdm-local-db-1): its API serves no
+// table writes, so the fixture rows are written with SQL in that container instead.
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 });
@@ -89,6 +93,23 @@ async function service(path, init = {}) {
   );
 }
 
+// Local Rust stack: fixture SQL straight in the database container. Values go in as psql
+// variables (:'name'), never spliced into the statement. Every statement returns rows.
+const dbContainer = process.env.E2E_DB_CONTAINER;
+function sql(statement, vars = {}) {
+  const args = ['exec', '-i', dbContainer, 'psql', '-X', '-q', '-At', '-U', 'postgres'];
+  args.push('-d', 'postgres', '-v', 'ON_ERROR_STOP=1');
+  for (const [name, value] of Object.entries(vars)) args.push('-v', `${name}=${value ?? ''}`);
+  const out = execFileSync('docker', args, {
+    // The service role, as the old REST fixture used: integration rows only accept it.
+    input:
+      `set request.jwt.claims = '{"role":"service_role"}';\n` +
+      `with t as (${statement}) select coalesce(json_agg(t), '[]') from t;`,
+    encoding: 'utf8',
+  });
+  return JSON.parse(out.trim() || '[]');
+}
+
 const fixture = {
   organizationId: null,
   branchId: null,
@@ -107,6 +128,35 @@ async function signIn(page, role) {
 }
 
 test.beforeAll(async () => {
+  if (dbContainer) {
+    const [org] = sql("select id from public.organizations where slug = 'go-digital-demo-test'");
+    const [branch] = sql(
+      `select id, name, google_review_url from public.branches
+        where organization_id = :'org' and code = :'code' and deleted_at is null`,
+      { org: org.id, code: branchCode },
+    );
+    Object.assign(fixture, {
+      organizationId: org.id,
+      branchId: branch.id,
+      branchName: branch.name,
+      originalReviewUrl: branch.google_review_url,
+    });
+    const [fresh] = sql(
+      `select b.booking_number from public.delivery_cases d
+         join public.bookings b on b.id = d.booking_id
+        where d.organization_id = :'org' and d.branch_id = :'branch' and d.status = 'DELIVERED'
+          and d.deleted_at is null
+          and not exists (select 1 from public.feedback_requests f where f.delivery_case_id = d.id)
+        order by d.delivered_at desc limit 1`,
+      { org: org.id, branch: branch.id },
+    );
+    expect(
+      fresh,
+      `No delivered case in ${branchCode} is waiting for a feedback request`,
+    ).toBeTruthy();
+    fixture.bookingNumber = fresh.booking_number;
+    return;
+  }
   expect(projectUrl && serviceKey, 'Supabase URL and service key are required').toBeTruthy();
   const [org] = await service('organizations?select=id&slug=eq.go-digital-demo-test');
   const [branch] = await service(
@@ -141,6 +191,23 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (process.env.E2E_KEEP_REVIEW_LINK === 'true' || !fixture.branchId) return;
+  if (dbContainer) {
+    if (fixture.connectedAccountId) {
+      const vars = { account: fixture.connectedAccountId };
+      sql(
+        `delete from public.integration_branch_mappings where connected_account_id = :'account'
+         returning branch_id`,
+        vars,
+      );
+      sql(`delete from public.connected_accounts where id = :'account' returning id`, vars);
+    }
+    sql(
+      `update public.branches set google_review_url = nullif(:'url', '') where id = :'branch'
+       returning id`,
+      { url: fixture.originalReviewUrl, branch: fixture.branchId },
+    );
+    return;
+  }
   if (fixture.connectedAccountId) {
     await service(
       `integration_branch_mappings?connected_account_id=eq.${fixture.connectedAccountId}`,
@@ -157,6 +224,45 @@ test.afterAll(async () => {
 });
 
 test('mapping a Google Business Profile location fills the empty branch review link', async () => {
+  if (dbContainer) {
+    const vars = { org: fixture.organizationId, branch: fixture.branchId };
+    if (fixture.originalReviewUrl) {
+      sql(
+        `update public.branches set google_review_url = null where id = :'branch' returning id`,
+        vars,
+      );
+    }
+    const [account] = sql(
+      `insert into public.connected_accounts
+         (organization_id, provider_key, display_name, scope_mode, status, auth_type, created_by)
+       select :'org', 'google_business_profile', :'name', 'ONE_BRANCH', 'CONNECTED', 'OAUTH2', p.id
+         from public.profiles p where p.email = 'client-admin@demo.go-digital.invalid'
+       returning id`,
+      { ...vars, name: `E2E Google Business Profile ${runId}` },
+    );
+    fixture.connectedAccountId = account.id;
+    sql(
+      `insert into public.integration_branch_mappings
+         (organization_id, connected_account_id, branch_id, external_resource_type,
+          external_resource_id, external_resource_label, mapping_metadata)
+       values (:'org', :'account', :'branch', 'GBP_LOCATION', :'resource', :'label',
+               jsonb_build_object('review_url', :'url'))
+       returning branch_id`,
+      {
+        ...vars,
+        account: account.id,
+        resource: `locations/e2e${runId}`,
+        label: `${fixture.branchName} (E2E)`,
+        url: reviewUrl,
+      },
+    );
+    const [branch] = sql(
+      `select google_review_url from public.branches where id = :'branch'`,
+      vars,
+    );
+    expect(branch.google_review_url).toBe(reviewUrl);
+    return;
+  }
   if (fixture.originalReviewUrl) {
     // The trigger only fills an empty link; clear it so this run exercises the fill.
     await service(`branches?id=eq.${fixture.branchId}`, {
@@ -251,8 +357,21 @@ test('a 2-star customer still gets the Google button, which opens the branch lin
   await expect(page.getByText(fixture.branchName)).toBeVisible();
 
   await page.getByRole('button', { name: '2 stars' }).click();
-  await page.getByLabel('Your comments').fill(comment);
-  await page.getByRole('button', { name: 'Submit feedback' }).click();
+  const writeOwn = page.getByRole('button', { name: 'Write my own review' });
+  const skip = page.getByRole('button', { name: 'Skip', exact: true });
+  await expect(skip.or(page.getByRole('button', { name: 'Submit feedback' }))).toBeVisible();
+  if (await skip.isVisible()) {
+    // The branch has review keywords, so the customer walks the five steps. No chips and no
+    // words of their own on step 3 keeps the AI drafts out of it (no credit spent): the
+    // customer writes the review on the last step instead.
+    await skip.click();
+    await writeOwn.click();
+    await page.getByLabel('Your review').fill(comment);
+    await page.getByRole('button', { name: 'Send feedback' }).click();
+  } else {
+    await page.getByLabel('Anything you would like to tell us?').fill(comment);
+    await page.getByRole('button', { name: 'Submit feedback' }).click();
+  }
 
   await expect(page.getByText('Thank you for your feedback')).toBeVisible();
   await expect(page.getByText(/We are sorry we let you down/)).toBeVisible();
@@ -264,7 +383,11 @@ test('a 2-star customer still gets the Google button, which opens the branch lin
   await google.click();
   const popup = await popupPromise;
   await popup.waitForLoadState('domcontentloaded').catch(() => {});
-  expect(popup.url()).toContain(`placeid=E2E-${runId}`);
+  // The new tab starts blank and only reports its address once Google starts loading. A
+  // signed-out browser is sent to Google sign-in first, with the review link encoded in it.
+  await expect
+    .poll(() => decodeURIComponent(popup.url()), { timeout: 30_000 })
+    .toContain(`placeid=E2E-${runId}`);
   await expect(
     page.getByText('Comment copied. On Google, tap the review box and paste it.'),
   ).toBeVisible();
@@ -272,8 +395,9 @@ test('a 2-star customer still gets the Google button, which opens the branch lin
   await page.waitForTimeout(2_000);
   await popup.close();
 
-  // Single use: the same link now only thanks the customer.
+  // Single use: submitting spends the link, so reopening it no longer shows the form.
   await page.reload();
-  await expect(page.getByText('Your feedback has already been received.')).toBeVisible();
+  await expect(page.getByText('This link is no longer active')).toBeVisible();
+  await expect(page.getByText('How was your experience?')).toHaveCount(0);
   await context.close();
 });

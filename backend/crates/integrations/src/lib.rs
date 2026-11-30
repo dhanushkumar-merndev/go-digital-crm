@@ -3,6 +3,7 @@
 
 pub mod ai_provider;
 pub mod brevo;
+pub mod digitaladd;
 pub mod email;
 pub mod groq;
 pub mod js;
@@ -14,6 +15,7 @@ pub mod portal_email;
 pub mod provider;
 pub mod provider_receipts;
 pub mod sarvam;
+pub mod social;
 pub mod turnstile;
 pub mod voice;
 pub mod whatsapp_cloud;

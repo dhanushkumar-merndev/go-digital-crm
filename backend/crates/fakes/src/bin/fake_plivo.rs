@@ -520,8 +520,10 @@ async fn call_detail(
         return StatusCode::NOT_FOUND.into_response();
     };
     let billed = call.duration.map_or(0, |secs| secs.div_ceil(60) * 60);
-    // A flat fake rate, so the voice server's cost and billing paths run.
-    let rate = 0.5_f64;
+    // A flat rate in USD per minute, so the voice server's cost and billing paths run. It is
+    // Plivo's real India outbound rate (backend/voice/config/pricing.toml): a made-up $0.50
+    // charged ₹45 a minute per leg against the local wallet and emptied it in a few test calls.
+    let rate = 0.00475_f64;
     Json(json!({
         "call_uuid": uuid,
         "from_number": call.from,

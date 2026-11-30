@@ -594,11 +594,22 @@ const FRAGMENT_WORDS: &[&str] = &[
     "then", "because", "like", "if", "or", "what", "my", "we", "it",
 ];
 
-/// `true` when `text` is a single word that only starts a sentence.
+/// Sounds, not words: "aa", "uh", a Kannada/Tamil "amma" said while
+/// thinking. Background noise is often transcribed as one of these.
+const FILLER_WORDS: &[&str] = &[
+    "aa", "aaa", "aah", "ah", "ahh", "uh", "uhh", "um", "umm", "er", "erm", "amma", "mmm",
+];
+
+/// `true` when `text` only starts a sentence ("I", "so") or is a filler
+/// sound ("aa", "uh amma"): on its own it is not worth a reply.
 fn is_fragment(text: &str) -> bool {
     let norm = normalize(text);
-    let mut words = norm.split_whitespace();
-    matches!((words.next(), words.next()), (Some(w), None) if FRAGMENT_WORDS.contains(&w))
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    let filler = |w: &&str| FILLER_WORDS.contains(w);
+    match words.as_slice() {
+        [w] => FRAGMENT_WORDS.contains(w) || filler(w),
+        ws => ws.len() <= 3 && ws.iter().all(filler),
+    }
 }
 
 /// `true` when `text` is only an acknowledgement or "hello": it should not
@@ -947,6 +958,7 @@ impl Actor {
     fn stt_options(&self) -> SttOptions {
         SttOptions {
             language: self.p.fixed_language.clone(),
+            model: self.p.stt_model.clone(),
         }
     }
 
@@ -1515,7 +1527,11 @@ impl Actor {
                 .llm_primary
                 .clone()
                 .unwrap_or_else(|| self.s.llm_primary.clone()),
-            fallback: self.s.llm_fallback.clone(),
+            fallback: self
+                .p
+                .llm_fallback
+                .clone()
+                .unwrap_or_else(|| self.s.llm_fallback.clone()),
             first_token_timeout: self.s.llm_first_token_timeout,
             hedge_after: self.s.llm_hedge_after,
             max_tokens: self.s.llm_max_tokens,
@@ -2617,6 +2633,22 @@ fn tagged(tone: Option<Tone>, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn filler_sounds_are_fragments() {
+        for t in ["Aa.", "Amma.", "I", "uh amma", "So"] {
+            assert!(super::is_fragment(t), "{t}");
+        }
+        for t in [
+            "Yeah",
+            "Hundred",
+            "No",
+            "So I am from Bangalore",
+            "Commercial Street",
+        ] {
+            assert!(!super::is_fragment(t), "{t}");
+        }
+    }
+
     use super::*;
 
     #[test]

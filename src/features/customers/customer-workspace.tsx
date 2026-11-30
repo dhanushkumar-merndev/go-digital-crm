@@ -355,10 +355,7 @@ export function CustomerWorkspace({ role }: { role: string }) {
   )
     return (
       <PageShell>
-        <PageHeader
-          title="Customers"
-          breadcrumbs={[{ label: 'Dashboard', href: `/${role}/dashboard` }, { label: 'Customers' }]}
-        />
+        <PageHeader title="Customers" />
         <ErrorState
           title="Customers are not available"
           description="This route requires an active CRM session, customer.view permission, the current data scope, and the customer workspace migration."
@@ -376,7 +373,6 @@ export function CustomerWorkspace({ role }: { role: string }) {
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         title="Customers"
-        breadcrumbs={[{ label: 'Dashboard', href: `/${role}/dashboard` }, { label: 'Customers' }]}
         description="Customers visible in your scope. Each customer can hold several enquiries, bookings and vehicles."
       />
       <KpiGrid metrics={toMetrics(workspace.data.kpis)} />

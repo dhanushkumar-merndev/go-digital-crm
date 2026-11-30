@@ -23,6 +23,8 @@ const validSources = new Set([
   'Justdial',
   'IndiaMART',
   'Manual',
+  'Walk-in',
+  'Tele-in',
   'Other',
 ]);
 
@@ -41,7 +43,7 @@ export type LeadBulkImportPreview = {
 
 export const leadBulkImportTemplate = `${leadBulkImportColumns.join(',')}\r\n`;
 
-function parseCsvRecords(input: string) {
+export function parseCsvRecords(input: string) {
   const records: string[][] = [];
   let record: string[] = [];
   let field = '';
@@ -85,7 +87,7 @@ function parseCsvRecords(input: string) {
   return records;
 }
 
-function normalizeHeader(value: string) {
+export function normalizeHeader(value: string) {
   return value
     .replace(/^\uFEFF/, '')
     .trim()
