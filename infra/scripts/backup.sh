@@ -19,7 +19,7 @@ db="${DB_CONTAINER:-gdm-db-1}"
 metrics_dir="${METRICS_DIR:-/var/lib/node_exporter}"
 env_file="$gdm/prod.env"
 
-value() { grep -E "^$1=" "$env_file" | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+value() { { grep -E "^$1=" "$env_file" || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 
 metric() {
   # metric <file stem> <lines...>: atomic write so node-exporter never reads half a file

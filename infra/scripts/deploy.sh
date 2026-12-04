@@ -46,7 +46,7 @@ for tool in jq ssh rsync envsubst; do
 done
 
 # Read the values deploy.sh itself needs, without exporting the whole file to this shell.
-env_value() { grep -E "^$1=" "$env_file" | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+env_value() { { grep -E "^$1=" "$env_file" || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 domain="$(env_value CRM_DOMAIN)"
 [ -n "$domain" ] || { echo "CRM_DOMAIN is empty in $env_file" >&2; exit 2; }
 for required in POSTGRES_PASSWORD CRM_API_DB_PASSWORD CRM_WORKER_DB_PASSWORD CRM_WHATSAPP_DB_PASSWORD \
@@ -229,7 +229,7 @@ init_db="$2"
 cd /opt/gdm
 dc() { docker compose -f compose.prod.yml --env-file prod.env --env-file node.env "$@"; }
 
-value() { grep -E "^$1=" prod.env | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+value() { { grep -E "^$1=" prod.env || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 user="$(value REGISTRY_USERNAME || true)"
 if [ -n "$user" ]; then
   registry="$(value IMAGE_REGISTRY | cut -d/ -f1)"
@@ -273,10 +273,12 @@ if [ "$role" = main ]; then
   fi
   if [ "$init_db" = 1 ]; then
     echo "load empty database"
-    db/infra/scripts/db-load.sh --env prod.env
+    # </dev/null: this script arrives on ssh's stdin, and `docker exec -i` inside the
+    # loaders would read (and swallow) the rest of it.
+    db/infra/scripts/db-load.sh --env prod.env </dev/null
   else
     echo "apply pending database changes"
-    db/infra/scripts/db-migrate.sh --root /opt/gdm/db
+    db/infra/scripts/db-migrate.sh --root /opt/gdm/db </dev/null
   fi
   services="postgres-exporter crm-api crm-worker crm-whatsapp voice-server web caddy prometheus alertmanager grafana node-exporter"
   # The deploy user's own crontab (no root needed). Times are the server's clock (UTC).

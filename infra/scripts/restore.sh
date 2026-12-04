@@ -40,7 +40,7 @@ if [ -n "$target_time" ]; then
 fi
 
 dc() { docker compose -f compose.prod.yml --env-file prod.env --env-file node.env "$@"; }
-value() { grep -E "^$1=" prod.env | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+value() { { grep -E "^$1=" prod.env || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 [ -n "$(value WALG_S3_PREFIX)" ] || { echo "WALG_S3_PREFIX is empty in prod.env" >&2; exit 1; }
 
 project="$(dc config --format json | jq -r '.name')"
