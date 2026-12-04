@@ -58,7 +58,13 @@ export function MfaGate() {
         // Supabase can return the SVG data URI with trailing whitespace,
         // which next/image rejects outright ("src cannot end with a space
         // or control character").
-        setQr(data.totp.qr_code?.trim());
+        // GoTrue answers with a data: URL; accept raw SVG markup as well.
+        const code = data.totp.qr_code?.trim();
+        setQr(
+          code?.startsWith('<')
+            ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code)}`
+            : code,
+        );
       } catch {
         toast.add({
           type: 'error',
