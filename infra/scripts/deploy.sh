@@ -121,7 +121,7 @@ for file in prometheus.yml alerts.yml blackbox.yml loki.yml pg-queries.yml; do
 done
 cp -r "$root/infra/compose/monitoring/loki-rules" "$main_dir/monitoring/"
 cp -r "$root/infra/compose/grafana/." "$main_dir/grafana/"
-cp "$root/backend/db/schema.sql" "$main_dir/db/backend/db/"
+cp "$root/backend/db/schema.sql" "$root/backend/db/reference.sql" "$main_dir/db/backend/db/"
 mkdir -p "$main_dir/bin"
 cp "$root/infra/scripts/backup.sh" "$root/infra/scripts/restore.sh" "$main_dir/bin/"
 chmod 755 "$main_dir/bin/"*.sh

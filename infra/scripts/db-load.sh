@@ -4,7 +4,9 @@
 #   2. backend/db/schema.sql                            the CRM schema (one file)
 #   3. platform/9*.sql                                  realtime, jobs, voice (ours)
 #   4. backend/db/migrations/*.sql                      changes made after schema.sql
-#   5. with --data: backend/db/.local/data.sql          snapshot from baseline.sh --data
+#   5. backend/db/reference.sql                         platform reference rows (modules,
+#      permissions, plan, Super Admin role, timezones); insert-if-absent
+#   6. with --data: backend/db/.local/data.sql          snapshot from baseline.sh --data
 #
 # Later changes go through infra/scripts/db-migrate.sh, which this script primes.
 #
@@ -24,7 +26,8 @@ while [ $# -gt 0 ]; do
 done
 # Read only the passwords this script needs, as plain text. Sourcing the file would run any
 # $, ` or < inside a value as shell code.
-env_value() { grep -E "^$1=" "$env_file" | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+# A missing optional key (METRICS_DB_PASSWORD) reads as empty instead of stopping the script.
+env_value() { { grep -E "^$1=" "$env_file" || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 CRM_API_DB_PASSWORD="$(env_value CRM_API_DB_PASSWORD)"
 CRM_WORKER_DB_PASSWORD="$(env_value CRM_WORKER_DB_PASSWORD)"
 CRM_WHATSAPP_DB_PASSWORD="$(env_value CRM_WHATSAPP_DB_PASSWORD)"
@@ -63,6 +66,10 @@ done
 # Platform files are recorded as applied; later changes in backend/db/migrations are run.
 DB_CONTAINER="$container" "$root/infra/scripts/db-migrate.sh" --root "$root" --mark-applied --platform-only
 DB_CONTAINER="$container" "$root/infra/scripts/db-migrate.sh" --root "$root"
+
+# Without these rows nobody can sign in: no permissions, no plan, no Super Admin role.
+echo "reference data"
+psql_run <"$root/backend/db/reference.sql"
 
 if [ "$with_data" = 1 ]; then
   data="$root/backend/db/.local/data.sql"
