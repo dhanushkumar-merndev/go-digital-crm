@@ -104,20 +104,20 @@ pub fn otpauth_uri(issuer: &str, account: &str, secret: &str) -> String {
 }
 
 /// QR code as bare SVG markup (auth-js prefixes the `data:` scheme itself).
-/// The enrolment QR as a `data:` URL, the form GoTrue answers with: the web and mobile apps
-/// put it straight into an image's `src`. Raw SVG markup there shows a broken image.
+/// The enrolment QR as raw SVG markup, as GoTrue answers: supabase-js puts
+/// `data:image/svg+xml;utf-8,` in front of it unencoded. Colours are named, never `#000`: a
+/// `#` in that URL starts the fragment and cuts the image off.
 pub fn qr_svg(uri: &str) -> Option<String> {
-    use base64::Engine as _;
+    use qrcode::render::svg::Color;
     let code = qrcode::QrCode::new(uri.as_bytes()).ok()?;
-    let svg = code
-        .render::<qrcode::render::svg::Color<'_>>()
-        .min_dimensions(200, 200)
-        .quiet_zone(true)
-        .build();
-    Some(format!(
-        "data:image/svg+xml;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(svg)
-    ))
+    Some(
+        code.render::<Color<'_>>()
+            .min_dimensions(200, 200)
+            .dark_color(Color("black"))
+            .light_color(Color("white"))
+            .quiet_zone(true)
+            .build(),
+    )
 }
 
 #[cfg(test)]
@@ -160,14 +160,11 @@ mod tests {
     fn builds_uri_and_svg() {
         let uri = otpauth_uri("Go Digital CRM", "a@b.c", "ABC");
         assert!(uri.starts_with("otpauth://totp/Go%20Digital%20CRM:a@b.c?algorithm=SHA1"));
-        use base64::Engine as _;
         let qr = qr_svg(&uri).unwrap();
-        let svg = qr
-            .strip_prefix("data:image/svg+xml;base64,")
-            .expect("data url");
-        let svg = base64::engine::general_purpose::STANDARD
-            .decode(svg)
-            .unwrap();
-        assert!(String::from_utf8(svg).unwrap().contains("<svg"));
+        assert!(qr.contains("<svg"));
+        assert!(
+            !qr.contains('#') && !qr.contains('%'),
+            "unsafe in an unencoded data URL"
+        );
     }
 }

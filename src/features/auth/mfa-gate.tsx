@@ -22,6 +22,18 @@ type Factor = { id: string };
  */
 const MAX_VERIFICATION_ATTEMPTS = 3;
 
+/**
+ * supabase-js puts `data:image/svg+xml;utf-8,` in front of the server's SVG without
+ * encoding it, so a `#` in the markup cuts the image off. Take the SVG back out and encode it.
+ */
+function qrImageSource(value: string | undefined) {
+  const code = value?.trim();
+  if (!code) return undefined;
+  const start = code.indexOf('<');
+  if (start === -1) return code;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code.slice(start))}`;
+}
+
 export function MfaGate() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -58,13 +70,7 @@ export function MfaGate() {
         // Supabase can return the SVG data URI with trailing whitespace,
         // which next/image rejects outright ("src cannot end with a space
         // or control character").
-        // GoTrue answers with a data: URL; accept raw SVG markup as well.
-        const code = data.totp.qr_code?.trim();
-        setQr(
-          code?.startsWith('<')
-            ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code)}`
-            : code,
-        );
+        setQr(qrImageSource(data.totp.qr_code));
       } catch {
         toast.add({
           type: 'error',
