@@ -299,6 +299,14 @@ for svc in $services; do
   dc up -d --no-deps "$svc"
   wait_healthy "$svc"
 done
+# The Caddyfile is a single-file bind mount: the copy shipped above is a new file, and a
+# running Caddy keeps reading the old one, while `up -d` sees no change and leaves it.
+# Recreate it so routing and health-check changes take effect (about a second offline).
+if [ "$role" = main ]; then
+  echo "recreate caddy"
+  dc up -d --no-deps --force-recreate caddy
+  wait_healthy caddy
+fi
 dc ps --format 'table {{.Service}}\t{{.Status}}'
 docker image prune -f >/dev/null
 REMOTE
