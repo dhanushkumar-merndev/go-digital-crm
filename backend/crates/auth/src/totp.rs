@@ -162,8 +162,12 @@ mod tests {
         assert!(uri.starts_with("otpauth://totp/Go%20Digital%20CRM:a@b.c?algorithm=SHA1"));
         use base64::Engine as _;
         let qr = qr_svg(&uri).unwrap();
-        let svg = qr.strip_prefix("data:image/svg+xml;base64,").expect("data url");
-        let svg = base64::engine::general_purpose::STANDARD.decode(svg).unwrap();
+        let svg = qr
+            .strip_prefix("data:image/svg+xml;base64,")
+            .expect("data url");
+        let svg = base64::engine::general_purpose::STANDARD
+            .decode(svg)
+            .unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("<svg"));
     }
 }
