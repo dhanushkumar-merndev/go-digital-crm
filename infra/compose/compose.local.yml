@@ -311,6 +311,8 @@ services:
     logging: *logging
     volumes: ['./Caddyfile.local:/etc/caddy/Caddyfile:ro']
     extra_hosts: ['host.docker.internal:host-gateway']
+    # The web dev server on this machine: `npm run dev:local` (scripts/dev-local.sh).
+    environment: { WEB_UPSTREAM: 'host.docker.internal:${WEB_PORT:-3200}' }
     ports: ['127.0.0.1:56080:80']
     networks: [edge]
     deploy:
