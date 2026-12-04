@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { fetchOwnerAiBusinessSummary } from './owner-ai-business-summary-api';
+import { PlatformEmailUsageCard } from './platform-email-usage-card';
 
 function formatDay(value: string) {
   return new Intl.DateTimeFormat('en-IN', {
@@ -91,14 +92,14 @@ export function OwnerAiBusinessSummaryWorkspace({
     ...(showCredits
       ? [
           {
-            label: 'AI credits used',
+            label: 'Credits used',
             value: kpis.credits_used.toLocaleString('en-IN'),
             helper: `Last ${days} days`,
             icon: WalletCards,
             tone: 'bg-violet-50 text-violet-600',
           },
           {
-            label: 'AI credits remaining',
+            label: 'Credits remaining',
             value: kpis.credits_remaining.toLocaleString('en-IN'),
             helper: 'Current balance',
             icon: WalletCards,
@@ -136,10 +137,10 @@ export function OwnerAiBusinessSummaryWorkspace({
   const title = heading ?? spec.title;
   const description =
     view === 'CREDITS'
-      ? 'AI credits consumed and remaining, from the immutable credit ledger. Allocations remain with the platform Super Admin.'
+      ? 'Credits consumed and remaining, from the immutable credit ledger. Allocations remain with the platform Super Admin.'
       : view === 'SUMMARY'
         ? 'Call summaries, field extractions and reviews AI produced in your organization. Nothing here is generated on the fly.'
-        : 'Tenant AI-credit consumption and recorded call-processing activity. Credit allocations remain platform Super Admin only.';
+        : 'Credits consumption and recorded call-processing activity. Credit allocations remain platform Super Admin only.';
 
   return (
     <div className="mx-auto w-full space-y-5">
@@ -166,10 +167,11 @@ export function OwnerAiBusinessSummaryWorkspace({
         }
       />
       <KpiGrid metrics={metrics} />
+      {showCredits ? <PlatformEmailUsageCard /> : null}
       {showCredits ? (
         <div className="grid gap-4 xl:grid-cols-12">
           <SectionCard
-            title="AI credit usage over time"
+            title="Credit usage over time"
             description="Consumption entries recorded in the immutable credit ledger."
             className="xl:col-span-7"
           >

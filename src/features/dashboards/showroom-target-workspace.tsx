@@ -291,12 +291,12 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
         </Card>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="shadow-none">
+      <div className="grid items-stretch gap-4 xl:grid-cols-3">
+        <Card className="flex h-full flex-col border-slate-200/90 shadow-none">
           <CardHeader>
             <CardTitle className="text-base">Best performing consultant</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-1 flex-col justify-between">
             {best ? (
               <>
                 <div className="flex items-center gap-3">
@@ -323,11 +323,11 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
             )}
           </CardContent>
         </Card>
-        <Card className="shadow-none">
+        <Card className="flex h-full flex-col border-slate-200/90 shadow-none">
           <CardHeader>
             <CardTitle className="text-base">Target at risk</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="flex-1 space-y-3">
             {atRisk.length ? (
               atRisk.map((consultant) => (
                 <div
@@ -347,11 +347,11 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
             )}
           </CardContent>
         </Card>
-        <Card className="shadow-none">
+        <Card className="flex h-full flex-col border-slate-200/90 shadow-none">
           <CardHeader>
             <CardTitle className="text-base">Month position</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-1 flex-col justify-between">
             <p className="text-3xl font-bold">
               {salesAchievement === null ? '—' : `${salesAchievement.toFixed(1)}%`}
             </p>

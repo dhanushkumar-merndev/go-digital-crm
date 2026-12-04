@@ -1485,6 +1485,30 @@ Credit consumption must use an atomic PostgreSQL RPC to prevent overspending und
 
 Existing saved AI output can be viewed without consuming new credits; generation/regeneration consumes credits.
 
+### 20.1 One Credits wallet and platform email (product decision 2026-12-04)
+
+- A dealership has **one Credits wallet** (1 Credit = ₹1) for AI, platform email and the
+  live-tracking boost. In the database it is the `AI` ledger kind (renaming an enum value
+  breaks plpgsql bodies); `feature` tells `PLATFORM_EMAIL`, `TRACKING_BOOST` and AI apart.
+  `credit-consume` still accepts `ledger: TRACKING` and charges the same wallet. Calling keeps
+  its own rupee wallet on the voice server. Every screen says **Credits**, never "AI credits".
+- Customer email goes from the dealership's **own connected Brevo** first, at no cost to us.
+  Without one, `send-email`, its outbox retry and bulk email go from the platform account with
+  the CRM template's own subject and body, sent in the dealership's name. Each such email is
+  checked first (`check_platform_email_credits`, refusing with `INSUFFICIENT_CREDITS`) and
+  charged once Brevo accepts it (`charge_platform_email`, idempotent per message).
+- **Drip email is never sent from the platform account.** Enrolment of an email step is
+  refused up front with `DRIP_EMAIL_NOT_CONNECTED` until the dealership connects its own Brevo.
+- Price: `platform_email_pricing` holds the Brevo cost per email and the default commission;
+  a dealership may have its own commission or fixed price per email
+  (`organization_email_prices`, set by the Super Admin, audited `email.price_set`). One email
+  costs paise, so `platform_email_meter` carries the remainder and the ledger gets one
+  `CONSUMPTION` row per whole Credit.
+- Our own mail (invites, password reset, onboarding, report-ready, platform notices) stays on
+  the platform account and is never charged.
+- `email_messages.sent_via` (`DEALER` / `PLATFORM`) records the account a message used; a
+  retry goes through the same one.
+
 ---
 
 ## 21. Test-drive GPS architecture

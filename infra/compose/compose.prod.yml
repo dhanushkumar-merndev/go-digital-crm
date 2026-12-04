@@ -346,6 +346,8 @@ services:
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
       META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      # Sender of platform email sent in a dealership's name (charged from Credits).
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
       # Social publishing: the worker refreshes LinkedIn, X and YouTube tokens before posting.
       LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
       LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
@@ -469,7 +471,8 @@ services:
     image: grafana/alloy:v1.10.2
     restart: unless-stopped
     logging: *logging
-    command: ['run', '--storage.path=/var/lib/alloy', '--disable-reporting', '/etc/alloy/config.alloy']
+    command:
+      ['run', '--storage.path=/var/lib/alloy', '--disable-reporting', '/etc/alloy/config.alloy']
     environment:
       LOKI_URL: ${LOKI_URL:-http://loki:3100/loki/api/v1/push}
       NODE_NAME: ${NODE_NAME:-main}

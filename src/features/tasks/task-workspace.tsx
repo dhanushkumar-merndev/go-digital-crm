@@ -445,13 +445,13 @@ function TaskTable({
     rowCount: result.total,
   });
   return (
-    <Card className="sales-consultant-list-card overflow-hidden shadow-none">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
       <CardHeader className="border-b p-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="relative min-w-0 flex-1 xl:w-[360px] xl:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="pl-9"
+              className="bg-white pl-9"
               placeholder="Search task, customer or phone"
               value={searchInput}
               maxLength={160}
@@ -459,14 +459,17 @@ function TaskTable({
               onChange={(event) => onSearchChange(event.target.value)}
             />
           </div>
-          <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 xl:flex xl:justify-end">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3 xl:flex xl:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
             <Select
               value={query.priority}
               onValueChange={(priority) =>
                 onQueryChange({ priority: priority as TaskQuery['priority'], page: 1 })
               }
             >
-              <SelectTrigger className="w-full xl:w-[170px]" aria-label="Filter by priority">
+              <SelectTrigger
+                className="w-full bg-white xl:w-[170px]"
+                aria-label="Filter by priority"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -481,7 +484,7 @@ function TaskTable({
               value={query.sort}
               onValueChange={(sort) => onQueryChange({ sort: sort as TaskQuery['sort'], page: 1 })}
             >
-              <SelectTrigger className="w-full xl:w-[170px]" aria-label="Sort tasks">
+              <SelectTrigger className="w-full bg-white xl:w-[170px]" aria-label="Sort tasks">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -498,7 +501,10 @@ function TaskTable({
                 onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
               }
             >
-              <SelectTrigger className="w-full xl:w-[105px] xl:shrink-0" aria-label="Rows per page">
+              <SelectTrigger
+                className="w-full bg-white xl:w-[105px] xl:shrink-0"
+                aria-label="Rows per page"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

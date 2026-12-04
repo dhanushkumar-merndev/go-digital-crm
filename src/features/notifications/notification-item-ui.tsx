@@ -31,4 +31,3 @@ export function notificationResourceLabel(resourceType: string | null) {
   if (resourceType === 'lead') return 'Open lead';
   return 'Open customer';
 }
-

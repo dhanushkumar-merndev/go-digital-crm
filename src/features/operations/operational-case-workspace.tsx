@@ -17,6 +17,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { salesConsultantKeys } from '@/features/sales-consultant/sales-consultant-cache';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -291,19 +292,21 @@ function OperationalCaseTable({
               placeholder="Search this department"
             />
           </div>
-          <Input
-            className="lg:w-40"
-            type="date"
+          <DatePickerInput
+            className="lg:w-44"
             value={query.fromDate}
-            onChange={(event) => onQueryChange({ fromDate: event.target.value, page: 1 })}
+            max={query.toDate || undefined}
+            onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
             aria-label="Updated from"
+            placeholder="Updated from"
           />
-          <Input
-            className="lg:w-40"
-            type="date"
+          <DatePickerInput
+            className="lg:w-44"
             value={query.toDate}
-            onChange={(event) => onQueryChange({ toDate: event.target.value, page: 1 })}
+            min={query.fromDate || undefined}
+            onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
             aria-label="Updated to"
+            placeholder="Updated to"
           />
           <Select
             value={query.sort}

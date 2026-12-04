@@ -38,6 +38,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { RefreshFailedNotice } from '@/components/shared/refresh-failed-notice';
 import {
@@ -358,26 +359,28 @@ function TableFrame<T>({
                     </SelectContent>
                   </Select>
                 )}
-                <label className="grid gap-1 text-xs font-medium text-label">
-                  Booked from
-                  <Input
-                    type="date"
+                <div className="grid gap-1 text-xs font-medium text-label">
+                  <span>Booked from</span>
+                  <DatePickerInput
                     className="w-full"
                     value={query.fromDate}
-                    onChange={(event) => onQueryChange({ fromDate: event.target.value, page: 1 })}
+                    max={query.toDate || undefined}
+                    onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
                     aria-label="Booking date from"
+                    placeholder="Select start date"
                   />
-                </label>
-                <label className="grid gap-1 text-xs font-medium text-label">
-                  Booked until
-                  <Input
-                    type="date"
+                </div>
+                <div className="grid gap-1 text-xs font-medium text-label">
+                  <span>Booked until</span>
+                  <DatePickerInput
                     className="w-full"
                     value={query.toDate}
-                    onChange={(event) => onQueryChange({ toDate: event.target.value, page: 1 })}
+                    min={query.fromDate || undefined}
+                    onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
                     aria-label="Booking date to"
+                    placeholder="Select end date"
                   />
-                </label>
+                </div>
               </FilterDialogButton>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <Select

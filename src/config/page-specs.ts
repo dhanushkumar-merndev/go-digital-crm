@@ -680,7 +680,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   'alerts-notifications': 'Internal alerts, who receives them and how often they repeat.',
   'backup-data': 'Backup status and data export requests for this dealership.',
   'ai-business-summary':
-    'An AI summary of the business from aggregated CRM figures; generating uses AI credits.',
+    'An AI summary of the business from aggregated CRM figures; generating uses Credits.',
   'onboarding-reviews':
     'Dealership onboarding submissions waiting for review, with their documents.',
   'plans-features': 'Commercial plans, their limits and the modules each one includes.',
@@ -690,8 +690,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   feedback: 'Delivery and service feedback requests, ratings and follow-up on low scores.',
   'complaints-escalations': 'Customer complaints and escalations, their owner and SLA.',
   'asset-library': 'Images and files approved for campaigns and social posts.',
-  'ai-content-image':
-    'Generate captions, post variants and images; each generation uses AI credits.',
+  'ai-content-image': 'Generate captions, post variants and images; each generation uses Credits.',
 };
 
 // Each role's dashboard says what that role watches; the family default is a

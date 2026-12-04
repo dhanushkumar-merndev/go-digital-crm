@@ -1,5 +1,5 @@
 /**
- * One shape for the small controls along the top of a workspace: the AI credit balance,
+ * One shape for the small controls along the top of a workspace: the Credit balance,
  * dealership, date, Quick add and a page's refresh button. Same height and the same
  * half-rounded corners, so they read as one row instead of a mix of pills and boxes.
  */

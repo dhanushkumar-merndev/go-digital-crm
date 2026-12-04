@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::deps::{Deps, Failure, stored_code, worker_id};
-use crate::tasks::{StepResult, settle};
+use crate::tasks::{StepResult, email_account, settle};
 
 async fn rpc(ctx: &JobCtx, name: &str, args: Value) -> Result<Value, Failure> {
     ctx.rpc(name, args).await.map_err(|error| error.to_string())
@@ -185,47 +185,29 @@ async fn send_brevo(
     .map_err(|failure| email_failure(prefix, failure))
 }
 
+/// Drip email goes only from the dealership's own Brevo (product decision 2026-12-04):
+/// with none connected it is refused, never sent on the platform account.
 async fn drip_email(ctx: &JobCtx, deps: &Deps, message: &Outgoing) -> Result<String, Failure> {
-    let api_key = match message.connected_account_id {
-        Some(account) => {
-            let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
-            let status: Option<String> = sqlx::query_scalar(
-                "select status::text from public.connected_accounts \
-                 where id = $1 and organization_id = $2 and provider_key = 'brevo' \
-                   and deleted_at is null",
-            )
-            .bind(account)
-            .bind(message.organization_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|_| "DRIP_EMAIL_NOT_CONNECTED".to_owned())?;
-            tx.commit().await.map_err(|error| error.to_string())?;
-            if status.as_deref() != Some("CONNECTED") {
-                return Err("DRIP_EMAIL_NOT_CONNECTED".into());
-            }
-            #[derive(Deserialize)]
-            struct BrevoCredential {
-                #[serde(default)]
-                api_key: String,
-            }
-            let credential: BrevoCredential = deps
-                .credential(
-                    ctx,
-                    account,
-                    message.organization_id,
-                    "DRIP_EMAIL_CREDENTIAL_NOT_FOUND",
-                )
-                .await?;
-            if credential.api_key.trim().is_empty() {
-                return Err("DRIP_EMAIL_CREDENTIAL_INVALID".into());
-            }
-            credential.api_key
-        }
-        None => deps
-            .brevo_api_key
-            .clone()
-            .ok_or_else(|| "BREVO_API_KEY_MISSING".to_owned())?,
-    };
+    let account = message
+        .connected_account_id
+        .ok_or_else(|| "DRIP_EMAIL_NOT_CONNECTED".to_owned())?;
+    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+    let status: Option<String> = sqlx::query_scalar(
+        "select status::text from public.connected_accounts \
+         where id = $1 and organization_id = $2 and provider_key = 'brevo' \
+           and deleted_at is null",
+    )
+    .bind(account)
+    .bind(message.organization_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| "DRIP_EMAIL_NOT_CONNECTED".to_owned())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    if status.as_deref() != Some("CONNECTED") {
+        return Err("DRIP_EMAIL_NOT_CONNECTED".into());
+    }
+    let api_key =
+        email_account::connection_key(ctx, deps, account, message.organization_id, "DRIP").await?;
     send_brevo(ctx, deps, "DRIP", &api_key, message, "customer-drip").await
 }
 
@@ -563,6 +545,7 @@ pub async fn reviews(ctx: &JobCtx, deps: &Deps) -> StepResult {
 struct BulkRow {
     id: Uuid,
     organization_id: Uuid,
+    campaign_id: Uuid,
     channel: String,
     template_provider_id: Option<String>,
     #[serde(default)]
@@ -572,29 +555,90 @@ struct BulkRow {
     lease_token: String,
 }
 
-async fn bulk_deliver(ctx: &JobCtx, deps: &Deps, message: &Outgoing) -> Result<String, Failure> {
-    if message
-        .template_provider_id
-        .as_deref()
-        .is_none_or(str::is_empty)
-    {
-        return Err("BULK_TEMPLATE_NOT_APPROVED".into());
-    }
+/// Bulk email goes from the dealership's own Brevo when the claim resolved one and the
+/// template carries its Brevo id; otherwise from the platform account with the CRM
+/// template's own subject and body, checked against and charged from Credits.
+async fn bulk_deliver(
+    ctx: &JobCtx,
+    deps: &Deps,
+    message: &Outgoing,
+    campaign_id: Uuid,
+) -> Result<String, Failure> {
     if message.recipient.as_deref().is_none_or(str::is_empty) {
         return Err("BULK_RECIPIENT_MISSING".into());
     }
+    let has_provider_id = message
+        .template_provider_id
+        .as_deref()
+        .is_some_and(|id| !id.trim().is_empty());
     match message.channel.as_str() {
-        "WHATSAPP" => send_whatsapp(ctx, deps, "BULK", WhatsAppCodes::Collapsed, message).await,
+        "WHATSAPP" if has_provider_id => {
+            send_whatsapp(ctx, deps, "BULK", WhatsAppCodes::Collapsed, message).await
+        }
+        "WHATSAPP" => Err("BULK_TEMPLATE_NOT_APPROVED".into()),
         "EMAIL" => {
-            // Bulk email always goes out on the platform Brevo account.
-            let api_key = deps
-                .brevo_api_key
-                .clone()
-                .ok_or_else(|| "BREVO_API_KEY_MISSING".to_owned())?;
-            send_brevo(ctx, deps, "BULK", &api_key, message, "bulk-campaign").await
+            if let (Some(account), true) = (message.connected_account_id, has_provider_id) {
+                let api_key = email_account::connection_key(
+                    ctx,
+                    deps,
+                    account,
+                    message.organization_id,
+                    "BULK",
+                )
+                .await?;
+                return send_brevo(ctx, deps, "BULK", &api_key, message, "bulk-campaign").await;
+            }
+            let template_id = approved_campaign_template(ctx, message.organization_id, campaign_id)
+                .await?
+                .ok_or_else(|| "BULK_TEMPLATE_NOT_APPROVED".to_owned())?;
+            let email = email_account::platform_email(
+                ctx,
+                deps,
+                message.organization_id,
+                template_id,
+                &message.variables,
+                "BULK",
+            )
+            .await?;
+            email_account::check_credits(ctx, message.organization_id, 1, "BULK").await?;
+            let recipient = message.recipient.as_deref().unwrap_or("");
+            let sent = brevo::send_html(
+                &ctx.http,
+                &deps.brevo_base_url,
+                &email.as_html(
+                    recipient,
+                    &["go-digital-crm", "bulk-campaign", "platform-email"],
+                    &message.reference,
+                ),
+            )
+            .await
+            .map_err(|failure| email_failure("BULK", failure))?;
+            email_account::charge(ctx, message.organization_id, "BULK", &message.reference).await;
+            Ok(sent)
         }
         _ => Err("BULK_SMS_PROVIDER_NOT_CONFIGURED".into()),
     }
+}
+
+async fn approved_campaign_template(
+    ctx: &JobCtx,
+    organization_id: Uuid,
+    campaign_id: Uuid,
+) -> Result<Option<Uuid>, Failure> {
+    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+    let template: Option<Uuid> = sqlx::query_scalar(
+        "select template_row.id from public.bulk_campaigns campaign_row \
+         join public.templates template_row on template_row.id = campaign_row.template_id \
+         where campaign_row.id = $1 and campaign_row.organization_id = $2 \
+           and template_row.deleted_at is null and upper(template_row.status) = 'APPROVED'",
+    )
+    .bind(campaign_id)
+    .bind(organization_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| error.to_string())?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    Ok(template)
 }
 
 pub async fn bulk(ctx: &JobCtx, deps: &Deps) -> StepResult {
@@ -626,7 +670,7 @@ pub async fn bulk(ctx: &JobCtx, deps: &Deps) -> StepResult {
             template_language: None,
             template_components: None,
         };
-        let outcome = match bulk_deliver(ctx, deps, &message).await {
+        let outcome = match bulk_deliver(ctx, deps, &message, row.campaign_id).await {
             Ok(provider_id) => rpc(
                 ctx,
                 "complete_bulk_message",
@@ -1470,6 +1514,7 @@ mod tests {
             graph_base_url: base.into(),
             template_language: None,
             brevo_api_key: None,
+            mail_from_email: None,
             brevo_base_url: format!("{base}/v3"),
             msg91_flow_url: format!("{base}/msg91/flow"),
             digitaladd_base_url: base.into(),

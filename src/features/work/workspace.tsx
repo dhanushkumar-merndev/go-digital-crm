@@ -782,8 +782,8 @@ function WorkTable({
           : 'Select Date Range';
 
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200 shadow-none">
-      <CardHeader className="space-y-0 p-0">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="space-y-0 border-b border-slate-100 p-0">
         <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-3 sm:px-4">
           <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

@@ -9,10 +9,18 @@
 -- them.
 
 -- 1. The platform's default price card: no fee on top of the real cost.
-update voice.platform_settings
-set value = value || '{"ai_per_min": 0, "staff_per_min": 0, "ivr_per_min": 0}'::jsonb,
-  updated_at = now()
-where key = 'rates';
+-- On a new database this file runs before the voice server has created its tables; the voice
+-- migration 20261128000001_no_platform_fee.sql sets the same price card there.
+do $$
+begin
+  if to_regclass('voice.platform_settings') is not null then
+    update voice.platform_settings
+    set value = value || '{"ai_per_min": 0, "staff_per_min": 0, "ivr_per_min": 0}'::jsonb,
+      updated_at = now()
+    where key = 'rates';
+  end if;
+end;
+$$;
 
 -- 2. The price chosen when the dealership was created.
 create table public.organization_calling_prices (

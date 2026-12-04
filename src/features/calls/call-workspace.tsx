@@ -772,8 +772,8 @@ function CallDetailSheet({
       )}
       {data && (
         <div className="space-y-4">
-          <Card className="shadow-none">
-            <CardContent className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-5">
+          <Card className="border-slate-200/90 shadow-none">
+            <CardContent className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-5 sm:max-xl:[&>*:last-child:nth-child(odd)]:col-span-2">
               <div className="flex items-center gap-3 xl:border-r">
                 <div className="grid size-12 shrink-0 place-items-center rounded-full bg-blue-50 text-lg font-bold text-blue-600">
                   {(data.customer_name ?? 'C').slice(0, 1).toUpperCase()}
@@ -1392,7 +1392,7 @@ function CallTable({
   });
 
   return (
-    <Card className="sales-consultant-list-card overflow-hidden shadow-none">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
       <CardHeader className="border-b p-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
@@ -1411,20 +1411,20 @@ function CallTable({
               <Input
                 value={query.search}
                 onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-                className="pl-9"
+                className="bg-white pl-9"
                 maxLength={160}
                 placeholder="Search call UUID, customer, phone or provider call ID…"
               />
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
             <Select
               value={query.status}
               onValueChange={(status) =>
                 onQueryChange({ status: status as CallStatusFilter, page: 1 })
               }
             >
-              <SelectTrigger className="w-[150px]">
+              <SelectTrigger className="w-full bg-white sm:w-[150px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1441,7 +1441,7 @@ function CallTable({
                 onQueryChange({ outcome: outcome as CallOutcomeFilter, page: 1 })
               }
             >
-              <SelectTrigger className="w-[175px]">
+              <SelectTrigger className="w-full bg-white sm:w-[175px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1461,7 +1461,7 @@ function CallTable({
                 onQueryChange({ source: source as CallSourceFilter, page: 1 })
               }
             >
-              <SelectTrigger className="w-[170px]">
+              <SelectTrigger className="w-full bg-white sm:w-[170px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1474,7 +1474,7 @@ function CallTable({
               value={query.sort}
               onValueChange={(sort) => onQueryChange({ sort: sort as CallQuery['sort'], page: 1 })}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full bg-white sm:w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1492,7 +1492,7 @@ function CallTable({
                 onQueryChange({ pageSize: Number(value) as CallQuery['pageSize'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[105px]">
+              <SelectTrigger className="w-full bg-white sm:w-[105px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1507,7 +1507,7 @@ function CallTable({
       <CardContent className="p-0">
         <div className={`overflow-x-auto transition-opacity ${isFetching ? 'opacity-65' : ''}`}>
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-slate-50/70">
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
                   {group.headers.map((header) => (

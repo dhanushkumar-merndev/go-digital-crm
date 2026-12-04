@@ -63,9 +63,11 @@ export function kpiGridColumns(count: number) {
     case 6:
       return 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6';
     case 7:
-      return `grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 ${pairTail} xl:[&>*:last-child:nth-child(odd)]:col-span-1`;
+      // At lg (4 cols), row 2 has 3 cards, so the 7th spans 2 cols until xl renders all 7 across.
+      return 'grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 [&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1';
     case 8:
-      return 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-8';
+      // Keep 4x2 across sm/md/lg so 8 cards are not squeezed below 1280px.
+      return 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-8';
     case 9:
       return 'grid-cols-1 sm:grid-cols-3';
     case 10:
@@ -83,7 +85,7 @@ export function kpiGridColumns(count: number) {
  */
 export function KpiGrid({ metrics, className }: { metrics: Metric[]; className?: string }) {
   return (
-    <div className={cn('grid gap-2.5', kpiGridColumns(metrics.length), className)}>
+    <div className={cn('grid items-stretch gap-2.5', kpiGridColumns(metrics.length), className)}>
       {metrics.map(withFallbackIcon).map((metric) => (
         <MetricCard
           key={metric.label}

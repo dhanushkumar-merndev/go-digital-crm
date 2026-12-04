@@ -16,6 +16,7 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { toast } from '@/components/ui/toast';
 import {
   Dialog,
@@ -467,23 +468,18 @@ export function TaskFormDialog({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="space-y-1">
                 <span className="text-[11px] font-medium text-slate-500">Date</span>
-                <div className="relative">
-                  <CalendarDays className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    id="task-due"
-                    type="date"
-                    value={datePart}
-                    min={record ? undefined : toLocalInput(new Date()).slice(0, 10)}
-                    required
-                    aria-invalid={Boolean(errors.due)}
-                    aria-describedby="task-due-help"
-                    className={cn(
-                      'h-9 bg-white pl-9 text-xs font-medium',
-                      errors.due && 'border-destructive focus-visible:ring-destructive',
-                    )}
-                    onChange={(event) => handleDateChange(event.target.value)}
-                  />
-                </div>
+                <DatePickerInput
+                  id="task-due"
+                  value={datePart}
+                  min={record ? undefined : toLocalInput(new Date()).slice(0, 10)}
+                  clearable={false}
+                  aria-label="Due date"
+                  className={cn(
+                    'h-9 bg-white text-xs font-medium',
+                    errors.due && 'border-destructive focus-within:ring-destructive',
+                  )}
+                  onChange={handleDateChange}
+                />
               </div>
 
               <div className="space-y-1">

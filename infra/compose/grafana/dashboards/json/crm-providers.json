@@ -1,10 +1,7 @@
 {
   "uid": "crm-providers",
   "title": "Providers",
-  "tags": [
-    "crm",
-    "providers"
-  ],
+  "tags": ["crm", "providers"],
   "timezone": "browser",
   "schemaVersion": 41,
   "version": 1,
@@ -169,11 +166,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ]
+          "calcs": ["mean", "max", "lastNotNull"]
         },
         "tooltip": {
           "mode": "multi",
@@ -224,11 +217,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ]
+          "calcs": ["mean", "max", "lastNotNull"]
         },
         "tooltip": {
           "mode": "multi",
@@ -279,11 +268,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ]
+          "calcs": ["mean", "max", "lastNotNull"]
         },
         "tooltip": {
           "mode": "multi",
@@ -347,11 +332,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ]
+          "calcs": ["mean", "max", "lastNotNull"]
         },
         "tooltip": {
           "mode": "multi",
@@ -411,11 +392,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ]
+          "calcs": ["mean", "max", "lastNotNull"]
         },
         "tooltip": {
           "mode": "multi",
@@ -428,9 +405,7 @@
     {
       "title": "CRM boards",
       "type": "dashboards",
-      "tags": [
-        "crm"
-      ],
+      "tags": ["crm"],
       "asDropdown": true,
       "includeVars": false,
       "keepTime": true

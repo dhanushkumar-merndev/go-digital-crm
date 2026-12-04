@@ -42,6 +42,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { overdueTableRowClassName } from '@/components/shared/table-row-styles';
 import { RefreshFailedNotice } from '@/components/shared/refresh-failed-notice';
 import { TestDrivesSkeleton } from '@/components/skeletons/sales-consultant-skeletons';
@@ -449,13 +450,13 @@ function TestDriveTable({
     rowCount: result.total,
   });
   return (
-    <Card className="sales-consultant-list-card overflow-hidden shadow-none">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
       <CardHeader className="border-b p-4">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.2fr)_minmax(180px,1fr)_minmax(190px,1fr)_170px_170px_120px]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.2fr)_minmax(180px,1fr)_minmax(190px,1fr)_190px_190px_120px]">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="pl-9"
+              className="bg-white pl-9"
               value={query.search}
               maxLength={160}
               placeholder="Search customer, mobile, registration…"
@@ -463,6 +464,7 @@ function TestDriveTable({
             />
           </div>
           <Input
+            className="bg-white"
             value={query.model}
             maxLength={120}
             placeholder="All models"
@@ -474,7 +476,7 @@ function TestDriveTable({
               onQueryChange({ sort: sort as TestDriveQuery['sort'], page: 1 })
             }
           >
-            <SelectTrigger>
+            <SelectTrigger className="bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -484,33 +486,27 @@ function TestDriveTable({
               <SelectItem value="customer:asc">Customer A–Z</SelectItem>
             </SelectContent>
           </Select>
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            From
-            <Input
-              type="date"
-              aria-label="From date"
-              value={query.fromDate}
-              max={query.toDate || undefined}
-              onChange={(event) => onQueryChange({ fromDate: event.target.value, page: 1 })}
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            To
-            <Input
-              type="date"
-              aria-label="To date"
-              value={query.toDate}
-              min={query.fromDate || undefined}
-              onChange={(event) => onQueryChange({ toDate: event.target.value, page: 1 })}
-            />
-          </label>
+          <DatePickerInput
+            aria-label="From date"
+            placeholder="From date"
+            value={query.fromDate}
+            max={query.toDate || undefined}
+            onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
+          />
+          <DatePickerInput
+            aria-label="To date"
+            placeholder="To date"
+            value={query.toDate}
+            min={query.fromDate || undefined}
+            onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
+          />
           <Select
             value={String(query.pageSize)}
             onValueChange={(value) =>
               onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
             }
           >
-            <SelectTrigger className="w-full min-w-[120px] whitespace-nowrap">
+            <SelectTrigger className="w-full min-w-[120px] whitespace-nowrap bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -7,7 +7,7 @@ import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
@@ -24,6 +24,7 @@ import {
 import type { RoleKey } from '@/config/navigation/types';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import {
   DASHBOARD_QUERY_GC_TIME_MS,
   DASHBOARD_QUERY_STALE_TIME_MS,
@@ -89,9 +90,9 @@ export function OperationalDeskDashboard({ spec, role }: { spec: PageSpec; role:
     return (
       <PageShell>
         {header}
-        <div className="grid gap-3 md:grid-cols-5">
+        <div className={cn('grid gap-2.5', kpiGridColumns(5))}>
           {Array.from({ length: 5 }, (_, index) => (
-            <Skeleton key={index} className="h-24" />
+            <Skeleton key={index} className="h-[116px] rounded-xl" />
           ))}
         </div>
         <Skeleton className="h-80" />

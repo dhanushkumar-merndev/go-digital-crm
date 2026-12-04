@@ -36,17 +36,17 @@ export function FilterMetricCard({
       type="button"
       onClick={onSelect}
       aria-pressed={active}
-      className="group min-w-0 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="group flex h-full w-full min-w-0 flex-col rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <Card
         data-kpi
         className={cn(
-          'h-full min-w-0 shadow-none transition-all group-hover:-translate-y-0.5 group-hover:border-blue-200 group-hover:shadow-sm',
+          'h-full w-full min-w-0 shadow-none transition-all group-hover:-translate-y-0.5 group-hover:border-blue-200 group-hover:shadow-sm',
           active ? 'border-blue-300 ring-1 ring-blue-200' : 'border-slate-200/90',
         )}
       >
-        <CardContent className="p-4">
-          <div className="flex items-center gap-2.5">
+        <CardContent className="flex h-full flex-col p-4">
+          <div className="flex min-h-8 items-center gap-2.5">
             <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', card.chip)}>
               <Icon className="size-4" />
             </span>
@@ -54,24 +54,26 @@ export function FilterMetricCard({
               {card.label}
             </p>
           </div>
-          <p className="mt-3 text-center text-[26px] font-bold leading-none tracking-tight text-heading">
+          <p className="mt-3 text-center text-[26px] font-bold leading-none tracking-tight tabular-nums text-heading">
             {card.value.toLocaleString('en-IN')}
           </p>
-          <p
-            className={cn(
-              'mt-3 flex flex-wrap items-center justify-center gap-1 text-[10px] font-semibold',
-              card.neutral
-                ? 'text-muted-foreground'
-                : card.good
-                  ? 'text-emerald-600'
-                  : 'text-rose-600',
+          <div className="mt-auto pt-3">
+            <p
+              className={cn(
+                'flex flex-wrap items-center justify-center gap-1 text-[10px] font-semibold',
+                card.neutral
+                  ? 'text-muted-foreground'
+                  : card.good
+                    ? 'text-emerald-600'
+                    : 'text-rose-600',
+              )}
+            >
+              {card.rate}%<span className="font-normal text-muted-foreground">{card.helper}</span>
+            </p>
+            {card.footnote && (
+              <p className="mt-1 text-center text-[10px] text-muted-foreground">{card.footnote}</p>
             )}
-          >
-            {card.rate}%<span className="font-normal text-muted-foreground">{card.helper}</span>
-          </p>
-          {card.footnote && (
-            <p className="mt-1 text-center text-[10px] text-muted-foreground">{card.footnote}</p>
-          )}
+          </div>
         </CardContent>
       </Card>
     </button>

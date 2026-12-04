@@ -1,7 +1,9 @@
 'use client';
 
+import { kpiGridColumns } from '@/components/shared/kpi-grid';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 // ==========================================
 // 1. DASHBOARD SKELETON (SALES CONSULTANT)
@@ -22,7 +24,7 @@ export function SalesConsultantDashboardSkeleton() {
       </div>
 
       {/* 8 KPI Metrics */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-8">
+      <div className={cn('grid gap-2.5', kpiGridColumns(8))}>
         {Array.from({ length: 8 }).map((_, i) => (
           <Card key={i} className="h-full min-w-0 border-slate-200/90 shadow-none">
             <CardContent className="p-4">
@@ -53,7 +55,7 @@ export function SalesConsultantDashboardSkeleton() {
             <CardHeader className="border-b px-4 py-3.5">
               <Skeleton className="h-4 w-36" />
             </CardHeader>
-            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5">
+            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div
                   key={i}
@@ -83,9 +85,9 @@ export function SalesConsultantDashboardSkeleton() {
                 <Skeleton className="h-4 w-40" />
               </CardHeader>
               <CardContent className="flex flex-1 flex-col p-3">
-                <div className="flex h-[235px] gap-3">
+                <div className="flex flex-col gap-3 sm:h-[235px] sm:flex-row">
                   {/* Funnel chart area */}
-                  <div className="flex min-w-0 flex-1 flex-col justify-center space-y-2 px-4 py-2">
+                  <div className="flex h-[200px] min-w-0 flex-1 flex-col justify-center space-y-2 px-4 py-2 sm:h-auto">
                     <Skeleton className="mx-auto h-7 w-full rounded" />
                     <Skeleton className="mx-auto h-7 w-[82%] rounded" />
                     <Skeleton className="mx-auto h-7 w-[64%] rounded" />
@@ -93,7 +95,7 @@ export function SalesConsultantDashboardSkeleton() {
                     <Skeleton className="mx-auto h-7 w-[28%] rounded" />
                   </div>
                   {/* Stages breakdown table */}
-                  <div className="grid h-[235px] w-44 shrink-0 grid-rows-[25px_repeat(5,minmax(0,1fr))] border-l pl-3">
+                  <div className="grid h-[235px] w-full shrink-0 grid-rows-[25px_repeat(5,minmax(0,1fr))] sm:w-44 sm:border-l sm:pl-3">
                     <div className="flex items-center justify-between border-b pb-1">
                       <Skeleton className="h-3 w-10" />
                       <Skeleton className="h-3 w-8" />
@@ -120,7 +122,7 @@ export function SalesConsultantDashboardSkeleton() {
               </CardContent>
             </Card>
 
-            <div className="space-y-4 lg:col-span-5">
+            <div className="flex h-full flex-col gap-4 lg:col-span-5">
               {/* Top performing models */}
               <Card className="shadow-none">
                 <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3">
@@ -146,11 +148,11 @@ export function SalesConsultantDashboardSkeleton() {
               </Card>
 
               {/* Quick Actions */}
-              <Card className="shadow-none">
+              <Card className="mt-auto shadow-none">
                 <CardHeader className="border-b px-4 py-3">
                   <Skeleton className="h-4 w-24" />
                 </CardHeader>
-                <CardContent className="grid grid-cols-5 gap-1.5 p-3">
+                <CardContent className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-5 sm:gap-1.5 max-sm:[&>*:last-child]:col-span-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex flex-col items-center p-1.5 text-center">
                       <Skeleton className="size-8 rounded-lg" />
@@ -272,7 +274,7 @@ export function TelecallerDashboardSkeleton() {
       </div>
 
       {/* 8 KPI Metrics */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-8">
+      <div className={cn('grid gap-2.5', kpiGridColumns(8))}>
         {Array.from({ length: 8 }).map((_, i) => (
           <Card key={i} className="h-full min-w-0 border-slate-200/90 shadow-none">
             <CardContent className="p-4">
@@ -303,7 +305,7 @@ export function TelecallerDashboardSkeleton() {
             <CardHeader className="border-b px-4 py-3.5">
               <Skeleton className="h-4 w-36" />
             </CardHeader>
-            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5">
+            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div
                   key={i}
@@ -333,9 +335,9 @@ export function TelecallerDashboardSkeleton() {
                 <Skeleton className="h-4 w-40" />
               </CardHeader>
               <CardContent className="flex flex-1 flex-col p-3">
-                <div className="flex h-[235px] gap-3">
+                <div className="flex flex-col gap-3 sm:h-[235px] sm:flex-row">
                   {/* Funnel chart area */}
-                  <div className="flex min-w-0 flex-1 flex-col justify-center space-y-2 px-4 py-2">
+                  <div className="flex h-[200px] min-w-0 flex-1 flex-col justify-center space-y-2 px-4 py-2 sm:h-auto">
                     <Skeleton className="mx-auto h-7 w-full rounded" />
                     <Skeleton className="mx-auto h-7 w-[82%] rounded" />
                     <Skeleton className="mx-auto h-7 w-[64%] rounded" />
@@ -343,7 +345,7 @@ export function TelecallerDashboardSkeleton() {
                     <Skeleton className="mx-auto h-7 w-[28%] rounded" />
                   </div>
                   {/* Stages breakdown table */}
-                  <div className="grid h-[235px] w-44 shrink-0 grid-rows-[25px_repeat(5,minmax(0,1fr))] border-l pl-3">
+                  <div className="grid h-[235px] w-full shrink-0 grid-rows-[25px_repeat(5,minmax(0,1fr))] sm:w-44 sm:border-l sm:pl-3">
                     <div className="flex items-center justify-between border-b pb-1">
                       <Skeleton className="h-3 w-10" />
                       <Skeleton className="h-3 w-8" />
@@ -370,14 +372,14 @@ export function TelecallerDashboardSkeleton() {
               </CardContent>
             </Card>
 
-            <div className="space-y-4 lg:col-span-5">
+            <div className="flex h-full flex-col gap-4 lg:col-span-5">
               {/* Activity Trend Line Chart */}
-              <Card className="shadow-none">
+              <Card className="flex flex-1 flex-col shadow-none">
                 <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3">
                   <Skeleton className="h-4 w-28" />
                   <Skeleton className="h-5 w-20 rounded-md" />
                 </CardHeader>
-                <CardContent className="p-3">
+                <CardContent className="flex flex-1 flex-col justify-center p-3">
                   <Skeleton className="h-[168px] w-full rounded-md" />
                 </CardContent>
               </Card>
@@ -387,7 +389,7 @@ export function TelecallerDashboardSkeleton() {
                 <CardHeader className="border-b px-4 py-3">
                   <Skeleton className="h-4 w-24" />
                 </CardHeader>
-                <CardContent className="grid grid-cols-5 gap-1.5 p-3">
+                <CardContent className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-5 sm:gap-1.5 max-sm:[&>*:last-child]:col-span-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex flex-col items-center p-1.5 text-center">
                       <Skeleton className="size-8 rounded-lg" />
@@ -773,7 +775,7 @@ export function CallsSkeleton() {
       </div>
 
       {/* 5 KPI Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className={cn('grid gap-2.5', kpiGridColumns(5))}>
         {Array.from({ length: 5 }).map((_, i) => (
           <Card key={i} className="shadow-none">
             <CardContent className="p-4">
@@ -1626,7 +1628,7 @@ export function SalesConsultantPerformanceSkeleton() {
       </div>
 
       {/* 8 KPI Cards Grid */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-8">
+      <div className={cn('grid gap-2.5', kpiGridColumns(8))}>
         {Array.from({ length: 8 }).map((_, i) => (
           <Card key={i} className="shadow-none">
             <CardContent className="p-3.5">

@@ -4,7 +4,7 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BrainCircuit, Coins, Plus, ScrollText, Search, Sparkles } from 'lucide-react';
+import { BrainCircuit, Coins, Mail, Plus, ScrollText, Search, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { EChart } from '@/components/charts/e-chart';
 import { KpiGrid } from '@/components/shared/kpi-grid';
@@ -59,6 +59,7 @@ import {
   classifyPlatformAiCreditAllocationFailure,
   platformAiCreditAllocationFailureDescription,
 } from './platform-ai-usage-query';
+import { OrganizationEmailPriceDialog, PlatformEmailPriceCard } from './platform-email-price';
 
 type Organization = PlatformAiUsage['organizations'][number];
 
@@ -101,7 +102,7 @@ function CreditAllocationDialog({
     onSuccess: async (result) => {
       toast.add({
         type: 'success',
-        title: 'AI credits added',
+        title: 'Credits added',
         description: `${result.amount.toLocaleString('en-IN')} credits allocated to ${organization.name}.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['platform-ai-usage-workspace'] });
@@ -114,8 +115,7 @@ function CreditAllocationDialog({
       const failure = classifyPlatformAiCreditAllocationFailure(error);
       toast.add({
         type: 'error',
-        title:
-          failure === 'UNKNOWN' ? 'AI credit allocation not confirmed' : 'AI credits not added',
+        title: failure === 'UNKNOWN' ? 'Credit allocation not confirmed' : 'Credits not added',
         description: platformAiCreditAllocationFailureDescription(failure),
         actionProps:
           failure === 'MFA_REQUIRED'
@@ -136,7 +136,7 @@ function CreditAllocationDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add AI credits</DialogTitle>
+          <DialogTitle>Add Credits</DialogTitle>
           <DialogDescription>
             Add an immutable platform-funded AI-credit allocation to {organization.name}. This
             action is audited and cannot be edited or deleted.
@@ -224,7 +224,7 @@ function CreditLedgerSheet({
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="w-full max-w-3xl overflow-y-auto sm:w-[720px]">
         <SheetHeader>
-          <SheetTitle>{organization.name} · AI credit ledger</SheetTitle>
+          <SheetTitle>{organization.name} · Credit ledger</SheetTitle>
           <SheetDescription>
             Append-only ledger history. Current balance:{' '}
             {data?.balance.toLocaleString('en-IN') ?? '…'}
@@ -301,6 +301,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
   const [searchInput, setSearchInput] = useState('');
   const [allocationOrganization, setAllocationOrganization] = useState<Organization | null>(null);
   const [ledgerOrganization, setLedgerOrganization] = useState<Organization | null>(null);
+  const [emailPriceOrganization, setEmailPriceOrganization] = useState<Organization | null>(null);
   const search = useDebouncedValue(searchInput, 300);
   const query = useQuery({
     queryKey: ['platform-ai-usage-workspace', days, page, search],
@@ -312,12 +313,12 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
   const metrics: Metric[] = data
     ? [
         {
-          label: `AI credits used · ${data.days}d`,
+          label: `Credits used · ${data.days}d`,
           value: data.kpis.used_period.toLocaleString('en-IN'),
           icon: BrainCircuit,
         },
         {
-          label: 'AI credits remaining',
+          label: 'Credits remaining',
           value: data.kpis.remaining.toLocaleString('en-IN'),
           icon: Coins,
         },
@@ -337,7 +338,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="AI credit allocations and usage across every dealership. Credits can be added only to Active or Support Maintenance dealerships. Cost is intentionally not estimated because no rate card is stored."
+        description="One Credits wallet per dealership (1 Credit = ₹1) for AI, platform email and live-tracking boost. Credits can be added only to Active or Support Maintenance dealerships. Calling has its own wallet."
         actions={
           <>
             <Select
@@ -365,7 +366,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
           <Card className="shadow-none">
             <CardHeader>
-              <CardTitle className="text-base">AI credit usage over time</CardTitle>
+              <CardTitle className="text-base">Credit usage over time</CardTitle>
               <CardDescription>Consumption recorded by day</CardDescription>
             </CardHeader>
             <CardContent>
@@ -383,6 +384,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           </Card>
         </div>
       ) : null}
+      <PlatformEmailPriceCard />
       <Card className="shadow-none">
         <CardContent className="p-4">
           <div className="relative">
@@ -395,7 +397,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
               }}
               className="pl-9"
               placeholder="Search dealership"
-              aria-label="Search dealership AI usage"
+              aria-label="Search dealership credit usage"
             />
           </div>
         </CardContent>
@@ -403,15 +405,14 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
       {query.isError ? (
         <Card className="shadow-none">
           <CardContent className="p-10 text-center text-sm text-muted-foreground">
-            AI usage data is unavailable. Confirm Super Admin MFA access and deploy the AI usage
-            migration.
+            Credit usage is unavailable. Confirm Super Admin MFA access.
           </CardContent>
         </Card>
       ) : null}
       {data ? (
         <Card className="overflow-hidden shadow-none">
           <CardHeader>
-            <CardTitle className="text-base">AI usage by dealership</CardTitle>
+            <CardTitle className="text-base">Credits by dealership</CardTitle>
             <CardDescription>25 dealerships per server page</CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto p-0">
@@ -421,7 +422,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                   <TableHead>Dealership</TableHead>
                   <TableHead>Credits used · {data.days}d</TableHead>
                   <TableHead>Daily average</TableHead>
-                  <TableHead>AI credit balance</TableHead>
+                  <TableHead>Credit balance</TableHead>
                   <TableHead>Dealership status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -446,11 +447,19 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                           <ScrollText className="size-4" /> Ledger
                         </Button>
                         <Button
+                          variant="outline"
+                          size="sm"
+                          title="Email price for this dealership"
+                          onClick={() => setEmailPriceOrganization(organization)}
+                        >
+                          <Mail className="size-4" /> Email price
+                        </Button>
+                        <Button
                           size="sm"
                           disabled={!organization.credit_allocation_allowed}
                           title={
                             organization.credit_allocation_allowed
-                              ? 'Add AI credits'
+                              ? 'Add Credits'
                               : 'Available after dealership activation'
                           }
                           onClick={() => setAllocationOrganization(organization)}
@@ -481,6 +490,12 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         <CreditAllocationDialog
           organization={allocationOrganization}
           onClose={() => setAllocationOrganization(null)}
+        />
+      ) : null}
+      {emailPriceOrganization ? (
+        <OrganizationEmailPriceDialog
+          organization={emailPriceOrganization}
+          onClose={() => setEmailPriceOrganization(null)}
         />
       ) : null}
       {ledgerOrganization ? (

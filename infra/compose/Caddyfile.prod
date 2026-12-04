@@ -71,6 +71,12 @@
 	}
 }
 
+# www.<domain> only sends people to the main name. Its certificate is issued only when the
+# www record points here; until then this block just logs a failed challenge.
+www.{$CRM_DOMAIN} {
+	redir https://{$CRM_DOMAIN}{uri} permanent
+}
+
 # Prometheus scrapes this over the container network; it is never published on the host.
 http://:9180 {
 	metrics /metrics

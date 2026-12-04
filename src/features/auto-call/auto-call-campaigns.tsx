@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/shared/page-states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -256,20 +257,22 @@ function StartCampaignDialog({ onClose }: { onClose: () => void }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="campaign-from">Enquiry from</Label>
-              <Input
+              <DatePickerInput
                 id="campaign-from"
-                type="date"
                 value={from}
-                onChange={(event) => setFrom(event.target.value)}
+                max={to || undefined}
+                onChange={setFrom}
+                placeholder="Select start date"
               />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="campaign-to">Enquiry to</Label>
-              <Input
+              <DatePickerInput
                 id="campaign-to"
-                type="date"
                 value={to}
-                onChange={(event) => setTo(event.target.value)}
+                min={from || undefined}
+                onChange={setTo}
+                placeholder="Select end date"
               />
             </div>
           </div>

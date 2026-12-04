@@ -463,14 +463,14 @@ export function AppointmentWorkspaceView({
   };
 
   const filters = (
-    <Card className="sales-consultant-list-card shadow-none">
+    <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
       <CardContent
-        className={`grid gap-3 p-4 md:grid-cols-2 ${role === 'sales-consultant' ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}
+        className={`grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-4 ${role === 'sales-consultant' ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}
       >
-        <div className="relative xl:col-span-2">
+        <div className="relative col-span-full xl:col-span-2">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="pl-9"
+            className="bg-white pl-9"
             value={query.search}
             onChange={(event) =>
               onQueryChange({ search: event.target.value, appointmentId: '', page: 1 })
@@ -487,7 +487,7 @@ export function AppointmentWorkspaceView({
             })
           }
         >
-          <SelectTrigger aria-label="Appointment type filter">
+          <SelectTrigger aria-label="Appointment type filter" className="bg-white">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="shrink-0 text-muted-foreground">Type:</span>
               <SelectValue />
@@ -506,7 +506,7 @@ export function AppointmentWorkspaceView({
           value={query.status}
           onValueChange={(status) => onQueryChange({ status: status as WorkStatusFilter, page: 1 })}
         >
-          <SelectTrigger aria-label="Appointment status filter">
+          <SelectTrigger aria-label="Appointment status filter" className="bg-white">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="shrink-0 text-muted-foreground">Status:</span>
               <SelectValue />

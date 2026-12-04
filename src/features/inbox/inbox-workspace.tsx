@@ -29,6 +29,7 @@ import { PersonalWhatsAppDialog } from './personal-whatsapp-dialog';
 import { PersonalWhatsAppTemplatePicker } from './personal-whatsapp-template-picker';
 import { InboxLeadContext, type InboxReviewLinkOptions } from './inbox-lead-context';
 import { InboxMessageScroller } from './inbox-message-scroller';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import {
   formatWindowExpiry,
   WhatsAppBusinessTemplatePanel,
@@ -271,8 +272,10 @@ export function InboxWorkspace({
   );
   const [draft, setDraft] = useState('');
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  // Bottom edge sits the page padding (main's py-5) above the window.
-  const fillViewport = useFillViewportHeight(20);
+  const hasVoiceDesk =
+    !embedded && voiceCallingEnabled && (role === 'telecaller' || role === 'sales-consultant');
+  // Bottom edge leaves room for the page padding and floating calling desk bar.
+  const fillViewport = useFillViewportHeight(hasVoiceDesk ? 80 : 20);
   const [draftConversation, setDraftConversation] = useState<string | null>(null);
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
   const dispatching = useRef<string | null>(null);
@@ -746,11 +749,21 @@ export function InboxWorkspace({
       ref={embedded ? undefined : fillViewport}
       className={`mx-auto w-full ${embedded ? 'space-y-4' : 'flex flex-col gap-3'}`}
       // First paint only; the measured height replaces it before the frame shows.
-      style={!embedded ? { height: 'calc(100vh / var(--canvas-zoom, 1) - 110px)' } : undefined}
+      style={
+        !embedded
+          ? { height: `calc(100vh / var(--canvas-zoom, 1) - ${hasVoiceDesk ? 168 : 110}px)` }
+          : undefined
+      }
     >
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 sm:items-end">
         <div>
-          <h2 className={embedded ? 'text-lg font-semibold' : 'text-2xl font-bold tracking-tight'}>
+          <h2
+            className={
+              embedded
+                ? 'text-lg font-semibold text-heading'
+                : 'text-heading text-2xl font-bold tracking-tight md:text-[28px]'
+            }
+          >
             {leadId ? 'This lead’s conversations' : 'Customer inbox'}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -759,7 +772,7 @@ export function InboxWorkspace({
               : 'Select a conversation, then choose an enquiry on the right to view its messages.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Linking is a personal-channel action, so it stays off Official
               WhatsApp and Messenger. It has to be reachable from the default
               "All connected channels" view as well, or someone who has never
@@ -773,7 +786,7 @@ export function InboxWorkspace({
             )}
           <Button
             variant="outline"
-            size="sm"
+            className="h-9 bg-white"
             onClick={() => {
               const now = Date.now();
               refreshes.current = refreshes.current.filter((time) => now - time < 60_000);
@@ -798,7 +811,7 @@ export function InboxWorkspace({
         </div>
       </div>
       <Card
-        className={`sales-consultant-list-card min-h-0 overflow-hidden shadow-none ${embedded ? 'h-[680px]' : 'flex-1'}`}
+        className={`sales-consultant-list-card min-h-0 overflow-hidden border-slate-200/90 shadow-none ${embedded ? 'h-[680px]' : 'flex-1'}`}
       >
         <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)_280px]">
           <aside

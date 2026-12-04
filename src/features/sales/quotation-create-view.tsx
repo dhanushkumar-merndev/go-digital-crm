@@ -23,6 +23,7 @@ import { BookingCreateDialog } from './sales-document-dialogs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -562,13 +563,13 @@ export function QuotationCreateView({
               <Label htmlFor="quotation-validity">
                 Quotation Validity <span className="text-destructive">*</span>
               </Label>
-              <Input
+              <DatePickerInput
                 id="quotation-validity"
-                type="date"
                 min={new Date().toISOString().slice(0, 10)}
                 value={validUntil}
-                onChange={(event) => setValidUntil(event.target.value)}
-                required
+                clearable={false}
+                onChange={setValidUntil}
+                placeholder="Select validity date"
               />
             </div>
           </CardContent>

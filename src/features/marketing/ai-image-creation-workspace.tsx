@@ -252,7 +252,7 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
       toast.add({
         type: 'error',
         title: 'Image was not queued',
-        description: 'Verify the connected image provider and available AI credits, then retry.',
+        description: 'Verify the connected image provider and available Credits, then retry.',
       }),
   });
   const image = useMutation({

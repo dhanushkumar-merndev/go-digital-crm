@@ -52,8 +52,8 @@ export function MetricCard({
         className,
       )}
     >
-      <CardContent className="p-4">
-        <div className="flex items-center gap-2.5">
+      <CardContent className="flex h-full flex-col p-4">
+        <div className="flex min-h-8 items-center gap-2.5">
           {Icon ? (
             <span
               className={cn('grid size-8 shrink-0 place-items-center rounded-lg', chipClass(tone))}
@@ -63,35 +63,39 @@ export function MetricCard({
           ) : null}
           <p className="min-w-0 text-[11px] font-semibold leading-4 text-heading-soft">{label}</p>
         </div>
-        <p className="mt-3 text-center text-[26px] font-bold leading-none tracking-tight text-heading">
+        <p className="mt-3 text-center text-[26px] font-bold leading-none tracking-tight tabular-nums text-heading">
           {value}
         </p>
-        {change ? (
-          <p
-            className={cn(
-              'mt-3 flex flex-wrap items-center justify-center gap-1 text-[10px] font-semibold',
-              trend === 'down'
-                ? 'text-rose-600'
-                : trend === 'up'
-                  ? 'text-emerald-600'
-                  : 'text-muted-foreground',
-            )}
-          >
-            <TrendIcon className="size-3" /> {change}
-            {caption ? <span className="font-normal text-muted-foreground">{caption}</span> : null}
-          </p>
-        ) : (
-          <p className="mt-3 text-center text-[10px] font-normal text-muted-foreground">
-            {caption ?? ' '}
-          </p>
-        )}
+        <div className="mt-auto pt-3">
+          {change ? (
+            <p
+              className={cn(
+                'flex flex-wrap items-center justify-center gap-1 text-[10px] font-semibold',
+                trend === 'down'
+                  ? 'text-rose-600'
+                  : trend === 'up'
+                    ? 'text-emerald-600'
+                    : 'text-muted-foreground',
+              )}
+            >
+              <TrendIcon className="size-3" /> {change}
+              {caption ? (
+                <span className="font-normal text-muted-foreground">{caption}</span>
+              ) : null}
+            </p>
+          ) : (
+            <p className="text-center text-[10px] font-normal text-muted-foreground">
+              {caption ?? '\u00a0'}
+            </p>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
   return href ? (
     <Link
       href={href}
-      className="group min-w-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="group flex h-full min-w-0 flex-col rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       {card}
     </Link>

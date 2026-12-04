@@ -3297,18 +3297,18 @@ function LeadTable({
   };
 
   return (
-    <Card className="overflow-hidden border-slate-200 shadow-none">
-      <CardHeader className="space-y-0 p-0">
-        <div className="overflow-x-auto bg-white px-3 pb-5 pt-3 sm:px-5">
+    <Card className="overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="space-y-0 border-b border-slate-100 p-0">
+        <div className="bg-white px-3 py-3.5 sm:px-5">
           <div
             className={cn(
-              'grid items-end gap-2.5',
+              'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-4',
               showLeadStageFilter
-                ? 'min-w-[1290px] grid-cols-[1.3fr_.85fr_.8fr_.95fr_.9fr_.9fr_1fr_1fr_auto]'
-                : 'min-w-[1170px] grid-cols-[1.3fr_.9fr_.85fr_.95fr_.9fr_1fr_1fr_auto]',
+                ? 'lg:grid-cols-[1.3fr_.85fr_.8fr_.95fr_.9fr_.9fr_1fr_1fr_auto]'
+                : 'lg:grid-cols-[1.3fr_.9fr_.85fr_.95fr_.9fr_1fr_1fr_auto]',
             )}
           >
-            <div className="relative min-w-0">
+            <div className="relative col-span-2 min-w-0 sm:col-span-4 lg:col-span-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query.search}

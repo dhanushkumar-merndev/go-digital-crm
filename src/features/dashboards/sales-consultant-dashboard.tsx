@@ -1013,7 +1013,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
             <CardHeader className="border-b px-4 py-3.5">
               <CardTitle className="text-sm">Requires attention</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5">
+            <CardContent className="grid gap-2.5 p-3 sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
               {data.attention.map((item) => {
                 const definition = attentionDefinitions[item.key];
                 const Icon = definition.icon;
@@ -1059,7 +1059,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
               <CardContent className="flex flex-1 flex-col p-3">
                 {/* Every stage is a share of the consultant's assigned leads. */}
                 {funnel ? (
-                  <div className="flex gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row">
                     <EChart
                       kind="funnel"
                       funnelMode="staged"
@@ -1068,7 +1068,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                       colors={funnel.map((stage) => stage.color)}
                       className="h-[235px] min-w-0 flex-1"
                     />
-                    <div className="flex w-52 shrink-0 flex-col justify-center text-[11px]">
+                    <div className="flex w-full shrink-0 flex-col justify-center text-[11px] sm:w-52">
                       <div className="flex items-center justify-between border-b pb-1.5 text-[10px] font-medium text-muted-foreground">
                         <span>Stage</span>
                         <span>Leads · of assigned</span>
@@ -1113,17 +1113,17 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                 />
               </CardContent>
             </Card>
-            <div className="space-y-4 lg:col-span-5">
+            <div className="flex h-full flex-col gap-4 lg:col-span-5">
               <TopModels
                 models={data.top_models}
                 images={modelImages.data}
                 imagesPending={modelImages.isPending}
               />
-              <Card className="shadow-none">
+              <Card className="mt-auto shadow-none">
                 <CardHeader className="border-b px-4 py-3">
                   <CardTitle className="text-sm">Quick actions</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-5 gap-1.5 p-3">
+                <CardContent className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-5 sm:gap-1.5 max-sm:[&>*:last-child]:col-span-2">
                   {[
                     ['Add lead', UserRoundPlus, '/sales-consultant/my-leads?action=create', 'blue'],
                     [
@@ -1170,7 +1170,10 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
               scrolls inside it; positioned absolutely so a long day cannot
               stretch the row past the cards beside it. */}
           <div className="relative xl:min-h-[22rem] xl:flex-1">
-            <TodaySchedule data={data} className="xl:absolute xl:inset-0 xl:h-auto" />
+            <TodaySchedule
+              data={data}
+              className="max-h-[380px] xl:absolute xl:inset-0 xl:h-auto xl:max-h-none"
+            />
           </div>
           <Card className="overflow-hidden shadow-none">
             <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3">

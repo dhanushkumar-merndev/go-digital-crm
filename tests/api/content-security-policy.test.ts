@@ -19,8 +19,10 @@ function directive(policy: string, name: string) {
 describe('enforced Content-Security-Policy', () => {
   it('lets only scripts carrying the request nonce run, without eval in production', () => {
     const policy = buildContentSecurityPolicy({ nonce: 'abc123', frameAncestors: "'none'" });
-    expect(directive(policy, 'script-src')).toBe("'self' 'nonce-abc123' 'strict-dynamic'");
-    expect(policy).not.toContain('unsafe-eval');
+    expect(directive(policy, 'script-src')).toBe(
+      "'self' 'nonce-abc123' 'strict-dynamic' 'wasm-unsafe-eval'",
+    );
+    expect(policy).not.toContain("'unsafe-eval'");
     expect(directive(policy, 'object-src')).toBe("'none'");
     expect(directive(policy, 'base-uri')).toBe("'self'");
     expect(directive(policy, 'frame-ancestors')).toBe("'none'");

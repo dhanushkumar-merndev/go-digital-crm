@@ -9,6 +9,7 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -610,15 +611,15 @@ export function BookingCreateDialog({
             </div>
             <div className="grid gap-2">
               <Label htmlFor="delivery-date">Expected delivery</Label>
-              <Input
+              <DatePickerInput
                 id="delivery-date"
-                type="date"
                 min={new Date().toISOString().slice(0, 10)}
                 value={deliveryDate}
-                onChange={(event) => {
+                onChange={(value) => {
                   requestId.current = null;
-                  setDeliveryDate(event.target.value);
+                  setDeliveryDate(value);
                 }}
+                placeholder="Select expected delivery date"
               />
             </div>
           </div>
@@ -748,15 +749,15 @@ export function SalesDocumentActionDialog({
           {'booking_number' in record && (
             <div className="grid gap-2">
               <Label htmlFor="transition-delivery-date">Expected delivery</Label>
-              <Input
+              <DatePickerInput
                 id="transition-delivery-date"
-                type="date"
                 min={new Date().toISOString().slice(0, 10)}
                 value={deliveryDate}
-                onChange={(event) => {
+                onChange={(value) => {
                   requestId.current = null;
-                  setDeliveryDate(event.target.value);
+                  setDeliveryDate(value);
                 }}
+                placeholder="Select expected delivery date"
               />
             </div>
           )}

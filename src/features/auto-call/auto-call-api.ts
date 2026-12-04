@@ -700,7 +700,7 @@ export const pausedReasonLabels: Record<string, string> = {
   NOT_A_TELECALLER: 'Not a telecaller any more',
   AUTO_CALL_DISABLED: 'Switched off by Client Admin',
   AI_SCRIPT_MISSING: 'No AI call script saved',
-  AI_CREDITS_EXHAUSTED: 'Not enough AI credits',
+  AI_CREDITS_EXHAUSTED: 'Not enough Credits',
   VOICE_AI_NOT_CONNECTED: 'AI calling is not set up for this branch',
   VOICE_AI_NOT_CONFIGURED: 'The AI voice server is not set up',
   VOICE_AI_AUTH_FAILED: 'The AI voice server rejected the CRM',

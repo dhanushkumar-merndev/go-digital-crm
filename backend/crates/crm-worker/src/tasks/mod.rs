@@ -11,6 +11,7 @@ use crate::deps::{Deps, Failure};
 
 pub mod ai_call;
 pub mod ai_image;
+pub mod email_account;
 pub mod marketing;
 pub mod minute;
 pub mod outbox;

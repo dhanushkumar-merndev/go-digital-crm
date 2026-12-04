@@ -105,7 +105,8 @@ fn credit_input(body: &Value) -> Checked<CreditInput> {
     }
     Ok(CreditInput {
         organization_id: check::uuid_field(object, "organization_id")?,
-        ledger: check::one_of(object, "ledger", &["AI", "TRACKING"])?,
+        // One Credits wallet since 202612040001: tracking spends the same balance as AI.
+        ledger: check::one_of(object, "ledger", &["AI", "TRACKING"]).map(|_| "AI".to_owned())?,
         amount,
         feature: check::string_field(object, "feature", false, 1, 100)?,
         idempotency_key: check::string_field(object, "idempotency_key", false, 8, 200)?,

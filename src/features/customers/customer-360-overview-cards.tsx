@@ -68,7 +68,7 @@ function enquiryLabel(option: Customer360LeadOption) {
 /**
  * The AI summary of the whole customer: every enquiry they can see, recent calls, notes,
  * bookings and owned vehicles. Saved for everyone who opens the customer; generating or
- * regenerating costs one AI credit, opening a saved one is free.
+ * regenerating costs one Credit, opening a saved one is free.
  */
 export function CustomerAiSummaryCard({ customerId }: { customerId: string }) {
   const queryClient = useQueryClient();
@@ -86,7 +86,7 @@ export function CustomerAiSummaryCard({ customerId }: { customerId: string }) {
       void queryClient.invalidateQueries({
         queryKey: ['header-credit-balance', ...workspaceQueryScope(session)],
       });
-      toast.add({ type: 'success', title: 'AI summary ready · 1 AI credit used' });
+      toast.add({ type: 'success', title: 'AI summary ready · 1 Credit used' });
     },
     onError: (error) =>
       toast.add({

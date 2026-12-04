@@ -122,6 +122,8 @@ services:
       META_GRAPH_BASE_URL: ${META_GRAPH_BASE_URL:-}
       META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      # Sender of platform email sent in a dealership's name (charged from Credits).
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
       BREVO_API_URL: ${BREVO_API_URL:-}
       MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
       DIGITALADD_BASE_URL: ${DIGITALADD_BASE_URL:-}

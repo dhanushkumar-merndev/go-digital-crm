@@ -98,7 +98,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
   const header = (
     <PageHeader
       spec={{ ...spec, primaryAction: undefined }}
-      description="Platform usage across dealerships: AI credits, module adoption and provider health."
+      description="Platform usage across dealerships: Credits, module adoption and provider health."
     />
   );
 
@@ -138,7 +138,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
       tone: 'blue',
     },
     {
-      label: 'AI credits used',
+      label: 'Credits used',
       value: formatNumber(aiUsage.data.kpis.used_period),
       helper: 'Last 30 days, all dealerships',
       icon: Sparkles,
@@ -218,11 +218,7 @@ function CsvButton({ onClick }: { onClick: () => void }) {
 function AiUsageReport({ data }: { data: Awaited<ReturnType<typeof fetchPlatformAiUsage>> }) {
   return (
     <div className="grid gap-4 xl:grid-cols-12">
-      <SectionCard
-        title="Daily AI credit use"
-        description="All dealerships"
-        className="xl:col-span-7"
-      >
+      <SectionCard title="Daily Credit use" description="All dealerships" className="xl:col-span-7">
         <EChart kind="line" data={data.daily} seriesNames={['Credits used', '']} className="h-64" />
       </SectionCard>
       <SectionCard title="By feature" description="Last 30 days" className="xl:col-span-5">

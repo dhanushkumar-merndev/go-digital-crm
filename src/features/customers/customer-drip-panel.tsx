@@ -229,7 +229,8 @@ function StartDripDialog({
     queryFn: ({ signal }) => fetchCustomerDripTemplateOptions(signal),
     staleTime: 300_000,
   });
-  const options = templateOptions.data ?? [];
+  // Drip email sends only from the dealership's own Brevo, so platform-only templates are left out.
+  const options = (templateOptions.data ?? []).filter((option) => !option.platform_only);
   const [chosen, setChosen] = useState(false);
   const requestId = useRef<string | null>(null);
 

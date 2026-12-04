@@ -91,6 +91,7 @@ function CreateTemplateDialog({
   const client = useQueryClient();
   const [channel, setChannel] = useState(template?.channel ?? 'EMAIL');
   const personal = channel === 'WHATSAPP_PERSONAL';
+  const email = channel === 'EMAIL';
   const create = useMutation({
     meta: { toast: false },
     mutationFn: (input: Parameters<typeof createDraftTemplate>[0]) =>
@@ -136,6 +137,7 @@ function CreateTemplateDialog({
               name: String(form.get('name') ?? ''),
               channel: channel as (typeof channels)[number],
               body: String(form.get('body') ?? ''),
+              subject: String(form.get('subject') ?? ''),
               requestId: globalThis.crypto.randomUUID(),
             });
           }}
@@ -171,6 +173,20 @@ function CreateTemplateDialog({
               </SelectContent>
             </Select>
           </label>
+          {email ? (
+            <label className="grid gap-1.5 text-sm font-medium">
+              Email subject
+              <Input
+                name="subject"
+                maxLength={200}
+                placeholder="Your {{vehicle_model}} booking is confirmed"
+              />
+              <span className="text-xs font-normal text-muted-foreground">
+                Used when the email goes from the platform account. Leave empty to use the template
+                name.
+              </span>
+            </label>
+          ) : null}
           <label className="grid gap-1.5 text-sm font-medium">
             Message body
             <Textarea
@@ -208,10 +224,11 @@ function CreateTemplateDialog({
 function providerIdRules(channel: string) {
   if (channel === 'EMAIL')
     return {
-      label: 'Brevo template ID',
+      label: 'Brevo template ID (optional)',
       placeholder: '42',
       pattern: '[0-9]{1,18}',
-      hint: 'The numeric ID shown on the template in Brevo.',
+      hint: 'Only when you send from your own connected Brevo: the numeric ID shown on the template there. Leave empty to send this text from the platform account, charged from Credits.',
+      optional: true,
     };
   if (channel === 'SMS')
     return {
@@ -317,7 +334,9 @@ function ApproveTemplateDialog({
       toast.add({
         type: 'success',
         title: result.replayed ? 'Template already approved' : 'Template approved',
-        description: `Sending can now use ${result.provider_template_id}.`,
+        description: result.provider_template_id
+          ? `Sending can now use ${result.provider_template_id}.`
+          : 'It sends from the platform account with its own subject and body, charged from Credits.',
       });
       client.invalidateQueries({ queryKey: ['template-workspace'] });
       onClose();
@@ -337,8 +356,9 @@ function ApproveTemplateDialog({
         <DialogHeader>
           <DialogTitle>Record provider approval</DialogTitle>
           <DialogDescription>
-            Approve the template in {template.channel.toUpperCase() === 'EMAIL' ? 'Brevo' : 'Meta'}{' '}
-            first, then record the ID it issued. This does not request approval.
+            {template.channel.toUpperCase() === 'EMAIL'
+              ? 'If you send from your own Brevo, approve the template there first and record its ID. Without an ID the email goes from the platform account.'
+              : 'Approve the template in Meta first, then record the ID it issued. This does not request approval.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -361,7 +381,7 @@ function ApproveTemplateDialog({
             {rules.label}
             <Input
               name="provider_template_id"
-              required
+              required={!('optional' in rules && rules.optional)}
               maxLength={512}
               pattern={rules.pattern}
               placeholder={rules.placeholder}
@@ -555,7 +575,10 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
                       <TableCell>
                         {item.channel === 'WHATSAPP_PERSONAL'
                           ? 'Saved text reply'
-                          : (item.provider_template_id ?? 'Not submitted')}
+                          : (item.provider_template_id ??
+                            (item.channel === 'EMAIL' && item.status === 'APPROVED'
+                              ? 'Platform email'
+                              : 'Not submitted'))}
                       </TableCell>
                       <TableCell>
                         <StatusBadge value={item.status} />

@@ -53,7 +53,7 @@ export class CustomerAiSummaryError extends Error {
   }
 }
 
-/** Writes a new AI summary of the customer for one AI credit and saves it for everyone. */
+/** Writes a new AI summary of the customer for one Credit and saves it for everyone. */
 export async function generateCustomerAiSummary(input: { customerId: string; requestId: string }) {
   const { data, error } = await createClient().functions.invoke('customer-ai-summary', {
     body: { customer_id: input.customerId, request_id: input.requestId },
@@ -75,7 +75,7 @@ export async function generateCustomerAiSummary(input: { customerId: string; req
 
 export function customerAiSummaryErrorMessage(error: unknown) {
   const code = error instanceof CustomerAiSummaryError ? error.code : '';
-  if (code === 'INSUFFICIENT_CREDITS') return 'Your dealership has no AI credits left.';
+  if (code === 'INSUFFICIENT_CREDITS') return 'Your dealership has no Credits left.';
   if (code === 'AI_NOT_CONFIGURED') return 'AI is not set up yet. Ask your admin.';
   if (code === 'PERMISSION_DENIED') return 'You cannot open this customer.';
   return 'AI could not write the summary just now. No credit was used.';

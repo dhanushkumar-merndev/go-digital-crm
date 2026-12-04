@@ -248,10 +248,16 @@ export function TeamManagerPerformance({
           </SectionCard>
         )}
       </div>
-      <SectionCard title="Top performers" contentClassName="grid gap-3 md:grid-cols-3">
+      <SectionCard
+        title="Top performers"
+        contentClassName="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2"
+      >
         {leaders.length ? (
           leaders.map((member, index) => (
-            <div key={member.user_id} className="rounded-lg border p-4">
+            <div
+              key={member.user_id}
+              className="flex h-full flex-col rounded-lg border border-slate-200/90 p-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="grid size-8 place-items-center rounded-full bg-amber-50 text-xs font-bold text-amber-700">
                   {index + 1}

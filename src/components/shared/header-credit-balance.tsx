@@ -19,7 +19,11 @@ export function HeaderCreditBalance() {
     queryFn: async ({ signal }) => {
       const { data, error } = await createClient().rpc('get_my_credit_balance').abortSignal(signal);
       if (error) throw error;
-      return z.object({ ai: z.coerce.number(), tracking: z.coerce.number() }).parse(data);
+      // One Credits wallet since 202612040001; `ai` is the older name of the same number.
+      const parsed = z
+        .object({ credits: z.coerce.number().optional(), ai: z.coerce.number() })
+        .parse(data);
+      return parsed.credits ?? parsed.ai;
     },
   });
   if (!session?.organizationId) return null;
@@ -29,14 +33,11 @@ export function HeaderCreditBalance() {
       title={
         query.isError
           ? 'Credit balance unavailable'
-          : 'Organization balance · AI ' +
-            (query.data?.ai ?? '…') +
-            ' · Tracking ' +
-            (query.data?.tracking ?? '…')
+          : `Credits: ${query.data ?? '…'} (1 Credit = ₹1) for AI, platform email and live tracking`
       }
     >
       <Coins className="size-3.5 shrink-0 text-blue-600" />
-      AI {query.isError ? '—' : (query.data?.ai.toLocaleString('en-IN') ?? '…')}
+      {query.isError ? '—' : (query.data?.toLocaleString('en-IN') ?? '…')} Credits
     </span>
   );
 }

@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { PdiInspectionDialog } from './pdi-inspection-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -325,17 +326,24 @@ function Field({
   type?: string;
   defaultValue: unknown;
 }) {
+  const resolved =
+    typeof defaultValue === 'string' || typeof defaultValue === 'number'
+      ? String(defaultValue)
+      : '';
   return (
     <div className="space-y-2">
       <Label htmlFor={`case-${name}`}>{label}</Label>
-      <Input
-        id={`case-${name}`}
-        name={name}
-        type={type}
-        defaultValue={
-          typeof defaultValue === 'string' || typeof defaultValue === 'number' ? defaultValue : ''
-        }
-      />
+      {type === 'date' ? (
+        <DatePickerInput
+          key={`${name}:${resolved}`}
+          id={`case-${name}`}
+          name={name}
+          defaultValue={resolved}
+          aria-label={label}
+        />
+      ) : (
+        <Input id={`case-${name}`} name={name} type={type} defaultValue={resolved} />
+      )}
     </div>
   );
 }

@@ -109,24 +109,24 @@ export function DataTableShell({
   });
   const pages = Math.max(1, Math.ceil(result.total / query.pageSize));
   return (
-    <Card className="overflow-hidden shadow-none">
+    <Card className="overflow-hidden border-slate-200/90 shadow-none">
       <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="relative min-w-0 flex-1 md:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
+              className="bg-white pl-9"
               placeholder={`Search ${spec.title.toLowerCase()}…`}
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <Select
               value={query.status}
               onValueChange={(status) => onQueryChange({ status, page: 1 })}
             >
-              <SelectTrigger className="w-[155px]">
+              <SelectTrigger className="w-full bg-white sm:w-[155px]">
                 <SlidersHorizontal className="mr-2 size-4" />
                 <SelectValue />
               </SelectTrigger>
@@ -143,7 +143,7 @@ export function DataTableShell({
                 onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
               }
             >
-              <SelectTrigger className="w-[105px]">
+              <SelectTrigger className="w-full bg-white sm:w-[105px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -158,7 +158,7 @@ export function DataTableShell({
       <CardContent className="p-0">
         <div className={isFetching ? 'opacity-65 transition-opacity' : 'transition-opacity'}>
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-slate-50/70">
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
                   {group.headers.map((header) => (

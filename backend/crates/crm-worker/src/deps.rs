@@ -23,6 +23,8 @@ pub struct Deps {
     pub graph_base_url: String,
     pub template_language: Option<String>,
     pub brevo_api_key: Option<String>,
+    /// Sender address of platform email sent in a dealership's name (`MAIL_FROM_EMAIL`).
+    pub mail_from_email: Option<String>,
     pub brevo_base_url: String,
     pub msg91_flow_url: String,
     /// DigitalAdd SMS panel; plain HTTP until the panel offers HTTPS.
@@ -58,6 +60,7 @@ impl Deps {
                 .unwrap_or_else(|| "https://graph.facebook.com".into()),
             template_language: optional("META_TEMPLATE_LANGUAGE"),
             brevo_api_key: optional("BREVO_API_KEY"),
+            mail_from_email: optional("MAIL_FROM_EMAIL"),
             brevo_base_url: optional("BREVO_API_URL")
                 .unwrap_or_else(|| "https://api.brevo.com/v3".into()),
             msg91_flow_url: optional("MSG91_FLOW_URL")

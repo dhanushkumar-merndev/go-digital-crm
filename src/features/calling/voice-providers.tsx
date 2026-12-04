@@ -397,7 +397,7 @@ function ModelsAndRates({ data }: { data: Providers }) {
             </div>
           );
         })}
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
           {rateFields.map((field) => (
             <div key={field.key} className="grid gap-1.5">
               <Label htmlFor={`rate-${field.key}`}>{field.label}</Label>

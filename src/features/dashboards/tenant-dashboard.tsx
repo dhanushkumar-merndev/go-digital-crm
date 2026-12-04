@@ -525,7 +525,7 @@ function PipelineStages({ stages }: { stages: TenantDashboardResult['pipeline'] 
   const total = shown[0]?.value ?? 0;
   return (
     <div
-      className="grid h-[260px] w-44 shrink-0 text-[10px]"
+      className="grid h-auto w-full shrink-0 text-[10px] sm:h-[260px] sm:w-44"
       style={{ gridTemplateRows: `25px repeat(${shown.length}, minmax(0, 1fr))` }}
     >
       <div className="flex items-center justify-between border-b font-medium text-muted-foreground">
@@ -567,7 +567,7 @@ function QuickActions({ role, className }: { role: RoleKey; className?: string }
   if (!items.length) return null;
   return (
     <SectionCard title="Quick actions" className={cn('h-auto', className)} contentClassName="p-3">
-      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
         {items.map((item, index) => (
           <Link
             key={item.slug}
@@ -719,7 +719,7 @@ export function TenantDashboard({
             actionHref={leadsHref ?? undefined}
             actionLabel="View leads"
           >
-            <div className="flex gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row">
               <EChart
                 kind="funnel"
                 funnelMode="staged"
@@ -751,7 +751,7 @@ export function TenantDashboard({
               <OverdueFollowups
                 data={data}
                 role={role}
-                className="xl:absolute xl:inset-0 xl:h-auto"
+                className="max-h-[380px] xl:absolute xl:inset-0 xl:h-auto xl:max-h-none"
               />
             </div>
           ) : null}

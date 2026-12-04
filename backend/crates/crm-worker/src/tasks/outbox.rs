@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::deps::{Deps, Failure};
-use crate::tasks::StepResult;
+use crate::tasks::{StepResult, email_account};
 
 #[derive(Deserialize)]
 struct OutboxEvent {
@@ -29,7 +29,17 @@ fn sql_error(error: sqlx::Error) -> Failure {
 
 async fn retry_email(ctx: &JobCtx, deps: &Deps, event: &OutboxEvent) -> Result<(), Failure> {
     let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
-    let (id, application_message_id, template_id, recipient, status, variables, requested_by): (
+    #[allow(clippy::type_complexity)]
+    let (
+        id,
+        application_message_id,
+        template_id,
+        recipient,
+        status,
+        variables,
+        requested_by,
+        sent_via,
+    ): (
         Uuid,
         String,
         Option<String>,
@@ -37,9 +47,10 @@ async fn retry_email(ctx: &JobCtx, deps: &Deps, event: &OutboxEvent) -> Result<(
         String,
         Option<Value>,
         Option<Uuid>,
+        Option<String>,
     ) = sqlx::query_as(
         "select id, application_message_id::text, template_id::text, recipient, status::text, \
-                template_variables, requested_by \
+                template_variables, requested_by, sent_via \
          from public.email_messages where id = $1 and organization_id = $2",
     )
     .bind(event.aggregate_id)
@@ -54,28 +65,92 @@ async fn retry_email(ctx: &JobCtx, deps: &Deps, event: &OutboxEvent) -> Result<(
     if !["RETRY", "PENDING"].contains(&status.as_str()) {
         return Err("EMAIL_NOT_RETRYABLE".into());
     }
-    let api_key = deps
-        .brevo_api_key
-        .clone()
-        .ok_or_else(|| "BREVO_API_KEY_MISSING".to_owned())?;
-    let template_id = template_id
-        .as_deref()
-        .and_then(|value| value.trim().parse::<i64>().ok())
-        .ok_or_else(|| "BREVO_RETRY_REJECTED".to_owned())?;
-    let provider_id = brevo::send_template(
-        &ctx.http,
-        &deps.brevo_base_url,
-        &brevo::TemplateEmail {
-            api_key: &api_key,
-            recipient: &recipient,
-            template_id,
-            params: &variables.unwrap_or(Value::Null),
-            tags: &["go-digital-crm"],
-            idempotency_key: &application_message_id,
-        },
-    )
-    .await
-    .map_err(|_| "BREVO_RETRY_REJECTED".to_owned())?;
+    let variables = variables.unwrap_or(Value::Null);
+    let template = template_id.as_deref().map(str::trim).unwrap_or("");
+    // Since 202612040001 template_id is the CRM template and sent_via names the account
+    // the first attempt used; a retry goes through the same one. Older rows hold a Brevo
+    // template id and went on the platform account, uncharged.
+    let provider_id = match sent_via.as_deref() {
+        Some("PLATFORM") => {
+            let template =
+                Uuid::parse_str(template).map_err(|_| "BREVO_RETRY_REJECTED".to_owned())?;
+            let empty = serde_json::Map::new();
+            let email = email_account::platform_email(
+                ctx,
+                deps,
+                event.organization_id,
+                template,
+                variables.as_object().unwrap_or(&empty),
+                "EMAIL",
+            )
+            .await?;
+            email_account::check_credits(ctx, event.organization_id, 1, "EMAIL").await?;
+            let sent = brevo::send_html(
+                &ctx.http,
+                &deps.brevo_base_url,
+                &email.as_html(
+                    &recipient,
+                    &["go-digital-crm", "platform-email"],
+                    &application_message_id,
+                ),
+            )
+            .await
+            .map_err(|_| "BREVO_RETRY_REJECTED".to_owned())?;
+            email_account::charge(ctx, event.organization_id, "SEND_EMAIL", &id.to_string()).await;
+            sent
+        }
+        Some("DEALER") => {
+            let template =
+                Uuid::parse_str(template).map_err(|_| "BREVO_RETRY_REJECTED".to_owned())?;
+            let api_key = email_account::dealer_key(ctx, deps, event.organization_id, "EMAIL")
+                .await?
+                .ok_or_else(|| "EMAIL_PROVIDER_NOT_CONNECTED".to_owned())?;
+            let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+            let brevo_id: Option<String> = sqlx::query_scalar(
+                "select provider_template_id from public.templates \
+                 where id = $1 and organization_id = $2 and channel = 'EMAIL'",
+            )
+            .bind(template)
+            .bind(event.organization_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(sql_error)?
+            .flatten();
+            tx.commit().await.map_err(sql_error)?;
+            let brevo_id = brevo_id
+                .and_then(|value| value.trim().parse::<i64>().ok())
+                .ok_or_else(|| "BREVO_RETRY_REJECTED".to_owned())?;
+            send_template(
+                ctx,
+                deps,
+                &api_key,
+                &recipient,
+                brevo_id,
+                &variables,
+                &application_message_id,
+            )
+            .await?
+        }
+        _ => {
+            let api_key = deps
+                .brevo_api_key
+                .clone()
+                .ok_or_else(|| "BREVO_API_KEY_MISSING".to_owned())?;
+            let brevo_id = template
+                .parse::<i64>()
+                .map_err(|_| "BREVO_RETRY_REJECTED".to_owned())?;
+            send_template(
+                ctx,
+                deps,
+                &api_key,
+                &recipient,
+                brevo_id,
+                &variables,
+                &application_message_id,
+            )
+            .await?
+        }
+    };
 
     let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
     sqlx::query(
@@ -105,6 +180,31 @@ async fn retry_email(ctx: &JobCtx, deps: &Deps, event: &OutboxEvent) -> Result<(
         }
     }
     Ok(())
+}
+
+async fn send_template(
+    ctx: &JobCtx,
+    deps: &Deps,
+    api_key: &str,
+    recipient: &str,
+    template_id: i64,
+    params: &Value,
+    idempotency_key: &str,
+) -> Result<String, Failure> {
+    brevo::send_template(
+        &ctx.http,
+        &deps.brevo_base_url,
+        &brevo::TemplateEmail {
+            api_key,
+            recipient,
+            template_id,
+            params,
+            tags: &["go-digital-crm"],
+            idempotency_key,
+        },
+    )
+    .await
+    .map_err(|_| "BREVO_RETRY_REJECTED".to_owned())
 }
 
 async fn enqueue_reconciliation(

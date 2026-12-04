@@ -946,8 +946,7 @@ async fn provider_summary(
 /// A reply that ran out of tokens, cut back to its last complete sentence (empty if none).
 fn whole_sentences(text: &str) -> &str {
     text.char_indices()
-        .filter(|(_, c)| matches!(c, '.' | '!' | '?'))
-        .next_back()
+        .rfind(|(_, c)| matches!(c, '.' | '!' | '?'))
         .map_or("", |(at, c)| &text[..at + c.len_utf8()])
 }
 

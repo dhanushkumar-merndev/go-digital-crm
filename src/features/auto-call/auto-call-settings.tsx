@@ -105,7 +105,7 @@ function VoiceAiDialog({
           <DialogTitle>{existing ? 'Edit AI calling' : 'Switch on AI calling'}</DialogTitle>
           <DialogDescription>
             AI calls run on the Go Digital Marketing voice service, so there is no account or key to
-            enter. Calls use AI credits.
+            enter. Calls use Credits.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -495,7 +495,7 @@ function CallModeForm({
             </Button>
           </div>
           <div className="grid gap-1.5 sm:max-w-xs">
-            <Label htmlFor="ai-credit-cost">AI credits per answered call</Label>
+            <Label htmlFor="ai-credit-cost">Credits per answered call</Label>
             <Input
               id="ai-credit-cost"
               type="number"
@@ -674,8 +674,8 @@ function SettingsForm({ workspace }: { workspace: AutoCallAdminWorkspace }) {
       <p className="text-xs text-muted-foreground">
         Times are India time. Dormant leads are never called.
         {settings.mode === 'AI_AGENT'
-          ? ' AI calls run between 9 AM and 9 PM and use AI credits for each answered call.'
-          : ' TeleCMI bills its per-minute rate; keypad calls use no AI credits.'}
+          ? ' AI calls run between 9 AM and 9 PM and use Credits for each answered call.'
+          : ' TeleCMI bills its per-minute rate; keypad calls use no Credits.'}
       </p>
       <div>
         <Button type="submit" disabled={save.isPending}>

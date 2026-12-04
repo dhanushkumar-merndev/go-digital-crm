@@ -49,7 +49,7 @@ export function ComparisonAiCard({ ourId, otherId }: { ourId: string; otherId: s
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
           Generate talking points from these specifications using your configured AI provider. Costs
-          1 AI credit; only runs when you press the button.
+          1 Credit; only runs when you press the button.
         </p>
         <Button
           disabled={mutation.isPending || mutation.isSuccess}

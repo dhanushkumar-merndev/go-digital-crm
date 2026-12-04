@@ -15,7 +15,7 @@ import {
 } from './call-workspace-api';
 
 const failureMessages: Record<string, string> = {
-  INSUFFICIENT_CREDITS: 'The dealership does not have enough AI credits for this call.',
+  INSUFFICIENT_CREDITS: 'The dealership does not have enough Credits for this call.',
   SARVAM_API_KEY_MISSING: 'AI transcription is not configured yet.',
   GROQ_API_KEY_MISSING: 'AI transcription is not configured yet.',
   GROQ_ANALYSIS_MODEL_MISSING: 'AI transcription is not configured yet.',
@@ -31,7 +31,7 @@ function failureMessage(code: string) {
   if (failureMessages[code]) return failureMessages[code];
   if (/^(SARVAM|GROQ)_/.test(code))
     return 'The AI service had a problem. Try again in a few minutes.';
-  if (code.startsWith('AI_CREDIT_')) return 'AI credits could not be reserved. Try again shortly.';
+  if (code.startsWith('AI_CREDIT_')) return 'Credits could not be reserved. Try again shortly.';
   return 'Try again in a moment.';
 }
 
@@ -112,8 +112,8 @@ export function CallAiProcessingControl({
       {data.can_request && (
         <p className="text-xs text-muted-foreground">
           {data.estimated_credits
-            ? `About ${data.estimated_credits} AI credit${data.estimated_credits === 1 ? '' : 's'} for this call, charged on its real length.`
-            : 'Charged by call length: about 1 AI credit per minute.'}
+            ? `About ${data.estimated_credits} Credit${data.estimated_credits === 1 ? '' : 's'} for this call, charged on its real length.`
+            : 'Charged by call length: about 1 Credit per minute.'}
         </p>
       )}
       {data.can_regenerate && (
@@ -125,7 +125,7 @@ export function CallAiProcessingControl({
           disabled={request.isPending}
           onClick={() => request.mutate({ callId, regenerate: true })}
         >
-          Regenerate (uses AI credits)
+          Regenerate (uses Credits)
         </Button>
       )}
       {request.isError && (
@@ -134,7 +134,7 @@ export function CallAiProcessingControl({
       {preferences.data && (
         <div className="flex items-center justify-between gap-3 border-t pt-3">
           <Label htmlFor="call-ai-auto-process" className="text-xs font-normal leading-5">
-            Transcribe my uploaded recordings automatically (uses AI credits for every call)
+            Transcribe my uploaded recordings automatically (uses Credits for every call)
           </Label>
           <Switch
             id="call-ai-auto-process"

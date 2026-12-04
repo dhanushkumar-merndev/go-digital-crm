@@ -1,8 +1,10 @@
 'use client';
 
 import type React from 'react';
+import { kpiGridColumns } from '@/components/shared/kpi-grid';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 // ==========================================
 // UNIVERSAL / ROLE-TAILORED TENANT DASHBOARD SKELETON
@@ -30,9 +32,7 @@ export function TenantDashboardSkeleton({ role = 'general' }: { role?: string })
         <Skeleton className="h-4 w-56" />
       </div>
 
-      <div
-        className={`grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 ${isCompact ? 'xl:grid-cols-5' : 'xl:grid-cols-8'}`}
-      >
+      <div className={cn('grid gap-2.5', kpiGridColumns(kpiCount))}>
         {Array.from({ length: kpiCount }).map((_, i) => (
           <Card key={i} className="min-w-0 shadow-none">
             <CardContent className="p-4">

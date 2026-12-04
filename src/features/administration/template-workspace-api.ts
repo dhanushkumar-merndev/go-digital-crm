@@ -49,6 +49,8 @@ export async function createDraftTemplate(input: {
   name: string;
   channel: Exclude<TemplateWorkspaceQuery['channel'], 'ALL'>;
   body: string;
+  /** Email only: the subject a platform email is sent with. */
+  subject?: string;
   requestId: string;
 }) {
   if (input.channel === 'WHATSAPP_PERSONAL') return savePersonalWhatsAppTemplate(input);
@@ -57,6 +59,7 @@ export async function createDraftTemplate(input: {
     target_channel: input.channel,
     target_body: input.body,
     target_request_id: input.requestId,
+    target_subject: input.channel === 'EMAIL' ? input.subject?.trim() || null : null,
   });
   if (error) throw error;
   return z.object({ id: z.uuid(), status: z.literal('DRAFT') }).parse(data);
@@ -86,7 +89,7 @@ export async function archiveTemplate(templateId: string) {
 const approvalSchema = z.object({
   id: z.uuid(),
   status: z.literal('APPROVED'),
-  provider_template_id: z.string(),
+  provider_template_id: z.string().nullable(),
   replayed: z.boolean(),
 });
 
@@ -94,7 +97,8 @@ const approvalSchema = z.object({
  * Records an approval the provider already granted. `providerTemplateId` is the
  * id from Brevo or Meta, not one this system mints: send-email and send-message
  * both look a template up by it, so an inaccurate value here is only discovered
- * at send time.
+ * at send time. An email template may be approved without one: it is then sent
+ * from the platform account with its own subject and body, charged from Credits.
  */
 export async function approveTemplate(input: {
   templateId: string;

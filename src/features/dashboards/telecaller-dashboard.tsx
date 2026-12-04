@@ -872,7 +872,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
                     with each stage's count beside it, then the AI summary.
                     Every stage is a share of the leads assigned. */}
                 {funnel ? (
-                  <div className="flex gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row">
                     <EChart
                       kind="funnel"
                       funnelMode="staged"
@@ -881,7 +881,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
                       colors={funnel.map((stage) => stage.color)}
                       className="h-[235px] min-w-0 flex-1"
                     />
-                    <div className="flex w-52 shrink-0 flex-col justify-center text-[11px]">
+                    <div className="flex w-full shrink-0 flex-col justify-center text-[11px] sm:w-52">
                       <div className="flex items-center justify-between border-b pb-1.5 text-[10px] font-medium text-muted-foreground">
                         <span>Stage</span>
                         <span>Leads · of assigned</span>
@@ -929,15 +929,15 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
                 />
               </CardContent>
             </Card>
-            <div className="space-y-4 lg:col-span-5">
-              <Card className="shadow-none">
+            <div className="flex h-full flex-col gap-4 lg:col-span-5">
+              <Card className="flex flex-1 flex-col shadow-none">
                 <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3">
                   <CardTitle className="text-sm">Activity trend</CardTitle>
                   <span className="rounded-md border px-2 py-1 text-[10px] text-muted-foreground">
                     Last {data.days} days
                   </span>
                 </CardHeader>
-                <CardContent className="p-3">
+                <CardContent className="flex flex-1 flex-col justify-center p-3">
                   <EChart
                     kind="line"
                     data={data.activity}
@@ -950,7 +950,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
                 <CardHeader className="border-b px-4 py-3">
                   <CardTitle className="text-sm">Quick actions</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-5 gap-1.5 p-3">
+                <CardContent className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-5 sm:gap-1.5 max-sm:[&>*:last-child]:col-span-2">
                   {(
                     [
                       [
@@ -1009,7 +1009,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
           </div>
         </div>
         <div className="flex flex-col xl:col-span-4 xl-fill-row">
-          <OverdueQueue data={data} className="flex-1 min-h-0" />
+          <OverdueQueue data={data} className="min-h-0 flex-1 max-h-[380px] xl:max-h-none" />
         </div>
         <div className="flex flex-col xl:col-span-12">
           <RecentLeads

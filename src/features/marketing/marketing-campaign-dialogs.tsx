@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IndianRupee, LoaderCircle, Megaphone, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -269,23 +270,31 @@ function CampaignForm({
             </SelectContent>
           </Select>
         </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Starts on
-          <Input
-            type="date"
+        <div className="grid gap-1.5 text-sm font-medium">
+          <span>Starts on</span>
+          <DatePickerInput
             value={startsOn}
-            onChange={(event) => setStartsOn(event.target.value)}
+            max={endsOn || undefined}
+            onChange={setStartsOn}
+            placeholder="Select start date"
+            aria-label="Starts on"
           />
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Ends on
-          <Input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />
+        </div>
+        <div className="grid gap-1.5 text-sm font-medium">
+          <span>Ends on</span>
+          <DatePickerInput
+            value={endsOn}
+            min={startsOn || undefined}
+            onChange={setEndsOn}
+            placeholder="Select end date"
+            aria-label="Ends on"
+          />
           {!datesValid ? (
             <span className="text-xs font-normal text-destructive">
               The end date must be on or after the start date.
             </span>
           ) : null}
-        </label>
+        </div>
         <label className="grid gap-1.5 text-sm font-medium">
           Budget (INR)
           <Input
@@ -438,15 +447,16 @@ function CampaignSpendForm({
           if (canSave) mutation.mutate();
         }}
       >
-        <label className="grid gap-1.5 text-sm font-medium">
-          Date
-          <Input
-            type="date"
+        <div className="grid gap-1.5 text-sm font-medium">
+          <span>Date</span>
+          <DatePickerInput
             value={metricDate}
             max={today}
-            onChange={(event) => setMetricDate(event.target.value)}
+            clearable={false}
+            onChange={setMetricDate}
+            aria-label="Metric date"
           />
-        </label>
+        </div>
         <label className="grid gap-1.5 text-sm font-medium">
           Amount spent ({campaign.currency_code})
           <Input

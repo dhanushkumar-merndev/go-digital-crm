@@ -33,7 +33,7 @@ export function platformAiCreditAllocationFailureDescription(
     case 'MFA_REQUIRED':
       return 'Your Super Admin MFA session has expired. Verify MFA and retry.';
     case 'ORGANIZATION_NOT_ACTIVE':
-      return 'This dealership is not active. Approve its onboarding before adding AI credits.';
+      return 'This dealership is not active. Approve its onboarding before adding Credits.';
     case 'INVALID_INPUT':
       return 'Enter 1–1,000,000 credits and an allocation reason of at least 5 characters.';
     case 'REQUEST_CONFLICT':

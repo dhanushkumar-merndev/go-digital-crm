@@ -294,10 +294,10 @@ const allShowrooms = 'all';
 const departmentColumns: Record<number, string> = {
   1: '',
   2: 'md:grid-cols-2',
-  3: 'md:grid-cols-3',
+  3: 'sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2',
   4: 'md:grid-cols-2 xl:grid-cols-4',
-  5: 'md:grid-cols-2 xl:grid-cols-5 md:[&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1',
-  6: 'md:grid-cols-3',
+  5: 'md:grid-cols-2 xl:grid-cols-5 md:max-xl:[&>*:last-child]:col-span-2',
+  6: 'sm:grid-cols-2 lg:grid-cols-3',
 };
 
 function percent(part: number, whole: number) {
@@ -828,7 +828,10 @@ export function BusinessOperationsOverview({ spec }: { spec: PageSpec }) {
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
       <div className={cn('grid gap-4', departmentColumns[departments.length] ?? 'md:grid-cols-3')}>
         {departments.map((department) => (
-          <Card key={department.department} className="shadow-none">
+          <Card
+            key={department.department}
+            className="flex h-full flex-col border-slate-200/90 shadow-none"
+          >
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center justify-between text-base">
                 <span className="flex items-center gap-2">

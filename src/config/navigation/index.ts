@@ -186,7 +186,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Integrations', 'integrations', 'Cable'],
         ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Modules & Access', 'modules-access', 'Blocks'],
-        ['AI & Usage', 'ai-usage', 'BrainCircuit'],
+        ['Credits & Usage', 'ai-usage', 'Coins'],
       ]),
       ...group('Governance', 'ScrollText', [
         ['Company & Compliance', 'company-compliance', 'Landmark'],

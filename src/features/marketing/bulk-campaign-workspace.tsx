@@ -179,6 +179,7 @@ function CreateCampaignDialog({ onClose }: { onClose: () => void }) {
                   {available.map((option) => (
                     <SelectItem key={option.id} value={option.id}>
                       {option.name}
+                      {option.platform_only ? ' · platform email, uses Credits' : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>

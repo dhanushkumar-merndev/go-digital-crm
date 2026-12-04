@@ -111,6 +111,8 @@ const templateOptionSchema = z.object({
   name: z.string(),
   channel: z.enum(dripChannels),
   body: z.string().nullable(),
+  /** Email template without a Brevo id: bulk may send it from the platform account, drip may not. */
+  platform_only: z.boolean().optional().default(false),
 });
 export type DripTemplateOption = z.infer<typeof templateOptionSchema>;
 export const customerDripTemplateOptionsKey = ['customer-drip-template-options'] as const;
@@ -189,6 +191,10 @@ export function getDripErrorMessage(error: unknown) {
     return 'That approved template belongs to a different channel than the step it is used on.';
   if (message.includes('CUSTOMER_DRIP_TEMPLATE_NOT_APPROVED'))
     return 'That template is no longer approved by the provider. Pick another approved template.';
+  if (message.includes('DRIP_EMAIL_NOT_CONNECTED'))
+    return 'Email steps need your own Brevo connected under Integrations. Drip email is never sent from the platform account.';
+  if (message.includes('LEAD_IS_DORMANT'))
+    return 'This lead is marked Dormant (do not disturb), so marketing sequences cannot be started.';
   if (message.includes('INVALID_CUSTOMER_DRIP_STEP'))
     return 'Every step needs an approved template, a channel, and a message of 1 to 4000 characters.';
   if (message.includes('INVALID_CUSTOMER_DRIP_INPUT'))
