@@ -35,10 +35,17 @@
 		max_size 64KB
 	}
 
-	# Metrics stay on the private network (Prometheus scrapes them directly).
+	# Metrics stay on the private network (Prometheus scrapes them directly). Inside a
+	# handle block: a bare respond runs after handle, so the catch-all below won it.
 	@private path /metrics /metrics/*
-	respond @private 404
+	handle @private {
+		respond 404
+	}
 
+	# Only active health checks decide that an upstream is down. A passive check
+	# (fail_duration) counted a request refused for its body size, or a client hanging up
+	# mid-upload, as an upstream failure, so one oversized request from anyone took the API
+	# offline for 30 seconds.
 	@backend path /auth/v1/* /rest/v1/* /functions/v1/* /realtime/v1/* /health
 	handle @backend {
 		reverse_proxy {$API_UPSTREAMS} {
@@ -47,7 +54,6 @@
 			health_uri /health
 			health_interval 10s
 			health_timeout 3s
-			fail_duration 30s
 		}
 	}
 
@@ -66,7 +72,6 @@
 			health_uri /api/health
 			health_interval 10s
 			health_timeout 3s
-			fail_duration 30s
 		}
 	}
 }
