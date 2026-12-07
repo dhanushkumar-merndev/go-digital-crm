@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 /*
  * Put bookable vehicles in the demo branch so a test drive can actually be
  * scheduled.
@@ -84,10 +85,11 @@ try {
 // Same guard as the other demo seeds: this writes with the service role key, so
 // it must be impossible to point at production by accident.
 if (
-  !remoteSeedAllowed ||
-  !allowedProjectRef ||
-  !/^[a-z]{20}$/.test(allowedProjectRef) ||
-  projectHostname !== `${allowedProjectRef}.supabase.co`
+  !isLocalSeedTarget(projectUrl, env.get('DEMO_ALLOW_LOCAL_SEED')) &&
+  (!remoteSeedAllowed ||
+    !allowedProjectRef ||
+    !/^[a-z]{20}$/.test(allowedProjectRef) ||
+    projectHostname !== `${allowedProjectRef}.supabase.co`)
 ) {
   console.error(
     'Remote demo seed blocked. Set DEMO_ALLOW_REMOTE_SEED=true and make DEMO_ALLOWED_SUPABASE_PROJECT_REF match SUPABASE_URL for an isolated dev/staging project.',

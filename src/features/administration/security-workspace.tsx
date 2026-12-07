@@ -1,5 +1,6 @@
 'use client';
 
+import { TenantSecurityPanel } from './tenant-security-panel';
 import { UserSessionsCard } from './user-sessions-card';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { humanizeEnum } from '@/lib/format';
@@ -36,7 +37,14 @@ function readable(value: string | null | undefined) {
   return value ? humanizeEnum(value.replace(/-/g, '_').toUpperCase()) : 'Unavailable';
 }
 
-export function SecurityWorkspace({ spec }: { spec: PageSpec }) {
+export function SecurityWorkspace({
+  spec,
+  tenantOverview = false,
+}: {
+  spec: PageSpec;
+  /** System Administrator: security for every account they manage, not just their own. */
+  tenantOverview?: boolean;
+}) {
   const session = useWorkspaceSession();
   const query = useQuery({
     queryKey: ['security-posture', ...workspaceQueryScope(session)],
@@ -58,8 +66,18 @@ export function SecurityWorkspace({ spec }: { spec: PageSpec }) {
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Sign-in security for your session and recent security activity. It does not claim external monitoring, backups, or threat detection."
+        description={
+          tenantOverview
+            ? 'MFA, locked accounts and failed sign-ins for everyone you manage, then your own session.'
+            : 'Sign-in security for your session and recent security activity. It does not claim external monitoring, backups, or threat detection.'
+        }
       />
+      {tenantOverview ? (
+        <>
+          <TenantSecurityPanel scopeKey={workspaceQueryScope(session)} />
+          <h2 className="pt-2 text-base font-semibold">Your session</h2>
+        </>
+      ) : null}
       <KpiGrid
         metrics={[
           {

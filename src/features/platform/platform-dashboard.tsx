@@ -6,23 +6,27 @@ import {
   Building2,
   CalendarCheck,
   CircleAlert,
-  ClipboardCheck,
   Clock3,
   DatabaseBackup,
   Headset,
   LifeBuoy,
-  PauseCircle,
   PlugZap,
   ShieldAlert,
   Sparkles,
-  UserRoundCheck,
   UsersRound,
   Workflow,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import {
+  Meter,
+  ScoreRing,
+  SegmentBar,
+  healthTone,
+  type MeterTone,
+  type Segment,
+} from '@/components/shared/meter';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { PlatformDashboardSkeleton } from '@/components/skeletons';
@@ -30,7 +34,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
+import { cn } from '@/lib/utils';
 import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import {
   fetchPlatformDashboard,
@@ -39,123 +44,188 @@ import {
   type PlatformDashboardHealth,
 } from './platform-dashboard-api';
 
-const number = (value: number) => value.toLocaleString('en-IN');
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
-function tenantMetrics(kpis: PlatformDashboardData['kpis']): Metric[] {
-  return [
-    {
-      label: 'Total dealerships',
-      value: number(kpis.total_dealerships),
-      icon: Building2,
-      tone: 'blue',
-      helper: 'Excluding soft deleted',
-      href: '/super-admin/dealerships',
-    },
-    {
-      label: 'Active dealerships',
-      value: number(kpis.active_dealerships),
-      helper: 'Approved tenant access',
-      href: '/super-admin/dealerships?status=active',
-    },
-    {
-      label: 'Under review',
-      value: number(kpis.under_review),
-      icon: ClipboardCheck,
-      tone: 'amber',
-      helper: `${number(kpis.onboarding)} in onboarding overall`,
-      href: '/super-admin/onboarding-reviews',
-    },
-    {
-      label: 'Suspended',
-      value: number(kpis.suspended),
-      icon: PauseCircle,
-      tone: kpis.suspended ? 'rose' : 'blue',
-      helper: 'Access blocked, data kept',
-      href: '/super-admin/dealerships?status=suspended',
-    },
-    {
-      label: 'Platform users',
-      value: number(kpis.total_users),
-      icon: UsersRound,
-      tone: 'cyan',
-      helper: 'Every dealership and platform profile',
-      href: '/super-admin/users-access',
-    },
-    {
-      label: 'Active users',
-      value: number(kpis.active_users_30d),
-      icon: UserRoundCheck,
-      tone: 'emerald',
-      helper: 'Signed in within 30 days',
-    },
-  ];
+type Kpis = PlatformDashboardData['kpis'];
+
+const statusTone: Record<string, MeterTone> = {
+  active: 'good',
+  onboarding: 'info',
+  'changes-required': 'info',
+  'under-review': 'warn',
+  'support-maintenance': 'info',
+  suspended: 'bad',
+  rejected: 'muted',
+};
+
+function statusSlug(name: string) {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
 }
 
-function operationMetrics(kpis: PlatformDashboardData['kpis']): Metric[] {
-  return [
+/** One score over the platform's moving parts, with the bars behind it (§54.10 §5). */
+function PlatformGlance({
+  kpis,
+  statuses,
+}: {
+  kpis: Kpis;
+  statuses: PlatformDashboardData['tenant_statuses'];
+}) {
+  const healthyConnections = Math.max(0, kpis.active_integrations - kpis.provider_attention);
+  const meters = [
+    { part: kpis.active_dealerships, whole: kpis.total_dealerships },
+    { part: kpis.active_users_30d, whole: kpis.total_users },
+    { part: healthyConnections, whole: kpis.active_integrations },
+  ];
+  const score =
+    (meters.reduce((sum, meter) => sum + (meter.whole ? meter.part / meter.whole : 1), 0) /
+      meters.length) *
+    100;
+  const segments: Segment[] = statuses
+    .filter((status) => status.value > 0)
+    .map((status) => {
+      const slug = statusSlug(status.name);
+      return {
+        label: status.name,
+        value: status.value,
+        tone: statusTone[slug] ?? 'muted',
+        href: `/super-admin/dealerships?status=${slug}`,
+      };
+    });
+  return (
+    <Card className="shadow-none xl:col-span-5">
+      <CardHeader>
+        <CardTitle className="text-base">Platform at a glance</CardTitle>
+        <CardDescription>Click a bar or colour to open the list behind it.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+          <ScoreRing score={score} label="Platform score" />
+          <div className="min-w-0 flex-1 space-y-4">
+            <Meter
+              label="Dealerships live"
+              part={kpis.active_dealerships}
+              whole={kpis.total_dealerships}
+              icon={Building2}
+              tone={healthTone(kpis.active_dealerships, kpis.total_dealerships)}
+              detail={`${kpis.under_review} waiting for review · ${kpis.suspended} suspended`}
+              href="/super-admin/dealerships?status=active"
+            />
+            <Meter
+              label="Users active · 30 days"
+              part={kpis.active_users_30d}
+              whole={kpis.total_users}
+              icon={UsersRound}
+              tone="info"
+              detail="Signed in at least once in 30 days"
+              href="/super-admin/users-access"
+            />
+            <Meter
+              label="Connections healthy"
+              part={healthyConnections}
+              whole={kpis.active_integrations}
+              icon={PlugZap}
+              tone={healthTone(healthyConnections, kpis.active_integrations)}
+              detail={
+                kpis.provider_attention
+                  ? `${kpis.provider_attention} reporting an error`
+                  : 'No connection reports an error'
+              }
+              href="/super-admin/integrations-providers"
+            />
+          </div>
+        </div>
+        {segments.length ? (
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Dealerships by status</p>
+            <SegmentBar segments={segments} />
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The day-to-day numbers as one row of small tiles; each opens its page. */
+function PulseTiles({ kpis }: { kpis: Kpis }) {
+  const tiles = [
     {
       label: 'Leads today',
-      value: number(kpis.leads_today),
+      value: kpis.leads_today,
       icon: Sparkles,
-      tone: 'blue',
-      helper: 'Created across every dealership',
+      tone: 'bg-blue-50 text-blue-700',
     },
     {
       label: 'Bookings this month',
-      value: number(kpis.bookings_this_month),
+      value: kpis.bookings_this_month,
       icon: CalendarCheck,
-      tone: 'emerald',
-      helper: 'Since the 1st',
+      tone: 'bg-emerald-50 text-emerald-700',
     },
     {
-      label: 'Credits consumed',
-      value: number(kpis.credits_used_30d),
-      tone: 'violet',
-      helper: 'Last 30 days, 1 Credit = ₹1',
+      label: 'Credits used · 30 days',
+      value: kpis.credits_used_30d,
+      icon: Workflow,
+      tone: 'bg-violet-50 text-violet-700',
       href: '/super-admin/credits-usage',
     },
     {
-      label: 'Active integrations',
-      value: number(kpis.active_integrations),
-      icon: PlugZap,
-      tone: 'emerald',
-      helper: 'Connected tenant accounts',
-      href: '/super-admin/integrations-providers',
-    },
-    {
-      label: 'Provider errors',
-      value: number(kpis.provider_attention),
-      icon: CircleAlert,
-      tone: kpis.provider_attention ? 'rose' : 'blue',
-      helper: 'Connections in error',
-      href: '/super-admin/integrations-providers',
-    },
-    {
-      label: 'Support sessions',
-      value: number(kpis.active_support_sessions),
+      label: kpis.pending_support
+        ? `Support · ${kpis.pending_support} waiting`
+        : 'Support sessions',
+      value: kpis.active_support_sessions,
       icon: Headset,
-      tone: kpis.active_support_sessions ? 'amber' : 'blue',
-      helper: `${number(kpis.pending_support)} awaiting a dealership decision`,
+      tone: kpis.pending_support ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700',
       href: '/super-admin/support-sessions',
     },
     {
       label: 'Security alerts',
-      value: number(kpis.security_alerts),
+      value: kpis.security_alerts,
       icon: ShieldAlert,
-      tone: kpis.security_alerts ? 'rose' : 'blue',
-      helper: 'Locked accounts and suspicious sign-ins',
+      tone: kpis.security_alerts ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700',
       href: '/super-admin/security',
     },
     {
-      label: 'Failed jobs',
-      value: number(kpis.failed_jobs_24h),
-      icon: Workflow,
-      tone: kpis.failed_jobs_24h ? 'rose' : 'blue',
-      helper: 'Background jobs, last 24 hours',
+      label: 'Failed jobs · 24h',
+      value: kpis.failed_jobs_24h,
+      icon: LifeBuoy,
+      tone: kpis.failed_jobs_24h ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700',
       href: '/super-admin/platform-health',
     },
   ];
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      {tiles.map((tile) => {
+        const body = (
+          <>
+            <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', tile.tone)}>
+              <tile.icon className="size-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xl font-semibold tabular-nums">
+                {tile.value.toLocaleString('en-IN')}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{tile.label}</span>
+            </span>
+          </>
+        );
+        return tile.href ? (
+          <Link
+            key={tile.label}
+            href={tile.href}
+            className="flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50"
+          >
+            {body}
+          </Link>
+        ) : (
+          <div key={tile.label} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+            {body}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function HealthStrip({ health }: { health: PlatformDashboardHealth | undefined }) {
@@ -239,8 +309,59 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-      <KpiGrid metrics={tenantMetrics(data.kpis)} />
-      <KpiGrid metrics={operationMetrics(data.kpis)} />
+      <div className="grid gap-5 xl:grid-cols-12">
+        <PlatformGlance kpis={data.kpis} statuses={data.tenant_statuses} />
+        <Card className="shadow-none xl:col-span-7">
+          <CardHeader className="flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base">Requires attention</CardTitle>
+              <CardDescription>
+                Reviews, support requests, low Credits, failing connections and purges due soon
+              </CardDescription>
+            </div>
+            <Button asChild size="sm" variant="ghost">
+              <Link href="/super-admin/onboarding-reviews">
+                Review queue <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {data.attention.length ? (
+              data.attention.map((item, index) => {
+                const Icon = item.severity === 'high' ? CircleAlert : Clock3;
+                return (
+                  <Link
+                    key={`${index}:${item.href}`}
+                    href={item.href}
+                    className="flex items-start gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/50"
+                  >
+                    <span
+                      className={`grid size-9 shrink-0 place-items-center rounded-lg ${
+                        item.severity === 'high'
+                          ? 'bg-red-50 text-red-600'
+                          : 'bg-amber-50 text-amber-600'
+                      }`}
+                    >
+                      <Icon className="size-4" />
+                    </span>
+                    <span>
+                      <span className="block text-sm font-semibold">{item.title}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {item.detail}
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })
+            ) : (
+              <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground ">
+                Nothing on the platform needs attention right now.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <PulseTiles kpis={data.kpis} />
       <HealthStrip health={health.data} />
       <div className="grid gap-6 xl:grid-cols-12">
         <Card className="shadow-none xl:col-span-7">
@@ -269,28 +390,6 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
         </Card>
         <Card className="shadow-none xl:col-span-5">
           <CardHeader>
-            <CardTitle className="text-base">Dealership status</CardTitle>
-            <CardDescription>Current distribution, soft deleted excluded</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EChart kind="donut" data={data.tenant_statuses} />
-          </CardContent>
-        </Card>
-      </div>
-      <div className="grid gap-6 xl:grid-cols-12">
-        <Card className="shadow-none xl:col-span-7">
-          <CardHeader>
-            <CardTitle className="text-base">Platform usage</CardTitle>
-            <CardDescription>
-              Leads created and background jobs finished per day, last 30 days
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EChart kind="line" data={data.usage_30d} seriesNames={['Leads', 'Background jobs']} />
-          </CardContent>
-        </Card>
-        <Card className="shadow-none xl:col-span-5">
-          <CardHeader>
             <CardTitle className="text-base">Onboarding activity</CardTitle>
             <CardDescription>New tenants and submitted reviews, 14 days</CardDescription>
           </CardHeader>
@@ -304,50 +403,14 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
         </Card>
       </div>
       <Card className="shadow-none">
-        <CardHeader className="flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-base">Requires attention</CardTitle>
-            <CardDescription>
-              Reviews, support requests, low Credits, failing connections and purges due soon
-            </CardDescription>
-          </div>
-          <Button asChild size="sm" variant="ghost">
-            <Link href="/super-admin/onboarding-reviews">
-              Review queue <ArrowRight className="size-4" />
-            </Link>
-          </Button>
+        <CardHeader>
+          <CardTitle className="text-base">Platform usage</CardTitle>
+          <CardDescription>
+            Leads created and background jobs finished per day, last 30 days
+          </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          {data.attention.length ? (
-            data.attention.map((item, index) => {
-              const Icon = item.severity === 'high' ? CircleAlert : Clock3;
-              return (
-                <Link
-                  key={`${index}:${item.href}`}
-                  href={item.href}
-                  className="flex items-start gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/50"
-                >
-                  <span
-                    className={`grid size-9 shrink-0 place-items-center rounded-lg ${
-                      item.severity === 'high'
-                        ? 'bg-red-50 text-red-600'
-                        : 'bg-amber-50 text-amber-600'
-                    }`}
-                  >
-                    <Icon className="size-4" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-semibold">{item.title}</span>
-                    <span className="mt-1 block text-xs text-muted-foreground">{item.detail}</span>
-                  </span>
-                </Link>
-              );
-            })
-          ) : (
-            <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground md:col-span-2">
-              Nothing on the platform needs attention right now.
-            </div>
-          )}
+        <CardContent>
+          <EChart kind="line" data={data.usage_30d} seriesNames={['Leads', 'Background jobs']} />
         </CardContent>
       </Card>
     </div>

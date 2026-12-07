@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 /*
  * Seed one showcase customer whose lead has every field the CRM can hold filled
  * in, so a demo walk-through can open Customer 360 and the lead detail and see
@@ -210,10 +211,11 @@ try {
   projectHostname = undefined;
 }
 if (
-  !remoteSeedAllowed ||
-  !allowedProjectRef ||
-  !/^[a-z]{20}$/.test(allowedProjectRef) ||
-  projectHostname !== `${allowedProjectRef}.supabase.co`
+  !isLocalSeedTarget(projectUrl, env.get('DEMO_ALLOW_LOCAL_SEED')) &&
+  (!remoteSeedAllowed ||
+    !allowedProjectRef ||
+    !/^[a-z]{20}$/.test(allowedProjectRef) ||
+    projectHostname !== `${allowedProjectRef}.supabase.co`)
 ) {
   console.error(
     'Remote demo seed blocked. Set DEMO_ALLOW_REMOTE_SEED=true and make DEMO_ALLOWED_SUPABASE_PROJECT_REF match SUPABASE_URL for an isolated dev/staging project.',

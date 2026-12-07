@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -239,10 +240,11 @@ try {
   projectHostname = undefined;
 }
 if (
-  !remoteSeedAllowed ||
-  !allowedProjectRef ||
-  !/^[a-z]{20}$/.test(allowedProjectRef) ||
-  projectHostname !== `${allowedProjectRef}.supabase.co`
+  !isLocalSeedTarget(projectUrl, env.get('DEMO_ALLOW_LOCAL_SEED')) &&
+  (!remoteSeedAllowed ||
+    !allowedProjectRef ||
+    !/^[a-z]{20}$/.test(allowedProjectRef) ||
+    projectHostname !== `${allowedProjectRef}.supabase.co`)
 ) {
   console.error(
     'Remote demo seed blocked. Set DEMO_ALLOW_REMOTE_SEED=true and make DEMO_ALLOWED_SUPABASE_PROJECT_REF match SUPABASE_URL for an isolated dev/staging project.',

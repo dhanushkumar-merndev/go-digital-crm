@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -134,9 +134,12 @@ export function ReportExportWorkspace({
   spec,
   preset = 'FULL',
   kinds = reportKinds,
+  intro,
 }: {
   spec: PageSpec;
   preset?: ReportExportPreset;
+  /** Shown under the page header, e.g. backup status on Backup & Data Management. */
+  intro?: ReactNode;
   /** The reports this role can ask for; administrators get the administration set. */
   kinds?: readonly ReportKind[];
 }) {
@@ -283,9 +286,9 @@ export function ReportExportWorkspace({
     );
   const pages = Math.max(1, Math.ceil(page.data.total / query.pageSize));
   // A ring with one slice says nothing the KPI tiles do not; show it only to compare statuses.
+  // A donut with one slice says nothing; show it only when there is a split to see.
   const showChart =
-    preset === 'QUEUE' ||
-    (preset === 'FULL' && page.data.status_chart.filter((slice) => slice.value > 0).length > 1);
+    preset !== 'REQUEST' && page.data.status_chart.filter((slice) => slice.value > 0).length > 1;
   const wideCatalog = !showChart;
   return (
     <div className="space-y-6">
@@ -293,6 +296,7 @@ export function ReportExportWorkspace({
         spec={preset === 'QUEUE' ? { ...spec, primaryAction: undefined } : spec}
         primaryActionHref="#request-export"
       />
+      {intro}
       {preset !== 'REQUEST' ? <KpiGrid metrics={metrics(page.data)} /> : null}
       <div
         className={

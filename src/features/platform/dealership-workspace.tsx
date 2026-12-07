@@ -4,8 +4,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
   Building2,
-  CircleCheck,
-  Clock3,
   LifeBuoy,
   MoreHorizontal,
   PauseCircle,
@@ -20,7 +18,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { ErrorState } from '@/components/shared/page-states';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { SegmentBar, type Segment } from '@/components/shared/meter';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { TablePagination } from '@/components/shared/table-pagination';
@@ -70,7 +68,8 @@ import {
 } from '@/features/calling/calling-price';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
+import { cn } from '@/lib/utils';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import {
@@ -106,50 +105,109 @@ function statusLabel(status: string) {
     : status.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function toMetrics(kpis: DealershipKpis): Metric[] {
-  const format = (value: number) => value.toLocaleString('en-IN');
-  return [
-    {
-      label: 'Total dealerships',
-      value: format(kpis.total),
-      helper: 'Every tenant, including deleted',
-      icon: Building2,
-      tone: 'bg-blue-50 text-blue-700',
-      href: '/super-admin/dealerships',
-    },
+/**
+ * Every dealership in one bar, coloured by status (AGENTS.md §54.10 §10). A chip filters the
+ * table; the same chip again clears it.
+ */
+function DealershipStatusSummary({
+  kpis,
+  status,
+  onStatus,
+}: {
+  kpis: DealershipKpis;
+  status: DealershipStatus;
+  onStatus: (status: DealershipStatus) => void;
+}) {
+  const other = Math.max(
+    0,
+    kpis.total -
+      kpis.active -
+      kpis.under_review -
+      kpis.suspended -
+      kpis.rejected -
+      kpis.soft_deleted,
+  );
+  const pick = (next: DealershipStatus) => onStatus(status === next ? 'all' : next);
+  const segments: Segment[] = [
     {
       label: 'Active',
-      value: format(kpis.active),
-      helper: 'CRM access enabled',
-      icon: CircleCheck,
-      tone: 'bg-emerald-50 text-emerald-700',
-      href: '/super-admin/dealerships?status=active',
+      value: kpis.active,
+      tone: 'good',
+      active: status === 'active',
+      onSelect: () => pick('active'),
+    },
+    {
+      label: 'Onboarding',
+      value: other,
+      tone: 'info',
+      active: status === 'onboarding',
+      onSelect: () => pick('onboarding'),
     },
     {
       label: 'Under review',
-      value: format(kpis.under_review),
-      helper: `${format(kpis.onboarding)} in onboarding overall`,
-      icon: Clock3,
-      tone: 'bg-amber-50 text-amber-700',
-      href: '/super-admin/onboarding-reviews',
+      value: kpis.under_review,
+      tone: 'warn',
+      active: status === 'under-review',
+      onSelect: () => pick('under-review'),
     },
     {
       label: 'Suspended',
-      value: format(kpis.suspended),
-      helper: `${format(kpis.rejected)} rejected`,
-      icon: PauseCircle,
-      tone: 'bg-rose-50 text-rose-700',
-      href: '/super-admin/dealerships?status=suspended',
+      value: kpis.suspended,
+      tone: 'bad',
+      active: status === 'suspended',
+      onSelect: () => pick('suspended'),
+    },
+    {
+      label: 'Rejected',
+      value: kpis.rejected,
+      tone: 'muted',
+      active: status === 'rejected',
+      onSelect: () => pick('rejected'),
     },
     {
       label: 'Soft deleted',
-      value: format(kpis.soft_deleted),
-      helper: 'Awaiting restore or purge',
-      icon: Trash2,
-      tone: 'bg-slate-100 text-slate-700',
-      href: '/super-admin/data-retention',
+      value: kpis.soft_deleted,
+      tone: 'muted',
+      active: status === 'soft-deleted',
+      onSelect: () => pick('soft-deleted'),
     },
   ];
+  const liveShare = kpis.total ? Math.round((kpis.active / kpis.total) * 100) : 0;
+  return (
+    <Card className="shadow-none">
+      <CardContent className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+        <div className="min-w-0">
+          <p className="text-sm text-muted-foreground">
+            <span className="text-2xl font-semibold text-foreground tabular-nums">
+              {kpis.total.toLocaleString('en-IN')}
+            </span>{' '}
+            dealerships · click a colour to list them
+          </p>
+          <SegmentBar segments={segments} className="mt-3" />
+        </div>
+        <div className="flex gap-2">
+          <Link
+            href="/super-admin/onboarding-reviews"
+            className="rounded-lg border px-4 py-3 transition-colors hover:bg-muted/50"
+          >
+            <p className="text-xs text-muted-foreground">Waiting for your review</p>
+            <p
+              className={cn(
+                'text-xl font-semibold tabular-nums',
+                kpis.under_review && 'text-amber-700',
+              )}
+            >
+              {kpis.under_review.toLocaleString('en-IN')}
+            </p>
+          </Link>
+          <div className="rounded-lg border px-4 py-3">
+            <p className="text-xs text-muted-foreground">Live on the CRM</p>
+            <p className="text-xl font-semibold tabular-nums text-emerald-700">{liveShare}%</p>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 // ---------------------------------------------------------------- create dialog
@@ -1006,7 +1064,11 @@ export function DealershipWorkspace({ spec }: { spec: PageSpec }) {
           </AlertDescription>
         </Alert>
       ) : null}
-      <KpiGrid metrics={toMetrics(dealerships.data.kpis)} />
+      <DealershipStatusSummary
+        kpis={dealerships.data.kpis}
+        status={query.status}
+        onStatus={(status) => changeQuery({ status, page: 1 })}
+      />
       <DealershipTable
         data={dealerships.data}
         query={query}

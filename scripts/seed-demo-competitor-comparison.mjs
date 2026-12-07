@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 /*
  * Seed a small, clearly identified comparison fixture for the isolated demo
  * tenant. It gives the Sales Consultant a meaningful Competitor Compare page
@@ -30,10 +31,11 @@ if (!projectUrl || !serviceRoleKey) {
   process.exit(1);
 }
 if (
-  env.get('DEMO_ALLOW_REMOTE_SEED') !== 'true' ||
-  !allowedProjectRef ||
-  !/^[a-z]{20}$/.test(allowedProjectRef) ||
-  new URL(projectUrl).hostname !== `${allowedProjectRef}.supabase.co`
+  !isLocalSeedTarget(projectUrl, env.get('DEMO_ALLOW_LOCAL_SEED')) &&
+  (env.get('DEMO_ALLOW_REMOTE_SEED') !== 'true' ||
+    !allowedProjectRef ||
+    !/^[a-z]{20}$/.test(allowedProjectRef) ||
+    new URL(projectUrl).hostname !== `${allowedProjectRef}.supabase.co`)
 ) {
   console.error(
     'Remote demo seed is blocked: this command only targets the isolated demo project.',

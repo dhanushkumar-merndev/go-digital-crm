@@ -48,3 +48,76 @@ export async function fetchSecurityPosture(signal?: AbortSignal) {
     },
   };
 }
+
+// ---------------------------------------------------------------------------------------
+// Dealership-wide security (System Administrator, §54.8 §43-46): get_tenant_security_overview
+// ---------------------------------------------------------------------------------------
+export const tenantSecurityFilters = [
+  'ATTENTION',
+  'LOCKED',
+  'MFA_MISSING',
+  'FAILED',
+  'ALL',
+] as const;
+export type TenantSecurityFilter = (typeof tenantSecurityFilters)[number];
+
+const securityAccountSchema = z.object({
+  id: z.string().uuid(),
+  full_name: z.string().nullable(),
+  email: z.string().nullable(),
+  role_name: z.string().nullable(),
+  active: z.boolean(),
+  is_self: z.boolean(),
+  last_sign_in_at: z.string().nullable(),
+  mfa_required: z.boolean(),
+  mfa_enrolled: z.boolean(),
+  locked: z.boolean(),
+  failed_24h: z.number(),
+  suspicious: z.boolean(),
+  active_sessions: z.number(),
+});
+export type SecurityAccount = z.infer<typeof securityAccountSchema>;
+
+const tenantSecuritySchema = z.object({
+  kpis: z.object({
+    users: z.number(),
+    privileged: z.number(),
+    privileged_mfa: z.number(),
+    mfa_enrolled: z.number(),
+    admin_accounts: z.number(),
+    locked: z.number(),
+    mfa_missing: z.number(),
+    failed_24h: z.number(),
+    accounts_with_failures: z.number(),
+    suspicious: z.number(),
+    active_sessions: z.number(),
+  }),
+  daily: z.array(z.object({ day: z.string(), password: z.number(), mfa: z.number() })),
+  total: z.number(),
+  rows: z.array(securityAccountSchema),
+  events: z.array(
+    z.object({
+      id: auditLogIdSchema,
+      created_at: z.string(),
+      action: z.string(),
+      actor_name: z.string().nullable(),
+      result: z.string().nullable(),
+    }),
+  ),
+});
+export type TenantSecurity = z.infer<typeof tenantSecuritySchema>;
+
+export async function fetchTenantSecurity(
+  input: { filter: TenantSecurityFilter; search: string; page: number; pageSize: number },
+  signal?: AbortSignal,
+) {
+  const request = createClient().rpc('get_tenant_security_overview', {
+    target_filter: input.filter,
+    target_search: input.search.trim() || null,
+    page_number: input.page,
+    page_size: input.pageSize,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw new Error(error.message);
+  return tenantSecuritySchema.parse(data);
+}

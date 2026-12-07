@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 // Creates ten fresh demo enquiries and transfers two through the real RPC.
 // Re-running the same --batch is idempotent. Existing unrelated data is untouched.
 import fs from 'node:fs';
@@ -14,9 +15,11 @@ const env = Object.fromEntries(
 const batch = process.argv.find((arg) => arg.startsWith('--batch='))?.slice(8);
 assert.ok(batch && /^[a-zA-Z0-9-]{1,32}$/.test(batch), 'Pass a stable --batch identifier.');
 assert.ok(process.argv.includes('--apply'), 'Pass --apply to seed the isolated demo tenant.');
-assert.equal(env.DEMO_ALLOW_REMOTE_SEED, 'true', 'Remote demo seeding must be configured.');
 const url = env.SUPABASE_URL.replace(/\/$/, '');
-assert.equal(new URL(url).hostname, `${env.DEMO_ALLOWED_SUPABASE_PROJECT_REF}.supabase.co`);
+if (!isLocalSeedTarget(url, env.DEMO_ALLOW_LOCAL_SEED)) {
+  assert.equal(env.DEMO_ALLOW_REMOTE_SEED, 'true', 'Remote demo seeding must be configured.');
+  assert.equal(new URL(url).hostname, `${env.DEMO_ALLOWED_SUPABASE_PROJECT_REF}.supabase.co`);
+}
 assert.ok(env.SUPABASE_SERVICE_ROLE_KEY && env.DEMO_TEST_PASSWORD);
 const adminHeaders = {
   apikey: env.SUPABASE_SERVICE_ROLE_KEY,

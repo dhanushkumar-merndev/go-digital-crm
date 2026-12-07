@@ -3,8 +3,6 @@
 import { ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Cable, CircleAlert, Workflow } from 'lucide-react';
-import { KpiGrid } from '@/components/shared/kpi-grid';
 import { SystemHealthSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,8 +19,9 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
 import { fetchSystemHealthWorkspace } from './system-health-workspace-api';
+import { TenantHealthPanel } from './tenant-health-panel';
 import { WhatsappLatencyCard } from './whatsapp-latency-card';
 
 function formatTime(value: string | null) {
@@ -60,34 +59,12 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
     );
 
   const data = query.data;
-  const metrics: Metric[] = [
-    {
-      label: 'Visible connections',
-      value: data.kpis.visible_connections.toLocaleString('en-IN'),
-      icon: Cable,
-    },
-    {
-      label: 'Need attention',
-      value: data.kpis.attention_connections.toLocaleString('en-IN'),
-      icon: CircleAlert,
-    },
-    {
-      label: 'Sync runs · 24h',
-      value: data.kpis.sync_runs_24h.toLocaleString('en-IN'),
-      icon: Workflow,
-    },
-    {
-      label: 'Failed syncs · 24h',
-      value: data.kpis.failed_syncs_24h.toLocaleString('en-IN'),
-      icon: Activity,
-    },
-  ];
 
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Provider connections and sync status in your branch scope. This view does not claim external uptime, latency, backups, or tenant-wide error monitoring."
+        description="Provider connections, the background work they cause, errors, storage and the platform backup for your dealership."
       />
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -98,7 +75,11 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
         <span>Updated {formatTime(data.generated_at)}</span>
       </div>
 
-      <KpiGrid metrics={metrics} />
+      <TenantHealthPanel
+        scopeKey={workspaceQueryScope(session)}
+        connections={data.kpis.visible_connections}
+        attentionConnections={data.kpis.attention_connections}
+      />
 
       <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
         <Card className="overflow-hidden shadow-none">

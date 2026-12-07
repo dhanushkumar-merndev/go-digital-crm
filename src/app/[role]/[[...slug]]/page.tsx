@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { BackupWorkspace } from '@/features/platform/backups/backup-workspace';
 import { CustomerImportCard } from '@/features/imports/customer-import-card';
+import { TenantBackupCard } from '@/features/administration/tenant-backup-card';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { moduleForPage, roleIgnoresModules } from '@/config/navigation/modules';
@@ -336,17 +337,23 @@ export default async function RolePage({ params }: Props) {
   )
     return <NotificationWorkspace spec={spec} />;
   if (role === 'system-administrator' && slug[0] === 'security' && !isLocalPreviewMode())
-    return <SecurityWorkspace spec={spec} />;
+    return <SecurityWorkspace spec={spec} tenantOverview />;
   if (role === 'system-administrator' && slug[0] === 'automation-rules' && !isLocalPreviewMode())
     return <AutomationWorkspace spec={spec} />;
   if (role === 'system-administrator' && slug[0] === 'templates' && !isLocalPreviewMode())
     return <TemplateWorkspace spec={spec} />;
   if (role === 'system-administrator' && slug[0] === 'backup-data' && !isLocalPreviewMode())
     return (
-      <>
-        <CustomerImportCard />
-        <ReportExportWorkspace spec={spec} preset="QUEUE" />
-      </>
+      <ReportExportWorkspace
+        spec={spec}
+        preset="QUEUE"
+        intro={
+          <>
+            <TenantBackupCard />
+            <CustomerImportCard />
+          </>
+        }
+      />
     );
   if (role === 'system-administrator' && slug[0] === 'system-health' && !isLocalPreviewMode())
     return <SystemHealthWorkspace spec={spec} />;

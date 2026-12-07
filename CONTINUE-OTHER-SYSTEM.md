@@ -5,52 +5,67 @@ is the contract for every change.
 
 ## 1. Where things stand
 
-Work goes role by role. Each role gets the same pass: research the role's PRD section in
-AGENTS.md §54, plan, build backend and web, test in the browser, then document it.
+**Owner decision (2026-12-07, end of session): start again from Super Admin.** For each role,
+build every feature that role could need (the AGENTS.md §54 PRD plus what a real operator would
+expect), and make the upper-level roles **visual first**: score rings, coloured status bars,
+progress meters and charts lead, numbers support, and every visual opens the list behind it.
+Order: Super Admin, Business Owner, Client Admin, GM Sales and the other upper-level roles, then
+System Administrator, then the rest.
 
-| #   | Role                                  | Full spec pass | Notes                                                                               |
-| --- | ------------------------------------- | -------------- | ----------------------------------------------------------------------------------- |
-| 1   | Telecaller                            | Done           | Owner confirmed                                                                     |
-| 2   | Sales Consultant                      | Almost done    | Owner called it close                                                               |
-| 3   | Super Admin                           | Done           | `docs/super-admin/README.md`, migrations `202612070001`–`0012`                      |
-| 4   | Client Admin                          | Done           | `docs/client-admin/README.md`, migrations `202612070013`–`0021`, visual rework done |
-| 5   | System Administrator                  | **Next**       | Users, Roles, Audit and Reports already share the Client Admin pages                |
-| 6   | Business Owner                        | Pending        | §54.9                                                                               |
-| 7   | GM Sales                              | Pending        | §54.5                                                                               |
-| 8   | Sales Manager (`showroom_manager`)    | Pending        | §54.4                                                                               |
-| 9   | Team Manager                          | Pending        | §54.3                                                                               |
-| 10  | Operations desks (7)                  | Pending        | §54.7: Inventory, Finance, Insurance, RTO, Exchange, Delivery, Customer Care        |
-| 11  | Digital Marketing                     | Pending        | §54.7 §46–51                                                                        |
-| 12  | Mobile (Telecaller, Sales Consultant) | Pending        | Re-check against the Rust backend                                                   |
+**Open question for the owner:** approve a feature list per Super Admin page before building, or
+build page by page and show screenshots? Ask before starting.
 
-Every pending role passed the October 2026 UI audit (`docs/qa/2026-10-22-ui-audit/`), where each
-page rendered and KPIs were fixed. That audit ran on the old Supabase backend. Since then the
-branch moved to the Rust backend, so each pending role still needs the full spec pass.
+| #   | Role                                  | State                                                                |
+| --- | ------------------------------------- | -------------------------------------------------------------------- |
+| 1   | Telecaller                            | Done (owner confirmed)                                               |
+| 2   | Sales Consultant                      | Almost done                                                          |
+| 3   | Super Admin                           | Works end to end; **visual and feature pass restarting** (see below) |
+| 4   | Client Admin                          | Works end to end, visual pass done; `docs/client-admin/README.md`    |
+| 5   | System Administrator                  | Partly reworked (see below)                                          |
+| 6   | Business Owner                        | Pending full pass (§54.9)                                            |
+| 7   | GM Sales                              | Pending (§54.5)                                                      |
+| 8   | Sales Manager (`showroom_manager`)    | Pending (§54.4)                                                      |
+| 9   | Team Manager                          | Pending (§54.3)                                                      |
+| 10  | Operations desks (7)                  | Pending (§54.7)                                                      |
+| 11  | Digital Marketing                     | Pending (§54.7 §46–51)                                               |
+| 12  | Mobile (Telecaller, Sales Consultant) | Re-check against the Rust backend                                    |
 
-## 2. What to do next: System Administrator (§54.8)
+Every pending role passed the October 2026 UI audit (`docs/qa/2026-10-22-ui-audit/`) on the old
+Supabase backend.
 
-1. **Research.** Compare `src/config/navigation/index.ts` (the System Administrator group) and the
-   `system-administrator` branch of `src/app/[role]/[[...slug]]/page.tsx` with §54.8. List each
-   page's missing KPIs, filters, actions and RPCs.
-2. **Already shared with Client Admin:**
-   - Users, Roles & Permissions, Audit Logs and Reports (admin report kinds);
-   - the scope ceiling (`can_administer_tenant_user`);
-   - the visual components in `src/components/shared/meter.tsx`.
-3. **Likely gaps to verify:**
-   - Master Data (categories, archive instead of delete);
-   - Automation Rules (WHEN/IF/THEN builder, run history, loop guard);
-   - Templates (variables, preview);
-   - Alerts & Notifications (severity, cooldown);
-   - System Health (tenant-level: jobs, integrations, last backup);
-   - Backup & Data Management (export requests with reason and short-lived links);
-   - Security (MFA compliance, sessions, lock/unlock, password policy);
-   - Branches & Access matrix.
-4. **Build, test and document** the same way as Client Admin. Write the result to
-   `docs/system-administrator/README.md`, add a contract test in `tests/api/`, and link the doc
-   from AGENTS.md §24.7.
+## 2. Work in progress at handoff
 
-After that, the order is: Business Owner, GM Sales, Sales Manager, Team Manager, operations
-desks, Digital Marketing, then mobile.
+**Super Admin visual pass, started. Review it before keeping it.**
+
+- **Credits & Usage** (`platform-ai-usage-workspace.tsx`):
+  - a wallet card replaces the 5 tiles;
+  - the usage line has a single series;
+  - feature names are readable;
+  - each dealership's balance shows as a bar.
+  - Migration `202612070023` fixes a bug: allocations were listed as "usage by feature".
+- **Dealerships** (`dealership-workspace.tsx`): one clickable status bar replaces the 5 tiles.
+- **Dashboard** (`platform-dashboard.tsx`): a "Platform at a glance" card (score ring, meters,
+  status bar) next to Requires attention, then 6 small tiles, then charts. **It compiles but has
+  not been looked at in a browser yet.**
+
+**System Administrator (§54.8).** Migration `202612070022` adds `get_tenant_security_overview`,
+`get_tenant_system_health_extras` and `get_tenant_backup_status`.
+
+- **Security** (`tenant-security-panel.tsx`): MFA compliance, locked accounts, failed sign-ins
+  over 14 days, an accounts list with unlock, password reset, MFA reset and sign-out. Checked in
+  the browser; the actions have not been clicked yet.
+- **System Health** (`tenant-health-panel.tsx`): health score, background work over 14 days,
+  errors by service, storage and last backup. Compiles; not yet seen in a browser.
+- **Backup & Data** (`tenant-backup-card.tsx`): backup health and the last 10 runs. Compiles;
+  not yet seen in a browser.
+- **Still to do:** a technical dashboard (it still shows leads and bookings), docs and a
+  contract test.
+
+**Seed scripts.** They now accept the local stack (`scripts/demo-seed-target.mjs`,
+`DEMO_ALLOW_LOCAL_SEED=true`). They have not yet been run end to end.
+
+**Shared visual pieces.** `src/components/shared/meter.tsx` has `Meter`, `SegmentBar`,
+`ScoreRing` and `healthTone`. A Progress bar inside a flex row needs a `min-w-0 flex-1` wrapper.
 
 ## 3. Open questions for the owner
 
@@ -70,36 +85,61 @@ desks, Digital Marketing, then mobile.
   - Platform provider credentials cannot be edited from the UI.
   - Platform reports are built on request, not as worker jobs.
 
-## 4. Setting up the other machine
+## 4. Setting up the other machine (e.g. Ryzen 5 5500, 16 GB)
 
-Files that are **not in git** must be copied by hand, over a private channel, never through git
-or chat:
+**The repo is public. Never commit a database dump, `local.env` or `.env`.** A dump holds
+password hashes and connector secrets encrypted with the production key.
 
-- `infra/compose/local.env`: local secrets. Start from `local.env.example`, or copy the real
-  file. **It holds the production encryption key, so treat it as secret.**
-- `backend/db/.local/local-before-prod-reset-2026-12-04.dump`: the demo data (five demo orgs)
-  used by the role switcher.
-- `.env`, if the hosted keys are needed.
+Copy over a private channel (USB drive, `scp`, private cloud folder), never git or chat:
 
-Then:
+- `infra/compose/local.env`: the local secrets. **It holds the production encryption key.**
+  Starting from `local.env.example` also works, but then connector secrets in a restored dump
+  will not decrypt.
+- Optional: `backend/db/.local/local-before-prod-reset-2026-12-04.dump` (38 MB). This is the
+  demo data this machine uses; see "Demo data" below.
 
 ```sh
 git fetch && git checkout vps-self-hosted && git pull
 npm install
-# Start the local stack (Postgres, crm-api, crm-worker, Caddy, Mailpit, fakes):
-infra/scripts/build-images.sh crm-api crm-worker      # Rust builds are heavy; see below
+# Rust images. With 16 GB RAM use 2-3 compile jobs or the machine freezes:
+JOBS=3 infra/scripts/build-images.sh crm-api crm-worker crm-whatsapp voice-server
 docker compose -f infra/compose/compose.local.yml --env-file infra/compose/local.env up -d
-# Restore demo data (optional): stop api/worker/whatsapp/voice, drop and create `postgres`
-# from template1, pg_restore the dump, then:
-infra/scripts/db-migrate.sh                            # applies 202612070001-0021 and anything newer
-npm run dev:local                                      # web on http://localhost:3200
+infra/scripts/db-migrate.sh            # migrations 202612070001-0023 and anything newer
+npm run dev:local                      # web on http://localhost:3200
 ```
+
+**Demo data, two routes:**
+
+1. **Proven: restore the dump** copied from this machine.
+   1. Stop crm-api, crm-worker, crm-whatsapp and voice-server.
+   2. Drop and recreate database `postgres` from `template1`.
+   3. Run `pg_restore` into it.
+   4. Run `infra/scripts/db-migrate.sh`.
+   5. Start the services again.
+2. **From git: seed scripts.** They were written for the old hosted project; on 2026-12-07 their
+   safety check learned to accept the local stack. They have **not yet been run end to end
+   against Rust**, so expect to fix a thing or two. Add to `.env`:
+
+   ```
+   SUPABASE_URL=http://localhost:56080
+   SUPABASE_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from infra/compose/local.env>
+   DEMO_TEST_PASSWORD=<any 16+ character password>
+   DEMO_ALLOW_LOCAL_SEED=true
+   ```
+
+   Then run `node scripts/seed-demo-organizations.mjs --apply`. It builds five dealerships (demo,
+   sapphire, pioneer, royal suspended, metro under review) and a platform Super Admin. Logins
+   follow `<role-key>@<org>.demo.go-digital.invalid`.
+
+**Other notes:**
 
 - Log in with the demo role switcher on http://localhost:3200. It needs the dev server and the
   local service-role key; `dev-local.sh` exports it.
 - Mail (invites, password reset) shows up in Mailpit at http://127.0.0.1:56025.
 - Some fakes (fake-plivo, fake-brevo, fake-meta) crash-loop without tokens. Start them with
   throwaway tokens, then run `infra/scripts/local-live-calls.sh off`.
+- If a firewall blocks Docker from reaching port 3200, open http://localhost:3200 directly
+  rather than :56080.
 
 ## 5. Rules that bite
 

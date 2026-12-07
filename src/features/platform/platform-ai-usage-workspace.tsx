@@ -13,11 +13,12 @@ import {
   Plus,
   ScrollText,
   Search,
-  Sparkles,
 } from 'lucide-react';
 import Link from 'next/link';
 import { EChart } from '@/components/charts/e-chart';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { EmptyState } from '@/components/shared/page-states';
+import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PlatformAiUsageSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
 import { fetchPlatformAiUsage, type PlatformAiUsage } from './platform-ai-usage-workspace-api';
 import { CreditGrantDialog, CreditLedgerTable } from './credit-components';
 import { OrganizationEmailPriceDialog, PlatformEmailPriceCard } from './platform-email-price';
@@ -101,38 +102,9 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
     placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const metrics: Metric[] = data
-    ? [
-        {
-          label: `Credits used · ${data.days}d`,
-          value: data.kpis.used_period.toLocaleString('en-IN'),
-          icon: BrainCircuit,
-        },
-        {
-          label: 'Credits remaining',
-          value: data.kpis.remaining.toLocaleString('en-IN'),
-          icon: Coins,
-        },
-        {
-          label: 'Credits allocated',
-          value: data.kpis.allocated.toLocaleString('en-IN'),
-          icon: Sparkles,
-        },
-        {
-          label: 'Used today',
-          value: data.kpis.used_today.toLocaleString('en-IN'),
-          helper: `Average ${data.kpis.average_daily_usage.toLocaleString('en-IN')} a day`,
-          icon: CalendarClock,
-        },
-        {
-          label: 'Dealerships low on Credits',
-          value: data.kpis.low_balance_tenants.toLocaleString('en-IN'),
-          helper: `Below ${data.kpis.low_threshold.toLocaleString('en-IN')} Credits`,
-          icon: AlertTriangle,
-          tone: data.kpis.low_balance_tenants ? 'warning' : 'default',
-        },
-      ]
-    : [];
+  const maxBalance = data
+    ? Math.max(1, ...data.organizations.map((organization) => organization.balance))
+    : 1;
 
   return (
     <PageShell>
@@ -161,7 +133,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         }
       />
       {query.isPending ? <PlatformAiUsageSkeleton /> : null}
-      {data ? <KpiGrid metrics={metrics} /> : null}
+      {data ? <PlatformWalletCard data={data} /> : null}
       {data ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
           <Card className="shadow-none">
@@ -170,16 +142,38 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
               <CardDescription>Consumption recorded by day</CardDescription>
             </CardHeader>
             <CardContent>
-              <EChart kind="line" data={data.daily} className="h-[300px]" />
+              <EChart
+                kind="line"
+                data={data.daily.map((day) => ({ name: day.name, value: 0 }))}
+                series={[{ name: 'Credits used', values: data.daily.map((day) => day.value) }]}
+                colors={['#2563eb']}
+                className="h-[300px]"
+              />
             </CardContent>
           </Card>
           <Card className="shadow-none">
             <CardHeader>
               <CardTitle className="text-base">Usage by feature</CardTitle>
-              <CardDescription>Only recorded ledger feature labels</CardDescription>
+              <CardDescription>What the Credits were spent on in this period</CardDescription>
             </CardHeader>
             <CardContent>
-              <EChart kind="donut" data={data.features} className="h-[300px]" />
+              {data.features.length ? (
+                <EChart
+                  kind="donut"
+                  data={data.features.map((feature) => ({
+                    name: featureLabel(feature.name),
+                    value: feature.value,
+                  }))}
+                  className="h-[300px]"
+                />
+              ) : (
+                <EmptyState
+                  bare
+                  title="Nothing used in this period"
+                  description="No dealership spent Credits on AI, email or tracking."
+                  className="h-[300px]"
+                />
+              )}
             </CardContent>
           </Card>
           <Card className="shadow-none xl:col-span-2">
@@ -262,16 +256,31 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                     </TableCell>
                     <TableCell>{organization.used_period.toLocaleString('en-IN')}</TableCell>
                     <TableCell>{organization.daily_average.toLocaleString('en-IN')}</TableCell>
-                    <TableCell>
-                      <span
-                        className={
-                          organization.balance < data.kpis.low_threshold
-                            ? 'font-medium text-amber-700'
-                            : undefined
-                        }
-                      >
-                        {organization.balance.toLocaleString('en-IN')}
-                      </span>
+                    <TableCell className="min-w-44">
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Progress
+                            value={Math.max(2, (organization.balance / maxBalance) * 100)}
+                            indicatorClassName={
+                              organization.balance <= 0
+                                ? 'bg-rose-500'
+                                : organization.balance < data.kpis.low_threshold
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500'
+                            }
+                          />
+                        </div>
+                        <span
+                          className={cn(
+                            'w-16 text-right tabular-nums',
+                            organization.balance < data.kpis.low_threshold &&
+                              'font-medium text-amber-700',
+                            organization.balance <= 0 && 'text-rose-700',
+                          )}
+                        >
+                          {organization.balance.toLocaleString('en-IN')}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <StatusBadge value={organization.status} />
@@ -344,5 +353,85 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         />
       ) : null}
     </PageShell>
+  );
+}
+
+/** `call_transcription` -> "Call transcription"; the ledger stores keys, people read words. */
+function featureLabel(key: string) {
+  const known: Record<string, string> = {
+    PLATFORM_EMAIL: 'Platform email',
+    TRACKING_BOOST: 'Live tracking boost',
+  };
+  if (known[key]) return known[key];
+  const words = key
+    .replace(/^ai_/i, '')
+    .replace(/[_.-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Other';
+}
+
+/** The whole platform's Credits in one card: how much is left of what was given out. */
+function PlatformWalletCard({ data }: { data: PlatformAiUsage }) {
+  const { kpis } = data;
+  const left = Math.max(0, kpis.remaining);
+  const share = kpis.allocated ? Math.round((left / kpis.allocated) * 100) : 0;
+  const tone = share >= 40 ? 'bg-emerald-500' : share >= 15 ? 'bg-amber-500' : 'bg-rose-500';
+  return (
+    <Card className="shadow-none">
+      <CardContent className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Coins className="size-4" /> Credits left across all dealerships
+          </p>
+          <p className="mt-1 text-3xl font-semibold tabular-nums">
+            {left.toLocaleString('en-IN')}
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              of {kpis.allocated.toLocaleString('en-IN')} given out
+            </span>
+          </p>
+          <div className="mt-3">
+            <Progress value={share} indicatorClassName={tone} className="h-3" />
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {share}% left · 1 Credit = ₹1 · calling has its own wallet
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            {
+              label: `Used · ${data.days} days`,
+              value: kpis.used_period,
+              icon: BrainCircuit,
+              className: 'bg-blue-50 text-blue-700',
+            },
+            {
+              label: `Today · avg ${kpis.average_daily_usage.toLocaleString('en-IN')}`,
+              value: kpis.used_today,
+              icon: CalendarClock,
+              className: 'bg-violet-50 text-violet-700',
+            },
+            {
+              label: `Low (< ${kpis.low_threshold.toLocaleString('en-IN')})`,
+              value: kpis.low_balance_tenants,
+              icon: AlertTriangle,
+              className: kpis.low_balance_tenants
+                ? 'bg-amber-50 text-amber-700'
+                : 'bg-emerald-50 text-emerald-700',
+            },
+          ].map((tile) => (
+            <div key={tile.label} className="rounded-lg border p-3">
+              <span className={cn('grid size-8 place-items-center rounded-lg', tile.className)}>
+                <tile.icon className="size-4" />
+              </span>
+              <p className="mt-2 text-xl font-semibold tabular-nums">
+                {tile.value.toLocaleString('en-IN')}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{tile.label}</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

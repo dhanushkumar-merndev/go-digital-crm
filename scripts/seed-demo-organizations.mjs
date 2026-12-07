@@ -1,3 +1,4 @@
+import { isLocalSeedTarget } from './demo-seed-target.mjs';
 // Rebuilds the five demo dealerships end to end on the local Rust stack (or a staging
 // server): SUPABASE_URL points at crm-api, DB_CONTAINER at its database container.
 //
@@ -46,10 +47,11 @@ if (!process.argv.includes('--apply')) {
   process.exit(1);
 }
 if (
-  env.get('DEMO_ALLOW_REMOTE_SEED') !== 'true' ||
-  !allowedProjectRef ||
-  !projectUrl ||
-  new URL(projectUrl).hostname !== `${allowedProjectRef}.supabase.co` ||
+  (!isLocalSeedTarget(projectUrl, env.get('DEMO_ALLOW_LOCAL_SEED')) &&
+    (env.get('DEMO_ALLOW_REMOTE_SEED') !== 'true' ||
+      !allowedProjectRef ||
+      !projectUrl ||
+      new URL(projectUrl).hostname !== `${allowedProjectRef}.supabase.co`)) ||
   !serviceRoleKey ||
   !demoPassword
 ) {
