@@ -4,7 +4,7 @@ import { PermissionMatrix } from './permission-matrix';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Plus, Search, ShieldCheck } from 'lucide-react';
+import { Archive, Copy, MoreHorizontal, Pencil, Plus, Search, ShieldCheck } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -27,7 +27,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -46,11 +53,13 @@ import {
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
+import { ReasonDialog } from '@/features/platform/reason-dialog';
 import {
   fetchDelegablePermissions,
   fetchRoleWorkspace,
   isRoleVersionConflict,
   saveDelegatedRole,
+  setCustomRoleArchived,
   type RoleAdministrationRecord,
   type RoleWorkspaceResult,
 } from './role-workspace-api';
@@ -106,22 +115,34 @@ function RoleRealtimeBridge({ organizationId }: { organizationId: string }) {
 
 function RoleEditorDialog({
   record,
+  cloneFrom,
   authorityCeiling,
   onClose,
   onSaved,
 }: {
   record: RoleAdministrationRecord | null;
+  /** Start a new custom role from this one's permissions (§54.6 §24 "Clone"). */
+  cloneFrom?: RoleAdministrationRecord | null;
   authorityCeiling: number;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const session = useWorkspaceSession();
-  const [name, setName] = useState(record?.name ?? '');
-  const [authorityLevel, setAuthorityLevel] = useState(
-    record?.authority_level ?? Math.max(1, authorityCeiling - 100),
+  const [name, setName] = useState(
+    record?.name ?? (cloneFrom ? `Copy of ${cloneFrom.name}`.slice(0, 100) : ''),
   );
-  const [requireMfa, setRequireMfa] = useState(record?.mfa_required ?? false);
-  const [selectedPermissions, setSelectedPermissions] = useState(record?.permissions ?? []);
+  const [authorityLevel, setAuthorityLevel] = useState(
+    record?.authority_level ??
+      (cloneFrom
+        ? Math.max(1, Math.min(cloneFrom.authority_level, authorityCeiling - 1))
+        : Math.max(1, authorityCeiling - 100)),
+  );
+  const [requireMfa, setRequireMfa] = useState(
+    record?.mfa_required ?? cloneFrom?.mfa_required ?? false,
+  );
+  const [selectedPermissions, setSelectedPermissions] = useState(
+    record?.permissions ?? cloneFrom?.permissions ?? [],
+  );
   const [permissionSearch, setPermissionSearch] = useState('');
   const permissions = useQuery({
     queryKey: ['delegable-role-permissions', ...workspaceQueryScope(session)],
@@ -131,7 +152,9 @@ function RoleEditorDialog({
     () => new Set((permissions.data ?? []).map((permission) => permission.permission_key)),
     [permissions.data],
   );
-  const outsideCeiling = record?.permissions.filter((key) => !delegableKeys.has(key)) ?? [];
+  const outsideCeiling = permissions.data
+    ? ((record ?? cloneFrom)?.permissions.filter((key) => !delegableKeys.has(key)) ?? [])
+    : [];
   const normalizedPermissionSearch = permissionSearch.trim().toLowerCase();
   const filteredPermissions = (permissions.data ?? []).filter(
     (permission) =>
@@ -162,7 +185,13 @@ function RoleEditorDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>{record ? 'Edit custom role' : 'Create custom role'}</DialogTitle>
+          <DialogTitle>
+            {record
+              ? 'Edit custom role'
+              : cloneFrom
+                ? `Clone ${cloneFrom.name}`
+                : 'Create custom role'}
+          </DialogTitle>
           <DialogDescription>
             Custom authority and permissions must remain strictly below your own delegation ceiling.
             System role presets are immutable.
@@ -232,7 +261,7 @@ function RoleEditorDialog({
             <Alert>
               <AlertTitle>Existing permissions outside your ceiling</AlertTitle>
               <AlertDescription>
-                Saving removes these non-delegable keys: {outsideCeiling.join(', ')}.
+                Saving leaves out these keys you cannot grant: {outsideCeiling.join(', ')}.
               </AlertDescription>
             </Alert>
           )}
@@ -332,13 +361,18 @@ function RoleTable({
   isFetching,
   onQueryChange,
   onEdit,
+  onClone,
+  onArchive,
 }: {
   data: RoleWorkspaceResult;
   query: RoleWorkspaceQuery;
   isFetching: boolean;
   onQueryChange: (next: Partial<RoleWorkspaceQuery>) => void;
   onEdit: (record: RoleAdministrationRecord) => void;
+  onClone: (record: RoleAdministrationRecord) => void;
+  onArchive: (record: RoleAdministrationRecord) => void;
 }) {
+  const mostPermissions = Math.max(1, ...data.records.map((record) => record.permissions.length));
   const columns = useMemo<ColumnDef<RoleAdministrationRecord>[]>(
     () => [
       {
@@ -360,19 +394,36 @@ function RoleTable({
         id: 'type',
         header: 'Type',
         cell: ({ row }) => (
-          <Badge variant={row.original.system_role ? 'secondary' : 'outline'}>
-            {row.original.system_role ? 'System preset' : 'Custom'}
-          </Badge>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={row.original.system_role ? 'secondary' : 'outline'}>
+              {row.original.system_role ? 'System preset' : 'Custom'}
+            </Badge>
+            {row.original.archived ? <Badge variant="destructive">Archived</Badge> : null}
+          </div>
         ),
       },
       {
         id: 'permissions',
         header: 'Permissions',
         cell: ({ row }) => (
-          <div className="max-w-[260px]">
-            <p className="text-sm">{row.original.permissions.length} granted</p>
+          <div className="w-[220px] space-y-1" title={row.original.permissions.join(', ')}>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Progress
+                  value={(row.original.permissions.length / mostPermissions) * 100}
+                  className="h-1.5"
+                  indicatorClassName={row.original.system_role ? 'bg-slate-400' : 'bg-primary'}
+                  aria-label={`${row.original.name} permissions`}
+                />
+              </div>
+              <span className="w-8 text-right text-xs font-medium tabular-nums">
+                {row.original.permissions.length}
+              </span>
+            </div>
             <p className="truncate text-xs text-muted-foreground">
-              {row.original.permissions.slice(0, 3).join(', ') || 'No permissions'}
+              {[...new Set(row.original.permissions.map((key) => key.split('.')[0]))]
+                .slice(0, 4)
+                .join(' · ') || 'No permissions'}
             </p>
           </div>
         ),
@@ -402,17 +453,39 @@ function RoleTable({
       {
         id: 'actions',
         header: 'Action',
-        cell: ({ row }) =>
-          row.original.can_edit ? (
-            <Button size="sm" variant="outline" onClick={() => onEdit(row.original)}>
-              Edit
-            </Button>
-          ) : (
-            <span className="text-xs text-muted-foreground">Read only</span>
-          ),
+        cell: ({ row }) => (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                aria-label={`Actions for ${row.original.name}`}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {row.original.can_edit && !row.original.archived ? (
+                <DropdownMenuItem onSelect={() => onEdit(row.original)}>
+                  <Pencil className="size-4" /> Edit permissions
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onSelect={() => onClone(row.original)}>
+                <Copy className="size-4" /> Clone as custom role
+              </DropdownMenuItem>
+              {row.original.can_edit && !row.original.system_role ? (
+                <DropdownMenuItem onSelect={() => onArchive(row.original)}>
+                  <Archive className="size-4" />
+                  {row.original.archived ? 'Restore role' : 'Archive role'}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
       },
     ],
-    [onEdit],
+    [mostPermissions, onArchive, onClone, onEdit],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -535,6 +608,9 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<RoleAdministrationRecord | null>(null);
+  const [cloneRecord, setCloneRecord] = useState<RoleAdministrationRecord | null>(null);
+  const [archiveRecord, setArchiveRecord] = useState<RoleAdministrationRecord | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
@@ -614,18 +690,64 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
         isFetching={workspace.isFetching}
         onQueryChange={changeQuery}
         onEdit={(record) => {
+          setCloneRecord(null);
           setEditRecord(record);
           setEditorOpen(true);
         }}
+        onClone={(record) => {
+          setEditRecord(null);
+          setCloneRecord(record);
+          setEditorOpen(true);
+        }}
+        onArchive={(record) => {
+          setArchiveError(null);
+          setArchiveRecord(record);
+        }}
       />
+      {archiveRecord ? (
+        <ReasonDialog
+          open
+          onOpenChange={(open) => !open && setArchiveRecord(null)}
+          title={archiveRecord.archived ? 'Restore role' : 'Archive role'}
+          description={
+            archiveRecord.archived
+              ? `${archiveRecord.name} can be given to users again.`
+              : `${archiveRecord.name} keeps its history and permissions but can no longer be given to anyone. Only a role nobody holds can be archived.`
+          }
+          confirmLabel={archiveRecord.archived ? 'Restore role' : 'Archive role'}
+          destructive={!archiveRecord.archived}
+          error={archiveError}
+          onConfirm={async (reason) => {
+            try {
+              await setCustomRoleArchived({
+                roleId: archiveRecord.id,
+                archived: !archiveRecord.archived,
+                reason,
+              });
+              setArchiveRecord(null);
+              setSavedMessage(archiveRecord.archived ? 'Role restored' : 'Role archived');
+              void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
+              void queryClient.invalidateQueries({
+                queryKey: ['tenant-user-administration-options'],
+              });
+            } catch (caught) {
+              setArchiveError(
+                caught instanceof Error ? caught.message : 'The role could not be changed.',
+              );
+            }
+          }}
+        />
+      ) : null}
       {editorOpen && (
         <RoleEditorDialog
-          key={editRecord?.id ?? 'new-role'}
+          key={editRecord?.id ?? (cloneRecord ? `clone-${cloneRecord.id}` : 'new-role')}
           record={editRecord}
+          cloneFrom={cloneRecord}
           authorityCeiling={workspace.data.viewer.authority_ceiling}
           onClose={() => {
             setEditorOpen(false);
             setEditRecord(null);
+            setCloneRecord(null);
           }}
           onSaved={refresh}
         />

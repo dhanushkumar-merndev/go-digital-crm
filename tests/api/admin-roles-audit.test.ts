@@ -13,17 +13,14 @@ const pageSpecs = source('src/config/page-specs.ts');
 const adminDashboard = source('src/features/administration/admin-dashboard.tsx');
 
 describe('Super Admin reports', () => {
-  it('read platform aggregates instead of the tenant export queue', () => {
+  it('read complete platform aggregates instead of the tenant export queue', () => {
     expect(route).toContain(
       "if (role === 'super-admin' && slug[0] === 'reports' && !isLocalPreviewMode())",
     );
-    for (const fetcher of [
-      'fetchPlatformDashboard(',
-      'fetchPlatformAiUsage(',
-      'fetchPlatformModuleWorkspace(',
-      'fetchPlatformIntegrationWorkspace(',
-    ])
-      expect(platformReports).toContain(fetcher);
+    // One server report per type, downloaded whole; never the first page of another list.
+    expect(platformReports).toContain('fetchPlatformReport(');
+    expect(platformReports).toContain('reportCsv(');
+    expect(platformReports).not.toContain('page: 1');
     expect(platformReports).not.toContain('get_report_exports_page');
   });
 

@@ -171,6 +171,17 @@ pub async fn voice_call_sync(ctx: &JobCtx) -> StepResult {
         .map_err(|error| error.to_string())
 }
 
+/// Credits a Super Admin allocated with an end date are reversed once it passes (the
+/// unspent part, never more than the balance). Append-only; see
+/// `backend/db/migrations/202612070004_super_admin_commercial.sql`.
+pub async fn credit_expiry(ctx: &JobCtx) -> StepResult {
+    let data = ctx
+        .rpc("expire_platform_credits", json!({}))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(json!({ "expired_allocations": if data.is_null() { json!(0) } else { data } }))
+}
+
 pub async fn comparison_expiry(ctx: &JobCtx) -> StepResult {
     let data = ctx
         .rpc("expire_vehicle_comparison_ai", json!({}))

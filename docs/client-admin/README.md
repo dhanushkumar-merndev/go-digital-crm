@@ -1,0 +1,194 @@
+# Client Admin
+
+The Client Admin configures one dealership: branches, teams, users, roles, routing, fields,
+modules, AI spend and the audit trail. It does not work leads. This document describes each
+Client Admin page, the backend behind it, the security rules and how to test them locally.
+
+Spec: AGENTS.md §54.6 (page PRD), §24.6 and §24.10 (navigation), §8 (scope), §20.1 (one Credits
+wallet), §31 (support sessions).
+
+---
+
+## 1. Security model
+
+| Rule                                                                                    | Where it is enforced                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every configuration RPC needs MFA (AAL2), organization-wide scope and `role.manage`.    | `app_private.assert_tenant_configuration_admin()` (modules, AI switches) and `app_private.assert_custom_field_manager()` (custom fields). Fail with `42501`.                          |
+| A user can only be managed inside the administrator's scope and below their authority.  | `app_private.can_administer_tenant_user(actor, target, mode)`; every user action calls `assert_can_administer_user`. `unlock_user_login` now uses it too (it used to allow any user). |
+| Built-in role presets never change.                                                     | The `validate_role_permission_write` trigger, plus `SYSTEM_ROLE_IMMUTABLE` / `SYSTEM_ROLE_PERMISSIONS_IMMUTABLE` in the RPCs. Clone a preset to change it.                            |
+| A role can only grant permissions its author holds, and only to roles below the author. | `set_role_module_access` refuses with `PERMISSION_DELEGATION_CEILING_EXCEEDED` / `ROLE_PERMISSION_AUTHORITY_CEILING_EXCEEDED`.                                                        |
+| Every write is audited with the reason given.                                           | `audit_logs` rows such as `role.archived`, `role.module_access_changed`, `module.tenant_disabled`, `ai.feature_disabled`, `custom_field.updated`, `security.mfa_reset`.               |
+| Conflicts return HTTP 409.                                                              | `PT409` (`STALE_CUSTOM_FIELD_VERSION`, `ROLE_STILL_ASSIGNED`), never `40001`.                                                                                                         |
+| The Client Admin never sees a password, TOTP secret or provider secret.                 | Access emails are one-time links sent by crm-api; MFA reset deletes factors, it never reads them.                                                                                     |
+
+---
+
+## 2. Pages
+
+### Dashboard (`/client-admin/dashboard`)
+
+One RPC, `get_admin_overview`, extended by `app_private.admin_overview_extras` (migration
+`202612070013`).
+
+- **KPIs:** branches, users, sales users, operations users, leads today, bookings this month, integrations (org-wide only), Credits remaining (org-wide only), MFA required, pending admin issues.
+- **Requires attention:** failed integrations, lead mapping errors in 7 days, locked users, MFA not enrolled, low Credits, unassigned leads older than the SLA, branches without a team, inactive branches, no lead source. Each item links to the filtered page.
+- **Charts (ECharts):** 30-day activity line (active users, leads, bookings, integration events), users by role donut, branch overview bar (users, leads, bookings).
+
+### Users (`/client-admin/users`)
+
+`get_tenant_user_workspace` (migration `202612070014`).
+
+- Filters: search, role, branch, team, data scope, status (active, disabled, locked, MFA enrolled, MFA not enrolled).
+- KPIs add MFA enabled and locked accounts; rows show last login, invited, locked and MFA state.
+- Row menu (`users/user-access-actions.tsx`):
+
+  | Action               | Backend                                                                |
+  | -------------------- | ---------------------------------------------------------------------- |
+  | Edit role/scope/team | `update_tenant_user` (existing)                                        |
+  | Resend invitation    | crm-api `tenant-user-access` (`resend_invite`), only for invited users |
+  | Send password reset  | crm-api `tenant-user-access` (`password_reset`), Brevo/Mailpit email   |
+  | Reset MFA            | `tenant_user_reset_mfa` (reason required; ends every session)          |
+  | Sign out everywhere  | `tenant_user_revoke_sessions`                                          |
+  | Disable / Enable     | `update_tenant_user` with `active` toggled                             |
+
+  `tenant-user-access` looks the user up as the caller (`tenant_user_access_target`, so scope
+  and MFA are checked), refuses disabled or locked accounts, sends, then records
+  `tenant_user.<action>` through `record_tenant_user_access_action`.
+
+### Roles & Permissions (`/client-admin/roles-permissions`)
+
+- Create and edit custom roles (existing `save_delegated_role`).
+- **Clone as custom role** starts a new role from any role's permissions. Permissions the caller cannot grant are left out, and the dialog says which.
+- **Archive / Restore** (`set_custom_role_archived`, migration `202612070015`): custom roles only, and only when nobody holds the role. An archived role keeps its history and cannot be given to anyone (`assert_tenant_user_assignment` refuses it).
+
+### Custom Fields (`/client-admin/custom-fields`)
+
+- **Edit** (`update_custom_field_definition`): label, help text (up to 300 characters), options, required, and the roles that see and edit the field. With no role ticked, every role sees the field. A role that edits a field must also see it. Administrators always see and edit every field.
+- **Order:** up and down arrows (`move_custom_field_definition`, migration `202612070020`) swap a field with its neighbour inside its module. `reorder_custom_fields` sets a whole module's order in one call.
+- Customer 360 honours this: `get_customer_360_edit_data` and the Sales Consultant 360 hide fields the viewer may not see. The edit form shows help text and locks read-only fields. `update_customer_360` skips fields the caller may not edit.
+
+### Modules & Access (`/client-admin/modules-access`)
+
+`get_tenant_module_access` (migration `202612070016`).
+
+- One card per module, with status (Enabled, Turned off, Not in plan, Expired), users with access, branches and 30-day usage.
+- **The switch** (`set_tenant_module_enabled`, reason required) turns a plan module off for the whole dealership. The Super Admin's entitlement is untouched; `get_my_disabled_modules` hides the module from every sidebar and the route refuses it. A module outside the plan cannot be switched on (`MODULE_NOT_ENTITLED`).
+- **Configure access** opens a sheet listing every role at No access, View or Manage:
+  - View = the module's `*.view` permissions (plus `inventory.stock_check`).
+  - Manage = every permission of the module.
+  - Custom roles change through `set_role_module_access`; built-in presets are read-only.
+  - A mix that matches neither level shows as "Custom mix".
+- **Limit:** access grants permissions (RLS, data and actions). It does not add another department's pages to a role's sidebar, which is fixed per role in `src/config/navigation`.
+
+### AI & Usage (`/client-admin/ai-usage`)
+
+`get_tenant_ai_usage(7 | 30 | 90)` needs org-wide scope and `credit.view`.
+
+- **KPIs:** Credits allocated, remaining, used in the period (net of refunds), used today, used this month, active AI users, tracking boosts, features on.
+- **Charts:** usage per day by feature (line), share by feature (donut), top users (bar).
+- **Usage by user:** top 25.
+- **AI feature switches** (`set_tenant_ai_feature`, reason required): transcription, call summary, field suggestions, business summary, image and content AI, competitor comparison, review drafts.
+  - A feature that is off makes `reserve_ai_credits`, `consume_platform_ai_credits` and `consume_credits` raise `AI_FEATURE_DISABLED` before any charge.
+  - crm-api and the worker report that code. The business summary falls back to its free rule-based version.
+  - Saved AI output stays readable.
+
+Only the Super Admin adds Credits (§20.1).
+
+### Audit Logs (`/client-admin/audit-logs`, also System Administrator)
+
+`get_tenant_audit_page` and `get_tenant_audit_event` (migration `202612070017`).
+
+- Same visibility as before: `audit.view` with MFA. Branch rows show only inside the caller's branch scope.
+- Filters: user name or email, module (the action prefix), result, branch, date range (India time), action and resource text. Keyset paging on `(created_at, id)` at 25/50/100 rows.
+- Columns: time, user and role, branch, module, action (with a Support badge for actions in a support session), resource, result and detail.
+- A row opens a sheet with the full record:
+  - request id;
+  - whether a client address was recorded (the hash is never shown);
+  - the support session;
+  - the recorded changes and metadata.
+
+### Reports (`/client-admin/reports`, also System Administrator)
+
+Client Admin and System Administrator request the administration reports, not the sales
+exports (migration `202612070018`). Each report is checked against its own permission in
+`request_report_export`, and `get_report_export_payload` builds it:
+
+| Report             | Permission                                 |
+| ------------------ | ------------------------------------------ |
+| User Activity      | `user.manage`                              |
+| User Distribution  | `user.manage`                              |
+| Login & security   | `user.manage`                              |
+| Branch Usage       | `user.manage`                              |
+| Assignment Health  | `user.manage`                              |
+| Module Usage       | `user.manage`                              |
+| Integration Health | `integration.view` or `integration.manage` |
+| Integration Errors | `integration.view` or `integration.manage` |
+| AI usage           | `credit.view`                              |
+| Audit log export   | `audit.view` (up to 10,000 rows)           |
+
+The worker generates the file (CSV, Excel or PDF) into private storage. Downloads use a
+short-lived signed link.
+
+### Support & Maintenance (`/client-admin/support-maintenance`)
+
+Same workspace as the Business Owner's. Before migration `202612070019` only the Business
+Owner could accept a Super Admin support request, even though Client Admins were emailed as
+approvers. Now `decide_support_session_request` and `can_decide` accept an organization-wide
+Client Admin too.
+
+### Visual design (2026-12-07)
+
+The owner asked for pages that show more than numbers. Shared pieces live in
+`src/components/shared/meter.tsx`:
+
+- `Meter`: a labelled bar with "x of y" and a percentage, coloured by `healthTone` (green from 90%,
+  amber from 60%, red below). It can link to a filtered page.
+- `SegmentBar`: one stacked bar with clickable legend chips, used as a status filter.
+- `ScoreRing`: a ring showing a 0–100 score.
+
+Where they are used:
+
+- **Dashboard:** a Setup health card (ScoreRing plus Meters for active users, MFA, branches with a team and healthy integrations), activity tabs that show one line at a time, and branches side by side as bars.
+- **Users:** a status strip (Active, Invited, Locked, Disabled) whose chips filter the table, plus MFA and signed-in-this-week meters.
+- **Roles:** the size of each role's permission set as a bar.
+- **Modules:** each card's role access as a SegmentBar (Manage, View, Mixed, None).
+- **AI & Usage:** a Credits wallet meter with days left at this month's pace, and a share bar per feature.
+- **Audit:** a coloured icon per module.
+- **Reports:** report tiles with an icon and a one-line description.
+
+### Unchanged pages
+
+Branches, Teams, Lead & Assignment Settings, CRM Configuration, Integrations, Targets &
+Approval Rules, Vehicle and Competitor catalogs, Company & Compliance, and Alerts keep their
+existing workspaces.
+
+---
+
+## 3. Migrations
+
+| File                                               | What it adds                                                                     |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `202612070013_client_admin_dashboard.sql`          | Dashboard extras: KPIs, 30-day activity, branch overview                         |
+| `202612070014_client_admin_users.sql`              | User filters and statuses, access target/action audit, MFA reset, session revoke |
+| `202612070015_client_admin_roles_fields.sql`       | Role archive; field help text, order, visible/editable roles; 360 enforcement    |
+| `202612070016_client_admin_modules_ai.sql`         | Tenant module switch, role module access, AI feature switches and usage          |
+| `202612070017_client_admin_audit.sql`              | Filtered keyset audit page and event detail                                      |
+| `202612070018_client_admin_reports.sql`            | Ten administration report types                                                  |
+| `202612070019_client_admin_support_approver.sql`   | Client Admin can decide support requests                                         |
+| `202612070020_custom_field_move.sql`               | Move one custom field up or down                                                 |
+| `202612070021_client_admin_user_status_counts.sql` | Users: `INVITED` status filter, invited and signed-in-this-week counts           |
+
+Functions changed in place were patched from their live `pg_get_functiondef`, so later edits
+to them are kept.
+
+---
+
+## 4. Testing locally
+
+- **API contract tests:** `npx vitest run tests/api/client-admin-contract.test.ts`, which is also part of `npm run test:api`.
+- **Rust:** `cargo test -j 4 -p functions tenant_user_access`.
+- **Browser:**
+  1. Run `npm run dev:local`.
+  2. Use the Client Admin demo login on http://localhost:3200.
+  3. Mail from password reset and invites arrives in Mailpit at http://127.0.0.1:56025.
+- **Undo test changes afterwards.** An archived test role and the AI switch rows (`organization_ai_feature_settings`) are left behind; remove them as `postgres` once you are done.

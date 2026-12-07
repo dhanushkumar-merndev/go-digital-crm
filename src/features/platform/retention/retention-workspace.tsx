@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { fetchPlatformSettings } from '../platform-settings-api';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,6 +51,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { platformErrorText } from '../reason-dialog';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
@@ -132,15 +135,30 @@ function RequestDeletionDialog({
   open,
   onOpenChange,
   onCompleted,
+  initialOrganizationId = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCompleted: () => void;
+  /** Opened from a dealership: that tenant is already chosen (the picker matches ids). */
+  initialOrganizationId?: string;
 }) {
-  const [tenantSearch, setTenantSearch] = useState('');
-  const [organizationId, setOrganizationId] = useState('');
+  const [tenantSearch, setTenantSearch] = useState(initialOrganizationId);
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [reason, setReason] = useState('');
   const [retentionDays, setRetentionDays] = useState(30);
+  // Pre-fill from Platform Settings once; the person can still choose another window.
+  const defaults = useQuery({
+    queryKey: ['platform-settings'],
+    queryFn: ({ signal }) => fetchPlatformSettings(signal),
+    staleTime: 5 * 60_000,
+  });
+  const [appliedDefault, setAppliedDefault] = useState(false);
+  const configuredDays = Number(defaults.data?.settings.default_retention_days?.value);
+  if (!appliedDefault && Number.isInteger(configuredDays) && configuredDays > 0) {
+    setAppliedDefault(true);
+    setRetentionDays(configuredDays);
+  }
   const [confirmation, setConfirmation] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const debouncedSearch = useDebouncedValue(tenantSearch, 300);
@@ -329,6 +347,19 @@ function actionTitle(action: RetentionAction, decision: 'APPROVE' | 'REJECT') {
   return 'Requeue failed purge';
 }
 
+// What the retention RPCs refuse with, in words the reviewer can act on.
+const retentionActionErrors: Record<string, string> = {
+  DISTINCT_RETENTION_APPROVER_REQUIRED:
+    'Another Super Admin must review this request. The person who asked for a deletion cannot approve it.',
+  DELETION_REQUEST_NOT_REVIEWABLE: 'This request has already been reviewed or restored.',
+  RETENTION_CAN_ONLY_BE_EXTENDED: 'Choose a purge date later than the current one.',
+  INVALID_RETENTION_EXTENSION: 'Choose a purge date within the allowed retention window.',
+  LEGAL_HOLD_STATE_LOCKED: 'The legal hold cannot change while a purge is running.',
+  PURGE_NOT_REQUEUEABLE: 'Only a failed purge can be queued again.',
+  PURGE_JOB_NOT_FOUND: 'No purge job exists for this request yet.',
+  DELETION_REQUEST_NOT_FOUND: 'This request no longer exists. Refresh the list.',
+};
+
 function RetentionActionDialog({
   action,
   onClose,
@@ -450,8 +481,11 @@ function RetentionActionDialog({
           )}
           {mutation.isError && (
             <p className="text-sm text-destructive">
-              This transition was not saved. The request state or purge eligibility may have
-              changed.
+              {platformErrorText(
+                mutation.error,
+                retentionActionErrors,
+                'This transition was not saved. The request state or purge eligibility may have changed.',
+              )}
             </p>
           )}
           <DialogFooter>
@@ -555,7 +589,12 @@ function RetentionTable({
         header: 'Dealership',
         cell: ({ row }) => (
           <div className="min-w-48">
-            <p className="font-medium">{row.original.organization_name}</p>
+            <Link
+              href={`/super-admin/data-retention/${row.original.id}`}
+              className="font-medium text-blue-700 hover:underline"
+            >
+              {row.original.organization_name}
+            </Link>
             <p className="text-xs text-muted-foreground">{row.original.organization_slug}</p>
           </div>
         ),
@@ -777,7 +816,14 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
   const queryClient = useQueryClient();
   usePlatformRealtimeInvalidation([{ resource: 'retention', queryKeys: [['platform-retention']] }]);
   const [query, setQuery] = useState<RetentionQuery>(() => parseRetentionQuery(searchParams));
-  const [requestOpen, setRequestOpen] = useState(false);
+  // Dealership pages link here with ?request=<tenant id> to start a deletion request for it.
+  const [requestTenantId] = useState(() => {
+    const value = searchParams.get('request');
+    return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+      ? value.toLowerCase()
+      : '';
+  });
+  const [requestOpen, setRequestOpen] = useState(() => requestTenantId !== '');
   const [action, setAction] = useState<RetentionAction | null>(null);
   const [successMessage, setSuccessMessage] = useState('');
   const debouncedSearch = useDebouncedValue(query.search, 300);
@@ -867,6 +913,7 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
         />
       </div>
       <RequestDeletionDialog
+        initialOrganizationId={requestTenantId}
         open={requestOpen}
         onOpenChange={setRequestOpen}
         onCompleted={() => {

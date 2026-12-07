@@ -11,7 +11,9 @@ import {
   roleNavigation,
   type NavigationAccess,
 } from '@/config/navigation';
+import { moduleForPage, roleIgnoresModules } from '@/config/navigation/modules';
 import type { NavItem, RoleKey } from '@/config/navigation/types';
+import { useDisabledModules } from '@/hooks/use-disabled-modules';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -175,7 +177,16 @@ function SidebarContent({
 }) {
   const pathname = usePathname();
   const navigation = roleNavigation[role];
-  const navigationItems = filterNavigationItems(navigation.items, navigationAccess);
+  const disabledModules = useDisabledModules(!previewMode && !roleIgnoresModules(role));
+  // A module the Super Admin turned off for this dealership leaves the sidebar. The
+  // dashboard stays, so a department whose module is off still has a page explaining it.
+  const navigationItems = filterNavigationItems(navigation.items, navigationAccess).filter(
+    (item) => {
+      if (item.slug === 'dashboard' || !disabledModules.size) return true;
+      const moduleKey = moduleForPage(role, item.slug);
+      return !moduleKey || !disabledModules.has(moduleKey);
+    },
+  );
   const supportHref =
     role === 'super-admin'
       ? '/super-admin/support-sessions'

@@ -37,6 +37,8 @@ pub mod leads;
 pub mod meta_connect;
 pub mod oauth_flow;
 pub mod personal_whatsapp;
+pub mod platform_admins;
+pub mod platform_health;
 pub mod portal_connect;
 pub mod portal_webhooks;
 pub mod provider_sync;
@@ -44,6 +46,8 @@ pub mod provider_webhooks;
 pub mod sales_dashboard;
 pub mod send_email;
 pub mod send_message;
+pub mod super_admin;
+pub mod tenant_user_access;
 pub mod user_invite;
 pub mod users;
 pub mod vehicle_catalog;
@@ -178,6 +182,10 @@ impl Registry {
         leads::register(&mut registry);
         voice_reports::register(&mut registry);
         vehicle_catalog::register(&mut registry);
+        super_admin::register(&mut registry);
+        platform_health::register(&mut registry);
+        platform_admins::register(&mut registry);
+        tenant_user_access::register(&mut registry);
         registry
     }
 }

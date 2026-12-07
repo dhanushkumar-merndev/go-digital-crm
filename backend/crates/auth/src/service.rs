@@ -81,6 +81,18 @@ pub struct Caller {
     pub session_id: Uuid,
 }
 
+/// An invite whose user and one-time token exist but whose email has not been sent yet.
+#[derive(Debug, Clone)]
+pub struct PreparedInvite {
+    /// The user as the admin API returns it.
+    pub user: Value,
+    pub user_id: Uuid,
+    pub email: String,
+    pub link: String,
+    /// True when this call inserted the user; false when it refreshed an unconfirmed one.
+    pub created: bool,
+}
+
 pub struct AuthService {
     pub cfg: AuthConfig,
     pub keys: Arc<TokenKeys>,
@@ -1174,6 +1186,16 @@ impl AuthService {
         }
     }
 
+    /// A platform notice (onboarding decisions, support requests) through the same mailer
+    /// as auth email: our own mail, never charged to a dealership. The caller decides what
+    /// a failure means; this only reports it.
+    pub async fn send_notice(&self, email: &OutgoingEmail) -> Result<(), String> {
+        self.mailer.send(email).await.map(|_| ()).map_err(|error| {
+            tracing::error!(%error, tag = %email.tag, "platform notice failed");
+            error.to_string()
+        })
+    }
+
     // ------------------------------------------------------------------- MFA
 
     pub async fn enroll_factor(&self, token: Option<&str>, body: &Value) -> AuthResult<Value> {
@@ -1201,6 +1223,12 @@ impl AuthService {
         let user = Self::user_by_id(&mut tx, caller.user_id)
             .await?
             .ok_or_else(AuthError::user_not_found)?;
+        // Two enrolments at once (a double click, a remounted screen) would both pass the name
+        // check below and the second would fail on the unique index; take them one at a time.
+        sqlx::query("select 1 from auth.users where id = $1 for update")
+            .bind(user.id)
+            .execute(&mut *tx)
+            .await?;
         // An unverified factor can never be used; a fresh enrolment replaces them.
         sqlx::query("delete from auth.mfa_factors where user_id = $1 and status = 'unverified'")
             .bind(user.id)
@@ -1574,6 +1602,35 @@ impl AuthService {
         data: &Value,
         redirect_to: Option<&str>,
     ) -> AuthResult<Value> {
+        let prepared = self.admin_invite_prepare(email, data, redirect_to).await?;
+        self.send(mail::invite(&prepared.email, &prepared.link))
+            .await;
+        Ok(prepared.user)
+    }
+
+    /// Emails a prepared invite and reports whether the mail provider accepted it.
+    /// Callers that create business rows first (tenant provisioning) send only after
+    /// their own transaction committed, so a failure never leaves a dead link in an inbox.
+    pub async fn send_prepared_invite(&self, invite: &PreparedInvite) -> Result<(), String> {
+        self.mailer
+            .send(&mail::invite(&invite.email, &invite.link))
+            .await
+            .map(|_| ())
+            .map_err(|error| {
+                tracing::error!(%error, tag = "invite", "auth email failed");
+                error.to_string()
+            })
+    }
+
+    /// Creates (or refreshes) the invited user and a one-time invite token without
+    /// emailing it. `created` says whether this call inserted the user, so a caller that
+    /// rolls back may delete only a user it made.
+    pub async fn admin_invite_prepare(
+        &self,
+        email: &str,
+        data: &Value,
+        redirect_to: Option<&str>,
+    ) -> AuthResult<PreparedInvite> {
         let email = normalize_email(email);
         if !valid_email(&email) {
             return Err(AuthError::validation(
@@ -1582,6 +1639,7 @@ impl AuthService {
         }
         let redirect = self.safe_redirect(redirect_to);
         let mut tx = self.tx().await?;
+        let mut created = false;
         let user = match Self::user_by_email(&mut tx, &email).await? {
             Some(user) if user.email_confirmed_at.is_some() => {
                 return Err(AuthError::new(
@@ -1603,7 +1661,10 @@ impl AuthService {
                     .await?
                     .ok_or_else(AuthError::user_not_found)?
             }
-            None => Self::insert_user(&mut tx, &email, None, data, None, false, true).await?,
+            None => {
+                created = true;
+                Self::insert_user(&mut tx, &email, None, data, None, false, true).await?
+            }
         };
         let raw = self
             .issue_link_token(&mut tx, &user, LinkKind::Invite)
@@ -1615,10 +1676,16 @@ impl AuthService {
         let user = Self::user_by_id(&mut tx, user.id)
             .await?
             .ok_or_else(AuthError::user_not_found)?;
+        let user_id = user.id;
         let value = Self::user_value(&mut tx, &user).await?;
         tx.commit().await?;
-        self.send(mail::invite(&email, &link)).await;
-        Ok(value)
+        Ok(PreparedInvite {
+            user: value,
+            user_id,
+            email,
+            link,
+            created,
+        })
     }
 
     /// `POST /admin/generate_link`. Returns the user plus the link properties; nothing is

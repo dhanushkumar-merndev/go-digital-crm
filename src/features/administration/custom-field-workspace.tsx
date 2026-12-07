@@ -4,7 +4,7 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import {
   useWorkspaceSession,
@@ -51,13 +51,16 @@ import {
   customFieldStatuses,
   customFieldTypes,
   fetchCustomFieldPage,
+  moveCustomField,
   setCustomFieldActive,
   setCustomerDateReminder,
   type CustomerFieldTemplateKey,
   type CustomFieldPageSize,
+  type CustomFieldRecord,
   type CustomFieldStatus,
   type CustomFieldType,
 } from './custom-field-workspace-api';
+import { CustomFieldEditDialog } from './custom-field-edit-dialog';
 
 function requestId() {
   return globalThis.crypto.randomUUID();
@@ -327,6 +330,7 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
     setPage(1);
   }
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<CustomFieldRecord | null>(null);
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: [
@@ -366,6 +370,19 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
         description: 'Refresh the field list and try again.',
       }),
   });
+  const move = useMutation({
+    meta: { toast: false },
+    mutationFn: moveCustomField,
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ['custom-field-administration'] }),
+    onError: () =>
+      toast.add({
+        type: 'error',
+        title: 'Could not move the field',
+        description: 'Refresh and try again.',
+      }),
+  });
+  const busy = toggle.isPending || reminder.isPending || move.isPending;
   if (query.isPending) return <CustomFieldsSkeleton />;
   if (query.isError || !query.data)
     return (
@@ -463,6 +480,9 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
                 <TableHead>Label / key</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Required</TableHead>
+                <TableHead>Visible to</TableHead>
+                <TableHead>Editable by</TableHead>
+                <TableHead>Order</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Annual reminder</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -477,9 +497,48 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
                   <TableCell>
                     <p className="font-medium">{record.label}</p>
                     <p className="font-mono text-xs text-muted-foreground">{record.field_key}</p>
+                    {record.help_text ? (
+                      <p className="max-w-xs truncate text-xs text-muted-foreground">
+                        {record.help_text}
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell>{record.field_type.replace('_', ' ')}</TableCell>
                   <TableCell>{record.required ? 'Required' : 'Optional'}</TableCell>
+                  <TableCell className="text-sm">
+                    {record.visible_role_keys.length
+                      ? `${record.visible_role_keys.length} role${record.visible_role_keys.length === 1 ? '' : 's'}`
+                      : 'Everyone'}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {record.editable_role_keys.length
+                      ? `${record.editable_role_keys.length} role${record.editable_role_keys.length === 1 ? '' : 's'}`
+                      : 'Everyone who sees it'}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        disabled={busy || query.isPlaceholderData}
+                        aria-label={`Move ${record.label} up`}
+                        onClick={() => move.mutate({ id: record.id, direction: 'UP' })}
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        disabled={busy || query.isPlaceholderData}
+                        aria-label={`Move ${record.label} down`}
+                        onClick={() => move.mutate({ id: record.id, direction: 'DOWN' })}
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={record.active ? 'success' : 'secondary'}>
                       {record.active ? 'Active' : 'Inactive'}
@@ -490,7 +549,7 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
                       <Button
                         size="sm"
                         variant={record.annual_reminder ? 'secondary' : 'outline'}
-                        disabled={reminder.isPending || toggle.isPending || query.isPlaceholderData}
+                        disabled={busy || query.isPlaceholderData}
                         aria-label={`${record.annual_reminder ? 'Disable' : 'Enable'} annual reminder for ${record.label}`}
                         onClick={() =>
                           reminder.mutate({
@@ -506,11 +565,19 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
                       '—'
                     )}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="space-x-2 text-right whitespace-nowrap">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || query.isPlaceholderData}
+                      onClick={() => setEditRecord(record)}
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={toggle.isPending || reminder.isPending || query.isPlaceholderData}
+                      disabled={busy || query.isPlaceholderData}
                       onClick={() =>
                         toggle.mutate({
                           id: record.id,
@@ -526,7 +593,10 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
               ))}
               {!query.data.records.length ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center text-sm text-muted-foreground">
+                  <TableCell
+                    colSpan={10}
+                    className="h-32 text-center text-sm text-muted-foreground"
+                  >
                     No custom field definitions match this filter.
                   </TableCell>
                 </TableRow>
@@ -542,6 +612,13 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
         />
       </Card>
       <CreateFieldDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      {editRecord ? (
+        <CustomFieldEditDialog
+          key={`${editRecord.id}-${editRecord.version}`}
+          record={editRecord}
+          onClose={() => setEditRecord(null)}
+        />
+      ) : null}
     </div>
   );
 }

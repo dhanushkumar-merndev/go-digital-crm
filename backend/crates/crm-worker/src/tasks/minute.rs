@@ -48,6 +48,14 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
             },
         ),
         (
+            "credit_expiry",
+            if minute % 10 == 3 {
+                tasks::credit_expiry(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
             "support_session_expiry",
             tasks::support_session_expiry(ctx).boxed(),
         ),

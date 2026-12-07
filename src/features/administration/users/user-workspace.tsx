@@ -4,11 +4,12 @@ import { UserSessionsCard } from '../user-sessions-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { LockOpen, Pencil, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { LockOpen, LogIn, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { Meter, SegmentBar } from '@/components/shared/meter';
+import { SectionCard } from '@/components/shared/section-card';
 import { PageHeader } from '@/components/shared/page-header';
 import {
   useWorkspaceSession,
@@ -45,7 +46,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { PageSpec } from '@/lib/domain';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import {
   fetchUserAdministrationOptions,
@@ -67,13 +68,23 @@ import {
   toUserWorkspaceQueryString,
   type UserStatusFilter,
   type UserWorkspaceQuery,
+  userScopes,
 } from './user-workspace-query';
+import {
+  UserAccessActionDialog,
+  UserRowActions,
+  type UserAccessAction,
+} from './user-access-actions';
 
 const statusLabels: Record<UserStatusFilter, string> = {
   all: 'All users',
   active: 'Active',
   inactive: 'Inactive',
+  locked: 'Locked',
+  invited: 'Invited, not signed in',
   'mfa-required': 'MFA required',
+  'mfa-enrolled': 'MFA enabled',
+  'mfa-not-enrolled': 'MFA not enabled',
 };
 
 const scopeLabels: Record<UserDataScope, string> = {
@@ -100,29 +111,100 @@ function formatDate(value: string) {
     : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function metrics(kpis: UserWorkspaceResult['kpis'], mode: UserAdministrationMode): Metric[] {
-  return [
-    {
-      label: mode === 'CLIENT_ADMIN_BOOTSTRAP' ? 'Client Admins' : 'Managed users',
-      value: kpis.total_users.toLocaleString('en-IN'),
-      helper: 'Within your authority and data scope',
-    },
-    {
-      label: 'Active',
-      value: kpis.active_users.toLocaleString('en-IN'),
-      helper: 'Access gate enabled',
-    },
-    {
-      label: 'Inactive',
-      value: kpis.inactive_users.toLocaleString('en-IN'),
-      helper: 'Retained without CRM access',
-    },
-    {
-      label: 'MFA required',
-      value: kpis.mfa_required.toLocaleString('en-IN'),
-      helper: 'TOTP assurance policy',
-    },
-  ];
+/**
+ * Who can work right now, at a glance: one bar split into account states, and two meters for
+ * MFA and recent sign-ins. Every coloured part sets the matching filter on the table below.
+ */
+function UserSummary({
+  kpis,
+  mode,
+  status,
+  onStatus,
+}: {
+  kpis: UserWorkspaceResult['kpis'];
+  mode: UserAdministrationMode;
+  status: UserStatusFilter;
+  onStatus: (status: UserStatusFilter) => void;
+}) {
+  const invited = kpis.invited_users ?? 0;
+  const locked = kpis.locked_users ?? 0;
+  const working = Math.max(0, kpis.active_users - invited - locked);
+  const toggle = (next: UserStatusFilter) => () => onStatus(status === next ? 'all' : next);
+  return (
+    <SectionCard
+      title={
+        mode === 'CLIENT_ADMIN_BOOTSTRAP' ? 'Client Admins at a glance' : 'Your team at a glance'
+      }
+      description="Click a colour or a bar to show only those users."
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
+          <div className="flex items-baseline gap-2">
+            <p className="text-3xl font-semibold tabular-nums">
+              {kpis.total_users.toLocaleString('en-IN')}
+            </p>
+            <p className="text-sm text-muted-foreground">users within your scope</p>
+          </div>
+          <SegmentBar
+            segments={[
+              {
+                label: 'Active',
+                value: working,
+                tone: 'good',
+                onSelect: toggle('active'),
+                active: status === 'active',
+              },
+              {
+                label: 'Invited, not signed in',
+                value: invited,
+                tone: 'info',
+                onSelect: toggle('invited'),
+                active: status === 'invited',
+              },
+              {
+                label: 'Locked',
+                value: locked,
+                tone: 'bad',
+                onSelect: toggle('locked'),
+                active: status === 'locked',
+              },
+              {
+                label: 'Disabled',
+                value: kpis.inactive_users,
+                tone: 'muted',
+                onSelect: toggle('inactive'),
+                active: status === 'inactive',
+              },
+            ]}
+          />
+        </div>
+        <div className="space-y-1">
+          <Meter
+            label="MFA set up"
+            part={kpis.mfa_enabled ?? 0}
+            whole={kpis.mfa_required}
+            icon={ShieldCheck}
+            detail={
+              !kpis.mfa_required
+                ? 'No role here requires an authenticator'
+                : kpis.mfa_required > (kpis.mfa_enabled ?? 0)
+                  ? `${kpis.mfa_required - (kpis.mfa_enabled ?? 0)} still to scan the QR code. Click to see who.`
+                  : 'Everyone who needs an authenticator has one'
+            }
+            onSelect={toggle('mfa-not-enrolled')}
+          />
+          <Meter
+            label="Signed in this week"
+            part={kpis.signed_in_7d ?? 0}
+            whole={kpis.active_users}
+            tone="info"
+            icon={LogIn}
+            detail="Active users who opened the CRM in the last 7 days"
+          />
+        </div>
+      </div>
+    </SectionCard>
+  );
 }
 
 function UserRealtimeBridge({ organizationId }: { organizationId: string }) {
@@ -660,6 +742,7 @@ function UserTable({
   isFetching,
   onQueryChange,
   onEdit,
+  onAction,
 }: {
   data: UserWorkspaceResult;
   options: UserAdministrationOptions | undefined;
@@ -667,6 +750,7 @@ function UserTable({
   isFetching: boolean;
   onQueryChange: (next: Partial<UserWorkspaceQuery>) => void;
   onEdit: (record: UserAdministrationRecord) => void;
+  onAction: (record: UserAdministrationRecord, action: UserAccessAction) => void;
 }) {
   const columns = useMemo<ColumnDef<UserAdministrationRecord>[]>(
     () => [
@@ -681,6 +765,16 @@ function UserTable({
             <div>
               <p className="font-medium">{row.original.full_name}</p>
               <p className="text-xs text-muted-foreground">{row.original.email}</p>
+              {row.original.phone || row.original.employee_id ? (
+                <p className="text-xs text-muted-foreground">
+                  {[
+                    row.original.phone,
+                    row.original.employee_id && `ID ${row.original.employee_id}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              ) : null}
             </div>
           </div>
         ),
@@ -721,26 +815,33 @@ function UserTable({
         accessorKey: 'active',
         header: 'Status',
         cell: ({ row }) => (
-          <Badge variant={row.original.active ? 'success' : 'destructive'}>
-            {row.original.active ? 'Active' : 'Inactive'}
-          </Badge>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={row.original.active ? 'success' : 'destructive'}>
+              {row.original.active ? 'Active' : 'Disabled'}
+            </Badge>
+            {row.original.locked ? <Badge variant="destructive">Locked</Badge> : null}
+            {row.original.invited ? <Badge variant="outline">Invited</Badge> : null}
+          </div>
         ),
       },
       {
         accessorKey: 'mfa_required',
         header: 'MFA',
         cell: ({ row }) => (
-          <Badge variant={row.original.mfa_required ? 'secondary' : 'outline'}>
-            {row.original.mfa_required ? 'Required' : 'Policy default'}
-          </Badge>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={row.original.mfa_enrolled ? 'success' : 'outline'}>
+              {row.original.mfa_enrolled ? 'Enabled' : 'Not enabled'}
+            </Badge>
+            {row.original.mfa_required ? <Badge variant="secondary">Required</Badge> : null}
+          </div>
         ),
       },
       {
-        accessorKey: 'updated_at',
-        header: 'Updated',
+        accessorKey: 'last_sign_in_at',
+        header: 'Last login',
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-xs text-muted-foreground">
-            {formatDate(row.original.updated_at)}
+            {row.original.last_sign_in_at ? formatDate(row.original.last_sign_in_at) : 'Never'}
           </span>
         ),
       },
@@ -748,13 +849,15 @@ function UserTable({
         id: 'action',
         header: 'Action',
         cell: ({ row }) => (
-          <Button size="sm" variant="outline" onClick={() => onEdit(row.original)}>
-            <Pencil className="size-3.5" /> Edit
-          </Button>
+          <UserRowActions
+            record={row.original}
+            onEdit={() => onEdit(row.original)}
+            onAction={(action) => onAction(row.original, action)}
+          />
         ),
       },
     ],
-    [onEdit],
+    [onAction, onEdit],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -830,6 +933,41 @@ function UserTable({
                 {options?.branches.map((branch) => (
                   <SelectItem key={branch.id} value={branch.id}>
                     {branch.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={query.teamId || 'all'}
+              onValueChange={(value) =>
+                onQueryChange({ teamId: value === 'all' ? '' : value, page: 1 })
+              }
+            >
+              <SelectTrigger className="w-[165px]">
+                <SelectValue placeholder="All teams" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All teams</SelectItem>
+                {options?.teams.map((team) => (
+                  <SelectItem key={team.id} value={team.id}>
+                    {team.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={query.scope}
+              onValueChange={(value) =>
+                onQueryChange({ scope: value as UserWorkspaceQuery['scope'], page: 1 })
+              }
+            >
+              <SelectTrigger className="w-[165px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {userScopes.map((scope) => (
+                  <SelectItem key={scope} value={scope}>
+                    {scope === 'all' ? 'Any data scope' : scopeLabels[scope]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -915,6 +1053,10 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<UserAdministrationRecord | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    record: UserAdministrationRecord;
+    action: UserAccessAction;
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
@@ -1004,7 +1146,12 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
           </AlertDescription>
         </Alert>
       )}
-      <KpiGrid metrics={metrics(workspace.data.kpis, mode)} />
+      <UserSummary
+        kpis={workspace.data.kpis}
+        mode={mode}
+        status={query.status}
+        onStatus={(next) => changeQuery({ status: next, page: 1 })}
+      />
       <UserTable
         data={workspace.data}
         options={options.data}
@@ -1015,7 +1162,21 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
           setEditRecord(record);
           setEditorOpen(true);
         }}
+        onAction={(record, action) => setPendingAction({ record, action })}
       />
+      {pendingAction ? (
+        <UserAccessActionDialog
+          key={`${pendingAction.record.id}-${pendingAction.action}`}
+          action={pendingAction.action}
+          record={pendingAction.record}
+          mode={mode}
+          onClose={() => setPendingAction(null)}
+          onDone={(nextMessage) => {
+            setPendingAction(null);
+            refresh(nextMessage);
+          }}
+        />
+      ) : null}
       {editorOpen && options.data && (
         <UserEditorDialog
           key={editRecord?.id ?? 'new-user'}

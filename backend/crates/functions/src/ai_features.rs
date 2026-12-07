@@ -280,6 +280,14 @@ async fn comparison_run(
     .await
     {
         Ok(job) => job,
+        Err(error) if error.message.contains("AI_FEATURE_DISABLED") => {
+            return Ok(fail(
+                "AI_FEATURE_DISABLED",
+                "Your dealership has turned AI comparisons off.",
+                StatusCode::CONFLICT,
+                request_id,
+            ));
+        }
         Err(error) => {
             let insufficient = error.message.contains("INSUFFICIENT_CREDITS");
             return Ok(fail(
@@ -975,6 +983,10 @@ async fn generate_summary(
     {
         Ok(reservation) if truthy(&reservation) => reservation,
         Ok(_) => return Err(SummaryError::Failed),
+        // Turned off by the dealership: the free rule-based summary still answers.
+        Err(error) if error.message.contains("AI_FEATURE_DISABLED") => {
+            return Ok(rule_based_summary(&signals));
+        }
         Err(error) if error.message.contains("INSUFFICIENT_CREDITS") => {
             return Err(SummaryError::InsufficientCredits);
         }
@@ -1278,6 +1290,13 @@ async fn customer_ai_summary(state: FnState, request: FnRequest) -> Response {
     .await
     {
         Ok(reservation) if truthy(&reservation) => reservation,
+        Err(error) if error.message.contains("AI_FEATURE_DISABLED") => {
+            return failed(
+                "AI_FEATURE_DISABLED",
+                "Your dealership has turned AI summaries off.",
+                StatusCode::CONFLICT,
+            );
+        }
         Err(error) if error.message.contains("INSUFFICIENT_CREDITS") => {
             return failed(
                 "INSUFFICIENT_CREDITS",

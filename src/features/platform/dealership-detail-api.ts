@@ -54,3 +54,65 @@ export async function fetchPlatformDealershipDetail(organizationId: string, sign
   if (error) throw error;
   return dealershipDetailSchema.parse(data);
 }
+
+const adminSummarySchema = z.object({
+  organization: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    slug: z.string(),
+    status: z.string(),
+    deleted_at: z.string().nullable(),
+    primary_phone: z.string().nullable(),
+    contact_email: z.string().nullable(),
+    country: z.string().nullable(),
+    state: z.string().nullable(),
+    city: z.string().nullable(),
+    dealer_oem: z.string().nullable(),
+    dealer_code: z.string().nullable(),
+    sales_contact: z.string().nullable(),
+    platform_notes: z.string().nullable(),
+  }),
+  plan: z.object({ id: z.uuid(), name: z.string(), active: z.boolean() }).nullable(),
+  modules: z.array(
+    z.object({
+      module_id: z.uuid(),
+      module_key: z.string(),
+      name: z.string(),
+      enabled: z.boolean(),
+      valid_until: z.string().nullable(),
+    }),
+  ),
+  credit_balance: z.coerce.number(),
+  status_history: z.array(
+    z.object({
+      id: z.uuid(),
+      from_status: z.string().nullable(),
+      to_status: z.string(),
+      reason: z.string().nullable(),
+      created_at: z.string(),
+      changed_by: z.string().nullable(),
+    }),
+  ),
+  integrations: z.array(
+    z.object({
+      provider: z.string(),
+      connections: z.coerce.number().int().nonnegative(),
+      failing: z.coerce.number().int().nonnegative(),
+    }),
+  ),
+  support: z.object({ id: z.uuid(), expires_at: z.string() }).nullable(),
+});
+export type PlatformDealershipAdminSummary = z.infer<typeof adminSummarySchema>;
+
+/** The platform-side record: contacts, plan, modules, credits, status history. */
+export async function fetchPlatformDealershipAdminSummary(
+  organizationId: string,
+  signal?: AbortSignal,
+) {
+  const request = createClient().rpc('get_platform_dealership_admin_summary', {
+    target_organization_id: organizationId,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return adminSummarySchema.parse(data);
+}

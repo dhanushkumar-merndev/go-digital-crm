@@ -101,9 +101,54 @@ pub fn login_locked(to: &str, lock_seconds: i32, reset_link: &str) -> OutgoingEm
     )
 }
 
+/// A platform notice with one call to action. `lines` become separate paragraphs; all
+/// text is escaped.
+pub fn notice(
+    to: &str,
+    subject: &str,
+    lines: &[String],
+    button: &str,
+    link: &str,
+    tag: &str,
+) -> OutgoingEmail {
+    let mut email = render(
+        to,
+        subject,
+        lines.first().map_or("", String::as_str),
+        button,
+        link,
+        tag,
+    );
+    if lines.len() > 1 {
+        let rest_html: String = lines[1..]
+            .iter()
+            .map(|line| format!("<p>{}</p>", escape(line)))
+            .collect();
+        email.html = email.html.replacen("</p>", &format!("</p>{rest_html}"), 1);
+        let first = lines[0].as_str();
+        email.text = email.text.replacen(first, &lines.join("\n\n"), 1);
+    }
+    email
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notice_escapes_every_line() {
+        let email = notice(
+            "a@b.co",
+            "Decision",
+            &["First <b>".to_owned(), "Second & last".to_owned()],
+            "Open",
+            "https://x",
+            "notice",
+        );
+        assert!(email.html.contains("First &lt;b&gt;"));
+        assert!(email.html.contains("<p>Second &amp; last</p>"));
+        assert!(email.text.contains("First <b>\n\nSecond & last"));
+    }
 
     #[test]
     fn escapes_the_link_in_html() {

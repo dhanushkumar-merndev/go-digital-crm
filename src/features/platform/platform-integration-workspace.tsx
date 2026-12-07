@@ -1,7 +1,6 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
-import { PageHeader } from '@/components/shared/page-header';
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Cable, CircleAlert, RadioTower, Search, Workflow } from 'lucide-react';
@@ -27,7 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { Metric, PageSpec } from '@/lib/domain';
+import type { Metric } from '@/lib/domain';
 import {
   fetchPlatformIntegrationWorkspace,
   type PlatformIntegrationStatus,
@@ -45,7 +44,8 @@ function formatDate(value: string | null) {
     : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export function PlatformIntegrationWorkspace({ spec }: { spec: PageSpec }) {
+/** Every dealership's connections, one row each. The Dealership connections tab. */
+export function TenantConnectionsTab() {
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput, 300);
   const [status, setStatus] = useState<PlatformIntegrationStatus>('ALL');
@@ -88,10 +88,6 @@ export function PlatformIntegrationWorkspace({ spec }: { spec: PageSpec }) {
 
   return (
     <div className="mx-auto w-full space-y-5">
-      <PageHeader
-        spec={{ ...spec, primaryAction: undefined }}
-        description="Provider connections across dealerships. Credentials and provider payloads are never shown."
-      />
       {query.isPending ? <PlatformIntegrationSkeleton /> : null}
       {result ? <KpiGrid metrics={metrics} /> : null}
       <Card className="shadow-none">

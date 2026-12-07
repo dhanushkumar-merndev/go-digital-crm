@@ -67,6 +67,26 @@ fn rejected_status(code: &str) -> StatusCode {
 }
 
 /// JavaScript truthiness of an RPC result.
+/// Whether the caller's access context lets them move a file for `organization_id`.
+///
+/// Normal uploads need full CRM access. A Business Owner whose dealership is still being
+/// onboarded is sent to `ONBOARDING` instead, and their only files are the company documents
+/// (`resource_type = organization`) the onboarding form submits. `authorize_object_action`
+/// remains the real gate: it allows exactly the primary owner, with MFA, while the tenant is
+/// ONBOARDING / CHANGES_REQUIRED / UNDER_REVIEW.
+pub(crate) fn upload_access_ready(
+    context: Option<&Map<String, Value>>,
+    organization_id: &str,
+    resource_type: &str,
+) -> bool {
+    context.is_some_and(|context| {
+        let destination = text(context, "destination");
+        let destination_ok = destination == Some("CRM")
+            || (destination == Some("ONBOARDING") && resource_type == "organization");
+        destination_ok && text(context, "organization_id") == Some(organization_id)
+    })
+}
+
 pub(crate) fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -150,6 +170,12 @@ async fn credit_consume(state: FnState, request: FnRequest) -> Response {
     )
     .await;
     match result {
+        Err(error) if error.message.contains("AI_FEATURE_DISABLED") => fail(
+            "AI_FEATURE_DISABLED",
+            "Your dealership has turned this AI feature off.",
+            StatusCode::CONFLICT,
+            &request_id,
+        ),
         Err(error) if error.message.contains("INSUFFICIENT_CREDITS") => fail(
             "INSUFFICIENT_CREDITS",
             "There are not enough credits for this action.",
@@ -212,6 +238,9 @@ async fn support_call(
             &request_id,
         ),
         Ok(data) => {
+            if call.rpc == "request_support_session" {
+                notify_support_approvers(&state, &data).await;
+            }
             let status = if call.created {
                 StatusCode::CREATED
             } else {
@@ -219,6 +248,67 @@ async fn support_call(
             };
             ok(json!({ call.key: data }), status, &request_id)
         }
+    }
+}
+
+/// Where an approver answers a support request: the Business Owner's Support &
+/// Maintenance page; Client Admins land on their dashboard, which lists it.
+fn support_approver_path(role_key: &str) -> &'static str {
+    if role_key == "business_owner" {
+        "/business-owner/support-maintenance"
+    } else {
+        "/"
+    }
+}
+
+/// Email the dealership's support approvers that a request is waiting. Best effort:
+/// the request stands whether or not the mail goes out.
+async fn notify_support_approvers(state: &FnState, request_row: &Value) {
+    let Some(organization_id) = request_row.get("organization_id").and_then(Value::as_str) else {
+        return;
+    };
+    let purpose = request_row
+        .get("purpose")
+        .and_then(Value::as_str)
+        .unwrap_or("Technical support");
+    let Ok(Value::Array(approvers)) = service_rpc(
+        state,
+        "list_support_approver_contacts",
+        json!({ "target_organization_id": organization_id }),
+    )
+    .await
+    else {
+        return;
+    };
+    let lines = vec![
+        "Go Digital Marketing support is asking for temporary access to your CRM.".to_owned(),
+        format!("Purpose: {purpose}"),
+        "Nothing changes until you accept. While a session runs, your staff see a maintenance \
+         screen; it lasts at most one hour and you can end it at any time."
+            .to_owned(),
+    ];
+    for approver in approvers.iter().take(10) {
+        let (Some(email), Some(role_key)) = (
+            approver.get("email").and_then(Value::as_str),
+            approver.get("role_key").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let Some(link) = crate::super_admin::app_link(
+            state.app_base_url.as_deref(),
+            support_approver_path(role_key),
+        ) else {
+            continue;
+        };
+        let notice = auth::mail::notice(
+            email,
+            "Support access requested for your CRM",
+            &lines,
+            "Review the request",
+            &link,
+            "support-request",
+        );
+        let _ = state.auth.send_notice(&notice).await;
     }
 }
 
@@ -858,13 +948,14 @@ async fn signed_download(
         return Err(DownloadRefusal::NotFound);
     };
     let context = access_context(state, request).await;
+    let organization = file.organization_id.to_string();
     let allowed = context.as_ref().is_some_and(|context| {
         let crm = text(context, "destination") == Some("CRM");
         let platform_reviewer = crm
             && text(context, "role_key") == Some("super-admin")
             && context.get("mfa_satisfied") == Some(&Value::Bool(true));
-        crm && (platform_reviewer
-            || text(context, "organization_id") == Some(file.organization_id.to_string().as_str()))
+        // An onboarding owner re-reading the company documents they uploaded.
+        platform_reviewer || upload_access_ready(Some(context), &organization, &file.resource_type)
     });
     if !allowed {
         return Err(DownloadRefusal::NotReady);
@@ -1212,10 +1303,11 @@ async fn presign_upload(state: FnState, request: FnRequest) -> Response {
         }
     };
     let (context, authorization) = tokio::join!(context, authorization);
-    let ready = context.as_ref().is_some_and(|context| {
-        text(context, "destination") == Some("CRM")
-            && text(context, "organization_id") == Some(input.organization_id.as_str())
-    });
+    let ready = upload_access_ready(
+        context.as_ref(),
+        &input.organization_id,
+        &input.resource_type,
+    );
     if !ready {
         return fail(
             "ACCESS_NOT_READY",
@@ -1308,7 +1400,25 @@ struct TenantInput {
     gst_number: Option<String>,
     owner_name: String,
     owner_email: String,
+    plan_id: Option<String>,
+    /// Optional organisation and owner details stored on the tenant (phone, address,
+    /// dealer/OEM, notes). Validated here; `provision_tenant_owner` re-checks lengths.
+    details: Map<String, Value>,
 }
+
+/// Optional free-text details accepted by `tenant-provision`, with their maximum length.
+const TENANT_DETAIL_FIELDS: &[(&str, usize)] = &[
+    ("primary_phone", 20),
+    ("contact_email", 254),
+    ("country", 80),
+    ("state", 80),
+    ("city", 80),
+    ("dealer_oem", 120),
+    ("dealer_code", 60),
+    ("sales_contact", 160),
+    ("notes", 1000),
+    ("owner_phone", 20),
+];
 
 fn tenant_input(body: &Value) -> Checked<TenantInput> {
     use std::sync::LazyLock;
@@ -1338,6 +1448,20 @@ fn tenant_input(body: &Value) -> Checked<TenantInput> {
     if !check::is_email(&owner_email) {
         return Err(Invalid);
     }
+    let plan_id = check::nullish_uuid_field(object, "plan_id")?;
+    let mut details = Map::new();
+    for (key, max) in TENANT_DETAIL_FIELDS {
+        if let Some(value) = check::optional_string(object, key, true, 0, *max)? {
+            if !value.is_empty() {
+                details.insert((*key).to_owned(), Value::String(value));
+            }
+        }
+    }
+    if let Some(Value::String(email)) = details.get("contact_email") {
+        if !check::is_email(email) {
+            return Err(Invalid);
+        }
+    }
     Ok(TenantInput {
         organization_name,
         organization_slug,
@@ -1345,6 +1469,8 @@ fn tenant_input(body: &Value) -> Checked<TenantInput> {
         gst_number,
         owner_name,
         owner_email: owner_email.to_lowercase(),
+        plan_id,
+        details,
     })
 }
 
@@ -1408,9 +1534,10 @@ async fn tenant_provision(state: FnState, request: FnRequest) -> Response {
     let Some(redirect) = invite_redirect(state.app_base_url.as_deref()) else {
         return failed(&request_id);
     };
-    let invitation = state
+    // 1. The owner's auth user and one-time token, not emailed yet.
+    let prepared = state
         .auth
-        .admin_invite(
+        .admin_invite_prepare(
             &input.owner_email,
             &json!({
                 "full_name": input.owner_name,
@@ -1420,24 +1547,25 @@ async fn tenant_provision(state: FnState, request: FnRequest) -> Response {
             Some(&redirect),
         )
         .await;
-    let invited = invitation
-        .ok()
-        .and_then(|user| user.get("id").and_then(Value::as_str).map(str::to_owned))
-        .and_then(|id| Uuid::parse_str(&id).ok());
-    let Some(invited_user_id) = invited else {
-        return fail(
-            "OWNER_INVITE_FAILED",
-            "The Business Owner could not be invited. Check whether the email already exists.",
-            StatusCode::CONFLICT,
-            &request_id,
-        );
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            tracing::warn!(code = error.code, "owner invite could not be prepared");
+            return fail(
+                "OWNER_INVITE_FAILED",
+                "The Business Owner could not be invited. This email already has an active account.",
+                StatusCode::CONFLICT,
+                &request_id,
+            );
+        }
     };
+    // 2. The tenant, in one transaction. Only after it commits does the invite leave.
     let tenant = service_rpc(
         &state,
         "provision_tenant_owner",
         json!({
             "target_actor_id": actor.id,
-            "target_owner_user_id": invited_user_id,
+            "target_owner_user_id": prepared.user_id,
             "target_owner_email": input.owner_email,
             "target_owner_name": input.owner_name,
             "target_organization_name": input.organization_name,
@@ -1445,35 +1573,109 @@ async fn tenant_provision(state: FnState, request: FnRequest) -> Response {
             "target_legal_name": input.legal_name,
             "target_gst_number": input.gst_number,
             "target_request_id": request_id.0,
+            "target_plan_id": input.plan_id,
+            "target_details": Value::Object(input.details),
         }),
     )
     .await;
-    match tenant {
-        Ok(tenant) => ok(
-            json!({
-                "organization_id": tenant.get("organization_id"),
-                "owner_user_id": tenant.get("owner_user_id"),
-                "status": tenant.get("status"),
-                "invite_status": "SENT",
-            }),
-            StatusCode::CREATED,
-            &request_id,
-        ),
+    let tenant = match tenant {
+        Ok(tenant) => tenant,
         Err(error) => {
             tracing::warn!(code = %error.code, "provision_tenant_owner failed");
-            // This user was created in this request only. Removing the orphan makes the
-            // invitation unusable when the atomic tenant transaction could not commit.
-            if let Err(error) = state.auth.admin_delete_user(invited_user_id, false).await {
-                tracing::warn!(code = error.code, "orphan invite could not be removed");
+            // Remove the user only when this request created it. An owner invited by an
+            // earlier attempt keeps their account; the stale token is never emailed.
+            if prepared.created {
+                if let Err(error) = state.auth.admin_delete_user(prepared.user_id, false).await {
+                    tracing::warn!(code = error.code, "orphan invite could not be removed");
+                }
             }
-            failed(&request_id)
+            return match error.message.as_str() {
+                "OWNER_IDENTITY_ALREADY_PROVISIONED" => fail(
+                    "OWNER_ALREADY_PROVISIONED",
+                    "This email already belongs to a provisioned user.",
+                    StatusCode::CONFLICT,
+                    &request_id,
+                ),
+                "ORGANIZATION_SLUG_TAKEN" => fail(
+                    "ORGANIZATION_SLUG_TAKEN",
+                    "Another dealership already uses this slug.",
+                    StatusCode::CONFLICT,
+                    &request_id,
+                ),
+                "PLAN_NOT_FOUND" => fail(
+                    "PLAN_NOT_FOUND",
+                    "The selected plan is not active.",
+                    UNPROCESSABLE,
+                    &request_id,
+                ),
+                _ => failed(&request_id),
+            };
         }
+    };
+    // 3. The email, reported honestly. A failed send keeps the tenant; the Super Admin
+    //    can resend the invite from Business Owners.
+    let invite_status = match state.auth.send_prepared_invite(&prepared).await {
+        Ok(()) => "SENT",
+        Err(_) => "FAILED",
+    };
+    ok(
+        json!({
+            "organization_id": tenant.get("organization_id"),
+            "owner_user_id": tenant.get("owner_user_id"),
+            "status": tenant.get("status"),
+            "invite_status": invite_status,
+        }),
+        StatusCode::CREATED,
+        &request_id,
+    )
+}
+
+#[cfg(test)]
+mod support_notice_tests {
+    use super::support_approver_path;
+
+    #[test]
+    fn owners_go_to_their_support_page() {
+        assert_eq!(
+            support_approver_path("business_owner"),
+            "/business-owner/support-maintenance"
+        );
+        assert_eq!(support_approver_path("client_admin"), "/");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn context(destination: &str, organization: &str) -> Map<String, Value> {
+        let mut context = Map::new();
+        context.insert("destination".into(), json!(destination));
+        context.insert("organization_id".into(), json!(organization));
+        context
+    }
+
+    #[test]
+    fn onboarding_owner_may_move_only_company_documents() {
+        let org = "6f1f6a3e-6b4e-4f2a-9a55-0c3f7e1b2a10";
+        let onboarding = context("ONBOARDING", org);
+        assert!(upload_access_ready(Some(&onboarding), org, "organization"));
+        assert!(!upload_access_ready(Some(&onboarding), org, "lead"));
+        assert!(!upload_access_ready(
+            Some(&onboarding),
+            "00000000-0000-0000-0000-000000000000",
+            "organization"
+        ));
+        let crm = context("CRM", org);
+        assert!(upload_access_ready(Some(&crm), org, "lead"));
+        let maintenance = context("MAINTENANCE", org);
+        assert!(!upload_access_ready(
+            Some(&maintenance),
+            org,
+            "organization"
+        ));
+        assert!(!upload_access_ready(None, org, "organization"));
+    }
 
     #[test]
     fn file_names_match_tigris_ts() {

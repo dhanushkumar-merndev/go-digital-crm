@@ -1,22 +1,46 @@
 export const onboardingReviewPageSizes = [25, 50, 100] as const;
 export type OnboardingReviewPageSize = (typeof onboardingReviewPageSizes)[number];
 
+/** The status tabs, in display order. `submitted` (waiting for review) is the default. */
 export const onboardingReviewStatuses = [
-  'all',
   'submitted',
   'changes-required',
   'approved',
   'rejected',
+  'all',
 ] as const;
 export type OnboardingReviewStatus = (typeof onboardingReviewStatuses)[number];
 
-export const onboardingReviewSortOptions = {
-  'submitted:desc': { column: 'submitted_at', ascending: false },
-  'submitted:asc': { column: 'submitted_at', ascending: true },
-  'dealership:asc': { column: 'organization_name', ascending: true },
-  'dealership:desc': { column: 'organization_name', ascending: false },
+export const onboardingReviewStatusLabels: Record<OnboardingReviewStatus, string> = {
+  submitted: 'Pending review',
+  'changes-required': 'Changes requested',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  all: 'All',
+};
+
+export const onboardingReviewStatusValues = {
+  submitted: 'SUBMITTED',
+  'changes-required': 'CHANGES_REQUIRED',
+  approved: 'APPROVED',
+  rejected: 'REJECTED',
 } as const;
-export type OnboardingReviewSort = keyof typeof onboardingReviewSortOptions;
+
+/** URL sort key → the RPC's sort value. */
+export const onboardingReviewSortValues = {
+  'submitted:desc': 'submitted_desc',
+  'submitted:asc': 'submitted_asc',
+  'dealership:asc': 'dealership_asc',
+  'dealership:desc': 'dealership_desc',
+} as const;
+export type OnboardingReviewSort = keyof typeof onboardingReviewSortValues;
+
+export const onboardingReviewSortLabels: Record<OnboardingReviewSort, string> = {
+  'submitted:desc': 'Newest first',
+  'submitted:asc': 'Oldest first',
+  'dealership:asc': 'Dealership A–Z',
+  'dealership:desc': 'Dealership Z–A',
+};
 
 export type OnboardingReviewQuery = {
   page: number;
@@ -31,15 +55,9 @@ export const defaultOnboardingReviewQuery: OnboardingReviewQuery = {
   pageSize: 25,
   search: '',
   status: 'submitted',
-  sort: 'submitted:desc',
+  // Pending reviews are worked oldest first; the other tabs default to newest.
+  sort: 'submitted:asc',
 };
-
-export const onboardingReviewStatusValues = {
-  submitted: 'SUBMITTED',
-  'changes-required': 'CHANGES_REQUIRED',
-  approved: 'APPROVED',
-  rejected: 'REJECTED',
-} as const;
 
 export function parseOnboardingReviewQuery(params: URLSearchParams): OnboardingReviewQuery {
   const page = Number.parseInt(params.get('page') ?? '', 10);
@@ -55,9 +73,9 @@ export function parseOnboardingReviewQuery(params: URLSearchParams): OnboardingR
     status: onboardingReviewStatuses.includes(status as OnboardingReviewStatus)
       ? (status as OnboardingReviewStatus)
       : 'submitted',
-    sort: Object.hasOwn(onboardingReviewSortOptions, sort ?? '')
+    sort: Object.hasOwn(onboardingReviewSortValues, sort ?? '')
       ? (sort as OnboardingReviewSort)
-      : 'submitted:desc',
+      : 'submitted:asc',
   };
 }
 
@@ -67,13 +85,6 @@ export function toOnboardingReviewQueryString(query: OnboardingReviewQuery) {
   if (query.pageSize !== 25) params.set('pageSize', String(query.pageSize));
   if (query.search) params.set('q', query.search);
   if (query.status !== 'submitted') params.set('status', query.status);
-  if (query.sort !== 'submitted:desc') params.set('sort', query.sort);
+  if (query.sort !== 'submitted:asc') params.set('sort', query.sort);
   return params.toString();
-}
-
-export function toOnboardingSearchTerm(value: string) {
-  return value
-    .normalize('NFKC')
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
-    .trim();
 }

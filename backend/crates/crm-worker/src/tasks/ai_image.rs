@@ -264,6 +264,9 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
         Err(error) if error.to_string().contains("INSUFFICIENT_CREDITS") => {
             return Err("INSUFFICIENT_CREDITS".into());
         }
+        Err(error) if error.to_string().contains("AI_FEATURE_DISABLED") => {
+            return Err("AI_FEATURE_DISABLED".into());
+        }
         Err(_) => return Err("AI_IMAGE_CREDIT_RESERVATION_FAILED".into()),
     };
 

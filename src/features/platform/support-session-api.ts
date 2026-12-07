@@ -136,3 +136,110 @@ export function terminateSupportSession(input: { sessionId: string; reason: stri
     reason: input.reason.trim(),
   });
 }
+
+const personSchema = z.object({ id: z.uuid(), name: z.string(), email: z.string().nullable() });
+
+const supportDetailSchema = z.object({
+  viewer: z.enum(['PLATFORM', 'TENANT']),
+  request: z.object({
+    id: z.uuid(),
+    organization_id: z.uuid(),
+    organization_name: z.string(),
+    purpose: z.string(),
+    permissions: z.array(z.string()),
+    duration_minutes: z.coerce.number().nullable(),
+    status: z.string(),
+    created_at: z.string(),
+    decided_at: z.string().nullable(),
+    requested_by: personSchema.nullable(),
+    approved_by: personSchema.nullable(),
+  }),
+  session: z
+    .object({
+      id: z.uuid(),
+      starts_at: z.string(),
+      expires_at: z.string(),
+      ended_at: z.string().nullable(),
+      termination_reason: z.string().nullable(),
+      live: z.boolean(),
+    })
+    .nullable(),
+  events: z.array(
+    z.object({
+      id: z.coerce.number(),
+      created_at: z.string(),
+      action: z.string(),
+      resource_type: z.string(),
+      resource_id: z.string().nullable(),
+      actor_name: z.string(),
+      metadata: z.record(z.string(), z.unknown()),
+      support_action: z.boolean(),
+      ip_hash: z.string().nullable(),
+    }),
+  ),
+});
+export type SupportSessionDetail = z.infer<typeof supportDetailSchema>;
+
+/** One support request: the window, who asked and approved, and every action taken in it. */
+export async function fetchSupportSessionDetail(requestId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_support_session_detail', {
+    target_request_id: requestId,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return supportDetailSchema.parse(data);
+}
+
+const supportControlSchema = z.object({
+  session: z
+    .object({
+      id: z.uuid(),
+      request_id: z.uuid(),
+      organization_name: z.string(),
+      purpose: z.string(),
+      permissions: z.array(z.string()),
+      starts_at: z.string(),
+      expires_at: z.string(),
+      requested_by: z.string().nullable(),
+      approved_by: z.string().nullable(),
+    })
+    .nullable(),
+  recent_actions: z
+    .array(
+      z.object({
+        id: z.coerce.number(),
+        created_at: z.string(),
+        action: z.string(),
+        resource_type: z.string(),
+      }),
+    )
+    .optional(),
+});
+export type SupportControl = z.infer<typeof supportControlSchema>;
+
+/** The owner/admin view while their dealership is in a support window. */
+export async function fetchSupportControl(signal?: AbortSignal) {
+  const request = createClient().rpc('get_support_control');
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return supportControlSchema.parse(data);
+}
+
+const activeSupportSchema = z.array(
+  z.object({
+    session_id: z.uuid(),
+    request_id: z.uuid(),
+    organization_id: z.uuid(),
+    organization_name: z.string(),
+    expires_at: z.string(),
+  }),
+);
+export type ActiveSupportSession = z.infer<typeof activeSupportSchema>[number];
+
+/** The Super Admin's own open support windows, for the banner. */
+export async function fetchMyActiveSupportSessions(signal?: AbortSignal) {
+  const request = createClient().rpc('get_my_active_support_sessions');
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return activeSupportSchema.parse(data ?? []);
+}

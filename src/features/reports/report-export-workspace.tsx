@@ -6,7 +6,31 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { ChevronLeft, ChevronRight, Download, FileDown, Search } from 'lucide-react';
+import {
+  Activity,
+  Bot,
+  Building2,
+  Cable,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileDown,
+  History,
+  Inbox,
+  Layers,
+  Loader2,
+  Megaphone,
+  Network,
+  PhoneCall,
+  PlugZap,
+  Search,
+  ShieldAlert,
+  ShoppingCart,
+  UsersRound,
+  Warehouse,
+  type LucideIcon,
+} from 'lucide-react';
 import { EChart } from '@/components/charts/e-chart';
 import {
   hasWorkspacePermission,
@@ -49,6 +73,7 @@ import {
 import {
   parseReportExportQuery,
   reportKinds,
+  reportDescriptions,
   reportLabel,
   reportPageSizes,
   toReportExportQueryString,
@@ -86,12 +111,34 @@ function metrics(page: Awaited<ReturnType<typeof fetchReportExports>>): Metric[]
  */
 export type ReportExportPreset = 'FULL' | 'REQUEST' | 'QUEUE';
 
+const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
+  LEADS: [Inbox, 'bg-blue-50 text-blue-600'],
+  CALLS: [PhoneCall, 'bg-teal-50 text-teal-600'],
+  APPOINTMENTS: [CalendarDays, 'bg-violet-50 text-violet-600'],
+  SALES: [ShoppingCart, 'bg-emerald-50 text-emerald-600'],
+  INVENTORY: [Warehouse, 'bg-amber-50 text-amber-600'],
+  MARKETING: [Megaphone, 'bg-pink-50 text-pink-600'],
+  USER_ACTIVITY: [Activity, 'bg-blue-50 text-blue-600'],
+  USER_DISTRIBUTION: [UsersRound, 'bg-violet-50 text-violet-600'],
+  LOGIN_SECURITY: [ShieldAlert, 'bg-rose-50 text-rose-600'],
+  BRANCH_USAGE: [Building2, 'bg-teal-50 text-teal-600'],
+  ASSIGNMENT_HEALTH: [Network, 'bg-amber-50 text-amber-600'],
+  MODULE_USAGE: [Layers, 'bg-indigo-50 text-indigo-600'],
+  INTEGRATION_HEALTH: [Cable, 'bg-emerald-50 text-emerald-600'],
+  INTEGRATION_ERRORS: [PlugZap, 'bg-rose-50 text-rose-600'],
+  AI_USAGE: [Bot, 'bg-violet-50 text-violet-600'],
+  AUDIT_EXPORT: [History, 'bg-slate-100 text-slate-600'],
+};
+
 export function ReportExportWorkspace({
   spec,
   preset = 'FULL',
+  kinds = reportKinds,
 }: {
   spec: PageSpec;
   preset?: ReportExportPreset;
+  /** The reports this role can ask for; administrators get the administration set. */
+  kinds?: readonly ReportKind[];
 }) {
   const session = useWorkspaceSession();
   const useWorkspaceBootstrap = Boolean(session?.organizationId);
@@ -235,6 +282,11 @@ export function ReportExportWorkspace({
       </PageShell>
     );
   const pages = Math.max(1, Math.ceil(page.data.total / query.pageSize));
+  // A ring with one slice says nothing the KPI tiles do not; show it only to compare statuses.
+  const showChart =
+    preset === 'QUEUE' ||
+    (preset === 'FULL' && page.data.status_chart.filter((slice) => slice.value > 0).length > 1);
+  const wideCatalog = !showChart;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -244,10 +296,12 @@ export function ReportExportWorkspace({
       {preset !== 'REQUEST' ? <KpiGrid metrics={metrics(page.data)} /> : null}
       <div
         className={
-          preset === 'FULL' ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]' : 'grid gap-4'
+          showChart && preset === 'FULL'
+            ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]'
+            : 'grid gap-4'
         }
       >
-        <Card className={preset === 'REQUEST' ? 'hidden' : 'shadow-none'}>
+        <Card className={showChart ? 'shadow-none' : 'hidden'}>
           <CardHeader>
             <CardTitle>Export activity</CardTitle>
             <CardDescription>
@@ -278,9 +332,7 @@ export function ReportExportWorkspace({
           </CardHeader>
           <CardContent
             className={
-              preset === 'REQUEST'
-                ? 'grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4'
-                : 'grid grid-cols-2 gap-2'
+              wideCatalog ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid gap-2'
             }
           >
             <div className="col-span-full flex items-center gap-2 text-sm">
@@ -298,20 +350,39 @@ export function ReportExportWorkspace({
                 </Button>
               ))}
             </div>
-            {reportKinds.map((kind) => (
-              <Button
-                key={kind}
-                variant="outline"
-                className="justify-start"
-                disabled={!permissions.canExport || requestExport.isPending}
-                onClick={() => requestExport.mutate(kind)}
-              >
-                <FileDown className="size-4" />
-                {reportLabel(kind)}
-              </Button>
-            ))}
+            {kinds.map((kind) => {
+              const [Icon, tone] = reportIcons[kind] ?? [
+                FileDown,
+                'bg-muted text-muted-foreground',
+              ];
+              const pending = requestExport.isPending && requestExport.variables === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="group flex items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={!permissions.canExport || requestExport.isPending}
+                  onClick={() => requestExport.mutate(kind)}
+                >
+                  <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
+                    {pending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Icon className="size-4" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{reportLabel(kind)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {reportDescriptions[kind] ?? 'Export as a file'}
+                    </span>
+                  </span>
+                  <FileDown className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </button>
+              );
+            })}
             {!permissions.canExport && (
-              <p className="col-span-2 text-xs text-muted-foreground">
+              <p className="col-span-full text-xs text-muted-foreground">
                 Your role can view report history but cannot request an export.
               </p>
             )}

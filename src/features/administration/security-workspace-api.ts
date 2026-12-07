@@ -8,7 +8,7 @@ const contextSchema = z.object({
   data_scope: z.string().nullable().optional(),
   mfa_required: z.boolean().optional(),
   mfa_satisfied: z.boolean().optional(),
-  support_controller: z.boolean().optional(),
+  support_controller: z.boolean().nullable().optional(),
 });
 const auditLogIdSchema = z.union([
   z.string().regex(/^[1-9]\d*$/),

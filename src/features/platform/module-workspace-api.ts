@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
+import { PlatformActionError } from './platform-function';
 
 const pageSize = 25;
 
@@ -59,3 +60,85 @@ export async function setPlatformModuleActive(input: {
   if (error) throw error;
   return z.object({ id: z.uuid(), active: z.boolean(), idempotent: z.boolean() }).parse(data);
 }
+
+const entitlementRowSchema = z.object({
+  organization_id: z.uuid(),
+  organization_name: z.string(),
+  status: z.string(),
+  plan_id: z.uuid().nullable(),
+  plan_name: z.string().nullable(),
+  module_id: z.uuid(),
+  module_key: z.string(),
+  module_name: z.string(),
+  catalog_active: z.boolean(),
+  enabled: z.boolean(),
+  in_plan: z.boolean(),
+  overridden: z.boolean(),
+  valid_until: z.string().nullable(),
+  usage_30_days: z.coerce.number().int().nonnegative(),
+  updated_at: z.string().nullable(),
+  updated_by: z.string().nullable(),
+  override_reason: z.string().nullable(),
+});
+export type EntitlementRow = z.infer<typeof entitlementRowSchema>;
+
+const entitlementPageSchema = z.object({
+  total: z.coerce.number().int().nonnegative(),
+  kpis: z.object({
+    enabled: z.coerce.number().int().nonnegative(),
+    overrides: z.coerce.number().int().nonnegative(),
+    expiring_30_days: z.coerce.number().int().nonnegative(),
+    without_plan: z.coerce.number().int().nonnegative(),
+  }),
+  rows: z.array(entitlementRowSchema),
+});
+export type EntitlementPage = z.infer<typeof entitlementPageSchema>;
+
+export type EntitlementQuery = {
+  search: string;
+  moduleId: string | null;
+  overridesOnly: boolean;
+  page: number;
+  pageSize: 25 | 50 | 100;
+};
+
+export async function fetchEntitlementPage(query: EntitlementQuery, signal?: AbortSignal) {
+  const request = createClient().rpc('get_platform_entitlement_page', {
+    target_search: query.search.trim().slice(0, 120) || null,
+    target_module_id: query.moduleId,
+    target_plan_id: null,
+    target_overrides_only: query.overridesOnly,
+    target_page: query.page,
+    target_page_size: query.pageSize,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return entitlementPageSchema.parse(data);
+}
+
+/** One module on or off for one dealership. Audited with the reason. */
+export async function setTenantModuleEntitlement(input: {
+  organizationId: string;
+  moduleId: string;
+  enabled: boolean;
+  validUntil: string | null;
+  reason: string;
+}) {
+  const { data, error } = await createClient().rpc('set_tenant_module_entitlement', {
+    target_organization_id: input.organizationId,
+    target_module_id: input.moduleId,
+    target_enabled: input.enabled,
+    target_valid_until: input.validUntil,
+    target_reason: input.reason,
+    target_request_id: crypto.randomUUID(),
+  });
+  if (error) throw new PlatformActionError(error.message || 'ENTITLEMENT_UPDATE_FAILED');
+  return z.object({ module_key: z.string(), enabled: z.boolean() }).parse(data);
+}
+
+export const entitlementErrorMessages: Record<string, string> = {
+  INVALID_ENTITLEMENT: 'Enter a reason of at least 5 characters, and an end date in the future.',
+  ORGANIZATION_NOT_FOUND: 'The dealership no longer exists.',
+  MODULE_NOT_FOUND: 'The module no longer exists.',
+  PLATFORM_MFA_REQUIRED: 'Verify your authenticator code again, then retry.',
+};

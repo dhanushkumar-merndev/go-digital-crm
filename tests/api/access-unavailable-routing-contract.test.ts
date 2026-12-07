@@ -35,6 +35,8 @@ describe('workspace access failure routing', () => {
     expect(accessPage).toContain('Your account has not been marked inactive.');
     expect(accessPage).toContain('states[state as keyof typeof states] ?? states.unavailable');
     expect(accessPage).toContain("router.replace('/')");
-    expect(accessPage).toContain("state === 'locked' || state === 'unavailable'");
+    // Sign out on every access screen (no-role, maintenance, locked, unavailable...), except
+    // the deployment-misconfigured one, where there is no auth client to sign out of.
+    expect(accessPage).toContain("state !== 'configuration'");
   });
 });

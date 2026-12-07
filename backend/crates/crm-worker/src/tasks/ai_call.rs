@@ -31,8 +31,9 @@ const PROVIDER_TIMEOUT_MS: i64 = 3 * 60 * 60 * 1000;
 const CONSERVATIVE_BITS_PER_SECOND: f64 = 32_000.0;
 
 /// Failures another attempt cannot fix end the job at once.
-const TERMINAL_CODES: [&str; 5] = [
+const TERMINAL_CODES: [&str; 6] = [
     "INSUFFICIENT_CREDITS",
+    "AI_FEATURE_DISABLED",
     "SARVAM_JOB_FAILED",
     "SARVAM_TIMEOUT",
     "SARVAM_AUDIO_TOO_LONG",
@@ -152,6 +153,8 @@ async fn reserve_credits(
             let text = error.to_string();
             Err(if text.contains("INSUFFICIENT_CREDITS") {
                 "INSUFFICIENT_CREDITS"
+            } else if text.contains("AI_FEATURE_DISABLED") {
+                "AI_FEATURE_DISABLED"
             } else if text.contains("AI_CREDIT_REFERENCE_REVERSED") {
                 "AI_CREDIT_REFERENCE_REVERSED"
             } else {

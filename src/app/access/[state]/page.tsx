@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { MfaGate } from '@/features/auth/mfa-gate';
 import { BusinessOwnerOnboarding } from '@/features/auth/business-owner-onboarding';
+import { SupportControlScreen } from '@/features/platform/support/support-control-screen';
 import { createClient } from '@/lib/supabase/client';
 
 const states = {
@@ -57,6 +58,7 @@ export default function AccessStatePage() {
   const [checking, setChecking] = useState(false);
   if (state === 'mfa') return <MfaGate />;
   if (state === 'onboarding') return <BusinessOwnerOnboarding />;
+  if (state === 'support-control') return <SupportControlScreen />;
   const content = states[state as keyof typeof states] ?? states.unavailable;
   const Icon = content.icon;
 
@@ -89,7 +91,7 @@ export default function AccessStatePage() {
             <Button type="button" variant="outline" disabled={checking} onClick={checkAgain}>
               {checking ? 'Checking…' : 'Check again'}
             </Button>
-            {state === 'locked' || state === 'unavailable' ? (
+            {state !== 'configuration' ? (
               <Button
                 type="button"
                 variant="ghost"

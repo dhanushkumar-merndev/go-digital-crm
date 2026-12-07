@@ -534,7 +534,8 @@ function CustomerEditFormDialog({
                       field.field_type === 'BOOLEAN' ? (
                         <Select
                           value={customValues[field.definition_id] || '__empty'}
-                          required={field.required}
+                          required={field.required && field.editable}
+                          disabled={!field.editable}
                           onValueChange={(value) =>
                             setCustomValues((current) => ({
                               ...current,
@@ -549,7 +550,7 @@ function CustomerEditFormDialog({
                             <SelectValue placeholder="Select value" />
                           </SelectTrigger>
                           <SelectContent>
-                            {!field.required && (
+                            {!(field.required && field.editable) && (
                               <SelectItem value="__empty">Not specified</SelectItem>
                             )}
                             {(field.field_type === 'BOOLEAN' ? ['true', 'false'] : field.options)
@@ -577,7 +578,8 @@ function CustomerEditFormDialog({
                                 : 'text'
                           }
                           step={field.field_type === 'NUMBER' ? 'any' : undefined}
-                          required={field.required}
+                          required={field.required && field.editable}
+                          disabled={!field.editable}
                           value={customValues[field.definition_id] ?? ''}
                           onChange={(event) =>
                             setCustomValues((current) => ({
@@ -592,6 +594,13 @@ function CustomerEditFormDialog({
                           }
                         />
                       )}
+                      {field.help_text || !field.editable ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {[field.help_text, field.editable ? null : 'Read only for your role']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      ) : null}
                     </div>
                   ))}
                 </div>

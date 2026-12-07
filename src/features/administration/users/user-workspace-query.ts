@@ -1,7 +1,16 @@
 export const userPageSizes = [25, 50, 100] as const;
 export type UserPageSize = (typeof userPageSizes)[number];
 
-export const userStatuses = ['all', 'active', 'inactive', 'mfa-required'] as const;
+export const userStatuses = [
+  'all',
+  'active',
+  'inactive',
+  'locked',
+  'invited',
+  'mfa-required',
+  'mfa-enrolled',
+  'mfa-not-enrolled',
+] as const;
 export type UserStatusFilter = (typeof userStatuses)[number];
 
 export const userSorts = ['created-desc', 'updated-desc', 'name-asc', 'role-asc'] as const;
@@ -14,14 +23,31 @@ export type UserWorkspaceQuery = {
   status: UserStatusFilter;
   roleId: string;
   branchId: string;
+  teamId: string;
+  scope: UserScopeFilter;
   sort: UserSort;
 };
+
+export const userScopes = [
+  'all',
+  'OWN_RECORDS',
+  'OWN_TEAM',
+  'ONE_BRANCH',
+  'SELECTED_BRANCHES',
+  'ALL_BRANCHES',
+  'ORGANIZATION',
+] as const;
+export type UserScopeFilter = (typeof userScopes)[number];
 
 export const userStatusValues: Record<UserStatusFilter, string> = {
   all: 'ALL',
   active: 'ACTIVE',
   inactive: 'INACTIVE',
+  locked: 'LOCKED',
+  invited: 'INVITED',
   'mfa-required': 'MFA_REQUIRED',
+  'mfa-enrolled': 'MFA_ENROLLED',
+  'mfa-not-enrolled': 'MFA_NOT_ENROLLED',
 };
 
 export const userSortValues: Record<UserSort, string> = {
@@ -48,6 +74,8 @@ export function parseUserWorkspaceQuery(parameters: URLSearchParams): UserWorksp
   const rawSort = parameters.get('sort');
   const rawRoleId = parameters.get('role') ?? '';
   const rawBranchId = parameters.get('branch') ?? '';
+  const rawTeamId = parameters.get('team') ?? '';
+  const rawScope = parameters.get('scope');
   return {
     page: Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1,
     pageSize: userPageSizes.includes(rawPageSize as UserPageSize)
@@ -59,6 +87,8 @@ export function parseUserWorkspaceQuery(parameters: URLSearchParams): UserWorksp
       : 'all',
     roleId: uuidPattern.test(rawRoleId) ? rawRoleId : '',
     branchId: uuidPattern.test(rawBranchId) ? rawBranchId : '',
+    teamId: uuidPattern.test(rawTeamId) ? rawTeamId : '',
+    scope: userScopes.includes(rawScope as UserScopeFilter) ? (rawScope as UserScopeFilter) : 'all',
     sort: userSorts.includes(rawSort as UserSort) ? (rawSort as UserSort) : 'created-desc',
   };
 }
@@ -71,6 +101,8 @@ export function toUserWorkspaceQueryString(query: UserWorkspaceQuery) {
   if (query.status !== 'all') parameters.set('status', query.status);
   if (query.roleId) parameters.set('role', query.roleId);
   if (query.branchId) parameters.set('branch', query.branchId);
+  if (query.teamId) parameters.set('team', query.teamId);
+  if (query.scope !== 'all') parameters.set('scope', query.scope);
   if (query.sort !== 'created-desc') parameters.set('sort', query.sort);
   return parameters.toString();
 }

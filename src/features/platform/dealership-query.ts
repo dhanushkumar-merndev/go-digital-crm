@@ -25,11 +25,13 @@ export const dealershipStatusValues = {
   'soft-deleted': 'SOFT_DELETED',
 } as const;
 
+/** URL sort key → the `target_sort` value `get_platform_dealership_page` accepts. */
 export const dealershipSortOptions = {
-  'created:desc': { column: 'created_at', ascending: false },
-  'created:asc': { column: 'created_at', ascending: true },
-  'name:asc': { column: 'name', ascending: true },
-  'name:desc': { column: 'name', ascending: false },
+  'created:desc': 'created_desc',
+  'created:asc': 'created_asc',
+  'name:asc': 'name_asc',
+  'name:desc': 'name_desc',
+  'activity:desc': 'activity_desc',
 } as const;
 export type DealershipSort = keyof typeof dealershipSortOptions;
 
@@ -39,7 +41,13 @@ export type DealershipQuery = {
   search: string;
   status: DealershipStatus;
   sort: DealershipSort;
+  /** Subscription plan id, or empty for every plan. */
+  plan: string;
+  /** State / region, matched case-insensitively. */
+  state: string;
 };
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseDealershipQuery(params: URLSearchParams): DealershipQuery {
   const page = Number.parseInt(params.get('page') ?? '', 10);
@@ -58,6 +66,8 @@ export function parseDealershipQuery(params: URLSearchParams): DealershipQuery {
     sort: Object.hasOwn(dealershipSortOptions, sort ?? '')
       ? (sort as DealershipSort)
       : 'created:desc',
+    plan: uuidPattern.test(params.get('plan') ?? '') ? (params.get('plan') as string) : '',
+    state: (params.get('state') ?? '').trim().slice(0, 80),
   };
 }
 
@@ -68,6 +78,8 @@ export function toDealershipQueryString(query: DealershipQuery) {
   if (query.search) params.set('q', query.search);
   if (query.status !== 'all') params.set('status', query.status);
   if (query.sort !== 'created:desc') params.set('sort', query.sort);
+  if (query.plan) params.set('plan', query.plan);
+  if (query.state) params.set('state', query.state);
   return params.toString();
 }
 

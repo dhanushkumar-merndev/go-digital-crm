@@ -17,7 +17,8 @@ const schema = z
   .object({
     password: z
       .string()
-      .min(8, 'Password must contain at least 8 characters')
+      .min(10, 'Password must contain at least 10 characters')
+      .max(72, 'Password must be at most 72 characters')
       .regex(/[A-Za-z]/, 'Password must contain at least one letter')
       .regex(/\d/, 'Password must contain at least one number'),
     confirmation: z.string(),
@@ -28,6 +29,18 @@ const schema = z
   });
 
 type FormValues = z.infer<typeof schema>;
+
+/**
+ * The server's password rule is the authority (10+ characters, not a common password, not
+ * containing the email). Its `weak_password` messages say exactly what to change and carry
+ * nothing sensitive, so they are shown as-is; anything else stays generic.
+ */
+function passwordPolicyMessage(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (code !== 'weak_password' || typeof message !== 'string') return null;
+  return message.length <= 200 ? message : null;
+}
 
 export function PasswordUpdateForm({ continueHref = '/' }: { continueHref?: string }) {
   const [complete, setComplete] = useState(false);
@@ -47,12 +60,12 @@ export function PasswordUpdateForm({ continueHref = '/' }: { continueHref?: stri
         title: 'Password updated',
         description: 'Your new password is active for future sign-ins.',
       });
-    } catch {
+    } catch (error) {
       toast.add({
         type: 'error',
         priority: 'high',
         title: 'Password update failed',
-        description: getSafeAuthErrorMessage('PASSWORD_UPDATE'),
+        description: passwordPolicyMessage(error) ?? getSafeAuthErrorMessage('PASSWORD_UPDATE'),
       });
     }
   });

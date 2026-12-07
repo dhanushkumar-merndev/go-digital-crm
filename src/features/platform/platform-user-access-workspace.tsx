@@ -6,7 +6,6 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { KeyRound, Search, ShieldCheck, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { PlatformUserAccessSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -27,10 +26,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { PageSpec } from '@/lib/domain';
 import { fetchPlatformUserAccess } from './platform-user-access-api';
 
-export function PlatformUserAccessWorkspace({ spec }: { spec: PageSpec }) {
+/** Every dealership's users, read-only: who exists where. Managed by each Client Admin. */
+export function DealershipUserDirectory() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [page, setPage] = useState(1);
@@ -46,19 +45,15 @@ export function PlatformUserAccessWorkspace({ spec }: { spec: PageSpec }) {
   if (query.isPending) return <PlatformUserAccessSkeleton />;
   if (query.isError || !query.data)
     return (
-      <PageShell>
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <ErrorState
-          title="Platform user access is unavailable"
-          description="This view requires an MFA-assured Super Admin session."
-          onRetry={() => void query.refetch()}
-        />
-      </PageShell>
+      <ErrorState
+        title="Dealership users are unavailable"
+        description="This view requires an MFA-assured Super Admin session."
+        onRetry={() => void query.refetch()}
+      />
     );
   const data = query.data;
   return (
-    <div className="mx-auto w-full space-y-5">
-      <PageHeader spec={{ ...spec, primaryAction: undefined, readOnly: true }} />
+    <div className="space-y-5">
       <KpiGrid
         className="xl:grid-cols-4"
         metrics={[

@@ -1774,6 +1774,10 @@ GM Sales Leads is read-only by default and focuses on qualified sales opportunit
 13. Audit Logs
 14. Reports
 
+Support & Maintenance is also on the Client Admin sidebar: an organization-wide Client Admin can
+accept or decline a Super Admin support request (§31). What each page does and the backend
+behind it: `docs/client-admin/README.md`.
+
 ### 24.7 System Administrator — Web only
 
 1. Dashboard
@@ -1834,6 +1838,8 @@ target attainment, and `/business-owner/targets-performance` redirects to it.
 16. Reports
 
 Super Admin is platform-level and does not normally work dealership leads.
+What each page does, the backend behind it and the full tenant lifecycle:
+`docs/super-admin/README.md`.
 
 ---
 

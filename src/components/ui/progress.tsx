@@ -3,7 +3,11 @@
 import { Progress as ProgressPrimitive } from '@base-ui/react/progress';
 import { cn } from '@/lib/utils';
 
-function Progress({ className, ...props }: ProgressPrimitive.Root.Props) {
+function Progress({
+  className,
+  indicatorClassName,
+  ...props
+}: ProgressPrimitive.Root.Props & { indicatorClassName?: string }) {
   return (
     <ProgressPrimitive.Root data-slot="progress" {...props}>
       <ProgressPrimitive.Track
@@ -12,7 +16,7 @@ function Progress({ className, ...props }: ProgressPrimitive.Root.Props) {
       >
         <ProgressPrimitive.Indicator
           data-slot="progress-indicator"
-          className="h-full bg-primary transition-all"
+          className={cn('h-full bg-primary transition-all', indicatorClassName)}
         />
       </ProgressPrimitive.Track>
     </ProgressPrimitive.Root>

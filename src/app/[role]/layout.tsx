@@ -57,6 +57,8 @@ export default async function RoleLayout({
     if (context.destination === 'NO_ROLE') redirect('/access/no-role');
     if (context.destination === 'ACCOUNT_LOCKED') redirect('/access/locked');
     if (context.destination !== 'CRM') redirect('/access/unavailable');
+    if (context.support_controller && context.tenant_status === 'SUPPORT_MAINTENANCE')
+      redirect('/access/support-control');
     workspaceSession = toWorkspaceSession(context);
     if (!workspaceSession) redirect('/access/unavailable');
   }

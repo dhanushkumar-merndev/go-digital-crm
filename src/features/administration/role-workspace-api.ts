@@ -13,6 +13,7 @@ const roleRecordSchema = z.object({
   permissions: z.array(z.string()),
   assigned_users: z.coerce.number().int().nonnegative(),
   can_edit: z.boolean(),
+  archived: z.boolean().optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -87,4 +88,24 @@ export function isRoleVersionConflict(error: unknown) {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as { code?: unknown; message?: unknown };
   return isVersionConflictCode(candidate.code) || candidate.message === 'ROLE_VERSION_CONFLICT';
+}
+
+const archiveErrors: Record<string, string> = {
+  ROLE_STILL_ASSIGNED: 'Move every user off this role before archiving it.',
+  SYSTEM_ROLE_IMMUTABLE: 'System role presets cannot be archived.',
+  REASON_REQUIRED: 'Give a reason of at least 5 characters.',
+};
+
+/** Archives a custom role (it can no longer be given to anyone) or restores it. */
+export async function setCustomRoleArchived(input: {
+  roleId: string;
+  archived: boolean;
+  reason: string;
+}) {
+  const { error } = await createClient().rpc('set_custom_role_archived', {
+    target_role_id: input.roleId,
+    target_archived: input.archived,
+    target_reason: input.reason.trim(),
+  });
+  if (error) throw new Error(archiveErrors[error.message] ?? 'The role could not be changed.');
 }

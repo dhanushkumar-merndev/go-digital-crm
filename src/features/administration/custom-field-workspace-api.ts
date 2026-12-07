@@ -16,6 +16,10 @@ const recordSchema = z.object({
   active: z.boolean(),
   version: z.coerce.number().int().positive(),
   annual_reminder: z.boolean().default(false),
+  help_text: z.string().nullable().default(null),
+  sort_order: z.coerce.number().int().default(0),
+  visible_role_keys: z.array(z.string()).default([]),
+  editable_role_keys: z.array(z.string()).default([]),
 });
 const pageSchema = z.object({
   records: z.array(recordSchema),
@@ -153,4 +157,51 @@ export async function applyCustomerFieldTemplate(input: {
   });
   if (error) throw error;
   return templateResultSchema.parse(data);
+}
+
+const fieldErrors: Record<string, string> = {
+  STALE_CUSTOM_FIELD_VERSION: 'Someone changed this field meanwhile. Refresh and try again.',
+  INVALID_CUSTOM_FIELD_INPUT:
+    'Check the label (2-120 characters), help text (up to 300), options, and that every role that can edit the field can also see it.',
+  CUSTOM_FIELD_MANAGE_PERMISSION_REQUIRED:
+    'Only an organization-wide administrator can change fields.',
+  CUSTOM_FIELD_NOT_FOUND: 'This field no longer exists.',
+};
+
+export function customFieldErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+  return fieldErrors[message] ?? 'The field could not be saved. Try again.';
+}
+
+/** Label, help text, options, required, and which roles see and edit the field (§54.6 §34). */
+export async function updateCustomField(input: {
+  id: string;
+  version: number;
+  label: string;
+  helpText: string;
+  options: string[];
+  required: boolean;
+  visibleRoleKeys: string[];
+  editableRoleKeys: string[];
+}) {
+  const { error } = await createClient().rpc('update_custom_field_definition', {
+    target_definition_id: input.id,
+    expected_version: input.version,
+    target_label: input.label.trim(),
+    target_help_text: input.helpText.trim(),
+    target_options: input.options,
+    target_required: input.required,
+    target_visible_role_keys: input.visibleRoleKeys,
+    target_editable_role_keys: input.editableRoleKeys,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Moves a field one place up or down among its module's fields. */
+export async function moveCustomField(input: { id: string; direction: 'UP' | 'DOWN' }) {
+  const { error } = await createClient().rpc('move_custom_field_definition', {
+    target_definition_id: input.id,
+    target_direction: input.direction,
+  });
+  if (error) throw new Error(error.message);
 }

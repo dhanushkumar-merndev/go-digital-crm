@@ -8,6 +8,48 @@ import { Button } from '@/components/ui/button';
 import { AuthLink } from './auth-link';
 import { createClient } from '@/lib/supabase/client';
 
+// The invite token is single use. React mounts effects twice in development and a remount can
+// repeat them, so every mount for one URL shares the same exchange instead of spending the token
+// once and then reporting the second, refused attempt as an invalid link.
+const exchanges = new Map<string, Promise<void>>();
+
+function exchangeInviteOnce(url: string) {
+  let exchange = exchanges.get(url);
+  if (!exchange) {
+    exchange = exchangeInvite();
+    exchanges.set(url, exchange);
+  }
+  return exchange;
+}
+
+async function exchangeInvite() {
+  const supabase = createClient();
+  const query = new URLSearchParams(window.location.search);
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const code = query.get('code');
+  const tokenHash = query.get('token_hash');
+  const accessToken = fragment.get('access_token');
+  const refreshToken = fragment.get('refresh_token');
+  if (code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+  } else if (tokenHash) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'invite',
+    });
+    if (error) throw error;
+  } else if (accessToken && refreshToken) {
+    const { error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) throw error;
+  } else {
+    throw new Error('INVITE_SESSION_MISSING');
+  }
+}
+
 export function InviteSessionAcceptor() {
   const router = useRouter();
   const [failed, setFailed] = useState(false);
@@ -15,31 +57,7 @@ export function InviteSessionAcceptor() {
   useEffect(() => {
     void (async () => {
       try {
-        const supabase = createClient();
-        const query = new URLSearchParams(window.location.search);
-        const fragment = new URLSearchParams(window.location.hash.slice(1));
-        const code = query.get('code');
-        const tokenHash = query.get('token_hash');
-        const accessToken = fragment.get('access_token');
-        const refreshToken = fragment.get('refresh_token');
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        } else if (tokenHash) {
-          const { error } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'invite',
-          });
-          if (error) throw error;
-        } else if (accessToken && refreshToken) {
-          const { error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (error) throw error;
-        } else {
-          throw new Error('INVITE_SESSION_MISSING');
-        }
+        await exchangeInviteOnce(window.location.href);
         router.replace('/reset-password?invite=1');
         router.refresh();
       } catch {

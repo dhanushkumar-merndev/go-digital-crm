@@ -9,4 +9,4 @@ pub mod service;
 pub mod totp;
 
 pub use routes::{AuthState, Limiter, bearer, client_info, router};
-pub use service::{AuthConfig, AuthService};
+pub use service::{AuthConfig, AuthService, PreparedInvite};

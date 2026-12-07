@@ -34,6 +34,25 @@ function qrImageSource(value: string | undefined) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code.slice(start))}`;
 }
 
+// A fresh enrolment replaces any unverified factor, so two enrolments from one screen (React
+// runs effects twice in development) would show the QR of a factor the second one deleted.
+// Every mount on one page load shares the first enrolment.
+let pendingEnrollment: ReturnType<typeof enrollFactor> | null = null;
+
+function enrollFactor() {
+  return createClient().auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Go Digital CRM' });
+}
+
+function enrollOnce() {
+  pendingEnrollment ??= enrollFactor();
+  const enrollment = pendingEnrollment;
+  // A failed attempt may be retried by reloading the screen.
+  void enrollment.then(({ error }) => {
+    if (error && pendingEnrollment === enrollment) pendingEnrollment = null;
+  });
+  return enrollment;
+}
+
 export function MfaGate() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -61,10 +80,7 @@ export function MfaGate() {
           setFactor(verified);
           return;
         }
-        const { data, error: enrollError } = await supabase.auth.mfa.enroll({
-          factorType: 'totp',
-          friendlyName: 'Go Digital CRM',
-        });
+        const { data, error: enrollError } = await enrollOnce();
         if (enrollError) throw enrollError;
         setFactor(data);
         // Supabase can return the SVG data URI with trailing whitespace,
@@ -108,6 +124,7 @@ export function MfaGate() {
       // revoking their sessions everywhere else.
       await supabase.auth.signOut({ scope: 'local' });
     } finally {
+      pendingEnrollment = null;
       router.replace(reason ? `/login?reason=${reason}` : '/login');
       router.refresh();
     }
@@ -142,6 +159,7 @@ export function MfaGate() {
         title: 'MFA verified',
         description: 'Opening your workspace…',
       });
+      pendingEnrollment = null;
       router.replace('/');
       router.refresh();
     } catch {

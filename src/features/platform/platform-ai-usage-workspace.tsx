@@ -1,26 +1,27 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useState } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BrainCircuit, Coins, Mail, Plus, ScrollText, Search, Sparkles } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  BrainCircuit,
+  CalendarClock,
+  Coins,
+  Mail,
+  Plus,
+  ScrollText,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import Link from 'next/link';
 import { EChart } from '@/components/charts/e-chart';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PlatformAiUsageSkeleton } from '@/components/skeletons';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -29,8 +30,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { Textarea } from '@/components/ui/textarea';
-import { toast } from '@/components/ui/toast';
 import {
   Select,
   SelectContent,
@@ -48,151 +47,11 @@ import {
 } from '@/components/ui/table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
-import {
-  fetchPlatformAiCreditLedger,
-  fetchPlatformAiUsage,
-  grantPlatformAiCredits,
-  type PlatformAiCreditLedgerCursor,
-  type PlatformAiUsage,
-} from './platform-ai-usage-workspace-api';
-import {
-  classifyPlatformAiCreditAllocationFailure,
-  platformAiCreditAllocationFailureDescription,
-} from './platform-ai-usage-query';
+import { fetchPlatformAiUsage, type PlatformAiUsage } from './platform-ai-usage-workspace-api';
+import { CreditGrantDialog, CreditLedgerTable } from './credit-components';
 import { OrganizationEmailPriceDialog, PlatformEmailPriceCard } from './platform-email-price';
 
 type Organization = PlatformAiUsage['organizations'][number];
-
-function requestId() {
-  return globalThis.crypto.randomUUID();
-}
-
-function formatCreditEntryDate(value: string) {
-  return new Intl.DateTimeFormat('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
-}
-
-function CreditAllocationDialog({
-  organization,
-  onClose,
-}: {
-  organization: Organization;
-  onClose: () => void;
-}) {
-  const router = useRouter();
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [allocationRequestId, setAllocationRequestId] = useState(requestId);
-  const [prevOrgId, setPrevOrgId] = useState(organization.id);
-  if (prevOrgId !== organization.id) {
-    setPrevOrgId(organization.id);
-    setAmount('');
-    setReason('');
-    setAllocationRequestId(requestId());
-  }
-  const queryClient = useQueryClient();
-  const mutation = useMutation({
-    meta: { toast: false },
-    mutationFn: grantPlatformAiCredits,
-    onSuccess: async (result) => {
-      toast.add({
-        type: 'success',
-        title: 'Credits added',
-        description: `${result.amount.toLocaleString('en-IN')} credits allocated to ${organization.name}.`,
-      });
-      await queryClient.invalidateQueries({ queryKey: ['platform-ai-usage-workspace'] });
-      await queryClient.invalidateQueries({
-        queryKey: ['platform-ai-credit-ledger', organization.id],
-      });
-      onClose();
-    },
-    onError: (error) => {
-      const failure = classifyPlatformAiCreditAllocationFailure(error);
-      toast.add({
-        type: 'error',
-        title: failure === 'UNKNOWN' ? 'Credit allocation not confirmed' : 'Credits not added',
-        description: platformAiCreditAllocationFailureDescription(failure),
-        actionProps:
-          failure === 'MFA_REQUIRED'
-            ? {
-                children: 'Verify MFA',
-                onClick: () => router.push('/access/mfa'),
-              }
-            : undefined,
-      });
-      if (failure === 'ORGANIZATION_NOT_ACTIVE') {
-        void queryClient.invalidateQueries({ queryKey: ['platform-ai-usage-workspace'] });
-        onClose();
-      }
-    },
-  });
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add Credits</DialogTitle>
-          <DialogDescription>
-            Add an immutable platform-funded AI-credit allocation to {organization.name}. This
-            action is audited and cannot be edited or deleted.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            mutation.mutate({
-              organizationId: organization.id,
-              amount: Number(amount),
-              reason,
-              requestId: allocationRequestId,
-            });
-          }}
-        >
-          <label className="grid gap-1.5 text-sm font-medium">
-            Credits
-            <Input
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              type="number"
-              min={1}
-              max={1_000_000}
-              step={1}
-              inputMode="numeric"
-              placeholder="Example: 500"
-              required
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Allocation reason
-            <Textarea
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              minLength={5}
-              maxLength={500}
-              placeholder="Example: August AI-credit package"
-              required
-            />
-          </label>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              <Plus className="size-4" />
-              {mutation.isPending ? 'Adding…' : 'Add credits'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function CreditLedgerSheet({
   organization,
@@ -201,94 +60,26 @@ function CreditLedgerSheet({
   organization: Organization;
   onClose: () => void;
 }) {
-  const [cursorHistory, setCursorHistory] = useState<Array<PlatformAiCreditLedgerCursor | null>>([
-    null,
-  ]);
-  const [prevOrgId, setPrevOrgId] = useState(organization.id);
-  if (prevOrgId !== organization.id) {
-    setPrevOrgId(organization.id);
-    setCursorHistory([null]);
-  }
-  const cursor = cursorHistory[cursorHistory.length - 1] ?? null;
-  const page = cursorHistory.length;
-  const query = useQuery({
-    queryKey: ['platform-ai-credit-ledger', organization.id, cursor],
-    queryFn: ({ signal }) =>
-      fetchPlatformAiCreditLedger({ organizationId: organization.id, cursor, signal }),
-    staleTime: 60_000,
-    placeholderData: keepPreviousData,
-  });
-  const data = query.data;
-
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full max-w-3xl overflow-y-auto sm:w-[720px]">
+      <SheetContent side="right" className="w-full max-w-4xl overflow-y-auto sm:w-[860px]">
         <SheetHeader>
           <SheetTitle>{organization.name} · Credit ledger</SheetTitle>
           <SheetDescription>
-            Append-only ledger history. Current balance:{' '}
-            {data?.balance.toLocaleString('en-IN') ?? '…'}
+            Append-only history. Current balance {organization.balance.toLocaleString('en-IN')}{' '}
+            Credits.{' '}
+            <Link
+              className="text-blue-700 hover:underline"
+              href={`/super-admin/credits-usage/${organization.id}`}
+            >
+              Open the dealership&apos;s Credits page
+            </Link>
           </SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-5">
-          {query.isError ? (
-            <p className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">
-              Ledger is unavailable. Confirm Super Admin MFA access and deploy the credit migration.
-            </p>
-          ) : null}
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Credits</TableHead>
-                  <TableHead>Reason</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data?.entries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {formatCreditEntryDate(entry.created_at)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={entry.amount > 0 ? 'success' : 'secondary'}>
-                        {entry.transaction_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell
-                      className={entry.amount > 0 ? 'font-medium text-emerald-700' : 'font-medium'}
-                    >
-                      {entry.amount > 0 ? '+' : ''}
-                      {entry.amount.toLocaleString('en-IN')}
-                    </TableCell>
-                    <TableCell className="min-w-48 text-sm">{entry.reason}</TableCell>
-                  </TableRow>
-                ))}
-                {data && !data.entries.length ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="py-10 text-center text-sm text-muted-foreground"
-                    >
-                      No AI-credit activity yet.
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
+          <div className="rounded-lg border">
+            <CreditLedgerTable organizationId={organization.id} />
           </div>
-          <TablePagination
-            className="rounded-lg border"
-            page={page}
-            pageSize={25}
-            hasNextPage={Boolean(data?.has_more && data.next_cursor)}
-            onPageChange={(next) => {
-              if (next < page) setCursorHistory((value) => value.slice(0, -1));
-              else if (data?.next_cursor) setCursorHistory((value) => [...value, data.next_cursor]);
-            }}
-          />
         </div>
       </SheetContent>
     </Sheet>
@@ -328,17 +119,26 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           icon: Sparkles,
         },
         {
-          label: 'Average daily usage',
-          value: data.kpis.average_daily_usage.toLocaleString('en-IN'),
+          label: 'Used today',
+          value: data.kpis.used_today.toLocaleString('en-IN'),
+          helper: `Average ${data.kpis.average_daily_usage.toLocaleString('en-IN')} a day`,
+          icon: CalendarClock,
+        },
+        {
+          label: 'Dealerships low on Credits',
+          value: data.kpis.low_balance_tenants.toLocaleString('en-IN'),
+          helper: `Below ${data.kpis.low_threshold.toLocaleString('en-IN')} Credits`,
+          icon: AlertTriangle,
+          tone: data.kpis.low_balance_tenants ? 'warning' : 'default',
         },
       ]
     : [];
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="One Credits wallet per dealership (1 Credit = ₹1) for AI, platform email and live-tracking boost. Credits can be added only to Active or Support Maintenance dealerships. Calling has its own wallet."
+        description="One Credits wallet per dealership (1 Credit = ₹1) for AI, platform email and live-tracking boost. Credits can be added to active, maintenance or suspended dealerships. Calling has its own wallet."
         actions={
           <>
             <Select
@@ -380,6 +180,28 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
             </CardHeader>
             <CardContent>
               <EChart kind="donut" data={data.features} className="h-[300px]" />
+            </CardContent>
+          </Card>
+          <Card className="shadow-none xl:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-base">Top dealerships by usage · {data.days}d</CardTitle>
+              <CardDescription>The ten that used the most Credits in this period</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.top_tenants.length ? (
+                <EChart
+                  kind="bar"
+                  data={data.top_tenants.map((tenant) => ({
+                    name: tenant.name,
+                    value: tenant.value,
+                  }))}
+                  className="h-[280px]"
+                />
+              ) : (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  No Credits were used in this period.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -430,10 +252,27 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
               <TableBody>
                 {data.organizations.map((organization) => (
                   <TableRow key={organization.id}>
-                    <TableCell className="font-medium">{organization.name}</TableCell>
+                    <TableCell>
+                      <Link
+                        className="font-medium text-blue-700 hover:underline"
+                        href={`/super-admin/credits-usage/${organization.id}`}
+                      >
+                        {organization.name}
+                      </Link>
+                    </TableCell>
                     <TableCell>{organization.used_period.toLocaleString('en-IN')}</TableCell>
                     <TableCell>{organization.daily_average.toLocaleString('en-IN')}</TableCell>
-                    <TableCell>{organization.balance.toLocaleString('en-IN')}</TableCell>
+                    <TableCell>
+                      <span
+                        className={
+                          organization.balance < data.kpis.low_threshold
+                            ? 'font-medium text-amber-700'
+                            : undefined
+                        }
+                      >
+                        {organization.balance.toLocaleString('en-IN')}
+                      </span>
+                    </TableCell>
                     <TableCell>
                       <StatusBadge value={organization.status} />
                     </TableCell>
@@ -464,7 +303,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                           }
                           onClick={() => setAllocationOrganization(organization)}
                         >
-                          <Plus className="size-4" /> Add credits
+                          <Plus className="size-4" /> Add / adjust
                         </Button>
                       </div>
                     </TableCell>
@@ -487,7 +326,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         </Card>
       ) : null}
       {allocationOrganization ? (
-        <CreditAllocationDialog
+        <CreditGrantDialog
           organization={allocationOrganization}
           onClose={() => setAllocationOrganization(null)}
         />
@@ -504,6 +343,6 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           onClose={() => setLedgerOrganization(null)}
         />
       ) : null}
-    </div>
+    </PageShell>
   );
 }

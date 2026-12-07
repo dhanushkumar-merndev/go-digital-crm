@@ -26,6 +26,8 @@ type AccessContext = {
     'CRM' | 'LOGIN' | 'ACCOUNT_LOCKED' | 'ONBOARDING' | 'MFA' | 'MAINTENANCE' | 'NO_ROLE';
   role_key?: string;
   reason?: string;
+  support_controller?: boolean;
+  tenant_status?: string;
 };
 const accessDestinations = new Set<AccessContext['destination']>([
   'CRM',
@@ -36,6 +38,8 @@ const accessDestinations = new Set<AccessContext['destination']>([
   'MAINTENANCE',
   'NO_ROLE',
 ]);
+const SUPPORT_CONTROL_PATH = '/access/support-control';
+
 const accessPaths: Record<Exclude<AccessContext['destination'], 'CRM' | 'LOGIN'>, string> = {
   ACCOUNT_LOCKED: '/access/locked',
   ONBOARDING: '/access/onboarding',
@@ -212,6 +216,14 @@ async function gate(
   }
 
   if (!context.role_key) return redirectWithSessionCookies('/access/no-role', request, response);
+
+  // While a support window is open, the Business Owner / Client Admin who can end it sees
+  // only the support control screen; the CRM itself is closed to the whole dealership.
+  if (context.support_controller === true && context.tenant_status === 'SUPPORT_MAINTENANCE') {
+    return pathname === SUPPORT_CONTROL_PATH
+      ? privateNoStore(response)
+      : redirectWithSessionCookies(SUPPORT_CONTROL_PATH, request, response);
+  }
 
   const roleDashboard = `/${context.role_key}/dashboard`;
   if (isPublicAuthPath || pathname.startsWith('/access/')) {

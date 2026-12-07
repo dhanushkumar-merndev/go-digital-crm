@@ -28,4 +28,27 @@ describe('account access decision', () => {
     expect(
       decideAccess({ ...active, tenantStatus: 'SUPPORT_MAINTENANCE', supportController: true }),
     ).toEqual({ allowed: true, destination: 'CRM' }));
+  it('makes an onboarding owner enrol MFA before the onboarding form', () =>
+    expect(
+      decideAccess({
+        ...active,
+        tenantStatus: 'ONBOARDING',
+        mfaRequired: true,
+        mfaSatisfied: false,
+      }),
+    ).toEqual({ allowed: false, destination: 'MFA' }));
+  it('sends an onboarding owner with MFA to onboarding', () =>
+    expect(
+      decideAccess({
+        ...active,
+        tenantStatus: 'UNDER_REVIEW',
+        mfaRequired: true,
+        mfaSatisfied: true,
+      }),
+    ).toEqual({ allowed: false, destination: 'ONBOARDING' }));
+  it('locks suspended tenants before anything else', () =>
+    expect(decideAccess({ ...active, tenantStatus: 'SUSPENDED', mfaRequired: true })).toEqual({
+      allowed: false,
+      destination: 'ACCOUNT_LOCKED',
+    }));
 });

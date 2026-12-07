@@ -1,16 +1,18 @@
 'use client';
 
-import { TablePagination } from '@/components/shared/table-pagination';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Download, Search } from 'lucide-react';
+import { CheckCircle2, Clock3, FileWarning, Search, XCircle } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
-import { OnboardingReviewSkeleton } from '@/components/skeletons';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TablePagination } from '@/components/shared/table-pagination';
+import { OnboardingReviewSkeleton } from '@/components/skeletons';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -21,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import {
   Table,
   TableBody,
@@ -30,515 +31,370 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
+import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import {
-  createOnboardingDocumentDownload,
-  fetchOnboardingDocuments,
   fetchOnboardingReviews,
-  reviewTenantOnboarding,
-  type OnboardingSubmission,
+  type OnboardingReviewPage,
+  type OnboardingReviewRow,
 } from './onboarding-review-api';
 import {
+  onboardingReviewSortLabels,
+  onboardingReviewStatuses,
+  onboardingReviewStatusLabels,
   parseOnboardingReviewQuery,
   toOnboardingReviewQueryString,
   type OnboardingReviewQuery,
+  type OnboardingReviewSort,
   type OnboardingReviewStatus,
 } from './onboarding-review-query';
 
-const statusOptions: Array<{ value: OnboardingReviewStatus; label: string }> = [
-  { value: 'all', label: 'All submissions' },
-  { value: 'submitted', label: 'Awaiting review' },
-  { value: 'changes-required', label: 'Changes required' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' },
-];
+const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+const formatDate = (value: string | null) => (value ? dateTime.format(new Date(value)) : '—');
 
-function formatDate(value: string | null) {
-  if (!value) return '—';
-  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(value),
-  );
+/** "3 h", "2 d": how long a submission has waited. */
+export function waitingFor(since: string, now = Date.now()) {
+  const hours = Math.max(0, Math.floor((now - new Date(since).getTime()) / 3_600_000));
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
-function toMetrics(kpis: Awaited<ReturnType<typeof fetchOnboardingReviews>>['kpis']): Metric[] {
+function toMetrics(kpis: OnboardingReviewPage['kpis']): Metric[] {
   return [
     {
-      label: 'Awaiting review',
+      label: 'Pending review',
       value: kpis.submitted.toLocaleString('en-IN'),
-      helper: 'Action required',
+      helper: kpis.oldest_waiting_at
+        ? `Oldest waiting ${waitingFor(kpis.oldest_waiting_at)}`
+        : 'Nothing waiting',
+      icon: Clock3,
+      tone: kpis.submitted ? 'warning' : 'default',
+      href: '/super-admin/onboarding-reviews',
     },
     {
-      label: 'Changes required',
+      label: 'Changes requested',
       value: kpis.changes_required.toLocaleString('en-IN'),
-      helper: 'Returned to Business Owner',
+      helper: 'With the Business Owner',
+      icon: FileWarning,
+      href: '/super-admin/onboarding-reviews?status=changes-required',
     },
-    { label: 'Approved', value: kpis.approved.toLocaleString('en-IN'), helper: 'Tenant activated' },
+    {
+      label: 'Approved',
+      value: kpis.approved.toLocaleString('en-IN'),
+      helper: 'Dealership activated',
+      icon: CheckCircle2,
+      tone: 'success',
+      href: '/super-admin/onboarding-reviews?status=approved',
+    },
     {
       label: 'Rejected',
       value: kpis.rejected.toLocaleString('en-IN'),
-      helper: 'Closed submissions',
+      helper: 'Data kept, access closed',
+      icon: XCircle,
+      href: '/super-admin/onboarding-reviews?status=rejected',
     },
   ];
 }
 
-function ReviewSheet({
-  submission,
-  onClose,
-  onReviewed,
-}: {
-  submission: OnboardingSubmission | null;
-  onClose: () => void;
-  onReviewed: () => void;
-}) {
-  const [decision, setDecision] = useState<'APPROVE' | 'REQUEST_CHANGES' | 'REJECT'>('APPROVE');
-  const [reviewNote, setReviewNote] = useState('');
-  const [downloadError, setDownloadError] = useState(false);
-  const documents = useQuery({
-    queryKey: ['platform-onboarding-documents', submission?.id],
-    queryFn: () => fetchOnboardingDocuments(submission!.id),
-    enabled: Boolean(submission),
-  });
-  const review = useMutation({
-    mutationFn: reviewTenantOnboarding,
-    onSuccess: () => {
-      onReviewed();
-      onClose();
-    },
-  });
-  const noteRequired = decision !== 'APPROVE';
-  const dealer = submission?.dealer_information ?? {};
-
-  return (
-    <Sheet open={Boolean(submission)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full max-w-2xl overflow-y-auto p-6 sm:w-[620px]">
-        <SheetTitle className="pr-10 text-xl">Onboarding evidence review</SheetTitle>
-        <SheetDescription className="mt-1">
-          Validate dealership identity and private evidence before changing tenant access.
-        </SheetDescription>
-        {submission && (
-          <div className="mt-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-              <div>
-                <p className="font-semibold">{submission.organization_name}</p>
-                <p className="text-sm text-muted-foreground">{submission.legal_name}</p>
-              </div>
-              <StatusBadge value={submission.status} />
-            </div>
-
-            <div className="grid gap-4 rounded-lg border p-4 text-sm sm:grid-cols-2">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  GST number
-                </p>
-                <p className="mt-1 font-medium">{submission.gst_number}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Submission
-                </p>
-                <p className="mt-1 font-medium">
-                  Version {submission.version} · {formatDate(submission.submitted_at)}
-                </p>
-              </div>
-              <div className="sm:col-span-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Registered address
-                </p>
-                <p className="mt-1">{dealer.registered_address || 'Not supplied'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Dealership licence
-                </p>
-                <p className="mt-1">{dealer.dealership_license_number || 'Not supplied'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Manufacturers
-                </p>
-                <p className="mt-1">{dealer.manufacturer_names || 'Not supplied'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Contact phone
-                </p>
-                <p className="mt-1">{dealer.contact_phone || 'Not supplied'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Contact email
-                </p>
-                <p className="mt-1 break-all">{dealer.contact_email || 'Not supplied'}</p>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-semibold">Private documents</h3>
-              <div className="mt-2 divide-y rounded-lg border">
-                {documents.isPending && (
-                  <p className="p-4 text-sm text-muted-foreground">Loading documents…</p>
-                )}
-                {documents.isError && (
-                  <p className="p-4 text-sm text-destructive">Documents could not be loaded.</p>
-                )}
-                {documents.data?.map((document) => (
-                  <div key={document.id} className="flex items-center justify-between gap-3 p-3">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {document.document_type.replaceAll('_', ' ')}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Uploaded {formatDate(document.created_at)}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        setDownloadError(false);
-                        try {
-                          const download = await createOnboardingDocumentDownload(
-                            document.object_file_id,
-                          );
-                          window.open(download.download_url, '_blank', 'noopener,noreferrer');
-                        } catch {
-                          setDownloadError(true);
-                        }
-                      }}
-                    >
-                      <Download className="size-3.5" />
-                      Review
-                    </Button>
-                  </div>
-                ))}
-              </div>
-              {downloadError && (
-                <p className="mt-2 text-sm text-destructive">
-                  A secure document link could not be generated. Try again.
-                </p>
-              )}
-            </div>
-
-            {submission.status === 'SUBMITTED' ? (
-              <form
-                className="space-y-4 rounded-lg border p-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (noteRequired && reviewNote.trim().length < 10) return;
-                  review.mutate({ submissionId: submission.id, decision, reviewNote });
-                }}
-              >
-                <div className="grid gap-1.5 text-sm font-medium">
-                  Decision
-                  <Select
-                    value={decision}
-                    onValueChange={(value) =>
-                      setDecision(value as 'APPROVE' | 'REQUEST_CHANGES' | 'REJECT')
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="APPROVE">Approve and activate</SelectItem>
-                      <SelectItem value="REQUEST_CHANGES">Request changes</SelectItem>
-                      <SelectItem value="REJECT">Reject onboarding</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Review note {noteRequired && <span className="text-destructive">(required)</span>}
-                  <Textarea
-                    value={reviewNote}
-                    onChange={(event) => setReviewNote(event.target.value)}
-                    minLength={noteRequired ? 10 : undefined}
-                    maxLength={1000}
-                    rows={4}
-                    placeholder="Record the evidence checked and any correction required."
-                  />
-                </label>
-                {review.isError && (
-                  <p className="text-sm text-destructive">
-                    The decision was not saved. The submission may already have been reviewed.
-                  </p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={onClose}>
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant={decision === 'REJECT' ? 'destructive' : 'default'}
-                    disabled={review.isPending || (noteRequired && reviewNote.trim().length < 10)}
-                  >
-                    {review.isPending ? 'Saving…' : 'Confirm decision'}
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="rounded-lg border p-4 text-sm">
-                <p className="font-medium">Review completed {formatDate(submission.reviewed_at)}</p>
-                <p className="mt-2 text-muted-foreground">
-                  {submission.review_note || 'No review note was recorded.'}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-function ReviewTable({
-  data,
-  query,
-  onQueryChange,
-  onSelect,
-  isFetching,
-}: {
-  data: Awaited<ReturnType<typeof fetchOnboardingReviews>>;
-  query: OnboardingReviewQuery;
-  onQueryChange: (next: Partial<OnboardingReviewQuery>) => void;
-  onSelect: (submission: OnboardingSubmission) => void;
-  isFetching: boolean;
-}) {
-  const columns = useMemo<ColumnDef<OnboardingSubmission>[]>(
-    () => [
-      { accessorKey: 'organization_name', header: 'Dealership' },
-      { accessorKey: 'legal_name', header: 'Legal entity' },
-      { accessorKey: 'gst_number', header: 'GST number' },
-      {
-        accessorKey: 'version',
-        header: 'Version',
-        cell: ({ getValue }) => `v${String(getValue())}`,
-      },
-      {
-        accessorKey: 'status',
-        header: 'Status',
-        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
-      },
-      {
-        accessorKey: 'submitted_at',
-        header: 'Submitted',
-        cell: ({ getValue }) => (
-          <span className="text-xs text-muted-foreground">{formatDate(String(getValue()))}</span>
-        ),
-      },
-      {
-        id: 'actions',
-        header: 'Action',
-        cell: ({ row }) => (
-          <Button size="sm" variant="outline" onClick={() => onSelect(row.original)}>
-            {row.original.status === 'SUBMITTED' ? 'Review' : 'View'}
-          </Button>
-        ),
-      },
-    ],
-    [onSelect],
-  );
-  // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
-    data: data.records,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    manualPagination: true,
-    manualSorting: true,
-    rowCount: data.total,
-  });
-
-  return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1 lg:max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query.search}
-              onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
-              placeholder="Search dealership, legal name or GST…"
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={query.status}
-              onValueChange={(status) =>
-                onQueryChange({ status: status as OnboardingReviewStatus, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {statusOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.sort}
-              onValueChange={(sort) =>
-                onQueryChange({ sort: sort as OnboardingReviewQuery['sort'], page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[178px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="submitted:desc">Submitted: newest</SelectItem>
-                <SelectItem value="submitted:asc">Submitted: oldest</SelectItem>
-                <SelectItem value="dealership:asc">Dealership: A–Z</SelectItem>
-                <SelectItem value="dealership:desc">Dealership: Z–A</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                onQueryChange({
-                  pageSize: Number(value) as OnboardingReviewQuery['pageSize'],
-                  page: 1,
-                })
-              }
-            >
-              <SelectTrigger className="w-[105px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="25">25 rows</SelectItem>
-                <SelectItem value="50">50 rows</SelectItem>
-                <SelectItem value="100">100 rows</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className={isFetching ? 'overflow-x-auto opacity-65' : 'overflow-x-auto'}>
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="whitespace-nowrap">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className="whitespace-nowrap">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <p className="font-medium">No onboarding submissions match this view</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Try a different status or page-local search.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={data.total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
-  );
-}
+const detailHref = (row: OnboardingReviewRow) => `/super-admin/onboarding-reviews/${row.id}`;
 
 export function OnboardingReviewWorkspace({ spec }: { spec: PageSpec }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const queryClient = useQueryClient();
   usePlatformRealtimeInvalidation([
     { resource: 'onboarding', queryKeys: [['platform-onboarding-reviews']] },
   ]);
   const [query, setQuery] = useState<OnboardingReviewQuery>(() =>
     parseOnboardingReviewQuery(searchParams),
   );
-  const [selected, setSelected] = useState<OnboardingSubmission | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
-  const effectiveQuery = useMemo(
+  const requestQuery = useMemo(
     () => ({ ...query, search: debouncedSearch }),
     [debouncedSearch, query],
   );
   const reviews = useQuery({
-    queryKey: ['platform-onboarding-reviews', effectiveQuery],
-    queryFn: () => fetchOnboardingReviews(effectiveQuery),
+    queryKey: ['platform-onboarding-reviews', requestQuery],
+    queryFn: ({ signal }) => fetchOnboardingReviews(requestQuery, signal),
     placeholderData: keepPreviousData,
   });
-
   const changeQuery = useCallback(
-    (next: Partial<OnboardingReviewQuery>) => {
+    (next: Partial<OnboardingReviewQuery>) =>
       setQuery((current) => {
         const updated = { ...current, ...next };
         replaceQueryString(pathname, toOnboardingReviewQueryString(updated));
         return updated;
-      });
-    },
+      }),
     [pathname],
   );
+
+  const columns = useMemo<ColumnDef<OnboardingReviewRow>[]>(
+    () => [
+      {
+        id: 'dealership',
+        header: 'Dealership',
+        cell: ({ row }) => (
+          <div className="min-w-48">
+            <Link
+              className="font-medium text-blue-700 hover:underline"
+              href={detailHref(row.original)}
+            >
+              {row.original.organization_name}
+            </Link>
+            <p className="text-xs text-muted-foreground">
+              {row.original.legal_name} ·{' '}
+              <span className="font-mono">{row.original.gst_number}</span>
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'owner',
+        header: 'Business Owner',
+        cell: ({ row }) =>
+          row.original.owner ? (
+            <div>
+              <Link
+                className="hover:underline"
+                href={`/super-admin/business-owners/${row.original.owner.id}`}
+              >
+                {row.original.owner.full_name}
+              </Link>
+              <p className="text-xs text-muted-foreground">{row.original.owner.email}</p>
+            </div>
+          ) : (
+            '—'
+          ),
+      },
+      {
+        id: 'version',
+        header: 'Version',
+        cell: ({ row }) => `v${row.original.version}`,
+      },
+      {
+        id: 'documents',
+        header: 'Documents',
+        cell: ({ row }) => row.original.document_count,
+      },
+      {
+        id: 'missing',
+        header: 'Missing items',
+        cell: ({ row }) =>
+          row.original.missing_items.length ? (
+            <Badge variant="warning" title={row.original.missing_items.join(', ')}>
+              {row.original.missing_items.length} missing
+            </Badge>
+          ) : (
+            <Badge variant="success">Complete</Badge>
+          ),
+      },
+      {
+        id: 'submitted',
+        header: 'Submitted',
+        cell: ({ row }) => (
+          <div className="text-xs">
+            <p>{formatDate(row.original.submitted_at)}</p>
+            {row.original.status === 'SUBMITTED' ? (
+              <p className="text-muted-foreground">
+                Waiting {waitingFor(row.original.submitted_at)}
+              </p>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: 'reviewer',
+        header: 'Reviewer',
+        cell: ({ row }) =>
+          row.original.reviewer ? (
+            <div className="text-xs">
+              <p>{row.original.reviewer}</p>
+              <p className="text-muted-foreground">{formatDate(row.original.reviewed_at)}</p>
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">Not reviewed</span>
+          ),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => <StatusBadge value={row.original.status} />,
+      },
+      {
+        id: 'action',
+        header: () => <span className="sr-only">Action</span>,
+        cell: ({ row }) => (
+          <Button
+            asChild
+            size="sm"
+            variant={row.original.status === 'SUBMITTED' ? 'default' : 'outline'}
+          >
+            <Link href={detailHref(row.original)}>
+              {row.original.status === 'SUBMITTED' ? 'Review' : 'View'}
+            </Link>
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+  // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const table = useReactTable({
+    data: reviews.data?.rows ?? [],
+    columns,
+    getRowId: (row) => row.id,
+    getCoreRowModel: getCoreRowModel(),
+    manualPagination: true,
+    rowCount: reviews.data?.total ?? 0,
+  });
 
   if (reviews.isPending) return <OnboardingReviewSkeleton />;
   if (reviews.isError || !reviews.data)
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Card className="shadow-none">
-          <CardContent className="p-8 text-center">
-            <p className="font-semibold">The onboarding review queue is unavailable</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Confirm your Super Admin MFA session and deployed onboarding migrations.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <ErrorState
+          title="The onboarding review queue is unavailable"
+          description="A Super Admin session with a verified authenticator code is required."
+          onRetry={() => void reviews.refetch()}
+        />
+      </PageShell>
     );
 
   return (
-    <div className="space-y-6">
-      <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+    <PageShell>
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        description="Check each dealership's company details and documents before it goes live. Every decision needs a reason and emails the owner."
+      />
       <KpiGrid metrics={toMetrics(reviews.data.kpis)} />
-      <ReviewTable
-        data={reviews.data}
-        query={query}
-        onQueryChange={changeQuery}
-        onSelect={setSelected}
-        isFetching={reviews.isFetching}
-      />
-      <ReviewSheet
-        key={selected?.id ?? 'closed'}
-        submission={selected}
-        onClose={() => setSelected(null)}
-        onReviewed={() =>
-          queryClient.invalidateQueries({ queryKey: ['platform-onboarding-reviews'] })
+      <Tabs
+        value={query.status}
+        onValueChange={(status) =>
+          changeQuery({
+            status: status as OnboardingReviewStatus,
+            page: 1,
+            sort: status === 'submitted' ? 'submitted:asc' : 'submitted:desc',
+          })
         }
-      />
-    </div>
+      >
+        <TabsList className="h-auto flex-wrap">
+          {onboardingReviewStatuses.map((status) => (
+            <TabsTrigger key={status} value={status}>
+              {onboardingReviewStatusLabels[status]}
+              {status === 'submitted' && reviews.data.kpis.submitted ? (
+                <Badge variant="warning" className="ml-1.5 px-1.5">
+                  {reviews.data.kpis.submitted}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <Card className="overflow-hidden shadow-none">
+        <CardHeader className="border-b p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="relative min-w-0 flex-1 lg:max-w-sm">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query.search}
+                onChange={(event) => changeQuery({ search: event.target.value, page: 1 })}
+                className="pl-9"
+                placeholder="Search dealership, legal name or GSTIN…"
+                aria-label="Search onboarding submissions"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Select
+                value={query.sort}
+                onValueChange={(sort) =>
+                  changeQuery({ sort: sort as OnboardingReviewSort, page: 1 })
+                }
+              >
+                <SelectTrigger className="w-[170px]" aria-label="Sort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(onboardingReviewSortLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(query.pageSize)}
+                onValueChange={(value) =>
+                  changeQuery({
+                    pageSize: Number(value) as OnboardingReviewQuery['pageSize'],
+                    page: 1,
+                  })
+                }
+              >
+                <SelectTrigger className="w-[105px]" aria-label="Rows per page">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25 rows</SelectItem>
+                  <SelectItem value="50">50 rows</SelectItem>
+                  <SelectItem value="100">100 rows</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className={reviews.isFetching ? 'overflow-x-auto opacity-65' : 'overflow-x-auto'}>
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="whitespace-nowrap">
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => (
+                    <TableRow key={row.id}>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id} className="whitespace-nowrap">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      <p className="font-medium">
+                        {query.status === 'submitted' && !query.search
+                          ? 'Nothing is waiting for review'
+                          : 'No submissions match this view'}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        New dealerships appear here when their owner submits onboarding.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={reviews.data.total}
+            onPageChange={(page) => changeQuery({ page })}
+          />
+        </CardContent>
+      </Card>
+    </PageShell>
   );
 }

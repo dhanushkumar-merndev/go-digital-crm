@@ -18,9 +18,30 @@ const adminOverviewSchema = z.object({
     mfa_required_users: count,
     integrations_connected: count,
     integration_issues: count,
+    leads_today: count,
+    bookings_this_month: count,
+    // Tenant-wide: null for a branch-scoped administrator.
+    credits_remaining: z.coerce.number().nullable(),
+    low_credit_threshold: z.coerce.number(),
+    locked_users: count,
+    mfa_not_enrolled: count,
+    lead_mapping_errors_7d: count,
+    branches_without_team: count,
+    stale_unassigned_leads: count,
+    pending_admin_issues: count,
   }),
   roles: z.array(slice),
   branches: z.array(slice),
+  activity_30d: z.array(
+    z.object({
+      date: z.string(),
+      active_users: count,
+      leads: count,
+      bookings: count,
+      integration_events: count,
+    }),
+  ),
+  branch_overview: z.array(z.object({ name: z.string(), leads: count, bookings: count })),
 });
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;
 

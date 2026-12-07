@@ -22,11 +22,31 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import type { Metric, PageSpec } from '@/lib/domain';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import {
   fetchSubscriptionPlanWorkspace,
+  planDetailsOf,
+  planLimitFields,
   saveSubscriptionPlan,
+  supportLevelLabels,
+  type PlanDetails,
   type SubscriptionPlan,
   type SubscriptionPlanWorkspace,
 } from './subscription-plan-workspace-api';
+
+const number = new Intl.NumberFormat('en-IN');
+
+/** "50 users", "Unlimited" */
+function limitText(value: number | null | undefined, unit: string) {
+  if (value === null || value === undefined) return 'Unlimited';
+  return unit ? `${number.format(value)} ${unit}` : number.format(value);
+}
 
 function requestId() {
   return globalThis.crypto.randomUUID();
@@ -46,12 +66,16 @@ function PlanDialog({
   const [moduleIds, setModuleIds] = useState<string[]>(
     plan?.modules.map((module) => module.id) ?? [],
   );
+  const [details, setDetails] = useState<PlanDetails>(
+    plan ? planDetailsOf(plan) : { support_level: 'STANDARD' },
+  );
   const [prevPlan, setPrevPlan] = useState(plan);
   if (prevPlan !== plan) {
     setPrevPlan(plan);
     setName(plan?.name ?? '');
     setActive(plan?.active ?? true);
     setModuleIds(plan?.modules.map((module) => module.id) ?? []);
+    setDetails(plan ? planDetailsOf(plan) : { support_level: 'STANDARD' });
   }
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -84,8 +108,9 @@ function PlanDialog({
         <DialogHeader>
           <DialogTitle>{plan ? 'Edit subscription plan' : 'Create subscription plan'}</DialogTitle>
           <DialogDescription>
-            Configure the real plan-to-module matrix. Pricing and tenant subscription terms are
-            managed outside this schema.
+            What a dealership on this plan gets: limits, support level and modules. Leave a limit
+            empty for unlimited. Changing a plan does not change dealerships already on it until you
+            re-apply it from the dealership.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -98,6 +123,10 @@ function PlanDialog({
               active,
               moduleIds,
               requestId: requestId(),
+              details: {
+                ...details,
+                description: details.description?.trim() || null,
+              },
             });
           }}
         >
@@ -111,6 +140,57 @@ function PlanDialog({
               required
             />
           </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            Description (optional)
+            <Textarea
+              value={details.description ?? ''}
+              onChange={(event) => setDetails({ ...details, description: event.target.value })}
+              maxLength={500}
+              rows={2}
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {planLimitFields.map((field) => (
+              <label key={field.key} className="grid gap-1.5 text-sm font-medium">
+                {field.label}
+                {field.unit ? ` (${field.unit})` : ''}
+                <Input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  placeholder="Unlimited"
+                  value={details[field.key] ?? ''}
+                  onChange={(event) =>
+                    setDetails({
+                      ...details,
+                      [field.key]:
+                        event.target.value === '' ? null : Math.max(0, Number(event.target.value)),
+                    })
+                  }
+                />
+              </label>
+            ))}
+            <label className="grid gap-1.5 text-sm font-medium">
+              Support level
+              <Select
+                value={details.support_level ?? 'STANDARD'}
+                onValueChange={(value) =>
+                  setDetails({ ...details, support_level: value as PlanDetails['support_level'] })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(supportLevelLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+          </div>
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
               <p className="text-sm font-medium">Plan is active</p>
@@ -188,6 +268,7 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
         active: !plan.active,
         moduleIds: plan.modules.map((module) => module.id),
         requestId: requestId(),
+        details: planDetailsOf(plan),
       }),
     onSuccess: async () => {
       toast.add({
@@ -232,16 +313,19 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       icon: Blocks,
     },
     {
-      label: 'Active catalog modules',
-      value: workspace.kpis.active_modules.toLocaleString('en-IN'),
+      label: 'Dealerships without a plan',
+      value: workspace.kpis.tenants_without_plan.toLocaleString('en-IN'),
+      helper: 'Assign one from the dealership page',
       icon: ShieldCheck,
+      tone: workspace.kpis.tenants_without_plan ? 'warning' : 'default',
+      href: '/super-admin/dealerships',
     },
   ];
   const moduleRows = workspace.available_modules.filter((module) =>
     workspace.plans.some((plan) => plan.modules.some((candidate) => candidate.id === module.id)),
   );
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Plans and the features each one includes."
@@ -264,9 +348,24 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
                   {plan.active ? 'Active' : 'Inactive'}
                 </Badge>
               </div>
-              <CardDescription>{plan.modules.length} included modules</CardDescription>
+              <CardDescription>
+                {plan.description ||
+                  `${plan.modules.length} modules · ${supportLevelLabels[plan.support_level]}`}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                {planLimitFields.map((field) => (
+                  <div key={field.key} className="contents">
+                    <dt className="text-muted-foreground">{field.label}</dt>
+                    <dd className="text-right font-medium">
+                      {limitText(plan[field.key], field.unit)}
+                    </dd>
+                  </div>
+                ))}
+                <dt className="text-muted-foreground">Dealerships</dt>
+                <dd className="text-right font-medium">{number.format(plan.tenant_count)}</dd>
+              </dl>
               <div className="flex flex-wrap gap-1.5">
                 {plan.modules.slice(0, 6).map((module) => (
                   <Badge key={module.id} variant="secondary">
@@ -302,10 +401,7 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       <Card className="overflow-hidden shadow-none">
         <CardHeader>
           <CardTitle className="text-base">Feature comparison</CardTitle>
-          <CardDescription>
-            Only stored plan-module assignments are shown. Per-module limits are currently empty
-            until configured by a supported limits workflow.
-          </CardDescription>
+          <CardDescription>Limits and modules side by side.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <table className="w-full min-w-[720px] text-sm">
@@ -320,6 +416,27 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
               </tr>
             </thead>
             <tbody>
+              {planLimitFields.map((field) => (
+                <tr key={field.key} className="border-b bg-muted/10">
+                  <td className="p-3 font-medium">
+                    {field.label}
+                    {field.unit ? ` (${field.unit})` : ''}
+                  </td>
+                  {workspace.plans.map((plan) => (
+                    <td key={plan.id} className="p-3 text-center">
+                      {limitText(plan[field.key], '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr className="border-b bg-muted/10">
+                <td className="p-3 font-medium">Support</td>
+                {workspace.plans.map((plan) => (
+                  <td key={plan.id} className="p-3 text-center">
+                    {supportLevelLabels[plan.support_level]}
+                  </td>
+                ))}
+              </tr>
               {moduleRows.map((module) => (
                 <tr key={module.id} className="border-b">
                   <td className="p-3">
@@ -354,6 +471,6 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       {editing !== undefined ? (
         <PlanDialog workspace={workspace} plan={editing} onClose={() => setEditing(undefined)} />
       ) : null}
-    </div>
+    </PageShell>
   );
 }

@@ -74,6 +74,8 @@ services:
       # Live mode sets this to the tunnel, so webhook links shown to Meta and others are reachable.
       PUBLIC_EDGE_FUNCTION_BASE_URL: ${PUBLIC_EDGE_FUNCTION_BASE_URL:-http://127.0.0.1:56080/functions/v1}
       MAILPIT_URL: http://mailpit:8025
+      # Super Admin Platform Health reads live metrics from here (fixed queries only).
+      PROMETHEUS_URL: http://prometheus:9090
       # The `voice` bridge function signs CRM users into the built-in voice server.
       VOICE_API_URL: http://voice-server:8080
       VOICE_BACKEND_URL: http://voice-server:8080

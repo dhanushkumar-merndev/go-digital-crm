@@ -8,6 +8,8 @@ export const workspaceBootstrapSchema = z.object({
   user_id: z.uuid().optional(),
   organization_id: z.uuid().nullable().optional(),
   role_key: z.string().optional(),
+  tenant_status: z.string().nullable().optional(),
+  support_controller: z.boolean().nullable().optional(),
   data_scope: z.string().nullable().optional(),
   scope_key: z.string().optional(),
   permissions: z.array(z.string()).optional(),

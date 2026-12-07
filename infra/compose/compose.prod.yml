@@ -323,6 +323,9 @@ services:
       # This server's crm-whatsapp copy; it forwards to the copy holding a number.
       PERSONAL_WHATSAPP_GATEWAY_URL: http://crm-whatsapp:10000
       PERSONAL_WHATSAPP_ALLOW_INSECURE_HTTP: 'true'
+      # Super Admin Platform Health: live metrics, fixed queries only. Point it at the main
+      # server's Prometheus when this crm-api copy runs elsewhere.
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
       LOG_FORMAT: json
       RUST_LOG: info,sqlx=warn
     ports: ['${PRIVATE_IP:-127.0.0.1}:8080:8080']

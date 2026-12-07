@@ -246,6 +246,9 @@ const customer360Schema = z.object({
       field_type: z.string(),
       options: z.array(z.string()).default([]),
       required: z.boolean().default(false),
+      help_text: z.string().nullable().optional(),
+      // False when the field's editable roles leave the viewer out (§54.6 §34).
+      editable: z.boolean().default(true),
       value: z.unknown(),
     }),
   ),

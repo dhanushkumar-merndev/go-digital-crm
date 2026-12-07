@@ -190,6 +190,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ]),
       ...group('Governance', 'ScrollText', [
         ['Company & Compliance', 'company-compliance', 'Landmark'],
+        ['Support & Maintenance', 'support-maintenance', 'LifeBuoy'],
         ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
         ['Audit Logs', 'audit-logs', 'ScrollText'],
       ]),
@@ -283,6 +284,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Audit Logs', 'audit-logs', 'ScrollText'],
         ['Data Retention & Deletion', 'data-retention', 'ArchiveX'],
         ['Backups', 'backups', 'DatabaseBackup'],
+        ['Platform Settings', 'platform-settings', 'Settings2'],
       ]),
       ['Reports', 'reports', 'FileChartColumn'],
     ]),

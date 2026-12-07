@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { BackupWorkspace } from '@/features/platform/backups/backup-workspace';
 import { CustomerImportCard } from '@/features/imports/customer-import-card';
 import { notFound, redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { moduleForPage, roleIgnoresModules } from '@/config/navigation/modules';
+import { ModuleDisabledState } from '@/components/shared/module-disabled-state';
 import { WorkspacePage } from '@/components/domain/workspace-page';
 import { BranchTeamWorkspace } from '@/features/administration/branch-team-workspace';
 import { AuditLogWorkspace } from '@/features/administration/audit-log-workspace';
@@ -10,6 +13,7 @@ import { AutomationRuleDetailWorkspace } from '@/features/administration/automat
 import { CustomFieldWorkspace } from '@/features/administration/custom-field-workspace';
 import { MasterDataWorkspace } from '@/features/administration/master-data-workspace';
 import { SecurityWorkspace } from '@/features/administration/security-workspace';
+import { TenantAiUsageWorkspace } from '@/features/administration/tenant-ai-usage-workspace';
 import { TenantModuleEntitlementsWorkspace } from '@/features/administration/tenant-module-entitlements-workspace';
 import { ApprovalRulesCard } from '@/features/administration/approval-rules-card';
 import { TenantTargetConfigurationWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
@@ -34,6 +38,7 @@ import { AiImageCreationWorkspace } from '@/features/marketing/ai-image-creation
 import { BulkCampaignWorkspace } from '@/features/marketing/bulk-campaign-workspace';
 import { AssetLibraryWorkspace } from '@/features/marketing/asset-library-workspace';
 import { ReportExportWorkspace } from '@/features/reports/report-export-workspace';
+import { adminReportKinds, reportKinds } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
 import { AdminDashboard } from '@/features/administration/admin-dashboard';
 import { ExecutiveDashboard } from '@/features/dashboards/executive-dashboard';
@@ -85,15 +90,19 @@ import { ProductionDataUnavailable } from '@/components/shared/production-data-u
 import { isRoleKey } from '@/config/navigation';
 import { legacyTabbedPageHref } from '@/config/navigation/legacy-redirects';
 import { DealershipWorkspace } from '@/features/platform/dealership-workspace';
-import { DealershipDetailWorkspace } from '@/features/platform/dealership-detail-workspace';
+import { superAdminDetailRoute } from '@/features/platform/super-admin-detail-route';
+import { BusinessOwnerWorkspace } from '@/features/platform/business-owner-workspace';
 import { OnboardingReviewWorkspace } from '@/features/platform/onboarding-review-workspace';
 import { PlatformDashboard } from '@/features/platform/platform-dashboard';
 import { ModuleWorkspace } from '@/features/platform/module-workspace';
-import { PlatformIntegrationWorkspace } from '@/features/platform/platform-integration-workspace';
+import { PlatformIntegrationWorkspace } from '@/features/platform/platform-provider-workspace';
 import { PlatformAiUsageWorkspace } from '@/features/platform/platform-ai-usage-workspace';
 import { SubscriptionPlanWorkspace } from '@/features/platform/subscription-plan-workspace';
 import { PlatformHealthWorkspace } from '@/features/platform/platform-health-workspace';
-import { PlatformUserAccessWorkspace } from '@/features/platform/platform-user-access-workspace';
+import { PlatformAdminWorkspace } from '@/features/platform/platform-admin-workspace';
+import { PlatformAuditWorkspace } from '@/features/platform/platform-audit-workspace';
+import { PlatformSecurityWorkspace } from '@/features/platform/platform-security-workspace';
+import { PlatformSettingsWorkspace } from '@/features/platform/platform-settings-workspace';
 import { RetentionWorkspace } from '@/features/platform/retention/retention-workspace';
 import { SupportSessionWorkspace } from '@/features/platform/support-session-workspace';
 import { SalesDocumentWorkspace } from '@/features/sales/sales-document-workspace';
@@ -157,14 +166,10 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <AutomationRuleDetailWorkspace ruleId={slug[1]} role={role} />;
-  if (
-    role === 'super-admin' &&
-    slug.length === 2 &&
-    slug[0] === 'dealerships' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(slug[1]) &&
-    !isLocalPreviewMode()
-  )
-    return <DealershipDetailWorkspace organizationId={slug[1]} />;
+  if (role === 'super-admin' && slug.length === 2 && !isLocalPreviewMode()) {
+    const detail = superAdminDetailRoute(slug[0], slug[1]);
+    if (detail) return detail;
+  }
   if (slug.length !== 1) notFound();
   // Targets & Performance merged into Showroom Performance; keep saved links working.
   if (role === 'business-owner' && slug[0] === 'targets-performance')
@@ -174,6 +179,15 @@ export default async function RolePage({ params }: Props) {
   if (tabbedPageHref) redirect(tabbedPageHref);
   const spec = getPageSpec(role, slug[0] ?? 'dashboard');
   if (!spec) notFound();
+  // A module the Super Admin turned off for this dealership: the page says so instead of
+  // loading. Only module pages pay for the check.
+  const pageModule = roleIgnoresModules(role) ? null : moduleForPage(role, slug[0]);
+  if (pageModule && !isLocalPreviewMode()) {
+    const supabase = await createClient();
+    const { data } = await supabase.rpc('get_my_disabled_modules');
+    if (Array.isArray(data) && data.includes(pageModule))
+      return <ModuleDisabledState title={spec.title} />;
+  }
   if (role === 'super-admin' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return <PlatformDashboard spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'modules-entitlements' && !isLocalPreviewMode())
@@ -189,7 +203,7 @@ export default async function RolePage({ params }: Props) {
   if (role === 'super-admin' && slug[0] === 'dealerships' && !isLocalPreviewMode())
     return <DealershipWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'business-owners' && !isLocalPreviewMode())
-    return <DealershipWorkspace spec={spec} view="OWNERS" />;
+    return <BusinessOwnerWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'onboarding-reviews' && !isLocalPreviewMode())
     return <OnboardingReviewWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'vehicle-catalog' && !isLocalPreviewMode())
@@ -206,17 +220,22 @@ export default async function RolePage({ params }: Props) {
     return <RetentionWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'support-sessions' && !isLocalPreviewMode())
     return <SupportSessionWorkspace spec={spec} role="super-admin" />;
+  if (role === 'super-admin' && slug[0] === 'platform-settings' && !isLocalPreviewMode())
+    return <PlatformSettingsWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'security' && !isLocalPreviewMode())
-    return <SecurityWorkspace spec={spec} />;
+    return <PlatformSecurityWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'audit-logs' && !isLocalPreviewMode())
-    return <AuditLogWorkspace spec={spec} />;
+    return <PlatformAuditWorkspace spec={spec} />;
   // Platform reports: a Super Admin has no tenant, so the tenant export queue refused them.
   if (role === 'super-admin' && slug[0] === 'reports' && !isLocalPreviewMode())
     return <PlatformReportsWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'users-access' && !isLocalPreviewMode())
-    return <PlatformUserAccessWorkspace spec={spec} />;
+    return <PlatformAdminWorkspace spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'support-maintenance' && !isLocalPreviewMode())
     return <SupportSessionWorkspace spec={spec} role="business-owner" />;
+  // Client Admins holding support.approve can accept or decline a support request (§31).
+  if (role === 'client-admin' && slug[0] === 'support-maintenance' && !isLocalPreviewMode())
+    return <SupportSessionWorkspace spec={spec} role="client-admin" />;
   if (role === 'business-owner' && slug[0] === 'client-admins' && !isLocalPreviewMode())
     return <UserWorkspace spec={spec} mode="CLIENT_ADMIN_BOOTSTRAP" />;
   if (role === 'business-owner' && slug[0] === 'ai-business-summary' && !isLocalPreviewMode())
@@ -297,7 +316,7 @@ export default async function RolePage({ params }: Props) {
   )
     return <IntegrationWorkspace spec={spec} role={role} />;
   if (role === 'client-admin' && slug[0] === 'ai-usage' && !isLocalPreviewMode())
-    return <OwnerAiBusinessSummaryWorkspace spec={spec} />;
+    return <TenantAiUsageWorkspace spec={spec} />;
   if (
     (role === 'client-admin' || role === 'system-administrator') &&
     slug[0] === 'roles-permissions' &&
@@ -420,6 +439,11 @@ export default async function RolePage({ params }: Props) {
       <ReportExportWorkspace
         spec={spec}
         preset={role === 'system-administrator' ? 'REQUEST' : 'FULL'}
+        kinds={
+          role === 'client-admin' || role === 'system-administrator'
+            ? adminReportKinds
+            : reportKinds
+        }
       />
     );
   if (role === 'sales-consultant' && slug[0] === 'dashboard')

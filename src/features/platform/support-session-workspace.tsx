@@ -4,7 +4,9 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { Clock3, Plus, Search, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
@@ -65,7 +67,7 @@ import {
   type SupportWorkspaceQuery,
 } from './support-session-query';
 
-type SupportWorkspaceRole = 'super-admin' | 'business-owner';
+type SupportWorkspaceRole = 'super-admin' | 'business-owner' | 'client-admin';
 
 const statusLabels: Record<SupportStatusFilter, string> = {
   all: 'All requests',
@@ -124,12 +126,33 @@ function TenantRealtimeBridge({ organizationId }: { organizationId: string }) {
 function SupportRequestDialog({
   onClose,
   onCreated,
+  initialTenantId,
 }: {
   onClose: () => void;
   onCreated: () => void;
+  /** From `?request=<organizationId>`: the dealership page's "Request support" link. */
+  initialTenantId?: string | null;
 }) {
   const [tenantSearch, setTenantSearch] = useState('');
   const [selectedTenant, setSelectedTenant] = useState<SupportTenantOption | null>(null);
+  const preselected = useQuery({
+    queryKey: ['support-tenant-preselect', initialTenantId],
+    enabled: Boolean(initialTenantId),
+    queryFn: async () => {
+      const { data, error } = await createClient()
+        .from('organizations')
+        .select('id,name')
+        .eq('id', initialTenantId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data as SupportTenantOption | null;
+    },
+  });
+  const [appliedPreselect, setAppliedPreselect] = useState(false);
+  if (!appliedPreselect && preselected.data) {
+    setAppliedPreselect(true);
+    setSelectedTenant(preselected.data);
+  }
   const [purpose, setPurpose] = useState('');
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [permissionSearch, setPermissionSearch] = useState('');
@@ -550,14 +573,25 @@ function SupportSessionTable({
   onReview: (record: SupportSessionRecord) => void;
   onEnd: (record: SupportSessionRecord) => void;
 }) {
+  const canDecide = data.viewer.can_decide;
   const columns = useMemo<ColumnDef<SupportSessionRecord>[]>(
     () => [
       {
         accessorKey: 'id',
         header: 'Request',
-        cell: ({ row }) => (
-          <span className="font-mono text-xs">SUP-{row.original.id.slice(0, 8).toUpperCase()}</span>
-        ),
+        cell: ({ row }) =>
+          role === 'super-admin' ? (
+            <Link
+              href={`/super-admin/support-sessions/${row.original.id}`}
+              className="font-mono text-xs text-blue-700 hover:underline"
+            >
+              SUP-{row.original.id.slice(0, 8).toUpperCase()}
+            </Link>
+          ) : (
+            <span className="font-mono text-xs">
+              SUP-{row.original.id.slice(0, 8).toUpperCase()}
+            </span>
+          ),
       },
       { accessorKey: 'organization_name', header: 'Dealership' },
       {
@@ -609,7 +643,7 @@ function SupportSessionTable({
         header: 'Action',
         cell: ({ row }) => {
           const record = row.original;
-          if (role === 'business-owner' && record.status === 'PENDING')
+          if (role !== 'super-admin' && record.status === 'PENDING' && canDecide)
             return (
               <Button size="sm" variant="outline" onClick={() => onReview(record)}>
                 Review
@@ -625,7 +659,7 @@ function SupportSessionTable({
         },
       },
     ],
-    [onEnd, onReview, role],
+    [canDecide, onEnd, onReview, role],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -754,7 +788,12 @@ export function SupportSessionWorkspace({
   const [query, setQuery] = useState<SupportWorkspaceQuery>(() =>
     parseSupportWorkspaceQuery(searchParameters),
   );
-  const [requestOpen, setRequestOpen] = useState(false);
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const [requestTenantId, setRequestTenantId] = useState<string | null>(() => {
+    const value = searchParameters.get('request');
+    return role === 'super-admin' && value && uuidPattern.test(value) ? value : null;
+  });
+  const [requestOpen, setRequestOpen] = useState(() => requestTenantId !== null);
   const [reviewRecord, setReviewRecord] = useState<SupportSessionRecord | null>(null);
   const [endRecord, setEndRecord] = useState<SupportSessionRecord | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -792,7 +831,7 @@ export function SupportSessionWorkspace({
     workspace.isError ||
     !workspace.data ||
     workspace.data.viewer.mode !== expectedMode ||
-    (role === 'business-owner' && !workspace.data.viewer.can_decide)
+    (role !== 'super-admin' && !workspace.data.viewer.can_decide)
   )
     return (
       <div className="space-y-6">
@@ -801,8 +840,8 @@ export function SupportSessionWorkspace({
           <CardContent className="p-8 text-center">
             <p className="font-semibold">Support controls are unavailable</p>
             <p className="mt-2 text-sm text-muted-foreground">
-              A current MFA session and the required platform or Business Owner authority are
-              required.
+              A current MFA session and the platform, Business Owner or support-approver authority
+              are required.
             </p>
           </CardContent>
         </Card>
@@ -861,7 +900,14 @@ export function SupportSessionWorkspace({
       />
       {requestOpen && (
         <SupportRequestDialog
-          onClose={() => setRequestOpen(false)}
+          initialTenantId={requestTenantId}
+          onClose={() => {
+            setRequestOpen(false);
+            if (requestTenantId) {
+              setRequestTenantId(null);
+              replaceQueryString(pathname, toSupportWorkspaceQueryString(query));
+            }
+          }}
           onCreated={() => refresh('Support approval request sent')}
         />
       )}

@@ -63,7 +63,8 @@ const RESOURCES: &[Resource] = &[
         rpc: "get_platform_dashboard",
         params: Params::None,
         version_key: "platform-dashboard",
-        schema: 2,
+        // 3: every §54.10 KPI, growth and usage series (2026-12-07).
+        schema: 3,
     },
     Resource {
         name: "telecaller-performance",

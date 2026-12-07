@@ -3,14 +3,16 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Building2,
+  CalendarCheck,
   Cable,
+  Coins,
+  Inbox,
+  Network,
   ShieldCheck,
-  TriangleAlert,
   UserCheck,
-  UserCog,
   UsersRound,
-  Wrench,
 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import {
   useWorkspaceSession,
@@ -21,11 +23,14 @@ import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
+import { Meter, ScoreRing } from '@/components/shared/meter';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { roleHasNavigationSlug } from '@/config/navigation';
 import type { RoleKey } from '@/config/navigation/types';
 import type { Metric, PageSpec } from '@/lib/domain';
-import { formatNumber } from '@/lib/format';
+import { formatDayMonth, formatNumber } from '@/lib/format';
 import {
   DASHBOARD_QUERY_GC_TIME_MS,
   DASHBOARD_QUERY_STALE_TIME_MS,
@@ -37,6 +42,10 @@ function pageHref(role: RoleKey, slug: string, query = '') {
   return roleHasNavigationSlug(role, slug) ? `/${role}/${slug}${query}` : undefined;
 }
 
+/**
+ * Five headline numbers. Everything that is a ratio (MFA, integrations, branches with a team)
+ * is drawn as a meter in Setup health instead of another tile.
+ */
 function metrics(data: AdminOverview, role: RoleKey): Metric[] {
   const { kpis } = data;
   const branchesHref = pageHref(role, 'branches') ?? pageHref(role, 'branches-access');
@@ -46,60 +55,114 @@ function metrics(data: AdminOverview, role: RoleKey): Metric[] {
       value: formatNumber(kpis.branches),
       helper: `${formatNumber(kpis.active_branches)} active`,
       icon: Building2,
+      tone: 'bg-blue-50 text-blue-600',
       href: branchesHref,
     },
     {
       label: 'Users',
       value: formatNumber(kpis.users),
-      helper: `${formatNumber(kpis.active_users)} active`,
+      helper: `${formatNumber(kpis.sales_users)} sales · ${formatNumber(kpis.operational_users)} operations`,
       icon: UsersRound,
+      tone: 'bg-violet-50 text-violet-600',
       href: pageHref(role, 'users'),
     },
     {
-      label: 'Sales users',
-      value: formatNumber(kpis.sales_users),
-      helper: 'Telecaller to GM',
-      icon: UserCheck,
+      label: 'Leads today',
+      value: formatNumber(kpis.leads_today),
+      helper: 'Created since midnight',
+      icon: Inbox,
+      tone: 'bg-teal-50 text-teal-600',
     },
     {
-      label: 'Operations users',
-      value: formatNumber(kpis.operational_users),
-      helper: 'Inventory, finance, delivery and care',
-      icon: Wrench,
-    },
-    {
-      label: 'MFA required',
-      value: formatNumber(kpis.mfa_required_users),
-      helper: 'Active users who must use TOTP',
-      icon: ShieldCheck,
-    },
-    {
-      label: 'Inactive users',
-      value: formatNumber(kpis.inactive_users),
-      helper: 'Disabled, history kept',
-      icon: UserCog,
-      href: pageHref(role, 'users', '?status=inactive'),
+      label: 'Bookings this month',
+      value: formatNumber(kpis.bookings_this_month),
+      helper: 'Across your branches',
+      icon: CalendarCheck,
+      tone: 'bg-emerald-50 text-emerald-600',
     },
   ];
-  // Integrations are tenant-wide, so a branch-scoped administrator has none to read.
-  if (data.organization_wide)
-    list.push(
-      {
-        label: 'Integrations connected',
-        value: formatNumber(kpis.integrations_connected),
-        helper: 'Provider connections',
-        icon: Cable,
-        href: pageHref(role, 'integrations'),
-      },
-      {
-        label: 'Integration issues',
-        value: formatNumber(kpis.integration_issues),
-        helper: 'Failed, disconnected or erroring',
-        icon: TriangleAlert,
-        href: pageHref(role, 'integrations'),
-      },
-    );
+  // The Credits wallet is tenant-wide, so a branch-scoped administrator has none to read.
+  if (data.organization_wide && kpis.credits_remaining !== null)
+    list.push({
+      label: 'Credits remaining',
+      value: formatNumber(kpis.credits_remaining),
+      helper:
+        kpis.credits_remaining < kpis.low_credit_threshold
+          ? `Below the ${formatNumber(kpis.low_credit_threshold)} low-balance line`
+          : 'AI, platform email and tracking',
+      icon: Coins,
+      tone:
+        kpis.credits_remaining < kpis.low_credit_threshold
+          ? 'bg-rose-50 text-rose-600'
+          : 'bg-amber-50 text-amber-600',
+      href: pageHref(role, 'ai-usage'),
+    });
   return list;
+}
+
+type HealthMeter = {
+  label: string;
+  part: number;
+  whole: number;
+  icon: typeof ShieldCheck;
+  href?: string;
+  detail: string;
+};
+
+/** Each meter is "how much of this is set up right"; the ring is their average. */
+function healthMeters(data: AdminOverview, role: RoleKey): HealthMeter[] {
+  const { kpis } = data;
+  const mfaEnrolled = Math.max(0, kpis.mfa_required_users - kpis.mfa_not_enrolled);
+  const meters: HealthMeter[] = [
+    {
+      label: 'Users active',
+      part: kpis.active_users,
+      whole: kpis.users,
+      icon: UserCheck,
+      href: pageHref(role, 'users'),
+      detail: kpis.inactive_users
+        ? `${plural(kpis.inactive_users, 'user')} disabled`
+        : 'Nobody is disabled',
+    },
+    {
+      label: 'MFA set up',
+      part: mfaEnrolled,
+      whole: kpis.mfa_required_users,
+      icon: ShieldCheck,
+      href: pageHref(role, 'users', '?status=mfa-not-enrolled'),
+      detail: kpis.mfa_not_enrolled
+        ? `${plural(kpis.mfa_not_enrolled, 'user')} still to scan the QR code`
+        : 'Everyone who needs an authenticator has one',
+    },
+    {
+      label: 'Branches with a team',
+      part: Math.max(0, kpis.active_branches - kpis.branches_without_team),
+      whole: kpis.active_branches,
+      icon: Network,
+      href: pageHref(role, 'teams'),
+      detail: kpis.branches_without_team
+        ? 'Leads routed to a branch without a team wait unassigned'
+        : 'Every active branch can receive leads',
+    },
+  ];
+  if (data.organization_wide)
+    meters.push({
+      label: 'Integrations healthy',
+      part: Math.max(0, kpis.integrations_connected - kpis.integration_issues),
+      whole: kpis.integrations_connected,
+      icon: Cable,
+      href: pageHref(role, 'integrations'),
+      detail: kpis.integrations_connected
+        ? kpis.integration_issues
+          ? `${plural(kpis.integration_issues, 'connection')} reporting errors`
+          : 'All connections are working'
+        : 'No lead source connected yet',
+    });
+  return meters;
+}
+
+function plural(count: number, one: string, many = `${one}s`) {
+  return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }
 
 function attention(data: AdminOverview, role: RoleKey) {
@@ -107,24 +170,61 @@ function attention(data: AdminOverview, role: RoleKey) {
   const items = [];
   if (kpis.integration_issues)
     items.push({
-      title: `${formatNumber(kpis.integration_issues)} integration${kpis.integration_issues === 1 ? '' : 's'} need attention`,
+      title: `${plural(kpis.integration_issues, 'integration')} need attention`,
       detail: 'A provider connection failed, disconnected or reported an error.',
       severity: 'high' as const,
       href: pageHref(role, 'integrations'),
     });
+  if (kpis.lead_mapping_errors_7d)
+    items.push({
+      title: `${plural(kpis.lead_mapping_errors_7d, 'incoming event')} could not be mapped or failed`,
+      detail:
+        'Provider events from the last 7 days that did not become leads. Check field mapping.',
+      severity: 'high' as const,
+      href: pageHref(role, 'integrations'),
+    });
+  if (kpis.locked_users)
+    items.push({
+      title: `${plural(kpis.locked_users, 'user')} locked out`,
+      detail: 'Repeated failed sign-ins locked these accounts. Clear the lock from Users.',
+      severity: 'high' as const,
+      href: pageHref(role, 'users', '?status=locked'),
+    });
+  if (kpis.mfa_not_enrolled)
+    items.push({
+      title: `${plural(kpis.mfa_not_enrolled, 'user')} must enable MFA`,
+      detail: 'Their role requires TOTP and they have not enrolled an authenticator yet.',
+      severity: 'medium' as const,
+      href: pageHref(role, 'users', '?status=mfa-not-enrolled'),
+    });
+  if (kpis.credits_remaining !== null && kpis.credits_remaining < kpis.low_credit_threshold)
+    items.push({
+      title: `Credits are low (${formatNumber(kpis.credits_remaining)} left)`,
+      detail:
+        'AI features and platform email stop when the wallet is empty. Ask Go Digital Marketing to top up.',
+      severity: kpis.credits_remaining <= 0 ? ('high' as const) : ('medium' as const),
+      href: pageHref(role, 'ai-usage'),
+    });
+  if (kpis.stale_unassigned_leads)
+    items.push({
+      title: `${plural(kpis.stale_unassigned_leads, 'lead')} unassigned for over an hour`,
+      detail: 'Check team assignment modes and that each team has eligible, active members.',
+      severity: 'medium' as const,
+      href: pageHref(role, 'lead-assignment-settings') ?? pageHref(role, 'teams'),
+    });
+  if (kpis.branches_without_team)
+    items.push({
+      title: `${plural(kpis.branches_without_team, 'active branch', 'active branches')} without a team`,
+      detail: 'Leads routed to a branch with no team wait in the unassigned queue.',
+      severity: 'medium' as const,
+      href: pageHref(role, 'teams'),
+    });
   if (kpis.branches > kpis.active_branches)
     items.push({
-      title: `${formatNumber(kpis.branches - kpis.active_branches)} branch${kpis.branches - kpis.active_branches === 1 ? ' is' : 'es are'} inactive`,
+      title: `${plural(kpis.branches - kpis.active_branches, 'branch is', 'branches are')} inactive`,
       detail: 'Inactive branches receive no leads and their users cannot be assigned work.',
-      severity: 'medium' as const,
-      href: pageHref(role, 'branches') ?? pageHref(role, 'branches-access'),
-    });
-  if (kpis.inactive_users)
-    items.push({
-      title: `${formatNumber(kpis.inactive_users)} disabled user${kpis.inactive_users === 1 ? '' : 's'}`,
-      detail: 'Review whether they should be re-enabled or stay disabled.',
       severity: 'low' as const,
-      href: pageHref(role, 'users', '?status=inactive'),
+      href: pageHref(role, 'branches') ?? pageHref(role, 'branches-access'),
     });
   if (data.organization_wide && kpis.integrations_connected === 0)
     items.push({
@@ -177,8 +277,8 @@ export function AdminDashboard({ spec, role }: { spec: PageSpec; role: RoleKey }
     return (
       <PageShell>
         {header}
-        <div className={cn('grid gap-2.5', kpiGridColumns(8))}>
-          {Array.from({ length: 8 }, (_, index) => (
+        <div className={cn('grid gap-2.5', kpiGridColumns(5))}>
+          {Array.from({ length: 5 }, (_, index) => (
             <Skeleton key={index} className="h-[104px] rounded-xl" />
           ))}
         </div>
@@ -203,10 +303,104 @@ export function AdminDashboard({ spec, role }: { spec: PageSpec; role: RoleKey }
     );
 
   const data = query.data;
+  return <AdminDashboardView data={data} role={role} header={header} />;
+}
+
+const activitySeries = [
+  { key: 'leads', label: 'Leads', color: '#14b8a6' },
+  { key: 'bookings', label: 'Bookings', color: '#22c55e' },
+  { key: 'active_users', label: 'Active users', color: '#2563eb' },
+  { key: 'integration_events', label: 'Integration events', color: '#8b5cf6' },
+] as const;
+type ActivityKey = (typeof activitySeries)[number]['key'];
+
+function AdminDashboardView({
+  data,
+  role,
+  header,
+}: {
+  data: AdminOverview;
+  role: RoleKey;
+  header: ReactNode;
+}) {
+  const [series, setSeries] = useState<ActivityKey>('leads');
+  const meters = healthMeters(data, role);
+  const scored = meters.filter((meter) => meter.whole > 0);
+  const score = scored.length
+    ? (scored.reduce((sum, meter) => sum + meter.part / meter.whole, 0) / scored.length) * 100
+    : 100;
+  const visibleSeries = activitySeries.filter(
+    (entry) => data.organization_wide || entry.key !== 'integration_events',
+  );
+  const current = visibleSeries.find((entry) => entry.key === series) ?? visibleSeries[0]!;
+  const total = (key: ActivityKey) => data.activity_30d.reduce((sum, day) => sum + day[key], 0);
+  const branchRows = data.branches.map((branch) => {
+    const overview = data.branch_overview.find((row) => row.name === branch.name);
+    return {
+      name: branch.name,
+      users: branch.value,
+      leads: overview?.leads ?? 0,
+      bookings: overview?.bookings ?? 0,
+    };
+  });
+  const most = {
+    users: Math.max(1, ...branchRows.map((row) => row.users)),
+    leads: Math.max(1, ...branchRows.map((row) => row.leads)),
+    bookings: Math.max(1, ...branchRows.map((row) => row.bookings)),
+  };
+
   return (
     <PageShell>
       {header}
       <KpiGrid metrics={metrics(data, role)} />
+      <div className="grid gap-4 xl:grid-cols-12">
+        <SectionCard
+          title="Setup health"
+          description="How much of the dealership is set up right. Open a bar to fix it."
+          className="xl:col-span-5"
+        >
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="flex justify-center sm:block">
+              <ScoreRing score={score} label="Setup score" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              {meters.map((meter) => (
+                <Meter key={meter.label} {...meter} />
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+        <AttentionList items={attention(data, role)} className="xl:col-span-7" />
+      </div>
+      <SectionCard
+        title="Activity, last 30 days"
+        description="Pick what to see. Each line has its own scale, so a busy day does not flatten the rest."
+        action={
+          <Tabs value={current.key} onValueChange={(value) => setSeries(value as ActivityKey)}>
+            <TabsList>
+              {visibleSeries.map((entry) => (
+                <TabsTrigger key={entry.key} value={entry.key} className="gap-1.5">
+                  <span className="size-2 rounded-full" style={{ background: entry.color }} />
+                  {entry.label}
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {formatNumber(total(entry.key))}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
+      >
+        <EChart
+          kind="line"
+          data={data.activity_30d.map((day) => ({ name: formatDayMonth(day.date), value: 0 }))}
+          series={[
+            { name: current.label, values: data.activity_30d.map((day) => day[current.key]) },
+          ]}
+          colors={[current.color]}
+          className="h-[280px]"
+        />
+      </SectionCard>
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
           title="Users by role"
@@ -222,23 +416,55 @@ export function AdminDashboard({ spec, role }: { spec: PageSpec; role: RoleKey }
           )}
         </SectionCard>
         <SectionCard
-          title="Users per branch"
-          description="Users assigned to each branch in your scope"
+          title="Branches side by side"
+          description="Users, and leads and bookings in the last 30 days. The longest bar is the busiest branch."
           className="xl:col-span-7"
+          actionHref={pageHref(role, 'branches') ?? undefined}
+          actionLabel="Branches"
         >
-          {data.branches.length ? (
-            <EChart
-              kind="bar"
-              data={data.branches}
-              seriesNames={['Users', '']}
-              className="h-[280px]"
-            />
+          {branchRows.length ? (
+            <div className="divide-y">
+              {branchRows.map((row) => (
+                <div
+                  key={row.name}
+                  className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_1fr]"
+                >
+                  <p className="line-clamp-2 text-sm font-medium" title={row.name}>
+                    {row.name}
+                  </p>
+                  <div className="space-y-1.5">
+                    {(
+                      [
+                        ['Users', row.users, most.users, 'bg-blue-500'],
+                        ['Leads', row.leads, most.leads, 'bg-teal-500'],
+                        ['Bookings', row.bookings, most.bookings, 'bg-emerald-500'],
+                      ] as const
+                    ).map(([label, value, max, color]) => (
+                      <div
+                        key={label}
+                        className="grid grid-cols-[4.5rem_1fr_4rem] items-center gap-2 text-xs"
+                      >
+                        <span className="text-muted-foreground">{label}</span>
+                        <Progress
+                          value={(value / max) * 100}
+                          className="h-1.5"
+                          indicatorClassName={color}
+                          aria-label={`${row.name} ${label}`}
+                        />
+                        <span className="text-right font-medium tabular-nums">
+                          {formatNumber(value)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <EmptyState bare title="No branches in your scope yet" />
           )}
         </SectionCard>
       </div>
-      <AttentionList items={attention(data, role)} />
     </PageShell>
   );
 }

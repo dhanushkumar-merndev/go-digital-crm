@@ -12,7 +12,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::check::{self, Invalid};
-use crate::core::{service_tx, truthy, unauthenticated};
+use crate::core::{service_tx, truthy, unauthenticated, upload_access_ready};
 use crate::kit::{self, access_context, auth_user, fail, iso, json_body, ok, post_only, rpc, text};
 use crate::{FnRequest, FnState, Registry};
 
@@ -222,10 +222,7 @@ async fn object_upload_finalize(state: FnState, request: FnRequest) -> Response 
     let head = head_object(&state, &intent.bucket, &intent.object_key);
     let (context, authorization, head) = tokio::join!(context, authorization, head);
     let organization = intent.organization_id.to_string();
-    let ready = context.as_ref().is_some_and(|context| {
-        text(context, "destination") == Some("CRM")
-            && text(context, "organization_id") == Some(organization.as_str())
-    });
+    let ready = upload_access_ready(context.as_ref(), &organization, &intent.resource_type);
     if !ready {
         return fail(
             "ACCESS_NOT_READY",

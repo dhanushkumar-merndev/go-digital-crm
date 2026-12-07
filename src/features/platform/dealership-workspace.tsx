@@ -1,18 +1,30 @@
 'use client';
 
-import { TablePagination } from '@/components/shared/table-pagination';
-import { ErrorState } from '@/components/shared/page-states';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Plus, Search } from 'lucide-react';
+import {
+  Building2,
+  CircleCheck,
+  Clock3,
+  LifeBuoy,
+  MoreHorizontal,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
+import { ErrorState } from '@/components/shared/page-states';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
-import { DealershipWorkspaceSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TablePagination } from '@/components/shared/table-pagination';
+import { DealershipWorkspaceSkeleton } from '@/components/skeletons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -24,6 +36,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -40,10 +59,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { Metric, PageSpec } from '@/lib/domain';
-import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
-import { fetchDealerships, provisionDealership, type DealershipRecord } from './dealership-api';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
 import {
   CallingPriceFields,
   callingPriceIsSet,
@@ -52,7 +69,21 @@ import {
   saveCallingPrice,
 } from '@/features/calling/calling-price';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
-import { toast } from '@/components/ui/toast';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import type { Metric, PageSpec } from '@/lib/domain';
+import { replaceQueryString } from '@/lib/navigation/replace-query-string';
+import { usePlatformRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
+import {
+  fetchActivePlans,
+  fetchDealerships,
+  provisionDealership,
+  provisionErrorMessages,
+  setTenantStatus,
+  tenantStatusErrorMessages,
+  type DealershipKpis,
+  type DealershipRecord,
+  type ProvisionInput,
+} from './dealership-api';
 import {
   dealershipStatuses,
   parseDealershipQuery,
@@ -61,30 +92,118 @@ import {
   type DealershipQuery,
   type DealershipStatus,
 } from './dealership-query';
+import { platformErrorText, ReasonDialog } from './reason-dialog';
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value));
+const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' });
+const dateTimeFormat = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+function statusLabel(status: string) {
+  return status === 'all'
+    ? 'All statuses'
+    : status.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function toMetrics(kpis: Awaited<ReturnType<typeof fetchDealerships>>['kpis']): Metric[] {
+function toMetrics(kpis: DealershipKpis): Metric[] {
+  const format = (value: number) => value.toLocaleString('en-IN');
   return [
     {
       label: 'Total dealerships',
-      value: kpis.total.toLocaleString('en-IN'),
-      helper: 'All tenants',
-    },
-    { label: 'Active', value: kpis.active.toLocaleString('en-IN'), helper: 'CRM access enabled' },
-    {
-      label: 'Onboarding',
-      value: kpis.onboarding.toLocaleString('en-IN'),
-      helper: 'Setup or review in progress',
+      value: format(kpis.total),
+      helper: 'Every tenant, including deleted',
+      icon: Building2,
+      tone: 'bg-blue-50 text-blue-700',
+      href: '/super-admin/dealerships',
     },
     {
-      label: 'Requires attention',
-      value: kpis.attention.toLocaleString('en-IN'),
-      helper: 'Suspended, rejected or soft deleted',
+      label: 'Active',
+      value: format(kpis.active),
+      helper: 'CRM access enabled',
+      icon: CircleCheck,
+      tone: 'bg-emerald-50 text-emerald-700',
+      href: '/super-admin/dealerships?status=active',
+    },
+    {
+      label: 'Under review',
+      value: format(kpis.under_review),
+      helper: `${format(kpis.onboarding)} in onboarding overall`,
+      icon: Clock3,
+      tone: 'bg-amber-50 text-amber-700',
+      href: '/super-admin/onboarding-reviews',
+    },
+    {
+      label: 'Suspended',
+      value: format(kpis.suspended),
+      helper: `${format(kpis.rejected)} rejected`,
+      icon: PauseCircle,
+      tone: 'bg-rose-50 text-rose-700',
+      href: '/super-admin/dealerships?status=suspended',
+    },
+    {
+      label: 'Soft deleted',
+      value: format(kpis.soft_deleted),
+      helper: 'Awaiting restore or purge',
+      icon: Trash2,
+      tone: 'bg-slate-100 text-slate-700',
+      href: '/super-admin/data-retention',
     },
   ];
+}
+
+// ---------------------------------------------------------------- create dialog
+
+const emptyProvision: ProvisionInput = {
+  organizationName: '',
+  organizationSlug: '',
+  legalName: '',
+  gstNumber: '',
+  ownerName: '',
+  ownerEmail: '',
+  ownerPhone: '',
+  planId: '',
+  primaryPhone: '',
+  contactEmail: '',
+  country: 'India',
+  state: '',
+  city: '',
+  dealerOem: '',
+  dealerCode: '',
+  salesContact: '',
+  notes: '',
+};
+
+function Field({
+  label,
+  optional,
+  hint,
+  children,
+}: {
+  label: string;
+  optional?: boolean;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="grid gap-1.5 text-sm font-medium">
+      <span>
+        {label}
+        {optional ? <span className="font-normal text-muted-foreground"> (optional)</span> : null}
+      </span>
+      {children}
+      {hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
+    </label>
+  );
+}
+
+function FormSection({ title, description }: { title: string; description?: string }) {
+  return (
+    <div className="border-t pt-4 first:border-t-0 first:pt-0 sm:col-span-2">
+      <p className="text-sm font-semibold">{title}</p>
+      {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}
+    </div>
+  );
 }
 
 function ProvisionDealershipDialog({
@@ -94,12 +213,18 @@ function ProvisionDealershipDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onProvisioned: () => void;
+  onProvisioned: (inviteStatus: 'SENT' | 'FAILED', organizationId: string) => void;
 }) {
-  const [organizationName, setOrganizationName] = useState('');
-  const [organizationSlug, setOrganizationSlug] = useState('');
+  const [form, setForm] = useState<ProvisionInput>(emptyProvision);
   const [slugEdited, setSlugEdited] = useState(false);
   const [price, setPrice] = useState(emptyCallingPrice);
+  const plans = useQuery({
+    queryKey: ['platform-active-plans'],
+    queryFn: ({ signal }) => fetchActivePlans(signal),
+    enabled: open,
+  });
+  const set = (key: keyof ProvisionInput) => (value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
   const mutation = useMutation({
     mutationFn: provisionDealership,
     onSuccess: async (tenant) => {
@@ -115,57 +240,60 @@ function ProvisionDealershipDialog({
           });
         }
       }
+      setForm(emptyProvision);
+      setSlugEdited(false);
       setPrice(emptyCallingPrice);
-      onProvisioned();
+      onProvisioned(tenant.invite_status, tenant.organization_id);
       onOpenChange(false);
     },
   });
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">
+    <Dialog open={open} onOpenChange={(next) => !mutation.isPending && onOpenChange(next)}>
+      <DialogContent size="xl">
         <DialogHeader>
-          <DialogTitle>Create dealership tenant</DialogTitle>
+          <DialogTitle>Create dealership</DialogTitle>
           <DialogDescription>
-            Creates an isolated onboarding tenant and sends a one-time Supabase Auth invitation to
-            its initial Business Owner.
+            Creates an isolated tenant in Onboarding and emails its first Business Owner a one-time
+            setup link. You never see or set their password; they choose it, enrol TOTP MFA and
+            submit company details for your review.
           </DialogDescription>
         </DialogHeader>
         <form
-          className="mt-4 grid gap-4"
+          className="mt-2 grid max-h-[65vh] gap-4 overflow-y-auto pr-1 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            mutation.mutate({
-              organizationName,
-              organizationSlug,
-              legalName: String(form.get('legalName') ?? ''),
-              gstNumber: String(form.get('gstNumber') ?? ''),
-              ownerName: String(form.get('ownerName') ?? ''),
-              ownerEmail: String(form.get('ownerEmail') ?? ''),
-            });
+            mutation.mutate(form);
           }}
         >
-          <label className="grid gap-1.5 text-sm font-medium">
-            Dealership name
+          <FormSection title="Organization" />
+          <Field label="Dealership name">
             <Input
-              value={organizationName}
+              value={form.organizationName}
               onChange={(event) => {
                 const value = event.target.value;
-                setOrganizationName(value);
-                if (!slugEdited) setOrganizationSlug(toOrganizationSlug(value));
+                setForm((current) => ({
+                  ...current,
+                  organizationName: value,
+                  organizationSlug: slugEdited
+                    ? current.organizationSlug
+                    : toOrganizationSlug(value),
+                }));
               }}
               required
               minLength={2}
               maxLength={160}
             />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Tenant slug
+          </Field>
+          <Field
+            label="Tenant slug"
+            hint="Permanent lowercase identifier. Check it before creating."
+          >
             <Input
-              value={organizationSlug}
+              value={form.organizationSlug}
               onChange={(event) => {
                 setSlugEdited(true);
-                setOrganizationSlug(toOrganizationSlug(event.target.value));
+                set('organizationSlug')(toOrganizationSlug(event.target.value));
               }}
               required
               minLength={3}
@@ -173,65 +301,189 @@ function ProvisionDealershipDialog({
               pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
               autoCapitalize="none"
             />
-            <span className="text-xs font-normal text-muted-foreground">
-              Permanent lowercase tenant identifier; verify it before creating the tenant.
-            </span>
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Legal name <span className="font-normal text-muted-foreground">(optional)</span>
-            <Input name="legalName" maxLength={200} />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            GST number <span className="font-normal text-muted-foreground">(optional)</span>
+          </Field>
+          <Field label="Legal name" optional>
             <Input
-              name="gstNumber"
+              value={form.legalName}
+              onChange={(event) => set('legalName')(event.target.value)}
+              maxLength={200}
+            />
+          </Field>
+          <Field label="GST number" optional>
+            <Input
+              value={form.gstNumber}
+              onChange={(event) => set('gstNumber')(event.target.value.toUpperCase())}
               maxLength={15}
               pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z]Z[0-9A-Za-z]"
               className="uppercase"
             />
-          </label>
-          <div className="mt-1 border-t pt-4">
-            <p className="text-sm font-semibold">Initial Business Owner</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              This identity must complete password setup and TOTP MFA before onboarding.
-            </p>
+          </Field>
+          <Field label="Primary email" optional>
+            <Input
+              type="email"
+              value={form.contactEmail}
+              onChange={(event) => set('contactEmail')(event.target.value)}
+              maxLength={254}
+            />
+          </Field>
+          <Field label="Primary phone" optional>
+            <Input
+              type="tel"
+              value={form.primaryPhone}
+              onChange={(event) => set('primaryPhone')(event.target.value)}
+              maxLength={20}
+            />
+          </Field>
+          <Field label="Country" optional>
+            <Input
+              value={form.country}
+              onChange={(event) => set('country')(event.target.value)}
+              maxLength={80}
+            />
+          </Field>
+          <Field label="State" optional>
+            <Input
+              value={form.state}
+              onChange={(event) => set('state')(event.target.value)}
+              maxLength={80}
+            />
+          </Field>
+          <Field label="City" optional>
+            <Input
+              value={form.city}
+              onChange={(event) => set('city')(event.target.value)}
+              maxLength={80}
+            />
+          </Field>
+
+          <FormSection
+            title="Plan & modules"
+            description="The plan's modules become this dealership's starting entitlements. You can override single modules later."
+          />
+          <Field label="Initial plan" optional>
+            <Select
+              value={form.planId || 'none'}
+              onValueChange={(value) => set('planId')(value === 'none' ? '' : value)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="No plan" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No plan yet</SelectItem>
+                {(plans.data ?? []).map((plan) => (
+                  <SelectItem key={plan.id} value={plan.id}>
+                    {plan.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <FormSection
+            title="Initial Business Owner"
+            description="Must set a password and complete TOTP MFA before onboarding opens."
+          />
+          <Field label="Owner name">
+            <Input
+              value={form.ownerName}
+              onChange={(event) => set('ownerName')(event.target.value)}
+              required
+              minLength={2}
+              maxLength={160}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Owner email">
+            <Input
+              type="email"
+              value={form.ownerEmail}
+              onChange={(event) => set('ownerEmail')(event.target.value)}
+              required
+              maxLength={254}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Owner phone" optional>
+            <Input
+              type="tel"
+              value={form.ownerPhone}
+              onChange={(event) => set('ownerPhone')(event.target.value)}
+              maxLength={20}
+            />
+          </Field>
+
+          <FormSection
+            title="Dealer details"
+            description="Optional; the owner confirms these during onboarding."
+          />
+          <Field label="OEM / brand" optional>
+            <Input
+              value={form.dealerOem}
+              onChange={(event) => set('dealerOem')(event.target.value)}
+              maxLength={120}
+            />
+          </Field>
+          <Field label="Dealer code" optional>
+            <Input
+              value={form.dealerCode}
+              onChange={(event) => set('dealerCode')(event.target.value)}
+              maxLength={60}
+            />
+          </Field>
+          <Field
+            label="Sales contact"
+            optional
+            hint="Who at Go Digital Marketing owns this account."
+          >
+            <Input
+              value={form.salesContact}
+              onChange={(event) => set('salesContact')(event.target.value)}
+              maxLength={160}
+            />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Notes" optional>
+              <Textarea
+                value={form.notes}
+                onChange={(event) => set('notes')(event.target.value)}
+                maxLength={1000}
+                rows={2}
+              />
+            </Field>
           </div>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Owner name
-            <Input name="ownerName" required minLength={2} maxLength={160} autoComplete="name" />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Owner email
-            <Input name="ownerEmail" type="email" required maxLength={254} autoComplete="email" />
-          </label>
+
           {voiceCallingEnabled ? (
             <>
-              <div className="mt-1 border-t pt-4">
-                <p className="text-sm font-semibold">Calling price</p>
+              <FormSection title="Calling price" />
+              <div className="sm:col-span-2">
+                <CallingPriceFields value={price} onChange={setPrice} idPrefix="new-tenant-price" />
               </div>
-              <CallingPriceFields value={price} onChange={setPrice} idPrefix="new-tenant-price" />
             </>
           ) : null}
-          {mutation.isError && (
-            <Alert variant="destructive">
-              <AlertTitle>Tenant was not created</AlertTitle>
+
+          {mutation.isError ? (
+            <Alert variant="destructive" className="sm:col-span-2">
+              <AlertTitle>Dealership was not created</AlertTitle>
               <AlertDescription>
-                Check the unique slug, owner email, and required environment configuration. No
-                usable orphan invitation is retained when provisioning fails.
+                {platformErrorText(
+                  mutation.error,
+                  provisionErrorMessages,
+                  'Nothing was created. Check the fields and try again.',
+                )}
               </AlertDescription>
             </Alert>
-          )}
-          <DialogFooter>
+          ) : null}
+          <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={
-                organizationSlug.length < 3 || mutation.isPending || !callingPriceValid(price)
+                form.organizationSlug.length < 3 || mutation.isPending || !callingPriceValid(price)
               }
             >
-              {mutation.isPending ? 'Creating and inviting…' : 'Create tenant & invite owner'}
+              {mutation.isPending ? 'Creating and inviting…' : 'Create dealership & invite owner'}
             </Button>
           </DialogFooter>
         </form>
@@ -240,130 +492,299 @@ function ProvisionDealershipDialog({
   );
 }
 
-/** Dealerships manages tenants; Business Owners lists the person behind each one. */
-export type DealershipWorkspaceView = 'DEALERSHIPS' | 'OWNERS';
+// ---------------------------------------------------------------- lifecycle action
 
-const ownerColumns: ColumnDef<DealershipRecord>[] = [
-  {
-    accessorKey: 'owner_name',
-    header: 'Business Owner',
-    cell: ({ row }) => (
-      <div>
-        <p className="font-medium">{row.original.owner_name ?? 'Not assigned'}</p>
-        <p className="text-xs text-muted-foreground">{row.original.owner_email ?? '—'}</p>
-      </div>
-    ),
+type StatusAction = {
+  record: Pick<DealershipRecord, 'id' | 'name'>;
+  status: 'SUSPENDED' | 'ACTIVE' | 'CHANGES_REQUIRED';
+};
+
+const statusActionCopy = {
+  SUSPENDED: {
+    title: 'Suspend dealership',
+    confirm: 'Suspend',
+    body: 'Every user of this dealership is signed out and blocked until you reactivate it. Data, integrations and history are kept.',
   },
-  {
-    accessorKey: 'name',
-    header: 'Dealership',
-    cell: ({ row }) => (
-      <Link
-        className="font-medium text-blue-700 hover:underline"
-        href={`/super-admin/dealerships/${row.original.id}`}
-      >
-        {row.original.name}
-      </Link>
-    ),
+  ACTIVE: {
+    title: 'Reactivate dealership',
+    confirm: 'Reactivate',
+    body: 'The dealership returns to the status it had before the suspension (Active, or its onboarding step).',
   },
-  {
-    accessorKey: 'status',
-    header: 'Tenant status',
-    cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+  CHANGES_REQUIRED: {
+    title: 'Reopen onboarding',
+    confirm: 'Reopen',
+    body: 'The rejected onboarding moves to Changes required so the Business Owner can correct it and resubmit.',
   },
-  {
-    id: 'action',
-    header: 'Action',
-    cell: ({ row }) => (
-      <Button asChild size="sm" variant="outline">
-        <Link href={`/super-admin/dealerships/${row.original.id}`}>Open dealership</Link>
-      </Button>
-    ),
-  },
-];
+} as const;
+
+/** Suspend / reactivate / reopen, shared by the list and the detail page. */
+export function TenantStatusDialog({
+  action,
+  onOpenChange,
+  onDone,
+}: {
+  action: StatusAction | null;
+  onOpenChange: (open: boolean) => void;
+  onDone?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const copy = action ? statusActionCopy[action.status] : statusActionCopy.SUSPENDED;
+  return (
+    <ReasonDialog
+      open={Boolean(action)}
+      onOpenChange={(open) => {
+        if (!open) setError(null);
+        onOpenChange(open);
+      }}
+      title={copy.title}
+      description={
+        <>
+          <span className="font-medium text-foreground">{action?.record.name}</span>. {copy.body}
+        </>
+      }
+      confirmLabel={copy.confirm}
+      destructive={action?.status === 'SUSPENDED'}
+      error={error}
+      onConfirm={async (reason) => {
+        if (!action) return;
+        try {
+          const result = await setTenantStatus({
+            organizationId: action.record.id,
+            status: action.status,
+            reason,
+          });
+          toast.add({
+            type: 'success',
+            title: `${action.record.name}: ${result.status.replaceAll('_', ' ').toLowerCase()}`,
+            description:
+              result.revoked_sessions > 0
+                ? `${result.revoked_sessions} signed-in session(s) were ended.`
+                : undefined,
+          });
+          setError(null);
+          onOpenChange(false);
+          void queryClient.invalidateQueries({ queryKey: ['platform-dealerships'] });
+          void queryClient.invalidateQueries({ queryKey: ['platform-dealership-detail'] });
+          void queryClient.invalidateQueries({ queryKey: ['platform-business-owners'] });
+          onDone?.();
+        } catch (failure) {
+          setError(platformErrorText(failure, tenantStatusErrorMessages));
+        }
+      }}
+    />
+  );
+}
+
+/** The lifecycle moves allowed from a status (the server enforces the same). */
+export function tenantStatusActions(status: DealershipRecord['status']) {
+  return {
+    canSuspend: !['SUSPENDED', 'SOFT_DELETED', 'SUPPORT_MAINTENANCE'].includes(status),
+    canReactivate: status === 'SUSPENDED',
+    canReopen: status === 'REJECTED',
+    canSoftDelete: !['SOFT_DELETED', 'SUPPORT_MAINTENANCE'].includes(status),
+    canRequestSupport: status === 'ACTIVE',
+  };
+}
+
+function RowActions({
+  record,
+  onStatusAction,
+}: {
+  record: DealershipRecord;
+  onStatusAction: (action: StatusAction) => void;
+}) {
+  const allowed = tenantStatusActions(record.status);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label={`Actions for ${record.name}`}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem asChild>
+          <Link href={`/super-admin/dealerships/${record.id}`}>
+            <Building2 className="size-4" />
+            Open dealership
+          </Link>
+        </DropdownMenuItem>
+        {record.status === 'UNDER_REVIEW' ? (
+          <DropdownMenuItem asChild>
+            <Link href={`/super-admin/onboarding-reviews?q=${encodeURIComponent(record.name)}`}>
+              <ShieldAlert className="size-4" />
+              Review onboarding
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+        {allowed.canRequestSupport ? (
+          <DropdownMenuItem asChild>
+            <Link href={`/super-admin/support-sessions?request=${record.id}`}>
+              <LifeBuoy className="size-4" />
+              Request support access
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        {allowed.canReactivate ? (
+          <DropdownMenuItem onSelect={() => onStatusAction({ record, status: 'ACTIVE' })}>
+            <PlayCircle className="size-4" />
+            Reactivate
+          </DropdownMenuItem>
+        ) : null}
+        {allowed.canReopen ? (
+          <DropdownMenuItem onSelect={() => onStatusAction({ record, status: 'CHANGES_REQUIRED' })}>
+            <RotateCcw className="size-4" />
+            Reopen onboarding
+          </DropdownMenuItem>
+        ) : null}
+        {allowed.canSuspend ? (
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onSelect={() => onStatusAction({ record, status: 'SUSPENDED' })}
+          >
+            <PauseCircle className="size-4" />
+            Suspend
+          </DropdownMenuItem>
+        ) : null}
+        {allowed.canSoftDelete ? (
+          <DropdownMenuItem asChild className="text-destructive focus:text-destructive">
+            <Link href={`/super-admin/data-retention?request=${record.id}`}>
+              <Trash2 className="size-4" />
+              Soft delete…
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ---------------------------------------------------------------- table
 
 function DealershipTable({
   data,
   query,
   onQueryChange,
   isFetching,
-  view,
+  onStatusAction,
 }: {
   data: Awaited<ReturnType<typeof fetchDealerships>>;
   query: DealershipQuery;
   onQueryChange: (next: Partial<DealershipQuery>) => void;
   isFetching: boolean;
-  view: DealershipWorkspaceView;
+  onStatusAction: (action: StatusAction) => void;
 }) {
-  const dealershipColumns = useMemo<ColumnDef<DealershipRecord>[]>(
+  const plans = useQuery({
+    queryKey: ['platform-active-plans'],
+    queryFn: ({ signal }) => fetchActivePlans(signal),
+  });
+  const columns = useMemo<ColumnDef<DealershipRecord>[]>(
     () => [
       {
-        accessorKey: 'name',
+        id: 'name',
         header: 'Dealership',
         cell: ({ row }) => (
-          <div>
+          <div className="min-w-44">
             <Link
               className="font-medium text-blue-700 hover:underline"
               href={`/super-admin/dealerships/${row.original.id}`}
             >
               {row.original.name}
             </Link>
-            <p className="text-xs text-muted-foreground">{row.original.slug}</p>
+            <p className="font-mono text-[11px] text-muted-foreground">{row.original.slug}</p>
           </div>
         ),
       },
       {
-        accessorKey: 'legal_name',
-        header: 'Legal entity',
-        cell: ({ getValue }) => String(getValue() ?? '—'),
+        id: 'owner',
+        header: 'Business Owner',
+        cell: ({ row }) =>
+          row.original.owner ? (
+            <div>
+              <p>{row.original.owner.full_name}</p>
+              <p className="text-xs text-muted-foreground">{row.original.owner.email}</p>
+            </div>
+          ) : (
+            <span className="text-muted-foreground">Not assigned</span>
+          ),
       },
       {
-        accessorKey: 'owner_name',
-        header: 'Business Owner',
+        id: 'location',
+        header: 'Location',
+        cell: ({ row }) =>
+          [row.original.city, row.original.state].filter(Boolean).join(', ') || '—',
+      },
+      {
+        id: 'size',
+        header: 'Branches / users',
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {row.original.branch_count} / {row.original.user_count}
+          </span>
+        ),
+      },
+      {
+        id: 'plan',
+        header: 'Plan',
         cell: ({ row }) => (
           <div>
-            <p>{row.original.owner_name ?? 'Not assigned'}</p>
-            <p className="text-xs text-muted-foreground">{row.original.owner_email ?? '—'}</p>
+            <p>{row.original.plan?.name ?? 'No plan'}</p>
+            <p className="text-xs text-muted-foreground">{row.original.module_count} modules</p>
           </div>
         ),
       },
       {
-        accessorKey: 'status',
-        header: 'Tenant status',
-        cell: ({ getValue }) => <StatusBadge value={String(getValue())} />,
+        id: 'credits',
+        header: 'Credits',
+        cell: ({ row }) => (
+          <Link
+            className="tabular-nums hover:underline"
+            href={`/super-admin/credits-usage/${row.original.id}`}
+          >
+            {row.original.credit_balance.toLocaleString('en-IN')}
+          </Link>
+        ),
       },
       {
-        accessorKey: 'created_at',
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => <StatusBadge value={row.original.status} />,
+      },
+      {
+        id: 'created',
         header: 'Created',
-        cell: ({ getValue }) => (
-          <span className="text-xs text-muted-foreground">{formatDate(String(getValue()))}</span>
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {dateFormat.format(new Date(row.original.created_at))}
+          </span>
+        ),
+      },
+      {
+        id: 'activity',
+        header: 'Last activity',
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.last_activity_at
+              ? dateTimeFormat.format(new Date(row.original.last_activity_at))
+              : 'None yet'}
+          </span>
         ),
       },
       {
         id: 'action',
-        header: 'Action',
-        cell: ({ row }) =>
-          row.original.status === 'UNDER_REVIEW' ? (
-            <Button asChild size="sm" variant="outline">
-              <Link
-                href={`/super-admin/onboarding-reviews?q=${encodeURIComponent(row.original.name)}`}
-              >
-                Review
-              </Link>
-            </Button>
-          ) : (
-            <span className="text-xs text-muted-foreground">Managed by status workflow</span>
-          ),
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => <RowActions record={row.original} onStatusAction={onStatusAction} />,
       },
     ],
-    [],
+    [onStatusAction],
   );
-  const columns = view === 'OWNERS' ? ownerColumns : dealershipColumns;
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: data.records,
     columns,
+    getRowId: (row) => row.id,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
@@ -372,14 +793,15 @@ function DealershipTable({
   return (
     <Card className="overflow-hidden shadow-none">
       <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1 lg:max-w-sm">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+          <div className="relative min-w-0 flex-1 xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
               className="pl-9"
-              placeholder="Search dealership, slug, legal name or GST…"
+              placeholder="Search name, slug, tenant ID, owner email or phone…"
+              aria-label="Search dealerships"
             />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -389,26 +811,47 @@ function DealershipTable({
                 onQueryChange({ status: status as DealershipStatus, page: 1 })
               }
             >
-              <SelectTrigger className="w-[185px]">
+              <SelectTrigger className="w-[185px]" aria-label="Status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {dealershipStatuses.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {status === 'all'
-                      ? 'All statuses'
-                      : status.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase())}
+                    {statusLabel(status)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <Select
+              value={query.plan || 'all'}
+              onValueChange={(plan) => onQueryChange({ plan: plan === 'all' ? '' : plan, page: 1 })}
+            >
+              <SelectTrigger className="w-[150px]" aria-label="Plan">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All plans</SelectItem>
+                {(plans.data ?? []).map((plan) => (
+                  <SelectItem key={plan.id} value={plan.id}>
+                    {plan.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              value={query.state}
+              onChange={(event) => onQueryChange({ state: event.target.value, page: 1 })}
+              className="w-[140px]"
+              placeholder="State"
+              aria-label="State or region"
+            />
             <Select
               value={query.sort}
               onValueChange={(sort) =>
                 onQueryChange({ sort: sort as DealershipQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[165px]">
+              <SelectTrigger className="w-[170px]" aria-label="Sort">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -416,6 +859,7 @@ function DealershipTable({
                 <SelectItem value="created:asc">Created: oldest</SelectItem>
                 <SelectItem value="name:asc">Name: A–Z</SelectItem>
                 <SelectItem value="name:desc">Name: Z–A</SelectItem>
+                <SelectItem value="activity:desc">Recent activity</SelectItem>
               </SelectContent>
             </Select>
             <Select
@@ -424,7 +868,7 @@ function DealershipTable({
                 onQueryChange({ pageSize: Number(value) as DealershipQuery['pageSize'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[105px]">
+              <SelectTrigger className="w-[105px]" aria-label="Rows per page">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -468,7 +912,8 @@ function DealershipTable({
                   <TableCell colSpan={columns.length} className="h-44 text-center">
                     <p className="font-medium">No dealerships match this view</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Try another tenant status or page-local search.
+                      Try another status, plan or search. Soft-deleted tenants show only under their
+                      own status.
                     </p>
                   </TableCell>
                 </TableRow>
@@ -487,13 +932,9 @@ function DealershipTable({
   );
 }
 
-export function DealershipWorkspace({
-  spec,
-  view = 'DEALERSHIPS',
-}: {
-  spec: PageSpec;
-  view?: DealershipWorkspaceView;
-}) {
+// ---------------------------------------------------------------- page
+
+export function DealershipWorkspace({ spec }: { spec: PageSpec }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -502,15 +943,19 @@ export function DealershipWorkspace({
   ]);
   const [query, setQuery] = useState<DealershipQuery>(() => parseDealershipQuery(searchParams));
   const [provisionOpen, setProvisionOpen] = useState(false);
-  const [inviteSent, setInviteSent] = useState(false);
+  const [created, setCreated] = useState<{ inviteStatus: 'SENT' | 'FAILED'; id: string } | null>(
+    null,
+  );
+  const [statusAction, setStatusAction] = useState<StatusAction | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
+  const debouncedState = useDebouncedValue(query.state, 300);
   const requestQuery = useMemo(
-    () => ({ ...query, search: debouncedSearch }),
-    [debouncedSearch, query],
+    () => ({ ...query, search: debouncedSearch, state: debouncedState }),
+    [debouncedSearch, debouncedState, query],
   );
   const dealerships = useQuery({
     queryKey: ['platform-dealerships', requestQuery],
-    queryFn: () => fetchDealerships(requestQuery),
+    queryFn: ({ signal }) => fetchDealerships(requestQuery, signal),
     placeholderData: keepPreviousData,
   });
   const changeQuery = useCallback(
@@ -530,59 +975,57 @@ export function DealershipWorkspace({
       <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
-          title="Dealership management is unavailable"
-          description="A Super Admin AAL2 session and the platform workspace migration are required."
+          title="Dealerships could not be loaded"
+          description="A Super Admin session with a verified authenticator code is required."
           onRetry={() => void dealerships.refetch()}
         />
       </PageShell>
     );
 
   return (
-    <div className="mx-auto w-full">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        className="mb-6"
         actions={
-          <>
-            {view === 'DEALERSHIPS' ? (
-              <div className="shrink-0">
-                <Button onClick={() => setProvisionOpen(true)}>
-                  <Plus className="size-4" />
-                  Add dealership
-                </Button>
-              </div>
-            ) : null}
-          </>
+          <Button onClick={() => setProvisionOpen(true)}>
+            <Plus className="size-4" />
+            Create dealership
+          </Button>
         }
       />
-      <div className="space-y-6">
-        {inviteSent && (
-          <Alert>
-            <AlertTitle>Tenant created</AlertTitle>
-            <AlertDescription>
-              The Business Owner invitation was sent. CRM access remains gated until MFA, onboarding
-              evidence, and Super Admin approval are complete.
-            </AlertDescription>
-          </Alert>
-        )}
-        {/* The tenant counts are Dealerships'; the owner list does not repeat them. */}
-        {view === 'DEALERSHIPS' ? <KpiGrid metrics={toMetrics(dealerships.data.kpis)} /> : null}
-        <DealershipTable
-          data={dealerships.data}
-          query={query}
-          onQueryChange={changeQuery}
-          isFetching={dealerships.isFetching}
-          view={view}
-        />
-      </div>
+      {created ? (
+        <Alert variant={created.inviteStatus === 'FAILED' ? 'destructive' : 'default'}>
+          <AlertTitle>Dealership created</AlertTitle>
+          <AlertDescription>
+            {created.inviteStatus === 'SENT'
+              ? 'The Business Owner invitation was emailed. CRM access stays closed until they set a password, enrol MFA, submit onboarding and you approve it.'
+              : 'The tenant exists, but the invitation email could not be sent. Resend it from Business Owners.'}{' '}
+            <Link className="font-medium underline" href={`/super-admin/dealerships/${created.id}`}>
+              Open dealership
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <KpiGrid metrics={toMetrics(dealerships.data.kpis)} />
+      <DealershipTable
+        data={dealerships.data}
+        query={query}
+        onQueryChange={changeQuery}
+        isFetching={dealerships.isFetching}
+        onStatusAction={setStatusAction}
+      />
       <ProvisionDealershipDialog
         open={provisionOpen}
         onOpenChange={setProvisionOpen}
-        onProvisioned={() => {
-          setInviteSent(true);
+        onProvisioned={(inviteStatus, id) => {
+          setCreated({ inviteStatus, id });
           void queryClient.invalidateQueries({ queryKey: ['platform-dealerships'] });
         }}
       />
-    </div>
+      <TenantStatusDialog
+        action={statusAction}
+        onOpenChange={(open) => !open && setStatusAction(null)}
+      />
+    </PageShell>
   );
 }

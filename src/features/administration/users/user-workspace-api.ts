@@ -57,6 +57,10 @@ const userRecordSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   can_edit: z.boolean(),
+  last_sign_in_at: z.string().nullable().optional(),
+  invited: z.boolean().nullable().optional(),
+  mfa_enrolled: z.boolean().optional(),
+  locked: z.boolean().optional(),
 });
 
 const workspaceSchema = z.object({
@@ -69,6 +73,10 @@ const workspaceSchema = z.object({
     active_users: z.coerce.number().int().nonnegative(),
     inactive_users: z.coerce.number().int().nonnegative(),
     mfa_required: z.coerce.number().int().nonnegative(),
+    mfa_enabled: z.coerce.number().int().nonnegative().optional(),
+    locked_users: z.coerce.number().int().nonnegative().optional(),
+    invited_users: z.coerce.number().int().nonnegative().optional(),
+    signed_in_7d: z.coerce.number().int().nonnegative().optional(),
   }),
 });
 
@@ -111,6 +119,8 @@ export async function fetchUserWorkspace(
     target_branch_id: query.branchId || null,
     target_sort: userSortValues[query.sort],
     target_mode: mode,
+    target_team_id: query.teamId || null,
+    target_scope: query.scope === 'all' ? 'ALL' : query.scope,
   });
   if (error) throw error;
   return workspaceSchema.parse(data);
@@ -235,6 +245,75 @@ export function updateTenantUser(
       mfa_required: input.mfaRequired,
     },
   );
+}
+
+/** Sends a password reset, or re-sends an invitation never accepted (tenant-user-access). */
+export async function sendUserAccessEmail(input: {
+  userId: string;
+  action: 'password_reset' | 'resend_invite';
+  mode: UserAdministrationMode;
+  requestId: string;
+}) {
+  const { data, error } = await createClient().functions.invoke<
+    EdgeEnvelope<{ user_id: string; action: string; status: string }>
+  >('tenant-user-access', {
+    body: { user_id: input.userId, action: input.action, mode: input.mode },
+    headers: { 'x-request-id': input.requestId },
+  });
+  let envelope = data;
+  if (!envelope && error && 'context' in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        envelope = (await context.clone().json()) as EdgeEnvelope<{
+          user_id: string;
+          action: string;
+          status: string;
+        }>;
+      } catch {
+        // A gateway/network failure may not have a JSON envelope.
+      }
+    }
+  }
+  if (error || !envelope?.ok || !envelope.data)
+    throw new UserAdministrationError(
+      envelope?.error?.code ?? 'USER_ACCESS_FAILED',
+      envelope?.error?.message ?? 'The email could not be sent.',
+    );
+  return envelope.data;
+}
+
+const securityActionErrors: Record<string, string> = {
+  PERMISSION_DENIED: 'You cannot manage this user.',
+  REASON_REQUIRED: 'Give a reason of at least 5 characters.',
+};
+
+function securityActionError(error: { message: string }) {
+  return new UserAdministrationError(
+    error.message,
+    securityActionErrors[error.message] ?? 'The change could not be made. Try again.',
+  );
+}
+
+/** Removes the user's authenticator and signs them out; they enrol again at next sign-in. */
+export async function resetUserMfa(userId: string, reason: string, mode: UserAdministrationMode) {
+  const { data, error } = await createClient().rpc('tenant_user_reset_mfa', {
+    target_user_id: userId,
+    target_reason: reason.trim(),
+    target_mode: mode,
+  });
+  if (error) throw securityActionError(error);
+  return z.object({ factors_removed: z.number(), sessions_revoked: z.number() }).parse(data);
+}
+
+/** Signs the user out of every device. */
+export async function revokeUserSessions(userId: string, mode: UserAdministrationMode) {
+  const { data, error } = await createClient().rpc('tenant_user_revoke_sessions', {
+    target_user_id: userId,
+    target_mode: mode,
+  });
+  if (error) throw securityActionError(error);
+  return z.object({ sessions_revoked: z.number() }).parse(data);
 }
 
 const unlockResultSchema = z.object({

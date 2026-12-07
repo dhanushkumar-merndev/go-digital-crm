@@ -18,8 +18,8 @@ export function PlatformDashboardSkeleton() {
       </div>
 
       {/* KPI Cards */}
-      <div className={cn('grid gap-2.5', kpiGridColumns(4))}>
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div className={cn('grid gap-2.5', kpiGridColumns(6))}>
+        {Array.from({ length: 6 }).map((_, i) => (
           <Card key={i} className="shadow-none">
             <CardContent className="p-4">
               <Skeleton className="h-3.5 w-28" />
