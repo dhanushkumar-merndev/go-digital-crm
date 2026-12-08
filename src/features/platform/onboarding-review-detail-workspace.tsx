@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Building2,
+  CheckCheck,
   CheckCircle2,
   Download,
   FileWarning,
+  ShieldCheck,
   UserRound,
   XCircle,
 } from 'lucide-react';
@@ -165,8 +167,24 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
   const reviewable = submission.status === 'SUBMITTED';
   const documents = documentState ?? initialDocumentState(detail);
   const flagged = Object.values(documents).filter((entry) => entry.status === 'CHANGES_REQUIRED');
+  const acceptedCount = Object.values(documents).filter(
+    (entry) => entry.status === 'ACCEPTED',
+  ).length;
+  const uploadedTypes = detail.documents
+    .filter((document) => document.object_file_id)
+    .map((document) => document.document_type);
+  const unreviewedCount = uploadedTypes.filter((type) => !documents[type]?.status).length;
   const setDocument = (type: string, next: Partial<DocumentState[string]>) =>
     setDocumentState({ ...documents, [type]: { ...documents[type], ...next } });
+  const acceptRemaining = () => {
+    const nextState: DocumentState = { ...documents };
+    for (const type of uploadedTypes) {
+      if (!nextState[type]?.status) {
+        nextState[type] = { status: 'ACCEPTED', note: nextState[type]?.note ?? '' };
+      }
+    }
+    setDocumentState(nextState);
+  };
   const legacyManufacturers = Array.isArray(data.manufacturer_names)
     ? data.manufacturer_names.join(', ')
     : data.manufacturer_names;
@@ -214,7 +232,28 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
         description={`Onboarding version ${submission.version} · submitted ${when(submission.submitted_at)}${
           submission.submitted_by ? ` by ${submission.submitted_by}` : ''
         }`}
-        meta={<StatusBadge value={submission.status} />}
+        meta={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge value={submission.status} />
+            <Badge variant="outline" className="font-mono text-[11px]">
+              v{submission.version}
+            </Badge>
+            {detail.missing_items.length ? (
+              <Badge variant="warning">{detail.missing_items.length} missing</Badge>
+            ) : (
+              <Badge variant="success">Complete</Badge>
+            )}
+            {organization?.owner ? (
+              <Badge
+                variant={organization.owner.mfa_enrolled ? 'success' : 'warning'}
+                className="gap-1"
+              >
+                <ShieldCheck className="size-3" />
+                {organization.owner.mfa_enrolled ? 'Owner MFA active' : 'Owner MFA missing'}
+              </Badge>
+            ) : null}
+          </div>
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="ghost">
@@ -344,6 +383,20 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
           reviewable
             ? 'Open each file, then accept it or say what needs changing. Unchanged files that were accepted before stay accepted.'
             : 'Private files; each link works for a few minutes.'
+        }
+        action={
+          reviewable && unreviewedCount > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 bg-white text-xs"
+              onClick={acceptRemaining}
+            >
+              <CheckCheck className="size-3.5" />
+              Accept unmarked ({unreviewedCount})
+            </Button>
+          ) : null
         }
         flush
       >
@@ -475,6 +528,19 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
         <SectionCard
           title="Decision"
           description="Every decision needs a reason. It is kept in the audit log and sent to the owner."
+          action={
+            uploadedTypes.length ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Badge variant="success">{acceptedCount} accepted</Badge>
+                {flagged.length ? (
+                  <Badge variant="destructive">{flagged.length} needs change</Badge>
+                ) : null}
+                {unreviewedCount ? (
+                  <Badge variant="outline">{unreviewedCount} unmarked</Badge>
+                ) : null}
+              </div>
+            ) : null
+          }
         >
           {flagged.length ? (
             <p className="mb-3 text-sm text-muted-foreground">

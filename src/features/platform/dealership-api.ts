@@ -4,6 +4,7 @@ import { invokePlatformFunction, PlatformActionError } from './platform-function
 import {
   dealershipSortOptions,
   dealershipStatusValues,
+  dealershipViewValues,
   type DealershipQuery,
 } from './dealership-query';
 
@@ -44,13 +45,61 @@ const dealershipSchema = z.object({
   plan: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   branch_count: count,
   user_count: count,
+  max_users: z.coerce.number().nullable(),
+  max_branches: z.coerce.number().nullable(),
   module_count: count,
   credit_balance: z.coerce.number(),
+  low_credit_threshold: z.coerce.number(),
   last_activity_at: z.string().nullable(),
+  last_sign_in_at: z.string().nullable(),
+  active_users_7d: count,
+  failing_connections: count,
+  failing_connection_list: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        provider_key: z.string(),
+        display_name: z.string(),
+        status: z.string(),
+        error_code: z.string().nullable(),
+        last_sync_at: z.string().nullable(),
+        last_tested_at: z.string().nullable(),
+        updated_at: z.string().nullable(),
+      }),
+    )
+    .default([]),
+  health: z.enum(['RED', 'AMBER', 'GREEN', 'NONE']),
+  health_reasons: z.array(z.string()),
+  leads_30d: count,
+  leads_weekly: z.array(count),
+  onboarding: z
+    .object({
+      steps_done: count,
+      steps_total: count,
+      documents_uploaded: count,
+      documents_required: count,
+    })
+    .nullable(),
 });
 export type DealershipRecord = z.infer<typeof dealershipSchema>;
 
-const pageSchema = z.object({ rows: z.array(dealershipSchema), total: count });
+const viewCountsSchema = z.object({
+  ALL: count,
+  ATTENTION: count,
+  // Older servers answer without it; treat that as zero rather than failing the page.
+  HEALTHY: count.default(0),
+  QUIET: count,
+  LOW_CREDITS: count,
+  ONBOARDING: count,
+  SUSPENDED: count,
+});
+export type DealershipViewCounts = z.infer<typeof viewCountsSchema>;
+
+const pageSchema = z.object({
+  rows: z.array(dealershipSchema),
+  total: count,
+  view_counts: viewCountsSchema,
+});
 
 const kpiSchema = z.object({
   total: count,
@@ -68,6 +117,7 @@ export type DealershipResult = {
   records: DealershipRecord[];
   total: number;
   kpis: DealershipKpis;
+  viewCounts: DealershipViewCounts;
 };
 
 /** One server-paginated page plus the tenant counts, in two parallel round trips. */
@@ -81,9 +131,12 @@ export async function fetchDealerships(
     target_status: query.status === 'all' ? null : dealershipStatusValues[query.status],
     target_plan_id: query.plan || null,
     target_state: query.state || null,
+    target_created_from: query.createdFrom || null,
+    target_created_to: query.createdTo || null,
     target_sort: dealershipSortOptions[query.sort],
     target_page: query.page,
     target_page_size: query.pageSize,
+    target_view: dealershipViewValues[query.view],
   });
   const kpis = supabase.rpc('get_platform_dealership_kpis');
   const [pageResponse, kpiResponse] = await Promise.all([
@@ -96,6 +149,7 @@ export async function fetchDealerships(
   return {
     records: parsed.rows,
     total: parsed.total,
+    viewCounts: parsed.view_counts,
     kpis: kpiSchema.parse((kpiResponse.data as unknown[] | null)?.[0] ?? {}),
   };
 }
@@ -242,4 +296,18 @@ export async function fetchActivePlans(signal?: AbortSignal) {
     .filter((plan) => plan.active)
     .map(({ id, name }) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Every dealership matching the current filters, for the CSV export: the list is read a page
+ * of 100 at a time, so the export follows the same scope, search and view as the screen.
+ */
+export async function fetchAllDealershipsForExport(query: DealershipQuery) {
+  const rows: DealershipRecord[] = [];
+  for (let page = 1; page <= 50; page += 1) {
+    const result = await fetchDealerships({ ...query, page, pageSize: 100 });
+    rows.push(...result.records);
+    if (rows.length >= result.total || result.records.length === 0) break;
+  }
+  return rows;
 }

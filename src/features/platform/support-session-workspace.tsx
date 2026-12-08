@@ -127,11 +127,14 @@ function SupportRequestDialog({
   onClose,
   onCreated,
   initialTenantId,
+  initialPurpose = '',
 }: {
   onClose: () => void;
   onCreated: () => void;
   /** From `?request=<organizationId>`: the dealership page's "Request support" link. */
   initialTenantId?: string | null;
+  /** From `?purpose=`: what the support session is for, editable before sending. */
+  initialPurpose?: string;
 }) {
   const [tenantSearch, setTenantSearch] = useState('');
   const [selectedTenant, setSelectedTenant] = useState<SupportTenantOption | null>(null);
@@ -153,7 +156,7 @@ function SupportRequestDialog({
     setAppliedPreselect(true);
     setSelectedTenant(preselected.data);
   }
-  const [purpose, setPurpose] = useState('');
+  const [purpose, setPurpose] = useState(initialPurpose);
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [permissionSearch, setPermissionSearch] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -794,6 +797,8 @@ export function SupportSessionWorkspace({
     return role === 'super-admin' && value && uuidPattern.test(value) ? value : null;
   });
   const [requestOpen, setRequestOpen] = useState(() => requestTenantId !== null);
+  // `?purpose=` pre-fills the reason, e.g. "Fix Meta connection" from a failing connection.
+  const [requestPurpose] = useState(() => (searchParameters.get('purpose') ?? '').slice(0, 500));
   const [reviewRecord, setReviewRecord] = useState<SupportSessionRecord | null>(null);
   const [endRecord, setEndRecord] = useState<SupportSessionRecord | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -901,6 +906,7 @@ export function SupportSessionWorkspace({
       {requestOpen && (
         <SupportRequestDialog
           initialTenantId={requestTenantId}
+          initialPurpose={requestPurpose}
           onClose={() => {
             setRequestOpen(false);
             if (requestTenantId) {

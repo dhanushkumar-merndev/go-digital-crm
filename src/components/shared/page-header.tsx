@@ -67,8 +67,10 @@ export function PageHeader({
   return (
     <div
       className={cn(
+        // On a phone the actions drop under the title; side by side they squeezed the title
+        // to a few letters and pushed the buttons off-screen.
         topActions
-          ? 'flex items-start justify-between gap-3'
+          ? 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'
           : 'flex flex-col justify-between gap-4 sm:flex-row sm:items-end',
         className,
       )}
@@ -88,13 +90,13 @@ export function PageHeader({
       {actions || primary || refresh ? (
         <div
           className={cn(
-            'flex shrink-0 flex-wrap items-center gap-2',
-            topActions && 'justify-end pt-0.5',
+            'flex flex-wrap items-center gap-2 sm:shrink-0',
+            topActions && 'sm:justify-end sm:pt-0.5',
           )}
         >
-          {refresh ? <PageRefreshButton /> : null}
           {actions}
           {primary}
+          {refresh ? <PageRefreshButton /> : null}
         </div>
       ) : null}
     </div>

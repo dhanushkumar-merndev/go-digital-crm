@@ -24,6 +24,7 @@ import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
@@ -359,19 +360,12 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             placeholder="Resource type"
             aria-label="Filter audit log resources"
           />
-          <Input
-            type="date"
-            value={input.from}
-            max={input.to || undefined}
-            onChange={(event) => update({ from: event.target.value })}
-            aria-label="From date"
-          />
-          <Input
-            type="date"
-            value={input.to}
-            min={input.from || undefined}
-            onChange={(event) => update({ to: event.target.value })}
-            aria-label="To date"
+          <DateRangeField
+            value={{ from: input.from, to: input.to }}
+            pastOnly
+            title="Audit log date range"
+            description="Show dealership audit events recorded in this period (IST)."
+            onApply={(range) => update({ from: range.from, to: range.to })}
           />
           {filtered ? (
             <button

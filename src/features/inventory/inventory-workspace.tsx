@@ -7,9 +7,13 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
   ArrowLeftRight,
+  BadgeCheck,
+  Bookmark,
   CalendarDays,
   CarFront,
-  CircleAlert,
+  Hourglass,
+  PauseCircle,
+  Warehouse,
   ListFilter,
   Package,
   Plus,
@@ -17,26 +21,30 @@ import {
   Search,
   TriangleAlert,
 } from 'lucide-react';
-import Image from 'next/image';
-import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { DashboardRefreshControl } from '@/features/dashboards/dashboard-refresh-control';
+import { ManualDashboardRefreshLimitError } from '@/lib/query/cached-dashboard-api';
 import {
   hasWorkspacePermission,
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
-import { EChart } from '@/components/charts/e-chart';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { RefreshFailedNotice } from '@/components/shared/refresh-failed-notice';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
-import { StockCheckSkeleton, InventoryWorkspaceSkeleton } from '@/components/skeletons';
+import {
+  InventoryDashboardSkeleton,
+  InventoryWorkspaceSkeleton,
+  StockCheckSkeleton,
+} from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -57,11 +65,12 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
+import { resolveEntityImageUrl, useCatalogCoverUrls, useObjectImageUrls } from '@/lib/media-urls';
 import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import {
   fetchAllocationPage,
   fetchInventoryBranches,
-  fetchInventoryDashboard,
+  fetchInventoryDashboardSnapshot,
   fetchInventoryPermissions,
   fetchMovementPage,
   fetchStockCheckFilterOptions,
@@ -70,7 +79,6 @@ import {
   type AllocationPage,
   type AllocationRow,
   type InventoryBranch,
-  type InventoryDashboard,
   type InventoryPermissions,
   type MovementPage,
   type MovementRow,
@@ -79,8 +87,14 @@ import {
   type StockUnit,
   type StockUnitPage,
 } from './inventory-api';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
+import { InventoryDashboardView } from './inventory-dashboard';
+import { StockOrdersWorkspace } from './inventory-orders-workspace';
+import { InventoryRequestsWorkspace } from './inventory-requests-workspace';
 import { StockIntakeDialog, StockUnitDetailSheet } from './inventory-dialogs';
 import {
+  defaultInventoryFilter,
   inventoryViewForRoute,
   parseInventoryQuery,
   toInventoryQueryString,
@@ -93,14 +107,13 @@ import {
 type StockCheckRow = StockCheckPage['records'][number];
 type InventoryPage = StockUnitPage | StockCheckPage | AllocationPage | MovementPage;
 
-const branchChartSeries: [string, string] = ['Total stock', 'Available'];
-
 const filterOptions: Record<
   Exclude<InventoryView, 'dashboard'>,
   Array<[InventoryFilter, string]>
 > = {
   units: [
-    ['all', 'All statuses'],
+    ['in-stock', 'In stock (not delivered)'],
+    ['all', 'All, including delivered'],
     ['incoming', 'Incoming'],
     ['available', 'Available'],
     ['reserved', 'Reserved'],
@@ -199,15 +212,48 @@ function formatDate(value: string | null) {
 function pageMetrics(page: InventoryPage): Metric[] {
   if ('total_stock' in page.kpis)
     return [
-      { label: 'In stock', value: page.kpis.total_stock.toLocaleString('en-IN') },
-      { label: 'Available', value: page.kpis.available.toLocaleString('en-IN') },
-      { label: 'Reserved', value: page.kpis.reserved.toLocaleString('en-IN') },
-      { label: 'Allocated', value: page.kpis.allocated.toLocaleString('en-IN') },
+      {
+        label: 'In stock',
+        value: page.kpis.total_stock.toLocaleString('en-IN'),
+        helper: 'Sales cars in the yard',
+        icon: Warehouse,
+        tone: 'bg-blue-50 text-blue-600',
+      },
+      {
+        label: 'Available',
+        value: page.kpis.available.toLocaleString('en-IN'),
+        helper: 'Free to allocate',
+        icon: CarFront,
+        tone: 'bg-emerald-50 text-emerald-600',
+      },
+      {
+        label: 'Reserved',
+        value: page.kpis.reserved.toLocaleString('en-IN'),
+        helper: 'Held for a customer',
+        icon: Bookmark,
+        tone: 'bg-violet-50 text-violet-600',
+      },
+      {
+        label: 'Allocated',
+        value: page.kpis.allocated.toLocaleString('en-IN'),
+        helper: 'VIN given to a booking',
+        icon: BadgeCheck,
+        tone: 'bg-cyan-50 text-cyan-600',
+      },
       {
         label: 'Ageing >60 days',
         value: page.kpis.ageing_60_plus.toLocaleString('en-IN'),
+        helper: 'In the yard over 60 days',
+        icon: Hourglass,
+        tone: 'bg-rose-50 text-rose-600',
       },
-      { label: 'On hold', value: page.kpis.on_hold.toLocaleString('en-IN') },
+      {
+        label: 'On hold',
+        value: page.kpis.on_hold.toLocaleString('en-IN'),
+        helper: 'Blocked from sale',
+        icon: PauseCircle,
+        tone: 'bg-amber-50 text-amber-600',
+      },
     ];
   if ('available_units' in page.kpis)
     return [
@@ -255,102 +301,6 @@ function pageMetrics(page: InventoryPage): Metric[] {
   ];
 }
 
-function dashboardMetrics(data: InventoryDashboard): Metric[] {
-  return [
-    { label: 'In stock', value: data.kpis.total_stock.toLocaleString('en-IN') },
-    { label: 'Available', value: data.kpis.available.toLocaleString('en-IN') },
-    { label: 'Reserved', value: data.kpis.reserved.toLocaleString('en-IN') },
-    { label: 'Allocated', value: data.kpis.allocated.toLocaleString('en-IN') },
-    { label: 'In transit', value: data.kpis.in_transit.toLocaleString('en-IN') },
-    { label: 'Ageing >60 days', value: data.kpis.ageing_stock.toLocaleString('en-IN') },
-    {
-      label: 'Ready for delivery',
-      value: data.kpis.ready_for_delivery.toLocaleString('en-IN'),
-    },
-    { label: 'Low-stock variants', value: data.kpis.low_stock_models.toLocaleString('en-IN') },
-  ];
-}
-
-function Dashboard({ data, role }: { data: InventoryDashboard; role: string }) {
-  const attention = [
-    {
-      label: 'Ageing over 90 days',
-      value: data.attention.ageing_90_plus,
-      href: `/${role}/stock-ageing?age=90-plus`,
-    },
-    {
-      label: 'Units on hold',
-      value: data.attention.on_hold,
-      href: `/${role}/vehicle-inventory?status=hold`,
-    },
-    {
-      label: 'Incoming units',
-      value: data.attention.incoming,
-      href: `/${role}/vehicle-inventory?status=incoming`,
-    },
-    {
-      label: 'Allocations awaiting review',
-      value: data.attention.allocation_pending,
-      href: `/${role}/stock-allocation?status=active`,
-    },
-  ];
-  return (
-    <div className="space-y-6">
-      <KpiGrid metrics={dashboardMetrics(data)} />
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="text-base">Requires attention</CardTitle>
-          <CardDescription>
-            Current operational exceptions within your branch scope.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {attention.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-lg border p-4 transition-colors hover:bg-muted/50"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-medium">{item.label}</p>
-                <CircleAlert className="size-4 text-amber-600" />
-              </div>
-              <p className="mt-3 text-2xl font-bold">{item.value.toLocaleString('en-IN')}</p>
-            </Link>
-          ))}
-        </CardContent>
-      </Card>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Stock by model</CardTitle>
-            <CardDescription>Largest model groups in active physical stock.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EChart kind="donut" data={data.model_distribution} className="h-[300px]" />
-          </CardContent>
-        </Card>
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Branch availability</CardTitle>
-            <CardDescription>
-              Total active stock compared with immediately available units.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EChart
-              kind="bar"
-              data={data.branch_distribution}
-              seriesNames={branchChartSeries}
-              className="h-[300px]"
-            />
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
 function Filters({
   view,
   query,
@@ -393,7 +343,7 @@ function Filters({
     );
     const hasFilters = Boolean(
       query.search ||
-      query.filter !== 'all' ||
+      query.filter !== defaultInventoryFilter(view) ||
       query.branchId ||
       query.brand ||
       query.model ||
@@ -531,30 +481,47 @@ function Filters({
       </div>
     );
   }
+  const labelClass = 'grid min-w-0 gap-1 text-[10px] font-medium text-label';
+  const triggerClass = 'h-8 w-full bg-white text-[10px]';
+  const showAge = view === 'units' || view === 'ageing';
+  const showReceived = view === 'units';
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative min-w-0 lg:max-w-lg">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query.search}
-          onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-          className="pl-9"
-          maxLength={100}
-          placeholder={
-            view === 'movements'
-              ? 'Search VIN, model, movement reason or actor…'
-              : view === 'allocations'
-                ? 'Search VIN, booking, model or variant…'
-                : 'Search VIN, chassis, engine, model, variant or colour…'
-          }
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+    <div
+      className={cn(
+        'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3',
+        showReceived
+          ? 'xl:grid-cols-[1.7fr_1fr_1fr_.9fr_1.1fr_1fr_.6fr_auto]'
+          : showAge
+            ? 'xl:grid-cols-[1.8fr_1fr_1fr_.9fr_1fr_.6fr_auto]'
+            : 'xl:grid-cols-[2fr_1fr_1fr_1fr_.6fr_auto]',
+      )}
+    >
+      <label className={cn(labelClass, 'col-span-2 sm:col-span-3 xl:col-span-1')}>
+        Search
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query.search}
+            onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+            className="h-8 bg-white pl-8 text-[10px]"
+            maxLength={100}
+            placeholder={
+              view === 'movements'
+                ? 'VIN, model, reason or person…'
+                : view === 'allocations'
+                  ? 'VIN, booking, model or variant…'
+                  : 'VIN, chassis, engine, model or colour…'
+            }
+          />
+        </div>
+      </label>
+      <label className={labelClass}>
+        Status
         <Select
           value={query.filter}
           onValueChange={(filter) => onQueryChange({ filter: filter as InventoryFilter, page: 1 })}
         >
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className={triggerClass} aria-label="Status">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -565,17 +532,20 @@ function Filters({
             ))}
           </SelectContent>
         </Select>
+      </label>
+      <label className={labelClass}>
+        Branch
         <Select
           value={query.branchId || 'all'}
           onValueChange={(branchId) =>
             onQueryChange({ branchId: branchId === 'all' ? '' : branchId, page: 1 })
           }
         >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="All authorized branches" />
+          <SelectTrigger className={triggerClass} aria-label="Branch">
+            <SelectValue placeholder="All my branches" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All authorized branches</SelectItem>
+            <SelectItem value="all">All my branches</SelectItem>
             {branches.map((branch) => (
               <SelectItem key={branch.id} value={branch.id}>
                 {branch.name}
@@ -583,28 +553,51 @@ function Filters({
             ))}
           </SelectContent>
         </Select>
-        {(view === 'units' || view === 'ageing') && (
+      </label>
+      {showAge ? (
+        <label className={labelClass}>
+          Stock age
           <Select
             value={query.age}
             onValueChange={(age) => onQueryChange({ age: age as InventoryQuery['age'], page: 1 })}
           >
-            <SelectTrigger className="w-[155px]">
+            <SelectTrigger className={triggerClass} aria-label="Stock age">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All stock ages</SelectItem>
+              <SelectItem value="all">Any age</SelectItem>
               <SelectItem value="0-30">0–30 days</SelectItem>
               <SelectItem value="31-60">31–60 days</SelectItem>
               <SelectItem value="61-90">61–90 days</SelectItem>
               <SelectItem value="90-plus">Over 90 days</SelectItem>
             </SelectContent>
           </Select>
-        )}
+        </label>
+      ) : null}
+      {showReceived ? (
+        <div className={labelClass}>
+          Received
+          <DateRangeField
+            value={{ from: query.receivedFrom, to: query.receivedTo }}
+            pastOnly
+            title="Received date range"
+            description="Show cars received into stock in this period (IST)."
+            placeholder="Any date"
+            className="h-8 px-2.5 text-[10px]"
+            aria-label="Received date range"
+            onApply={(range) =>
+              onQueryChange({ receivedFrom: range.from, receivedTo: range.to, page: 1 })
+            }
+          />
+        </div>
+      ) : null}
+      <label className={labelClass}>
+        Sort by
         <Select
           value={query.sort}
           onValueChange={(sort) => onQueryChange({ sort: sort as InventorySort, page: 1 })}
         >
-          <SelectTrigger className="w-[190px]">
+          <SelectTrigger className={triggerClass} aria-label="Sort by">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -615,22 +608,51 @@ function Filters({
             ))}
           </SelectContent>
         </Select>
+      </label>
+      <label className={labelClass}>
+        Rows
         <Select
           value={String(query.pageSize)}
           onValueChange={(value) =>
             onQueryChange({ pageSize: Number(value) as InventoryQuery['pageSize'], page: 1 })
           }
         >
-          <SelectTrigger className="w-[105px]">
+          <SelectTrigger className={triggerClass} aria-label="Rows per page">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="25">25 rows</SelectItem>
-            <SelectItem value="50">50 rows</SelectItem>
-            <SelectItem value="100">100 rows</SelectItem>
+            <SelectItem value="25">25</SelectItem>
+            <SelectItem value="50">50</SelectItem>
+            <SelectItem value="100">100</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </label>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-8 text-xs"
+        disabled={
+          !query.search &&
+          query.filter === defaultInventoryFilter(view) &&
+          !query.branchId &&
+          query.age === 'all' &&
+          !query.receivedFrom &&
+          !query.receivedTo
+        }
+        onClick={() =>
+          onQueryChange({
+            page: 1,
+            search: '',
+            filter: defaultInventoryFilter(view),
+            branchId: '',
+            age: 'all',
+            receivedFrom: '',
+            receivedTo: '',
+          })
+        }
+      >
+        Clear
+      </Button>
     </div>
   );
 }
@@ -729,6 +751,8 @@ function StockUnitTable({
   onQueryChange: (next: Partial<InventoryQuery>) => void;
   onOpen: (stockUnitId: string) => void;
 }) {
+  const coverUrls = useCatalogCoverUrls(page.records.map((r) => r.cover_image_id)).data;
+  const objectUrls = useObjectImageUrls(page.records.map((r) => r.photo_object_file_id)).data;
   const columns = useMemo<ColumnDef<StockUnit>[]>(
     () => [
       {
@@ -744,14 +768,27 @@ function StockUnitTable({
       {
         id: 'vehicle',
         header: 'Model & variant',
-        cell: ({ row }) => (
-          <div>
-            <p>
-              {row.original.brand_name} {row.original.model_name}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{row.original.variant_name}</p>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const src = resolveEntityImageUrl({
+            objectFileId: item.photo_object_file_id,
+            coverImageId: item.cover_image_id,
+            objectUrls,
+            coverUrls,
+            fallback: fallbackVehicleImage(item.model_name),
+          });
+          return (
+            <div className="flex items-center gap-2.5">
+              <CatalogThumbnail src={src} alt={`${item.brand_name} ${item.model_name}`} size="sm" />
+              <div>
+                <p className="font-medium text-heading">
+                  {item.brand_name} {item.model_name}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{item.variant_name}</p>
+              </div>
+            </div>
+          );
+        },
       },
       {
         id: 'details',
@@ -796,7 +833,19 @@ function StockUnitTable({
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ getValue }) => <StatusBadge value={getValue<string>()} />,
+        cell: ({ row }) => (
+          <div className="flex flex-col items-start gap-1">
+            <StatusBadge value={row.original.status} />
+            {row.original.status === 'HOLD' && row.original.hold_reason ? (
+              <span className="max-w-48 truncate text-xs text-muted-foreground">
+                {row.original.hold_reason}
+              </span>
+            ) : null}
+            {row.original.stock_order_id ? (
+              <span className="text-xs text-muted-foreground">From an order</span>
+            ) : null}
+          </div>
+        ),
       },
       {
         id: 'action',
@@ -808,7 +857,7 @@ function StockUnitTable({
         ),
       },
     ],
-    [onOpen],
+    [onOpen, coverUrls, objectUrls],
   );
   return (
     <ServerTable
@@ -835,6 +884,7 @@ function StockCheckTable({
   isFetching: boolean;
   onQueryChange: (next: Partial<InventoryQuery>) => void;
 }) {
+  const coverUrls = useCatalogCoverUrls(page.records.map((r) => r.cover_image_id)).data;
   const colourSwatch = (colour: string | null) => {
     const normalized = colour?.toLowerCase() ?? '';
     if (normalized.includes('white')) return '#e5e7eb';
@@ -851,21 +901,23 @@ function StockCheckTable({
       {
         id: 'model',
         header: 'Model',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <Image
-              src={fallbackVehicleImage(row.original.model_name)}
-              alt={`${row.original.model_name} demo vehicle`}
-              width={36}
-              height={36}
-              className="size-9 shrink-0 rounded-md border border-slate-200 bg-slate-100 object-cover"
-            />
-            <div>
-              <p className="font-medium">{row.original.model_name}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{row.original.brand_name}</p>
+        cell: ({ row }) => {
+          const item = row.original;
+          const src = resolveEntityImageUrl({
+            coverImageId: item.cover_image_id,
+            coverUrls,
+            fallback: fallbackVehicleImage(item.model_name),
+          });
+          return (
+            <div className="flex items-center gap-3">
+              <CatalogThumbnail src={src} alt={`${item.model_name} vehicle`} size="sm" />
+              <div>
+                <p className="font-medium">{item.model_name}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{item.brand_name}</p>
+              </div>
             </div>
-          </div>
-        ),
+          );
+        },
       },
       {
         id: 'variant',
@@ -919,7 +971,7 @@ function StockCheckTable({
         cell: ({ getValue }) => <StatusBadge value={getValue<string>()} />,
       },
     ],
-    [],
+    [coverUrls],
   );
   return (
     <ServerTable
@@ -948,6 +1000,8 @@ function AllocationTable({
   onQueryChange: (next: Partial<InventoryQuery>) => void;
   onOpen: (stockUnitId: string) => void;
 }) {
+  const coverUrls = useCatalogCoverUrls(page.records.map((r) => r.cover_image_id)).data;
+  const objectUrls = useObjectImageUrls(page.records.map((r) => r.photo_object_file_id)).data;
   const columns = useMemo<ColumnDef<AllocationRow>[]>(
     () => [
       {
@@ -963,14 +1017,27 @@ function AllocationTable({
       {
         id: 'vehicle',
         header: 'VIN / vehicle',
-        cell: ({ row }) => (
-          <div>
-            <p className="font-medium">{row.original.vin}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {row.original.brand_name} {row.original.model_name} · {row.original.variant_name}
-            </p>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const src = resolveEntityImageUrl({
+            objectFileId: item.photo_object_file_id,
+            coverImageId: item.cover_image_id,
+            objectUrls,
+            coverUrls,
+            fallback: fallbackVehicleImage(item.model_name),
+          });
+          return (
+            <div className="flex items-center gap-2.5">
+              <CatalogThumbnail src={src} alt={`${item.brand_name} ${item.model_name}`} size="sm" />
+              <div>
+                <p className="font-medium">{item.vin}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {item.brand_name} {item.model_name} · {item.variant_name}
+                </p>
+              </div>
+            </div>
+          );
+        },
       },
       { accessorKey: 'branch_name', header: 'Branch' },
       {
@@ -1005,7 +1072,7 @@ function AllocationTable({
         ),
       },
     ],
-    [onOpen],
+    [onOpen, coverUrls, objectUrls],
   );
   return (
     <ServerTable
@@ -1034,6 +1101,8 @@ function MovementTable({
   onQueryChange: (next: Partial<InventoryQuery>) => void;
   onOpen: (stockUnitId: string) => void;
 }) {
+  const coverUrls = useCatalogCoverUrls(page.records.map((r) => r.cover_image_id)).data;
+  const objectUrls = useObjectImageUrls(page.records.map((r) => r.photo_object_file_id)).data;
   const columns = useMemo<ColumnDef<MovementRow>[]>(
     () => [
       {
@@ -1044,14 +1113,27 @@ function MovementTable({
       {
         id: 'vehicle',
         header: 'VIN / vehicle',
-        cell: ({ row }) => (
-          <div>
-            <p className="font-medium">{row.original.vin}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {row.original.brand_name} {row.original.model_name} · {row.original.variant_name}
-            </p>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const src = resolveEntityImageUrl({
+            objectFileId: item.photo_object_file_id,
+            coverImageId: item.cover_image_id,
+            objectUrls,
+            coverUrls,
+            fallback: fallbackVehicleImage(item.model_name),
+          });
+          return (
+            <div className="flex items-center gap-2.5">
+              <CatalogThumbnail src={src} alt={`${item.brand_name} ${item.model_name}`} size="sm" />
+              <div>
+                <p className="font-medium">{item.vin}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {item.brand_name} {item.model_name} · {item.variant_name}
+                </p>
+              </div>
+            </div>
+          );
+        },
       },
       {
         id: 'route',
@@ -1088,7 +1170,7 @@ function MovementTable({
         ),
       },
     ],
-    [onOpen],
+    [onOpen, coverUrls, objectUrls],
   );
   return (
     <ServerTable
@@ -1247,6 +1329,11 @@ export function InventoryWorkspace({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const selectedView = view ?? 'units';
+  const [allocationHistory, setAllocationHistory] = useState(
+    () => searchParams.get('view') === 'history',
+  );
+  const [ordersView, setOrdersView] = useState(() => searchParams.get('view') === 'orders');
+  const showOrders = selectedView === 'units' && ordersView;
   const [query, setQuery] = useState<InventoryQuery>(() =>
     parseInventoryQuery(searchParams, selectedView),
   );
@@ -1269,11 +1356,67 @@ export function InventoryWorkspace({
     enabled: Boolean(permissions),
     staleTime: 60_000,
   });
+  const manualRefreshRequest = useRef(false);
+  const [manualRefreshRemaining, setManualRefreshRemaining] = useState(3);
+  const [refreshMessage, setRefreshMessage] = useState<string>();
   const dashboard = useQuery({
     queryKey: ['inventory-dashboard', ...queryScope],
-    queryFn: fetchInventoryDashboard,
+    queryFn: ({ signal }) =>
+      fetchInventoryDashboardSnapshot({
+        manualRefresh: manualRefreshRequest.current,
+        signal,
+      }),
     enabled: Boolean(permissions) && selectedView === 'dashboard' && Boolean(permissions?.canView),
   });
+  const dashboardBudget = dashboard.data?.manualRefresh;
+  const [syncedBudget, setSyncedBudget] = useState(dashboardBudget);
+  if (dashboardBudget !== syncedBudget) {
+    setSyncedBudget(dashboardBudget);
+    if (dashboardBudget?.enforced && dashboardBudget.remaining !== null) {
+      setManualRefreshRemaining(dashboardBudget.remaining);
+    }
+  }
+  const dashboardSyncedAt =
+    dashboard.data?.cache.synced_at ??
+    (dashboard.dataUpdatedAt ? new Date(dashboard.dataUpdatedAt).toISOString() : null);
+  const dashboardSyncedLabel = useMemo(() => {
+    if (!dashboardSyncedAt) return 'Synced';
+    return new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date(dashboardSyncedAt));
+  }, [dashboardSyncedAt]);
+
+  async function refreshDashboard() {
+    setRefreshMessage(undefined);
+    manualRefreshRequest.current = true;
+    try {
+      const [snapshot] = await Promise.all([
+        dashboard.refetch(),
+        queryClient.refetchQueries({ queryKey: ['inventory-insights', ...queryScope] }),
+        queryClient.refetchQueries({ queryKey: ['inventory-dashboard-work', ...queryScope] }),
+      ]);
+      if (snapshot.error instanceof ManualDashboardRefreshLimitError) {
+        setManualRefreshRemaining(0);
+        setRefreshMessage('Refresh limit reached. Try again after the 30-minute window.');
+        return;
+      }
+      if (snapshot.error) {
+        setRefreshMessage('Could not refresh right now. Showing the last synced dashboard.');
+        return;
+      }
+      const nextBudget = snapshot.data?.manualRefresh;
+      if (nextBudget?.enforced && nextBudget.remaining !== null) {
+        setManualRefreshRemaining(nextBudget.remaining);
+      } else {
+        setManualRefreshRemaining((remaining) => Math.max(0, remaining - 1));
+      }
+    } finally {
+      manualRefreshRequest.current = false;
+    }
+  }
   useTenantRealtimeInvalidation(permissions?.organizationId, [
     {
       resource: 'inventory',
@@ -1318,8 +1461,12 @@ export function InventoryWorkspace({
   if ((!useWorkspaceBootstrap && legacyPermissions.isPending) || branches.isPending)
     return selectedView === 'stock-check' ? (
       <StockCheckSkeleton />
+    ) : selectedView === 'dashboard' ? (
+      <PageShell>
+        <InventoryDashboardSkeleton includeHeader />
+      </PageShell>
     ) : (
-      <InventoryWorkspaceSkeleton kpis={selectedView === 'dashboard' ? 8 : 6} />
+      <InventoryWorkspaceSkeleton kpis={6} />
     );
   const permissionDenied =
     permissions &&
@@ -1349,29 +1496,55 @@ export function InventoryWorkspace({
   const branchOptions = branches.data ?? [];
   const canOpenUnits = permissions.canView && selectedView !== 'stock-check';
   return (
-    <div className="mx-auto w-full">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        className="mb-6"
+        actionsPlacement={selectedView === 'dashboard' ? 'top' : 'bottom'}
+        refresh={selectedView !== 'dashboard'}
         actions={
           <>
-            {!spec.readOnly && permissions.canCreate && selectedView !== 'stock-check' && (
-              <Button
-                className="shrink-0"
-                onClick={() => {
-                  const now = new Date();
-                  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-                  setIntakeReceivedAt(local.toISOString().slice(0, 16));
-                  setCreateOpen(true);
-                }}
-              >
-                <Plus className="size-4" /> Intake stock unit
-              </Button>
-            )}
-            {!spec.readOnly && permissions.canCreate && selectedView === 'units' && (
+            {!spec.readOnly &&
+              permissions.canCreate &&
+              selectedView !== 'stock-check' &&
+              selectedView !== 'allocations' &&
+              !showOrders && (
+                <Button
+                  className="shrink-0"
+                  onClick={() => {
+                    const now = new Date();
+                    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+                    setIntakeReceivedAt(local.toISOString().slice(0, 16));
+                    setCreateOpen(true);
+                  }}
+                >
+                  <Plus className="size-4" /> Intake stock unit
+                </Button>
+              )}
+            {!spec.readOnly && permissions.canCreate && selectedView === 'units' && !showOrders && (
               <Button variant="outline" className="shrink-0" onClick={() => setImportOpen(true)}>
                 <Upload className="size-4" /> Import stock
               </Button>
+            )}
+            {selectedView === 'dashboard' && (
+              <DashboardRefreshControl
+                onRefresh={() => void refreshDashboard()}
+                refreshing={dashboard.isFetching}
+                disabled={dashboard.isFetching || manualRefreshRemaining === 0}
+                manualRefreshRemaining={manualRefreshRemaining}
+                stale={dashboard.data?.cache.status === 'STALE'}
+                message={refreshMessage}
+                syncedTitle={
+                  dashboardSyncedAt ? `Last synced ${dashboardSyncedLabel}` : 'Dashboard synced'
+                }
+                label={
+                  <>
+                    <span className="sr-only">Last synced {dashboardSyncedLabel}</span>
+                    <span aria-hidden className="tabular-nums">
+                      {dashboardSyncedLabel}
+                    </span>
+                  </>
+                }
+              />
             )}
           </>
         }
@@ -1388,10 +1561,58 @@ export function InventoryWorkspace({
           </div>
         </Alert>
       )}
-      {selectedView === 'dashboard' ? (
+      {selectedView === 'allocations' && (
+        <UnderlineTabs
+          ariaLabel="Stock allocation views"
+          className="mb-4"
+          value={allocationHistory ? 'history' : 'requests'}
+          onValueChange={(next) => {
+            const history = next === 'history';
+            setAllocationHistory(history);
+            replaceQueryString(pathname, history ? 'view=history' : '');
+          }}
+          tabs={[
+            { value: 'requests', label: 'Requests' },
+            { value: 'history', label: 'Allocation history' },
+          ]}
+        />
+      )}
+      {selectedView === 'units' && (
+        <UnderlineTabs
+          ariaLabel="Vehicle inventory views"
+          className="mb-4"
+          value={ordersView ? 'orders' : query.filter}
+          onValueChange={(next) => {
+            if (next === 'orders') {
+              setOrdersView(true);
+              replaceQueryString(pathname, 'view=orders');
+              return;
+            }
+            setOrdersView(false);
+            onQueryChange({ filter: next as InventoryFilter, page: 1 });
+          }}
+          tabs={[
+            { value: 'in-stock', label: 'In stock' },
+            { value: 'available', label: 'Available' },
+            { value: 'allocated', label: 'Allocated' },
+            { value: 'hold', label: 'On hold' },
+            { value: 'delivered', label: 'Delivered' },
+            { value: 'orders', label: 'On order (future stock)' },
+          ]}
+        />
+      )}
+      {showOrders ? (
+        <StockOrdersWorkspace queryScope={queryScope} branches={branchOptions} />
+      ) : selectedView === 'allocations' && !allocationHistory ? (
+        <InventoryRequestsWorkspace
+          queryScope={queryScope}
+          branches={branchOptions}
+          transferHref={pathname.replace(/stock-allocation.*$/, 'stock-transfer')}
+        />
+      ) : selectedView === 'dashboard' ? (
         dashboard.isPending ? (
-          <InventoryWorkspaceSkeleton kpis={8} />
-        ) : dashboard.isError || !dashboard.data ? (
+          <InventoryDashboardSkeleton />
+        ) : !dashboard.data ? (
           <Alert variant="destructive">
             <TriangleAlert className="size-4" />
             <div>
@@ -1402,7 +1623,12 @@ export function InventoryWorkspace({
             </div>
           </Alert>
         ) : (
-          <Dashboard data={dashboard.data} role={role} />
+          <InventoryDashboardView
+            data={dashboard.data.result}
+            role={role}
+            scopeKey={queryScope}
+            canAllocate={Boolean(permissions?.canAllocate)}
+          />
         )
       ) : (
         <ListWorkspace
@@ -1452,6 +1678,6 @@ export function InventoryWorkspace({
           onChanged={invalidate}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

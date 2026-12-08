@@ -22,6 +22,7 @@ const accessoryRecordSchema = z.object({
   stock_quantity: z.coerce.number().int().nonnegative(),
   oem: z.boolean(),
   active: z.boolean(),
+  image_object_file_id: z.uuid().nullable().optional(),
   created_at: z.string(),
 });
 export type AccessoryRecord = z.infer<typeof accessoryRecordSchema>;
@@ -50,6 +51,7 @@ const bookingAccessorySchema = z.object({
   status: accessoryStatusEnum,
   fitted_by: z.uuid().nullable(),
   fitted_at: z.string().nullable(),
+  image_object_file_id: z.uuid().nullable().optional(),
 });
 export type BookingAccessory = z.infer<typeof bookingAccessorySchema>;
 
@@ -80,6 +82,8 @@ export async function upsertAccessory(input: {
   stockQuantity: number;
   oem?: boolean;
   active?: boolean;
+  imageObjectFileId?: string | null;
+  clearImage?: boolean;
 }): Promise<AccessoryRecord> {
   const { data, error } = await createClient().rpc('upsert_accessory', {
     target_id: input.id ?? null,
@@ -90,6 +94,8 @@ export async function upsertAccessory(input: {
     target_stock: input.stockQuantity,
     target_oem: input.oem ?? true,
     target_active: input.active ?? true,
+    target_image_object_file_id: input.imageObjectFileId ?? null,
+    target_clear_image: input.clearImage ?? false,
   });
   if (error) throw error;
   return accessoryRecordSchema.parse(data);

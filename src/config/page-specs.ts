@@ -653,6 +653,12 @@ const readOnlyRoles: RoleKey[] = ['gm-sales', 'business-owner'];
 // Inventory family, but the consultant cannot move, allocate or age stock.
 const descriptionOverrides: Partial<Record<string, string>> = {
   'stock-check': 'Check what is available, limited or arriving before you promise a vehicle.',
+  'vehicle-inventory': 'Every sales car in the yard, and the cars on order with when they arrive.',
+  'stock-allocation':
+    'Bookings and test drives waiting for a car: take a request, allocate, replace or release.',
+  'stock-ageing': 'How long each unsold car has been in stock, and what it is worth.',
+  'stock-transfer': 'Cars moving between branches, and the history of every stock movement.',
+  accessories: 'Accessory catalogue with price, stock and images.',
   // Pages in the catch-all configuration family; each says what it is for.
   'sales-overview':
     'Organization-wide leads, conversion and bookings by showroom, model and source.',

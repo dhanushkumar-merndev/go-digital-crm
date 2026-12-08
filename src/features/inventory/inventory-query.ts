@@ -7,6 +7,7 @@ export type InventoryView =
 
 export const inventoryFilters = [
   'all',
+  'in-stock',
   'incoming',
   'available',
   'limited',
@@ -63,6 +64,9 @@ export type InventoryQuery = {
   branchId: string;
   age: InventoryAgeFilter;
   sort: InventorySort;
+  /** Vehicle Inventory: received between these IST dates (YYYY-MM-DD), both optional. */
+  receivedFrom: string;
+  receivedTo: string;
   brand: string;
   model: string;
   variant: string;
@@ -96,6 +100,7 @@ export function defaultInventorySort(view: InventoryView): InventorySort {
 const filtersByView: Record<InventoryView, readonly InventoryFilter[]> = {
   dashboard: ['all'],
   units: [
+    'in-stock',
     'all',
     'incoming',
     'available',
@@ -178,7 +183,7 @@ export function parseInventoryQuery(params: URLSearchParams, view: InventoryView
     search: (params.get('q') ?? '').trim().slice(0, 100),
     filter: filtersByView[view].includes(filter as InventoryFilter)
       ? (filter as InventoryFilter)
-      : 'all',
+      : defaultInventoryFilter(view),
     branchId: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       params.get('branch') ?? '',
     )
@@ -192,6 +197,9 @@ export function parseInventoryQuery(params: URLSearchParams, view: InventoryView
     sort: sortsByView[view].includes(sort as InventorySort)
       ? (sort as InventorySort)
       : defaultInventorySort(view),
+    receivedFrom:
+      view === 'units' && isoDate(params.get('from')) ? (params.get('from') as string) : '',
+    receivedTo: view === 'units' && isoDate(params.get('to')) ? (params.get('to') as string) : '',
     brand: view === 'stock-check' ? (params.get('brand') ?? '').trim().slice(0, 100) : '',
     model: view === 'stock-check' ? (params.get('model') ?? '').trim().slice(0, 100) : '',
     variant: view === 'stock-check' ? (params.get('variant') ?? '').trim().slice(0, 100) : '',
@@ -207,9 +215,11 @@ export function toInventoryQueryString(query: InventoryQuery, view: InventoryVie
   if (query.page > 1) params.set('page', String(query.page));
   if (query.pageSize !== 25) params.set('pageSize', String(query.pageSize));
   if (query.search) params.set('q', query.search);
-  if (query.filter !== 'all') params.set('status', query.filter);
+  if (query.filter !== defaultInventoryFilter(view)) params.set('status', query.filter);
   if (query.branchId) params.set('branch', query.branchId);
   if (query.age !== 'all') params.set('age', query.age);
+  if (query.receivedFrom) params.set('from', query.receivedFrom);
+  if (query.receivedTo) params.set('to', query.receivedTo);
   if (query.sort !== defaultInventorySort(view)) params.set('sort', query.sort);
   if (view === 'stock-check') {
     if (query.brand) params.set('brand', query.brand);
@@ -220,6 +230,13 @@ export function toInventoryQueryString(query: InventoryQuery, view: InventoryVie
     if (query.color) params.set('color', query.color);
   }
   return params.toString();
+}
+
+const isoDate = (value: string | null) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+
+/** Vehicle Inventory opens on cars still in the yard; every other view on everything. */
+export function defaultInventoryFilter(view: InventoryView): InventoryFilter {
+  return view === 'units' ? 'in-stock' : 'all';
 }
 
 export const inventoryFilterValue = (value: InventoryFilter) =>

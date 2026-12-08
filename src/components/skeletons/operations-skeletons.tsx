@@ -174,6 +174,96 @@ export function InventoryWorkspaceSkeleton({ kpis = 6 }: { kpis?: number }) {
   );
 }
 
+export function InventoryDashboardSkeleton({ includeHeader = false }: { includeHeader?: boolean }) {
+  return (
+    <div className="mx-auto w-full space-y-5 pb-8">
+      {includeHeader ? (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Skeleton className="h-8 w-52" />
+            <Skeleton className="mt-1.5 h-4 w-[420px] max-w-full" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-36 rounded-md" />
+            <Skeleton className="h-9 w-24 rounded-md" />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Branch scope + jump toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="size-7 rounded-lg" />
+          <Skeleton className="h-8 w-56 rounded-md" />
+        </div>
+        <div className="flex gap-1.5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-6 w-20 rounded-full" />
+          ))}
+        </div>
+      </div>
+
+      {/* 4x2 KPI Cards */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <Card key={i} className="border-slate-200/90 shadow-none">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-8 rounded-lg" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <Skeleton className="mx-auto mt-3 h-7 w-14" />
+              <Skeleton className="mx-auto mt-3 h-3 w-28" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Today's movement strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-4 w-28" />
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-6 w-24 rounded-full" />
+          ))}
+        </div>
+        <Skeleton className="h-4 w-24" />
+      </div>
+
+      {/* Charts */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i} className="border-slate-200/90 shadow-none lg:col-span-4">
+            <CardHeader className="border-b px-4 py-3.5">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="mt-1.5 h-3 w-48" />
+            </CardHeader>
+            <CardContent className="p-4">
+              <Skeleton className="h-[250px] w-full rounded-lg" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Fleet model showcase */}
+      <Card className="border-slate-200/90 shadow-none">
+        <CardHeader className="border-b px-4 py-3.5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-1.5 h-3 w-64" />
+        </CardHeader>
+        <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-xl" />
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Waiting section */}
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
+
 // ==========================================
 // 3. DELIVERY FEEDBACK SKELETON
 // ==========================================

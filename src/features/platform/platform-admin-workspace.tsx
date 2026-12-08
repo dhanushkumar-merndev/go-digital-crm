@@ -45,7 +45,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { PageSpec } from '@/lib/domain';
@@ -411,18 +411,18 @@ export function PlatformAdminWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="Who can run the platform. Dealership staff are managed by each dealership's Client Admin; their list here is read-only."
       />
-      <Tabs
+      <UnderlineTabs
+        ariaLabel="Platform user views"
         value={view}
         onValueChange={(value) => {
           setView(value as typeof view);
           replaceQueryString(pathname, value === 'admins' ? '' : `view=${value}`);
         }}
-      >
-        <TabsList>
-          <TabsTrigger value="admins">Super Admins</TabsTrigger>
-          <TabsTrigger value="dealership-users">Dealership users (read-only)</TabsTrigger>
-        </TabsList>
-      </Tabs>
+        tabs={[
+          { value: 'admins', label: 'Super Admins' },
+          { value: 'dealership-users', label: 'Dealership users (read-only)' },
+        ]}
+      />
       {view === 'admins' ? <SuperAdminList /> : <DealershipUserDirectory />}
     </PageShell>
   );

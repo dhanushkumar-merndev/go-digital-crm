@@ -1,23 +1,33 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, PackageCheck, Pencil, Plus, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ImagePlus,
+  PackageCheck,
+  Pencil,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
+import { toast } from '@/components/ui/toast';
+import {
+  resolveEntityImageUrl,
+  uploadPrivateImage,
+  useCatalogCoverUrls,
+  useObjectImageUrls,
+} from '@/lib/media-urls';
+import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -41,15 +51,22 @@ import {
   fetchVariantOptions,
   moveStockUnit,
   releaseStockAllocation,
+  setStockUnitPhoto,
   updateStockUnit,
   type InventoryBranch,
   type InventoryPermissions,
 } from './inventory-api';
 import { isInventoryVersionConflict } from './inventory-query';
 
-function toIsoOrNull(value: FormDataEntryValue | null) {
-  const text = String(value ?? '').trim();
-  return text ? new Date(text).toISOString() : null;
+function combineIsoFromParts(
+  dateValue: FormDataEntryValue | null,
+  timeValue: FormDataEntryValue | null,
+) {
+  const day = String(dateValue ?? '').trim();
+  if (!day) return null;
+  const time = String(timeValue ?? '').trim() || '09:00';
+  const parsed = new Date(`${day}T${time}`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 function mutationMessage(error: unknown) {
@@ -103,6 +120,9 @@ export function StockIntakeDialog({
     },
   });
 
+  const initialDate = initialReceivedAt.slice(0, 10);
+  const initialTime = initialReceivedAt.slice(11, 16) || '09:00';
+
   const close = (nextOpen: boolean) => {
     if (!nextOpen) {
       mutation.reset();
@@ -116,143 +136,132 @@ export function StockIntakeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>Intake stock unit</DialogTitle>
-          <DialogDescription>
-            Register one physical vehicle. VIN and chassis identity cannot be silently reused.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="mt-4 grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!branchId || !variantId) return;
-            const form = new FormData(event.currentTarget);
-            requestId.current ??= globalThis.crypto.randomUUID();
-            mutation.mutate({
-              organizationId,
-              branchId,
-              variantId,
-              vin: String(form.get('vin') ?? ''),
-              chassisNumber: String(form.get('chassisNumber') ?? ''),
-              engineNumber: String(form.get('engineNumber') ?? '').trim() || null,
-              color: String(form.get('color') ?? '').trim() || null,
-              status,
-              receivedAt: toIsoOrNull(form.get('receivedAt')),
-              requestId: requestId.current,
-            });
-          }}
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5 text-sm font-medium">
-              Branch
-              <Select value={branchId} onValueChange={setBranchId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select authorized branch" />
-                </SelectTrigger>
-                <SelectContent>
-                  {branches.map((branch) => (
-                    <SelectItem key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5 text-sm font-medium">
-              Intake status
-              <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="AVAILABLE">Available</SelectItem>
-                  <SelectItem value="INCOMING">Incoming</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Find vehicle variant
-            <Input
-              value={variantSearch}
-              onChange={(event) => setVariantSearch(event.target.value)}
-              maxLength={100}
-              placeholder="Brand, model or variant…"
-            />
-          </label>
-          <div className="grid gap-1.5 text-sm font-medium">
-            Variant
-            <Select value={variantId} onValueChange={setVariantId}>
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={variants.isPending ? 'Loading variants…' : 'Select variant'}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {variants.data?.map((variant) => (
-                  <SelectItem key={variant.id} value={variant.id}>
-                    {variant.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium">
-              VIN
-              <Input
-                name="vin"
-                required
-                minLength={17}
-                maxLength={17}
-                autoCapitalize="characters"
+    <FormDialog
+      open={open}
+      onOpenChange={close}
+      size="xl"
+      title="Intake stock unit"
+      description="Register one physical vehicle. VIN and chassis identity cannot be silently reused."
+      submitLabel="Intake unit"
+      pendingLabel="Saving…"
+      pending={mutation.isPending}
+      submitDisabled={!branchId || !variantId}
+      errorTitle={mutation.isError ? 'Stock intake failed' : undefined}
+      error={mutation.isError ? mutationMessage(mutation.error) : null}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!branchId || !variantId) return;
+        const form = new FormData(event.currentTarget);
+        requestId.current ??= globalThis.crypto.randomUUID();
+        mutation.mutate({
+          organizationId,
+          branchId,
+          variantId,
+          vin: String(form.get('vin') ?? ''),
+          chassisNumber: String(form.get('chassisNumber') ?? ''),
+          engineNumber: String(form.get('engineNumber') ?? '').trim() || null,
+          color: String(form.get('color') ?? '').trim() || null,
+          status,
+          receivedAt: combineIsoFromParts(form.get('receivedDate'), form.get('receivedTime')),
+          requestId: requestId.current,
+        });
+      }}
+    >
+      <FormDialogSection
+        title="Branch & variant"
+        description="Assign the receiving showroom and pick the exact catalog variant."
+      >
+        <FormDialogField label="Branch" required>
+          <Select value={branchId} onValueChange={setBranchId}>
+            <SelectTrigger className="bg-white">
+              <SelectValue placeholder="Select authorized branch" />
+            </SelectTrigger>
+            <SelectContent>
+              {branches.map((branch) => (
+                <SelectItem key={branch.id} value={branch.id}>
+                  {branch.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField label="Intake status" required>
+          <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}>
+            <SelectTrigger className="bg-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="AVAILABLE">Available</SelectItem>
+              <SelectItem value="INCOMING">Incoming</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField label="Find vehicle variant" optional>
+          <Input
+            value={variantSearch}
+            onChange={(event) => setVariantSearch(event.target.value)}
+            maxLength={100}
+            placeholder="Brand, model or variant…"
+          />
+        </FormDialogField>
+        <FormDialogField label="Variant" required>
+          <Select value={variantId} onValueChange={setVariantId}>
+            <SelectTrigger className="bg-white">
+              <SelectValue
+                placeholder={variants.isPending ? 'Loading variants…' : 'Select variant'}
               />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Chassis number
-              <Input name="chassisNumber" required minLength={6} maxLength={32} />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Engine number <span className="font-normal text-muted-foreground">(optional)</span>
-              <Input name="engineNumber" maxLength={32} />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Colour <span className="font-normal text-muted-foreground">(optional)</span>
-              <VehicleColourInput />
-            </label>
-          </div>
-          <label className="grid gap-1.5 text-sm font-medium sm:max-w-xs">
-            Received at
-            <Input
-              name="receivedAt"
-              type="datetime-local"
-              required={status === 'AVAILABLE'}
-              defaultValue={initialReceivedAt}
-            />
-          </label>
-          {mutation.isError && (
-            <Alert variant="destructive">
-              <TriangleAlert className="size-4" />
-              <div>
-                <AlertTitle>Stock intake failed</AlertTitle>
-                <AlertDescription>{mutationMessage(mutation.error)}</AlertDescription>
-              </div>
-            </Alert>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => close(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!branchId || !variantId || mutation.isPending}>
-              <Plus className="size-4" /> {mutation.isPending ? 'Saving…' : 'Intake unit'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </SelectTrigger>
+            <SelectContent>
+              {variants.data?.map((variant) => (
+                <SelectItem key={variant.id} value={variant.id}>
+                  {variant.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+      </FormDialogSection>
+
+      <FormDialogSection
+        title="Vehicle identity & receipt"
+        description="VIN is locked to 17 characters and tracked across allocations and transfers."
+      >
+        <FormDialogField label="VIN" required>
+          <Input
+            name="vin"
+            required
+            minLength={17}
+            maxLength={17}
+            placeholder="17-character VIN"
+            autoCapitalize="characters"
+          />
+        </FormDialogField>
+        <FormDialogField label="Chassis number" required>
+          <Input name="chassisNumber" required minLength={6} maxLength={32} />
+        </FormDialogField>
+        <FormDialogField label="Engine number" optional>
+          <Input name="engineNumber" maxLength={32} />
+        </FormDialogField>
+        <FormDialogField label="Colour" optional>
+          <VehicleColourInput />
+        </FormDialogField>
+        <FormDialogField
+          label="Received date"
+          optional={status !== 'AVAILABLE'}
+          required={status === 'AVAILABLE'}
+        >
+          <DatePickerInput
+            name="receivedDate"
+            defaultValue={initialDate}
+            clearable={status !== 'AVAILABLE'}
+            placeholder="Select date"
+          />
+        </FormDialogField>
+        <FormDialogField label="Received time" optional>
+          <Input name="receivedTime" type="time" defaultValue={initialTime} />
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -334,6 +343,47 @@ export function StockUnitDetailSheet({
     mutationFn: releaseStockAllocation,
     onSuccess: afterMutation,
   });
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoMutation = useMutation({
+    meta: { toast: false },
+    mutationFn: async (file: File | null) => {
+      if (!data) return;
+      if (!file) {
+        await setStockUnitPhoto({
+          stockUnitId: data.id,
+          expectedVersion: data.version,
+          photoObjectFileId: null,
+        });
+        return;
+      }
+      const objectFileId = await uploadPrivateImage({
+        organizationId: data.organization_id,
+        branchId: data.branch_id,
+        resourceType: 'stock_unit',
+        resourceId: data.id,
+        file,
+      });
+      await setStockUnitPhoto({
+        stockUnitId: data.id,
+        expectedVersion: data.version,
+        photoObjectFileId: objectFileId,
+      });
+    },
+    onSuccess: () => {
+      afterMutation();
+      toast.add({ type: 'success', title: 'Vehicle photo updated' });
+    },
+    onError: (err) => {
+      toast.add({
+        type: 'error',
+        title: 'Could not update photo',
+        description:
+          err instanceof Error ? err.message : 'Check file type (JPEG/PNG/WebP, max 5 MB).',
+      });
+    },
+  });
+  const coverUrls = useCatalogCoverUrls([data?.cover_image_id]).data;
+  const objectUrls = useObjectImageUrls([data?.photo_object_file_id]).data;
 
   const requestId = (key: string) => {
     requestIds.current[key] ??= globalThis.crypto.randomUUID();
@@ -373,12 +423,68 @@ export function StockUnitDetailSheet({
         )}
         {data && (
           <div className="mt-6 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-5">
-              <div>
-                <p className="text-lg font-semibold">{data.vin}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {data.brand_name} {data.model_name} · {data.variant_name}
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+              <div className="flex items-start gap-3.5">
+                <CatalogThumbnail
+                  src={resolveEntityImageUrl({
+                    objectFileId: data.photo_object_file_id,
+                    coverImageId: data.cover_image_id,
+                    objectUrls,
+                    coverUrls,
+                    fallback: fallbackVehicleImage(data.model_name),
+                  })}
+                  alt={`${data.brand_name} ${data.model_name}`}
+                  size="lg"
+                />
+                <div>
+                  <p className="text-lg font-semibold">{data.vin}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {data.brand_name} {data.model_name} · {data.variant_name}
+                  </p>
+                  {permissions.canUpdate && data.status !== 'DELIVERED' ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
+                          if (file) photoMutation.mutate(file);
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-2 text-xs"
+                        disabled={photoMutation.isPending}
+                        onClick={() => photoInputRef.current?.click()}
+                      >
+                        <ImagePlus className="size-3.5" />
+                        {photoMutation.isPending
+                          ? 'Uploading…'
+                          : data.photo_object_file_id
+                            ? 'Replace photo'
+                            : 'Upload photo'}
+                      </Button>
+                      {data.photo_object_file_id ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
+                          disabled={photoMutation.isPending}
+                          onClick={() => photoMutation.mutate(null)}
+                        >
+                          <Trash2 className="size-3.5" />
+                          Remove
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               </div>
               <StatusBadge value={data.status} />
             </div>
@@ -414,7 +520,10 @@ export function StockUnitDetailSheet({
                         expectedVersion: data.version,
                         engineNumber: String(form.get('engineNumber') ?? '').trim() || null,
                         color: String(form.get('color') ?? '').trim() || null,
-                        receivedAt: toIsoOrNull(form.get('receivedAt')),
+                        receivedAt: combineIsoFromParts(
+                          form.get('receivedDate'),
+                          form.get('receivedTime'),
+                        ),
                         reason: String(form.get('reason') ?? ''),
                         requestId: requestId('update'),
                       });
@@ -428,11 +537,18 @@ export function StockUnitDetailSheet({
                         placeholder="Engine number"
                       />
                       <VehicleColourInput defaultValue={data.color ?? ''} />
-                      <Input
-                        name="receivedAt"
-                        type="datetime-local"
-                        defaultValue={data.received_at ? data.received_at.slice(0, 16) : ''}
-                      />
+                      <div className="grid grid-cols-[1fr_110px] gap-2">
+                        <DatePickerInput
+                          name="receivedDate"
+                          defaultValue={data.received_at ? data.received_at.slice(0, 10) : ''}
+                          placeholder="Received date"
+                        />
+                        <Input
+                          name="receivedTime"
+                          type="time"
+                          defaultValue={data.received_at ? data.received_at.slice(11, 16) : '09:00'}
+                        />
+                      </div>
                       <Input
                         name="reason"
                         required

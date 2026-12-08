@@ -5,6 +5,7 @@ import { ArrowLeft, LifeBuoy } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
@@ -131,7 +132,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
         </Card>
       ) : null}
       <SectionCard title="Events" flush>
-        <div className="grid gap-3 border-b p-4 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-3 border-b p-4 md:grid-cols-3 xl:grid-cols-5">
           <Select
             value={scope}
             onValueChange={(value) => change(() => setScope(value as AuditFilters['scope']))}
@@ -163,17 +164,17 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
             aria-label="User"
             onChange={(e) => change(() => setActor(e.target.value))}
           />
-          <Input
-            type="date"
-            value={from}
-            aria-label="From"
-            onChange={(e) => change(() => setFrom(e.target.value))}
-          />
-          <Input
-            type="date"
-            value={to}
-            aria-label="To"
-            onChange={(e) => change(() => setTo(e.target.value))}
+          <DateRangeField
+            value={{ from, to }}
+            pastOnly
+            title="Audit log date range"
+            description="Show platform audit events recorded in this period (IST)."
+            onApply={(range) =>
+              change(() => {
+                setFrom(range.from);
+                setTo(range.to);
+              })
+            }
           />
         </div>
         {query.isPending ? (

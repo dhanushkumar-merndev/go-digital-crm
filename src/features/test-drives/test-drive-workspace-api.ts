@@ -54,6 +54,8 @@ export const testDriveRecordSchema = z.object({
   brand_name: nullableString,
   model_name: nullableString,
   variant_name: nullableString,
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
   vin: nullableString,
   chassis_number: nullableString,
   color: nullableString,
@@ -213,6 +215,8 @@ const vehicleOptionSchema = z.object({
   brand_name: z.string(),
   model_name: z.string(),
   variant_name: z.string(),
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
   received_at: nullableString,
 });
 export type TestDriveVehicleOption = z.infer<typeof vehicleOptionSchema>;

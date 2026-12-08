@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import type { PageSpec } from '@/lib/domain';
@@ -535,19 +535,19 @@ export function PlatformSettingsWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="Platform-wide defaults and limits. Nothing here changes a single dealership's own configuration."
       />
-      <Tabs
+      <UnderlineTabs
+        ariaLabel="Platform settings sections"
         value={view}
         onValueChange={(value) => {
           setView(value as View);
           replaceQueryString(pathname, value === 'general' ? '' : `view=${value}`);
         }}
-      >
-        <TabsList>
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="onboarding">Onboarding documents</TabsTrigger>
-          <TabsTrigger value="seats">Seat defaults</TabsTrigger>
-        </TabsList>
-      </Tabs>
+        tabs={[
+          { value: 'general', label: 'General' },
+          { value: 'onboarding', label: 'Onboarding documents' },
+          { value: 'seats', label: 'Seat defaults' },
+        ]}
+      />
       {view === 'general' ? (
         <GeneralTab key={query.dataUpdatedAt} settings={query.data.settings} />
       ) : view === 'onboarding' ? (

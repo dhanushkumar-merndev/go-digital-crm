@@ -4,12 +4,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -99,7 +99,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
         description="Platform reports across every dealership. Aggregates only; no customer data."
       />
       <Card className="shadow-none">
-        <CardContent className="grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_1fr_1fr_auto] md:items-end">
+        <CardContent className="grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)_auto] md:items-end">
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             Report
             <Select value={report} onValueChange={(value) => setReport(value as PlatformReportKey)}>
@@ -115,31 +115,25 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
               </SelectContent>
             </Select>
           </label>
-          <label className="grid gap-1.5 text-xs text-muted-foreground">
-            From
-            <Input
-              type="date"
-              value={from}
-              max={to}
+          <div className="grid gap-1.5">
+            <span className="text-xs text-muted-foreground">Report period</span>
+            <DateRangeField
+              value={{ from, to }}
+              pastOnly
+              clearable={false}
               disabled={!meta.usesRange}
-              onChange={(event) => setFrom(event.target.value)}
+              title="Report period"
+              description="Every number and row in this report covers these dates (IST)."
+              onApply={(range) => {
+                setFrom(range.from);
+                setTo(range.to);
+              }}
             />
-          </label>
-          <label className="grid gap-1.5 text-xs text-muted-foreground">
-            To
-            <Input
-              type="date"
-              value={to}
-              min={from}
-              max={isoDay(today)}
-              disabled={!meta.usesRange}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
+          </div>
           <Button disabled={!data || !data.rows.length} onClick={() => data && download(data)}>
             <Download className="size-4" /> Download CSV
           </Button>
-          <p className="text-xs text-muted-foreground md:col-span-4">
+          <p className="text-xs text-muted-foreground md:col-span-3">
             {meta.description}
             {!validRange ? ' Choose a start date on or before the end date.' : ''}
           </p>

@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { parseYearMonth, RangeCalendar } from '@/components/ui/calendar';
@@ -346,5 +346,82 @@ export function DateRangeDialog({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function formatDateRangeLabel(value: DateRangeValue, placeholder: string) {
+  if (value.from && value.to) {
+    if (value.from === value.to) return fullDayFormat.format(asDate(value.from));
+    const sameYear = value.from.slice(0, 4) === value.to.slice(0, 4);
+    return `${(sameYear ? dayFormat : fullDayFormat).format(asDate(value.from))} – ${fullDayFormat.format(asDate(value.to))}`;
+  }
+  if (value.from) return `From ${fullDayFormat.format(asDate(value.from))}`;
+  if (value.to) return `Until ${fullDayFormat.format(asDate(value.to))}`;
+  return placeholder;
+}
+
+/**
+ * Standard trigger button + `DateRangeDialog` pair for toolbar and report date-range filters.
+ */
+export function DateRangeField({
+  value,
+  onApply,
+  title = 'Date range',
+  description = 'Choose quick ranges or pick custom start and end dates (IST).',
+  placeholder = 'All dates',
+  pastOnly = false,
+  choices,
+  clearable = true,
+  disabled = false,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: DateRangeValue;
+  onApply: (range: DateRangeValue) => void;
+  title?: string;
+  description?: string;
+  placeholder?: string;
+  pastOnly?: boolean;
+  choices?: DateRangeChoice[];
+  clearable?: boolean;
+  disabled?: boolean;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasValue = Boolean(value.from || value.to);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-label={ariaLabel ?? title}
+        className={cn(
+          'h-9 w-full justify-between gap-2 bg-white px-3 text-xs font-normal',
+          hasValue ? 'font-medium text-heading' : 'text-muted-foreground',
+          className,
+        )}
+        onClick={() => setOpen(true)}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
+          <span className="truncate tabular-nums">{formatDateRangeLabel(value, placeholder)}</span>
+        </span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+      </Button>
+      <DateRangeDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        description={description}
+        value={value}
+        pastOnly={pastOnly}
+        choices={choices}
+        clearable={clearable}
+        onApply={onApply}
+      />
+    </>
   );
 }

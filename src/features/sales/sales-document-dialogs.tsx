@@ -40,6 +40,7 @@ import {
   createBooking,
   decideQuotationApproval,
   fetchBookingQuotationOptions,
+  fetchBookingVariantOptions,
   fetchLeadBookableQuotations,
   fetchQuotationLeadOptions,
   quickBookLead,
@@ -362,6 +363,10 @@ function bookingErrorMessage(error: unknown) {
       return 'This lead is marked Lost. Reopen it before quoting or booking.';
     case 'QUOTATION_NOT_BOOKABLE':
       return 'The booking amount cannot be more than the quotation total.';
+    case 'BOOKING_VARIANT_INVALID':
+      return 'That variant is no longer sold. Pick another variant.';
+    case 'BOOKING_COLOR_TOO_LONG':
+      return 'Keep the colour under 60 characters.';
     default:
       return 'The booking could not be created. Confirm the quotation is still open and unbooked.';
   }
@@ -402,6 +407,10 @@ export function BookingCreateDialog({
   const [deliveryDate, setDeliveryDate] = useState('');
   const [financeRequired, setFinanceRequired] = useState(false);
   const [exchangeRequired, setExchangeRequired] = useState(false);
+  // The car bought: Inventory matches free cars against variant (and colour, if set).
+  const [variantId, setVariantId] = useState('');
+  const [variantTouched, setVariantTouched] = useState(false);
+  const [color, setColor] = useState('');
   const requestId = useRef<string | null>(null);
   const debouncedQuotationSearch = useDebouncedValue(quotationSearch, 300);
   const options = useQuery(
@@ -434,6 +443,21 @@ export function BookingCreateDialog({
     options.data?.find((option) => option.quotation_id === quotationId) ??
     (picked?.quotation_id === quotationId ? picked : null);
   const leadSelected = leadQuotations.data?.find((option) => option.id === quotationId) ?? null;
+  const sourceQuotationId =
+    mode === 'priced' ? priced!.quotationId : quotationId ? quotationId : null;
+  const variantOptions = useQuery(
+    optionQueryOptions({
+      queryKey: ['booking-variant-options', ...queryScope, sourceQuotationId],
+      queryFn: ({ signal }) => fetchBookingVariantOptions(sourceQuotationId, signal),
+      enabled: open,
+    }),
+  );
+  // The quotation's own variant is filled in until the consultant picks another.
+  const effectiveVariantId =
+    variantTouched || variantId ? variantId : (variantOptions.data?.suggested_variant_id ?? '');
+  const chosenVariant = variantOptions.data?.variants.find(
+    (variant) => variant.id === effectiveVariantId,
+  );
   const quotationOptions =
     mode === 'lead'
       ? leadQuotations.data?.map((option) => ({
@@ -468,6 +492,8 @@ export function BookingCreateDialog({
       exchangeRequired: boolean;
       expectedDeliveryDate: string | null;
       requestId: string;
+      variantId: string | null;
+      color: string | null;
     }) => {
       if (mode === 'priced')
         return quickBookLead({
@@ -520,6 +546,8 @@ export function BookingCreateDialog({
               exchangeRequired,
               expectedDeliveryDate: deliveryDate || null,
               requestId: requestId.current,
+              variantId: effectiveVariantId || null,
+              color: color.trim() || null,
             });
           }}
         >
@@ -623,6 +651,72 @@ export function BookingCreateDialog({
               />
             </div>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="booking-variant">Variant booked</Label>
+              <Select
+                value={effectiveVariantId}
+                onValueChange={(value) => {
+                  requestId.current = null;
+                  setVariantTouched(true);
+                  setVariantId(value);
+                }}
+              >
+                <SelectTrigger id="booking-variant" aria-label="Variant booked">
+                  <SelectValue
+                    placeholder={variantOptions.isPending ? 'Loading variants…' : 'Select variant'}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {variantOptions.data?.variants.map((variant) => (
+                    <SelectItem key={variant.id} value={variant.id}>
+                      {variant.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {variantOptions.data?.suggested_variant_id &&
+              effectiveVariantId === variantOptions.data.suggested_variant_id ? (
+                <p className="text-xs text-muted-foreground">Taken from the quotation.</p>
+              ) : null}
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="booking-color">Colour</Label>
+              <Input
+                id="booking-color"
+                maxLength={60}
+                value={color}
+                placeholder="Any colour"
+                onChange={(event) => {
+                  requestId.current = null;
+                  setColor(event.target.value);
+                }}
+              />
+              {chosenVariant?.colors.length ? (
+                <div className="flex flex-wrap gap-1">
+                  {chosenVariant.colors.map((option) => (
+                    <Button
+                      key={option}
+                      type="button"
+                      size="sm"
+                      variant={color === option ? 'default' : 'outline'}
+                      className="h-7 px-2 text-xs"
+                      onClick={() => {
+                        requestId.current = null;
+                        setColor(option);
+                      }}
+                    >
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              ) : chosenVariant ? (
+                <p className="text-xs text-muted-foreground">
+                  No car of this variant in stock here; Inventory will order or transfer one.
+                </p>
+              ) : null}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -654,7 +748,10 @@ export function BookingCreateDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending || !ready || Number(amount) <= 0}>
+            <Button
+              type="submit"
+              disabled={mutation.isPending || !ready || Number(amount) <= 0 || !effectiveVariantId}
+            >
               {mutation.isPending ? 'Creating…' : 'Create booking'}
             </Button>
           </DialogFooter>

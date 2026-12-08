@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { useCursorPages } from '@/hooks/use-cursor-pages';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
@@ -415,19 +415,19 @@ export function PlatformIntegrationWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="Provider adapters across every dealership, and each dealership's connections. Credentials and provider payloads are never shown."
       />
-      <Tabs
+      <UnderlineTabs
+        ariaLabel="Provider views"
         value={view}
         onValueChange={(value) => {
           const next: View = value === 'connections' ? 'connections' : 'providers';
           setView(next);
           replaceQueryString(pathname, next === 'connections' ? 'view=connections' : '');
         }}
-      >
-        <TabsList>
-          <TabsTrigger value="providers">Providers</TabsTrigger>
-          <TabsTrigger value="connections">Dealership connections</TabsTrigger>
-        </TabsList>
-      </Tabs>
+        tabs={[
+          { value: 'providers', label: 'Providers' },
+          { value: 'connections', label: 'Dealership connections' },
+        ]}
+      />
       {view === 'providers' ? <ProvidersTab /> : <TenantConnectionsTab />}
     </PageShell>
   );

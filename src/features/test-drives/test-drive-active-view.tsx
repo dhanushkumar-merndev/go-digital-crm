@@ -12,7 +12,10 @@ import {
   Route,
   X,
 } from 'lucide-react';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { Badge } from '@/components/ui/badge';
+import { resolveEntityImageUrl, useCatalogCoverUrls, useObjectImageUrls } from '@/lib/media-urls';
+import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -57,6 +60,15 @@ export function TestDriveActiveView({
       ]
     : undefined;
   const duration = record.duration_seconds;
+  const coverUrls = useCatalogCoverUrls([record.cover_image_id]).data;
+  const objectUrls = useObjectImageUrls([record.photo_object_file_id]).data;
+  const vehicleThumb = resolveEntityImageUrl({
+    objectFileId: record.photo_object_file_id,
+    coverImageId: record.cover_image_id,
+    objectUrls,
+    coverUrls,
+    fallback: fallbackVehicleImage(record.model_name ?? ''),
+  });
   const averageSpeed =
     duration && record.distance_meters ? record.distance_meters / 1000 / (duration / 3600) : null;
   const events = [
@@ -219,13 +231,26 @@ export function TestDriveActiveView({
             </div>
             <div className="border-t pt-4">
               <p className="text-xs text-muted-foreground">Vehicle</p>
-              <p className="mt-1 font-semibold">
-                {[record.brand_name, record.model_name].filter(Boolean).join(' ')}
-              </p>
-              <p>
-                {record.variant_name} {record.color ? `· ${record.color}` : ''}
-              </p>
-              <p className="mt-1">{record.vehicle_registration}</p>
+              <div className="mt-2 flex items-center gap-3">
+                <CatalogThumbnail
+                  src={vehicleThumb}
+                  alt={
+                    [record.brand_name, record.model_name].filter(Boolean).join(' ') || 'Vehicle'
+                  }
+                  size="lg"
+                />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-heading">
+                    {[record.brand_name, record.model_name].filter(Boolean).join(' ')}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {record.variant_name} {record.color ? `· ${record.color}` : ''}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-heading-soft">
+                    {record.vehicle_registration}
+                  </p>
+                </div>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3 border-t pt-4">
               <div>

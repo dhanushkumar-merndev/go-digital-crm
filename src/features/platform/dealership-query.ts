@@ -32,10 +32,36 @@ export const dealershipSortOptions = {
   'name:asc': 'name_asc',
   'name:desc': 'name_desc',
   'activity:desc': 'activity_desc',
+  'health:asc': 'health',
+  'credits:desc': 'credits_desc',
+  'credits:asc': 'credits_asc',
+  'users:desc': 'users_desc',
 } as const;
 export type DealershipSort = keyof typeof dealershipSortOptions;
 
+/** Quick-view tabs on Dealerships; the server filters (target_view). */
+export const dealershipViews = [
+  'all',
+  'attention',
+  'healthy',
+  'quiet',
+  'low-credits',
+  'onboarding',
+  'suspended',
+] as const;
+export type DealershipView = (typeof dealershipViews)[number];
+export const dealershipViewValues: Record<DealershipView, string> = {
+  all: 'ALL',
+  attention: 'ATTENTION',
+  healthy: 'HEALTHY',
+  quiet: 'QUIET',
+  'low-credits': 'LOW_CREDITS',
+  onboarding: 'ONBOARDING',
+  suspended: 'SUSPENDED',
+};
+
 export type DealershipQuery = {
+  view: DealershipView;
   page: number;
   pageSize: DealershipPageSize;
   search: string;
@@ -45,16 +71,26 @@ export type DealershipQuery = {
   plan: string;
   /** State / region, matched case-insensitively. */
   state: string;
+  /** Inclusive creation window (yyyy-mm-dd in IST). */
+  createdFrom: string;
+  createdTo: string;
 };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isoDayPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseIsoDay(value: string | null) {
+  return value && isoDayPattern.test(value) ? value : '';
+}
 
 export function parseDealershipQuery(params: URLSearchParams): DealershipQuery {
   const page = Number.parseInt(params.get('page') ?? '', 10);
   const pageSize = Number.parseInt(params.get('pageSize') ?? '', 10);
   const status = params.get('status');
   const sort = params.get('sort');
+  const view = params.get('view');
   return {
+    view: dealershipViews.includes(view as DealershipView) ? (view as DealershipView) : 'all',
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     pageSize: dealershipPageSizes.includes(pageSize as DealershipPageSize)
       ? (pageSize as DealershipPageSize)
@@ -68,11 +104,14 @@ export function parseDealershipQuery(params: URLSearchParams): DealershipQuery {
       : 'created:desc',
     plan: uuidPattern.test(params.get('plan') ?? '') ? (params.get('plan') as string) : '',
     state: (params.get('state') ?? '').trim().slice(0, 80),
+    createdFrom: parseIsoDay(params.get('createdFrom')),
+    createdTo: parseIsoDay(params.get('createdTo')),
   };
 }
 
 export function toDealershipQueryString(query: DealershipQuery) {
   const params = new URLSearchParams();
+  if (query.view !== 'all') params.set('view', query.view);
   if (query.page > 1) params.set('page', String(query.page));
   if (query.pageSize !== 25) params.set('pageSize', String(query.pageSize));
   if (query.search) params.set('q', query.search);
@@ -80,6 +119,8 @@ export function toDealershipQueryString(query: DealershipQuery) {
   if (query.sort !== 'created:desc') params.set('sort', query.sort);
   if (query.plan) params.set('plan', query.plan);
   if (query.state) params.set('state', query.state);
+  if (query.createdFrom) params.set('createdFrom', query.createdFrom);
+  if (query.createdTo) params.set('createdTo', query.createdTo);
   return params.toString();
 }
 

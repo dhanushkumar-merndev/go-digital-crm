@@ -315,7 +315,10 @@ export function AppSidebar({
         <SidebarContent role={role} previewMode={previewMode} navigationAccess={navigationAccess} />
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="flex flex-col border-0 bg-sidebar p-0 text-slate-200 lg:hidden">
+        <SheetContent
+          side="left"
+          className="flex flex-col border-0 bg-sidebar p-0 text-slate-200 lg:hidden"
+        >
           <SheetTitle className="sr-only">Application navigation</SheetTitle>
           <SheetDescription className="sr-only">Role-specific CRM navigation</SheetDescription>
           <SidebarContent

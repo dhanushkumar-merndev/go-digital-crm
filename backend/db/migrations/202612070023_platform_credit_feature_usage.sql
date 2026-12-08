@@ -12,7 +12,7 @@ begin
     return;
   end if;
   if position(old_text in definition) = 0 then
-    raise exception 'get_platform_ai_usage_workspace changed; feature usage patch not applied';
+    raise exception 'get_platform_ai_usage_workspace anchor not found: feature usage patch not applied';
   end if;
   execute replace(definition, old_text, new_text);
 end;

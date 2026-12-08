@@ -70,6 +70,7 @@ import {
 
 import {
   OperationalCaseWorkspaceSkeleton,
+  InventoryDashboardSkeleton,
   InventoryWorkspaceSkeleton,
   DeliveryFeedbackSkeleton,
   CustomerCareWorkspaceSkeleton,
@@ -404,7 +405,7 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
   if (role === 'inventory') {
     switch (slug) {
       case 'dashboard':
-        return <TenantDashboardSkeleton role="inventory" />;
+        return <InventoryDashboardSkeleton includeHeader />;
       case 'vehicle-inventory':
       case 'stock-allocation':
       case 'stock-ageing':

@@ -42,7 +42,10 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
+import { resolveEntityImageUrl, useCatalogCoverUrls, useObjectImageUrls } from '@/lib/media-urls';
+import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { overdueTableRowClassName } from '@/components/shared/table-row-styles';
 import { RefreshFailedNotice } from '@/components/shared/refresh-failed-notice';
 import { TestDrivesSkeleton } from '@/components/skeletons/sales-consultant-skeletons';
@@ -220,6 +223,8 @@ function TestDriveTable({
   onOpen: (record: TestDriveRecord) => void;
   focusedRowIds: ReadonlySet<string>;
 }) {
+  const coverUrls = useCatalogCoverUrls(result.records.map((r) => r.cover_image_id)).data;
+  const objectUrls = useObjectImageUrls(result.records.map((r) => r.photo_object_file_id)).data;
   const columns = useMemo<ColumnDef<TestDriveRecord>[]>(
     () => [
       {
@@ -250,18 +255,30 @@ function TestDriveTable({
       {
         id: 'vehicle',
         header: 'Vehicle',
-        cell: ({ row }) => (
-          <div className="min-w-48">
-            <p className="font-medium">
-              {[row.original.brand_name, row.original.model_name].filter(Boolean).join(' ') ||
-                'Vehicle not specified'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {[row.original.variant_name, row.original.color].filter(Boolean).join(' · ') ||
-                'Variant not specified'}
-            </p>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const title =
+            [item.brand_name, item.model_name].filter(Boolean).join(' ') || 'Vehicle not specified';
+          const src = resolveEntityImageUrl({
+            objectFileId: item.photo_object_file_id,
+            coverImageId: item.cover_image_id,
+            objectUrls,
+            coverUrls,
+            fallback: fallbackVehicleImage(item.model_name ?? ''),
+          });
+          return (
+            <div className="flex min-w-52 items-center gap-2.5">
+              <CatalogThumbnail src={src} alt={title} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate font-medium text-heading">{title}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {[item.variant_name, item.color].filter(Boolean).join(' · ') ||
+                    'Variant not specified'}
+                </p>
+              </div>
+            </div>
+          );
+        },
       },
       {
         id: 'registration',
@@ -436,7 +453,7 @@ function TestDriveTable({
         },
       },
     ],
-    [onAction, onOpen, permissions, role],
+    [onAction, onOpen, permissions, role, coverUrls, objectUrls],
   );
   // TanStack Table intentionally owns an imperative row model.
   // eslint-disable-next-line react-hooks/incompatible-library

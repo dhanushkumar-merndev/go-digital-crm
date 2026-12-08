@@ -9,6 +9,7 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -72,6 +73,14 @@ export function invalidateCreditQueries(
   ]);
 }
 
+/** Grants above this are typed a second time on the confirm step. */
+const LARGE_CREDIT_CHANGE = 50_000;
+
+/** Matches the server rule in grant_platform_credits: at least two letters in a row. */
+function reasonHasWords(reason: string) {
+  return /\p{L}{2,}/u.test(reason);
+}
+
 /**
  * Add or adjust a dealership's Credits in two steps: fill in, then confirm the balance
  * before and after. The request id is kept across retries so a timeout never adds twice.
@@ -92,6 +101,7 @@ export function CreditGrantDialog({
   const [reference, setReference] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [retyped, setRetyped] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
   const [tomorrow] = useState(() => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 
@@ -103,7 +113,11 @@ export function CreditGrantDialog({
     magnitude >= 1 &&
     magnitude <= 10_000_000 &&
     reason.trim().length >= 5 &&
+    reasonHasWords(reason) &&
     after >= 0;
+  // A large change is typed twice, so an extra digit cannot slip through.
+  const large = magnitude > LARGE_CREDIT_CHANGE;
+  const retypeOk = !large || Number(retyped.replace(/[\s,]/g, '')) === magnitude;
 
   const mutation = useMutation({
     meta: { toast: false },
@@ -180,19 +194,37 @@ export function CreditGrantDialog({
               <dt className="text-muted-foreground">Reason</dt>
               <dd>{reason.trim()}</dd>
             </dl>
+            {large ? (
+              <div className="grid gap-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <Label htmlFor="credit-retype">
+                  This is a large change. Type the amount again to confirm:{' '}
+                  {number.format(magnitude)}
+                </Label>
+                <Input
+                  id="credit-retype"
+                  inputMode="numeric"
+                  value={retyped}
+                  onChange={(event) => setRetyped(event.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+            ) : null}
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
                 disabled={mutation.isPending}
-                onClick={() => setConfirming(false)}
+                onClick={() => {
+                  setConfirming(false);
+                  setRetyped('');
+                }}
               >
                 Back
               </Button>
               <Button
                 type="button"
                 variant={signed < 0 ? 'destructive' : 'default'}
-                disabled={mutation.isPending}
+                disabled={mutation.isPending || !retypeOk}
                 onClick={() =>
                   mutation.mutate({
                     organizationId: organization.id,
@@ -258,12 +290,12 @@ export function CreditGrantDialog({
               ) : (
                 <div className="grid gap-1.5">
                   <Label htmlFor="credit-expiry">Expires on (optional)</Label>
-                  <Input
+                  <DatePickerInput
                     id="credit-expiry"
-                    type="date"
                     min={tomorrow}
                     value={expiresOn}
-                    onChange={(event) => setExpiresOn(event.target.value)}
+                    placeholder="No expiry"
+                    onChange={setExpiresOn}
                   />
                 </div>
               )}
@@ -305,6 +337,11 @@ export function CreditGrantDialog({
                 placeholder="e.g. December package"
                 required
               />
+              {reason.trim().length >= 5 && !reasonHasWords(reason) ? (
+                <p className="text-xs text-destructive">
+                  Say why in words, for example December package or Refund for failed calls.
+                </p>
+              ) : null}
             </div>
             {after < 0 && magnitude > 0 ? (
               <Alert variant="destructive">

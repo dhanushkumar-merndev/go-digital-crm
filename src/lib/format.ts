@@ -118,3 +118,12 @@ const sortLabels: Record<string, string> = {
 export function sortLabel(sort: string) {
   return sortLabels[sort.replace('-', ':')] ?? humanizeEnum(sort.toUpperCase());
 }
+
+/** 103276717 -> "98.5 MB". */
+export function formatBytes(bytes: number | null | undefined) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const power = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const value = bytes / 1024 ** power;
+  return `${value >= 10 || power === 0 ? Math.round(value) : value.toFixed(1)} ${units[power]}`;
+}

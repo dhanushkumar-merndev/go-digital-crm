@@ -1,6 +1,7 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Cable, CircleAlert, RadioTower, Search, Workflow } from 'lucide-react';
@@ -45,10 +46,20 @@ function formatDate(value: string | null) {
 }
 
 /** Every dealership's connections, one row each. The Dealership connections tab. */
+const linkStatuses = ['ALL', 'CONNECTED', 'ATTENTION', 'PENDING'] as const;
+
 export function TenantConnectionsTab() {
-  const [searchInput, setSearchInput] = useState('');
+  // `?q=` and `?status=` let other pages open this list already filtered, e.g. a dealership's
+  // failing connections from the Dealerships peek panel.
+  const searchParams = useSearchParams();
+  const linkedStatus = searchParams.get('status');
+  const [searchInput, setSearchInput] = useState(() => (searchParams.get('q') ?? '').slice(0, 80));
   const search = useDebouncedValue(searchInput, 300);
-  const [status, setStatus] = useState<PlatformIntegrationStatus>('ALL');
+  const [status, setStatus] = useState<PlatformIntegrationStatus>(() =>
+    linkStatuses.includes(linkedStatus as PlatformIntegrationStatus)
+      ? (linkedStatus as PlatformIntegrationStatus)
+      : 'ALL',
+  );
   const [page, setPage] = useState(1);
   const query = useQuery({
     queryKey: ['platform-integration-workspace', page, search, status],

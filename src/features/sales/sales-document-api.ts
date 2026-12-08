@@ -411,6 +411,9 @@ export async function createBooking(input: {
   exchangeRequired: boolean;
   expectedDeliveryDate: string | null;
   requestId: string;
+  /** The car the customer bought; Inventory matches free cars against it. */
+  variantId?: string | null;
+  color?: string | null;
 }) {
   return parseMutation(
     createClient().rpc('create_booking_from_quotation', {
@@ -421,9 +424,27 @@ export async function createBooking(input: {
       target_exchange_required: input.exchangeRequired,
       target_expected_delivery_date: input.expectedDeliveryDate,
       target_request_id: input.requestId,
+      target_variant_id: input.variantId ?? null,
+      target_color: input.color?.trim() || null,
     }),
     'booking',
   );
+}
+
+const bookingVariantOptionsSchema = z.object({
+  suggested_variant_id: nullableUuid,
+  variants: z.array(z.object({ id: z.uuid(), label: z.string(), colors: z.array(z.string()) })),
+});
+export type BookingVariantOptions = z.infer<typeof bookingVariantOptionsSchema>;
+
+/** Variants and in-stock colours for "Create booking", with the quotation's variant suggested. */
+export async function fetchBookingVariantOptions(quotationId: string | null, signal?: AbortSignal) {
+  const request = createClient().rpc('get_booking_variant_options', {
+    target_quotation_id: quotationId,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return bookingVariantOptionsSchema.parse(data);
 }
 
 const leadBookableQuotationSchema = z.object({
@@ -475,6 +496,8 @@ export async function quickBookLead(input: {
   exchangeRequired: boolean;
   expectedDeliveryDate: string | null;
   requestId: string;
+  variantId?: string | null;
+  color?: string | null;
 }) {
   return parseMutation(
     createClient().rpc('quick_book_lead', {
@@ -487,6 +510,8 @@ export async function quickBookLead(input: {
       target_exchange_required: input.exchangeRequired,
       target_expected_delivery_date: input.expectedDeliveryDate,
       target_request_id: input.requestId,
+      target_variant_id: input.variantId ?? null,
+      target_color: input.color?.trim() || null,
     }),
     'booking',
   );

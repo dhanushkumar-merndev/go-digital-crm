@@ -10,74 +10,97 @@ import { cn } from '@/lib/utils';
 // ==========================================
 export function PlatformDashboardSkeleton() {
   return (
-    <div className="mx-auto w-full space-y-5">
+    <div className="mx-auto w-full space-y-5 pb-8">
       {/* Header */}
-      <div>
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="mt-1.5 h-4 w-[420px] max-w-full" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Skeleton className="h-8 w-44" />
+          <Skeleton className="mt-1.5 h-4 w-[460px] max-w-full" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-56 rounded-md" />
+          <Skeleton className="h-9 w-24 rounded-md" />
+        </div>
       </div>
 
       {/* KPI Cards */}
       <div className={cn('grid gap-2.5', kpiGridColumns(6))}>
         {Array.from({ length: 6 }).map((_, i) => (
-          <Card key={i} className="shadow-none">
+          <Card key={i} className="border-slate-200/90 shadow-none">
             <CardContent className="p-4">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="mt-3 h-7 w-20" />
-              <Skeleton className="mt-2 h-3 w-36" />
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-8 rounded-lg" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <Skeleton className="mx-auto mt-3 h-7 w-16" />
+              <Skeleton className="mx-auto mt-3 h-3 w-28" />
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* 12-col Grid: Activity Trend (7) + Tenant Statuses Donut (5) */}
-      <div className="grid gap-6 xl:grid-cols-12">
-        <Card className="shadow-none xl:col-span-7">
-          <CardHeader className="border-b px-5 py-4">
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="mt-1 h-3 w-48" />
+      {/* 12-col Grid: Platform health (5) + Needs you today (7) */}
+      <div className="grid gap-4 xl:grid-cols-12">
+        <Card className="border-slate-200/90 shadow-none xl:col-span-5">
+          <CardHeader className="border-b px-4 py-3.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="mt-1.5 h-3 w-64 max-w-full" />
           </CardHeader>
-          <CardContent className="p-5">
-            <Skeleton className="h-[280px] w-full rounded-md" />
+          <CardContent className="grid gap-4 p-4 sm:grid-cols-[172px_minmax(0,1fr)]">
+            <Skeleton className="h-56 w-full rounded-xl" />
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-10 w-full rounded-lg" />
+              ))}
+            </div>
           </CardContent>
         </Card>
 
-        <Card className="shadow-none xl:col-span-5">
-          <CardHeader className="border-b px-5 py-4">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="mt-1 h-3 w-40" />
+        <Card className="border-slate-200/90 shadow-none xl:col-span-7">
+          <CardHeader className="border-b px-4 py-3.5">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="mt-1.5 h-3 w-52" />
           </CardHeader>
-          <CardContent className="flex flex-col items-center justify-center p-5">
-            <Skeleton className="size-40 rounded-full" />
-            <div className="mt-4 grid w-full grid-cols-2 gap-2">
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-full" />
+          <CardContent className="space-y-3.5 p-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-[74px] w-full rounded-xl" />
+              ))}
+            </div>
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-lg" />
+              ))}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Requires Attention */}
-      <Card className="shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between border-b px-5 py-4">
-          <div>
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="mt-1 h-3 w-52" />
-          </div>
-          <Skeleton className="h-8 w-28 rounded-md" />
-        </CardHeader>
-        <CardContent className="grid gap-3 p-5 md:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="flex items-start gap-3 rounded-lg border p-4">
-              <Skeleton className="size-9 rounded-lg" />
-              <div className="space-y-1">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-56" />
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      {/* Lifecycle + Going quiet */}
+      <div className="grid gap-4 xl:grid-cols-12">
+        <Card className="border-slate-200/90 shadow-none xl:col-span-7">
+          <CardHeader className="border-b px-4 py-3.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="mt-1.5 h-3 w-64" />
+          </CardHeader>
+          <CardContent className="space-y-3 p-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-7 w-full rounded-lg" />
+            ))}
+          </CardContent>
+        </Card>
+        <Card className="border-slate-200/90 shadow-none xl:col-span-5">
+          <CardHeader className="border-b px-4 py-3.5">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="mt-1.5 h-3 w-56" />
+          </CardHeader>
+          <CardContent className="space-y-2.5 p-4">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-14 w-full rounded-lg" />
+            ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -87,44 +110,48 @@ export function PlatformDashboardSkeleton() {
 // ==========================================
 export function DealershipWorkspaceSkeleton() {
   return (
-    <div className="mx-auto w-full space-y-5">
+    <div className="mx-auto w-full space-y-5 pb-8">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Skeleton className="h-8 w-52" />
-          <Skeleton className="mt-1.5 h-4 w-[400px] max-w-full" />
+          <Skeleton className="h-8 w-44" />
+          <Skeleton className="mt-1.5 h-4 w-[440px] max-w-full" />
         </div>
-        <Skeleton className="h-9 w-36 rounded-md" />
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-36 rounded-md" />
+          <Skeleton className="h-9 w-24 rounded-md" />
+        </div>
       </div>
 
       {/* KPI Cards */}
       <div className={cn('grid gap-2.5', kpiGridColumns(4))}>
         {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="shadow-none">
+          <Card key={i} className="border-slate-200/90 shadow-none">
             <CardContent className="p-4">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="mt-3 h-7 w-20" />
-              <Skeleton className="mt-2 h-3 w-32" />
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-8 rounded-lg" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <Skeleton className="mx-auto mt-3 h-7 w-16" />
+              <Skeleton className="mx-auto mt-3 h-3 w-28" />
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Filter Bar */}
-      <Card className="shadow-none">
-        <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-9 w-full rounded-md" />
-          <Skeleton className="h-9 w-full rounded-md" />
-          <Skeleton className="h-9 w-full rounded-md" />
-          <Skeleton className="h-9 w-full rounded-md" />
-        </CardContent>
-      </Card>
-
       {/* Dealerships Table */}
-      <Card className="overflow-hidden shadow-none">
+      <Card className="overflow-hidden border-slate-200/90 shadow-none">
+        <CardHeader className="space-y-3 border-b border-slate-100 p-4">
+          <Skeleton className="h-9 w-[480px] max-w-full rounded-lg" />
+          <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-8 w-full rounded-md" />
+            ))}
+          </div>
+        </CardHeader>
         <CardContent className="p-0">
           <div className="divide-y">
-            <div className="flex items-center justify-between bg-slate-50/50 px-4 py-3">
+            <div className="flex items-center justify-between bg-slate-50 px-4 py-3">
               <Skeleton className="h-3.5 w-36" />
               <Skeleton className="h-3.5 w-24" />
               <Skeleton className="h-3.5 w-28" />
@@ -224,52 +251,67 @@ export function DealershipDetailSkeleton() {
 // ==========================================
 export function OnboardingReviewSkeleton() {
   return (
-    <div className="mx-auto w-full space-y-5">
+    <div className="mx-auto w-full space-y-5 pb-8">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Skeleton className="h-8 w-56" />
-          <Skeleton className="mt-1.5 h-4 w-[400px] max-w-full" />
+          <Skeleton className="mt-1.5 h-4 w-[440px] max-w-full" />
         </div>
+        <Skeleton className="h-9 w-24 rounded-md" />
       </div>
 
-      {/* KPI Cards */}
-      <div className={cn('grid gap-2.5', kpiGridColumns(3))}>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i} className="shadow-none">
+      {/* 4 KPI Cards */}
+      <div className={cn('grid gap-2.5', kpiGridColumns(4))}>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="border-slate-200/90 shadow-none">
             <CardContent className="p-4">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="mt-2.5 h-7 w-16" />
-              <Skeleton className="mt-1.5 h-3 w-32" />
+              <div className="flex items-center gap-2.5">
+                <Skeleton className="size-8 rounded-lg" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <Skeleton className="mx-auto mt-3 h-7 w-14" />
+              <Skeleton className="mx-auto mt-3 h-3 w-28" />
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Review Queue Cards */}
+      {/* Tabs + Filter + Table */}
       <div className="space-y-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i} className="shadow-none">
-            <CardHeader className="flex flex-row items-center justify-between border-b p-4">
-              <div>
-                <Skeleton className="h-4 w-44" />
-                <Skeleton className="mt-1 h-3 w-32" />
-              </div>
-              <Skeleton className="h-5 w-20 rounded-full" />
-            </CardHeader>
-            <CardContent className="space-y-3 p-4">
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Skeleton className="h-3 w-28" />
-                <Skeleton className="h-3 w-28" />
-                <Skeleton className="h-3 w-28" />
-              </div>
-              <div className="flex items-center justify-end gap-3 border-t pt-3">
-                <Skeleton className="h-8 w-24 rounded-md" />
-                <Skeleton className="h-8 w-24 rounded-md" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+        <div className="flex h-10 items-center justify-between border-b">
+          <div className="flex gap-3">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-5 w-24" />
+            ))}
+          </div>
+          <Skeleton className="h-8 w-24 rounded-md" />
+        </div>
+        <Card className="overflow-hidden border-slate-200/90 shadow-none">
+          <CardHeader className="border-b border-slate-100 p-4">
+            <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1.15fr_1fr]">
+              <Skeleton className="h-8 w-full rounded-md" />
+              <Skeleton className="h-8 w-full rounded-md" />
+              <Skeleton className="h-8 w-full rounded-md" />
+              <Skeleton className="h-8 w-full rounded-md" />
+              <Skeleton className="h-8 w-full rounded-md" />
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <Skeleton className="h-4 w-44" />
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                  <Skeleton className="h-7 w-16 rounded-md" />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

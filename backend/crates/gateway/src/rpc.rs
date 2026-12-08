@@ -36,10 +36,18 @@ pub async fn prepare(
     args: &Map<String, Value>,
 ) -> Result<Prepared, GatewayError> {
     let keys: Vec<&str> = args.keys().map(String::as_str).collect();
-    let function = catalog
+    let mut function = catalog
         .function(name)
         .await
         .ok_or_else(|| not_found(name, &keys, None))?;
+    // A migration that adds or renames a parameter keeps the function's name, so the cached
+    // copy still has the old list. Reload once before refusing the call (at most once every
+    // few seconds, like a missing name).
+    if function.bind(&keys).is_err() {
+        if let Some(fresh) = catalog.reload_if_stale().await.functions.get(name).cloned() {
+            function = fresh;
+        }
+    }
     let bound = function
         .bind(&keys)
         .map_err(|reason| not_found(name, &keys, Some(reason)))?;

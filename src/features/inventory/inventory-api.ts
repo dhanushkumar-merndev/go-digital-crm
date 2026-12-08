@@ -89,6 +89,17 @@ const chartDatumSchema = z.object({
   secondary: z.coerce.number().int().nonnegative().optional(),
 });
 
+const modelShowcaseSchema = z.object({
+  name: z.string(),
+  brand_name: z.string().nullable().optional(),
+  total: z.coerce.number().int().nonnegative(),
+  available: z.coerce.number().int().nonnegative(),
+  allocated: z.coerce.number().int().nonnegative(),
+  pipeline: z.coerce.number().int().nonnegative(),
+  cover_image_id: nullableUuid.optional(),
+});
+export type InventoryModelShowcase = z.infer<typeof modelShowcaseSchema>;
+
 const inventoryDashboardSchema = z.object({
   kpis: z.object({
     total_stock: z.coerce.number().int().nonnegative(),
@@ -102,6 +113,8 @@ const inventoryDashboardSchema = z.object({
   }),
   model_distribution: z.array(chartDatumSchema),
   branch_distribution: z.array(chartDatumSchema),
+  model_showcase: z.array(modelShowcaseSchema).optional().default([]),
+  pipeline_breakdown: z.array(chartDatumSchema).optional().default([]),
   attention: z.object({
     ageing_90_plus: z.coerce.number().int().nonnegative(),
     on_hold: z.coerce.number().int().nonnegative(),
@@ -112,11 +125,24 @@ const inventoryDashboardSchema = z.object({
 
 export type InventoryDashboard = z.infer<typeof inventoryDashboardSchema>;
 
-export async function fetchInventoryDashboard(): Promise<InventoryDashboard> {
-  const cached = await fetchCachedDashboard({
+export async function fetchInventoryDashboardSnapshot(input?: {
+  manualRefresh?: boolean;
+  signal?: AbortSignal;
+}) {
+  return fetchCachedDashboard({
     resource: 'inventory-dashboard',
     schema: inventoryDashboardSchema,
+    manualRefresh: input?.manualRefresh,
+    signal: input?.signal,
   });
+}
+
+export type InventoryDashboardSnapshot = Awaited<
+  ReturnType<typeof fetchInventoryDashboardSnapshot>
+>;
+
+export async function fetchInventoryDashboard(): Promise<InventoryDashboard> {
+  const cached = await fetchInventoryDashboardSnapshot();
   return cached.result;
 }
 
@@ -143,6 +169,10 @@ export const stockUnitSchema = z.object({
   allocation_status: nullableString,
   booking_id: nullableUuid,
   booking_number: nullableString,
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
+  hold_reason: nullableString.optional(),
+  stock_order_id: nullableUuid.optional(),
 });
 
 export type StockUnit = z.infer<typeof stockUnitSchema>;
@@ -171,6 +201,8 @@ export async function fetchStockUnitPage(query: InventoryQuery, signal?: AbortSi
     target_branch_id: query.branchId || null,
     target_age: inventoryAgeValue(query.age),
     target_sort: query.sort,
+    target_received_from: query.receivedFrom || null,
+    target_received_to: query.receivedTo || null,
   });
   const data = await readRpc(request, signal);
   return stockUnitPageSchema.parse(data);
@@ -184,6 +216,7 @@ const stockCheckRowSchema = z.object({
   brand_name: z.string(),
   model_name: z.string(),
   variant_name: z.string(),
+  cover_image_id: nullableUuid.optional(),
   color: nullableString,
   fuel: nullableString,
   transmission: nullableString,
@@ -270,6 +303,8 @@ export const allocationRowSchema = z.object({
   variant_name: z.string(),
   booking_number: nullableString,
   allocated_by_name: nullableString,
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
 });
 
 export type AllocationRow = z.infer<typeof allocationRowSchema>;
@@ -316,6 +351,8 @@ export const movementRowSchema = z.object({
   from_branch_name: nullableString,
   to_branch_name: nullableString,
   moved_by_name: nullableString,
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
 });
 
 export type MovementRow = z.infer<typeof movementRowSchema>;
@@ -456,6 +493,27 @@ export async function createStockUnit(input: CreateStockInput) {
   });
   if (error) throw error;
   return stockMutationSchema.parse(data);
+}
+
+export async function setStockUnitPhoto(input: {
+  stockUnitId: string;
+  expectedVersion: number;
+  photoObjectFileId: string | null;
+}) {
+  const { data, error } = await createClient().rpc('set_stock_unit_photo', {
+    target_stock_unit_id: input.stockUnitId,
+    expected_version: input.expectedVersion,
+    target_photo_object_file_id: input.photoObjectFileId,
+  });
+  if (isInventoryVersionConflict(error)) throw new InventoryVersionConflictError();
+  if (error) throw error;
+  return z
+    .object({
+      id: z.uuid(),
+      version: z.coerce.number().int().positive(),
+      photo_object_file_id: nullableUuid,
+    })
+    .parse(data);
 }
 
 export type UpdateStockInput = {
@@ -612,4 +670,157 @@ export async function fetchInventoryPerformance(
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;
   return inventoryPerformanceSchema.parse(data);
+}
+
+// ---------------------------------------------------------------------------------------
+// Dashboard insights (§54.7 §9): get_inventory_dashboard_insights(target_branch_id)
+// ---------------------------------------------------------------------------------------
+const count = z.coerce.number().int().nonnegative();
+const amount = z.coerce.number();
+
+const waitingBookingSchema = z.object({
+  id: z.uuid(),
+  booking_number: z.string(),
+  customer_name: nullableString,
+  consultant_name: nullableString,
+  branch_name: z.string(),
+  vehicle: nullableString,
+  color: nullableString,
+  created_at: z.string(),
+  expected_delivery_date: nullableString,
+  days_waiting: count,
+  days_to_delivery: z.coerce.number().int().nullable(),
+  free_here: count,
+  free_elsewhere: count,
+  on_the_way: count,
+  cover_image_id: nullableUuid.optional(),
+});
+export type WaitingBooking = z.infer<typeof waitingBookingSchema>;
+
+const pipelineUnitSchema = z.object({
+  id: z.uuid(),
+  vin: z.string(),
+  vehicle: z.string(),
+  color: nullableString,
+  since: z.string(),
+  cover_image_id: nullableUuid.optional(),
+  photo_object_file_id: nullableUuid.optional(),
+  branch: nullableString.optional(),
+  from_branch: nullableString.optional(),
+  to_branch: nullableString.optional(),
+});
+
+const inventoryInsightsSchema = z.object({
+  waiting_summary: z.object({
+    total: count,
+    can_allocate_now: count,
+    free_elsewhere: count,
+    on_the_way_only: count,
+    no_stock: count,
+    no_variant: count,
+    due_7_days: count,
+    overdue: count,
+  }),
+  waiting: z.array(waitingBookingSchema),
+  shortages: z.array(
+    z.object({
+      variant_id: z.uuid(),
+      vehicle: z.string(),
+      waiting: count,
+      free: count,
+      incoming: count,
+      short_by: z.coerce.number().int(),
+    }),
+  ),
+  surplus: z.array(
+    z.object({ variant_id: z.uuid(), vehicle: z.string(), free: count, waiting: count }),
+  ),
+  ageing: z.object({
+    bands: z.array(z.object({ band: z.string(), units: count, value: amount })),
+    unsold_units: count,
+    unsold_value: amount,
+    oldest: z.array(
+      z.object({
+        id: z.uuid(),
+        vin: z.string(),
+        vehicle: z.string(),
+        color: nullableString,
+        status: z.string(),
+        days: count,
+        price: amount,
+        cover_image_id: nullableUuid.optional(),
+        photo_object_file_id: nullableUuid.optional(),
+        branch: nullableString,
+      }),
+    ),
+  }),
+  pipeline: z.object({
+    incoming: z.array(pipelineUnitSchema),
+    incoming_total: count,
+    in_transit: z.array(pipelineUnitSchema),
+    in_transit_total: count,
+    on_hold: z.array(pipelineUnitSchema),
+    on_hold_total: count,
+  }),
+  today: z.object({
+    received: count,
+    allocated: count,
+    released: count,
+    transferred: count,
+    delivered: count,
+  }),
+  duplicate_variants: z
+    .array(z.object({ vehicle: z.string(), copies: count, free: count, waiting: count }))
+    .default([]),
+  branches: z.array(z.object({ id: z.uuid(), name: z.string() })),
+});
+export type InventoryInsights = z.infer<typeof inventoryInsightsSchema>;
+
+export async function fetchInventoryInsights(branchId: string | null, signal?: AbortSignal) {
+  const request = createClient().rpc('get_inventory_dashboard_insights', {
+    target_branch_id: branchId,
+  });
+  return inventoryInsightsSchema.parse(await readRpc(request, signal));
+}
+
+// "Pick a car for this booking": get_booking_allocation_candidates
+const allocationCandidatesSchema = z.object({
+  booking: z.object({
+    id: z.uuid(),
+    booking_number: z.string(),
+    status: z.string(),
+    branch_id: z.uuid(),
+    branch_name: nullableString,
+    customer_name: nullableString,
+    variant_id: nullableUuid,
+    vehicle: nullableString,
+    cover_image_id: nullableUuid.optional(),
+    color: nullableString,
+    expected_delivery_date: nullableString,
+    has_car: z.boolean(),
+  }),
+  candidates: z.array(
+    z.object({
+      id: z.uuid(),
+      vin: z.string(),
+      color: nullableString,
+      version: z.coerce.number().int().positive(),
+      branch_id: z.uuid(),
+      branch_name: z.string(),
+      days_in_stock: count,
+      same_branch: z.boolean(),
+      colour_match: z.boolean(),
+      rank: z.coerce.number().int(),
+      cover_image_id: nullableUuid.optional(),
+      photo_object_file_id: nullableUuid.optional(),
+    }),
+  ),
+});
+export type AllocationCandidates = z.infer<typeof allocationCandidatesSchema>;
+
+export async function fetchAllocationCandidates(bookingId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_booking_allocation_candidates', {
+    target_booking_id: bookingId,
+  });
+  return allocationCandidatesSchema.parse(await readRpc(request, signal));
 }

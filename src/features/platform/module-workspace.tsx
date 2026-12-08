@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Dialog,
   DialogContent,
@@ -47,7 +48,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
@@ -540,12 +541,12 @@ function TenantEntitlements({
         {target && !target.enabled ? (
           <div className="grid gap-1.5">
             <Label htmlFor="entitlement-until">Ends on (optional)</Label>
-            <Input
+            <DatePickerInput
               id="entitlement-until"
-              type="date"
               value={validUntil}
               min={tomorrow}
-              onChange={(event) => setValidUntil(event.target.value)}
+              placeholder="No end date"
+              onChange={setValidUntil}
             />
             <span className="text-xs text-muted-foreground">
               For a trial. Leave empty to keep it on.
@@ -584,18 +585,18 @@ export function ModuleWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="The module catalog, and which modules each dealership has. Turning a module off hides its pages; data is never deleted."
       />
-      <Tabs
+      <UnderlineTabs
+        ariaLabel="Modules views"
         value={view}
         onValueChange={(value) => {
           setView(value as View);
           sync(value as View, initialSearch);
         }}
-      >
-        <TabsList>
-          <TabsTrigger value="catalog">Module catalog</TabsTrigger>
-          <TabsTrigger value="tenants">Dealership entitlements</TabsTrigger>
-        </TabsList>
-      </Tabs>
+        tabs={[
+          { value: 'catalog', label: 'Module catalog' },
+          { value: 'tenants', label: 'Dealership entitlements' },
+        ]}
+      />
       {view === 'catalog' ? (
         <ModuleCatalog />
       ) : (

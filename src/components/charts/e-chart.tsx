@@ -5,7 +5,8 @@ import { useEffect, useRef } from 'react';
 import { CANVAS_ZOOM_CHANGED_EVENT, readCanvasZoom } from '@/lib/layout/viewport-scale';
 import type { ChartKind } from '@/lib/domain';
 
-type Datum = { name: string; value: number; secondary?: number };
+/** `color` paints one bar on its own (e.g. ageing bands green → red); other charts ignore it. */
+type Datum = { name: string; value: number; secondary?: number; color?: string };
 type SeriesNames = [string, string];
 type FunnelMode = 'proportional' | 'staged';
 /** `inside`: names on the bands. `side`: funnel on the left, names and counts in a column on the right. */
@@ -20,6 +21,7 @@ type ExtraOptions = {
   colors?: string[];
   gradients?: Array<[string, string]>;
   legendPosition?: 'top' | 'bottom';
+  hideLegend?: boolean;
   tooltipTotals?: number[];
 };
 
@@ -62,24 +64,26 @@ function optionFor(
     return {
       textStyle,
       tooltip: { trigger: 'item', textStyle },
-      legend: sideLegend
-        ? {
-            type: 'scroll' as const,
-            orient: 'vertical' as const,
-            right: 0,
-            top: 'middle',
-            itemGap: px(8),
-            textStyle: { color: text, ...textStyle },
-          }
-        : { bottom: 0, textStyle: { color: text, ...textStyle } },
+      legend: extra.hideLegend
+        ? { show: false }
+        : sideLegend
+          ? {
+              type: 'scroll' as const,
+              orient: 'vertical' as const,
+              right: 0,
+              top: 'middle',
+              itemGap: px(8),
+              textStyle: { color: text, ...textStyle },
+            }
+          : { bottom: 0, textStyle: { color: text, ...textStyle } },
       color:
         extra.colors ??
         (data.length > 5 ? palette : ['#2563eb', '#0ea5e9', '#14b8a6', '#f59e0b', '#ef4444']),
       series: [
         {
           type: 'pie',
-          radius: sideLegend ? ['48%', '70%'] : ['52%', '72%'],
-          center: sideLegend ? ['30%', '50%'] : ['50%', '43%'],
+          radius: extra.hideLegend ? ['60%', '84%'] : sideLegend ? ['48%', '70%'] : ['52%', '72%'],
+          center: extra.hideLegend ? ['50%', '50%'] : sideLegend ? ['30%', '50%'] : ['50%', '43%'],
           label: { show: false },
           data,
         },
@@ -195,8 +199,8 @@ function optionFor(
       ? { label: { interval: 0, width: px(120), overflow: 'break' as const }, bottom: 44 }
       : kind === 'bar' && data.length > 6 && data.length <= 12
         ? {
-            label: { interval: 0, rotate: 30, width: px(90), overflow: 'truncate' as const },
-            bottom: 64,
+            label: { interval: 0, rotate: 35, width: px(125), overflow: 'truncate' as const },
+            bottom: 78,
           }
         : { label: {}, bottom: 32 };
   const plotted = extra.series?.length
@@ -297,7 +301,9 @@ function optionFor(
           type: 'bar',
           barMaxWidth: px(22),
           itemStyle: { borderRadius: [px(4), px(4), 0, 0] },
-          data: data.map((item) => item.value),
+          data: data.map((item) =>
+            item.color ? { value: item.value, itemStyle: { color: item.color } } : item.value,
+          ),
         },
         ...(data.some((item) => item.secondary !== undefined)
           ? [
@@ -358,6 +364,7 @@ export function EChart({
   colors,
   gradients,
   legendPosition,
+  hideLegend,
   tooltipTotals,
   onHoverIndex,
 }: {
@@ -379,6 +386,8 @@ export function EChart({
   gradients?: Array<[string, string]>;
   /** Cartesian charts only; defaults to the existing top legend. */
   legendPosition?: 'top' | 'bottom';
+  /** Hides the built-in ECharts legend when the parent renders its own summary beside the chart. */
+  hideLegend?: boolean;
   /** Authoritative totals by category, independent of which legend series are visible. */
   tooltipTotals?: number[];
   /** Category under the axis pointer; null when the pointer leaves the plot. */
@@ -440,6 +449,7 @@ export function EChart({
             colors,
             gradients,
             legendPosition,
+            hideLegend,
             tooltipTotals,
           }),
           true,
@@ -472,6 +482,7 @@ export function EChart({
     colors,
     gradients,
     legendPosition,
+    hideLegend,
     tooltipTotals,
   ]);
   return (

@@ -212,12 +212,12 @@ export function ScoreRing({
       aria-label={`${label}: ${value} out of 100`}
     >
       <div
-        className="grid place-items-center rounded-full bg-background"
+        className="grid place-items-center rounded-full bg-card"
         style={{ width: size - 18, height: size - 18 }}
       >
         <div className="text-center leading-tight">
-          <p className="text-2xl font-semibold tabular-nums">{value}</p>
-          <p className="text-[11px] text-muted-foreground">{label}</p>
+          <p className="text-2xl font-bold tabular-nums text-heading">{value}</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
         </div>
       </div>
     </div>

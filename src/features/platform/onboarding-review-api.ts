@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
 import { tenantStatusSchema } from './dealership-api';
 import {
+  onboardingReviewCompletenessValues,
   onboardingReviewSortValues,
   onboardingReviewStatusValues,
   type OnboardingReviewQuery,
@@ -55,6 +56,9 @@ export async function fetchOnboardingReviews(query: OnboardingReviewQuery, signa
     target_sort: onboardingReviewSortValues[query.sort],
     target_page: query.page,
     target_page_size: query.pageSize,
+    target_submitted_from: query.submittedFrom || null,
+    target_submitted_to: query.submittedTo || null,
+    target_completeness: onboardingReviewCompletenessValues[query.completeness],
   });
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;

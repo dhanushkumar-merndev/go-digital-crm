@@ -18,7 +18,10 @@ import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { resolveEntityImageUrl, useCatalogCoverUrls, useObjectImageUrls } from '@/lib/media-urls';
+import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -173,6 +176,23 @@ export function TestDriveCreateView({
   const [pickedVehicle, setPickedVehicle] = useState<TestDriveVehicleOption | null>(null);
   const selectedVehicle =
     vehicles.data?.find((item) => item.stock_unit_id === stockUnitId) ?? pickedVehicle;
+  const coverUrls = useCatalogCoverUrls([
+    ...(vehicles.data ?? []).map((v) => v.cover_image_id),
+    selectedVehicle?.cover_image_id,
+  ]).data;
+  const objectUrls = useObjectImageUrls([
+    ...(vehicles.data ?? []).map((v) => v.photo_object_file_id),
+    selectedVehicle?.photo_object_file_id,
+  ]).data;
+  const selectedVehicleThumb = selectedVehicle
+    ? resolveEntityImageUrl({
+        objectFileId: selectedVehicle.photo_object_file_id,
+        coverImageId: selectedVehicle.cover_image_id,
+        objectUrls,
+        coverUrls,
+        fallback: fallbackVehicleImage(selectedVehicle.model_name),
+      })
+    : null;
   const availableLeads = [
     ...(selectedLead && !leadsRows?.some((item) => item.lead_id === selectedLead.lead_id)
       ? [selectedLead]
@@ -389,6 +409,25 @@ export function TestDriveCreateView({
                 )}
               </div>
             </div>
+            {selectedVehicle && selectedVehicleThumb ? (
+              <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-slate-200/90 bg-slate-50/50 p-3">
+                <CatalogThumbnail
+                  src={selectedVehicleThumb}
+                  alt={`${selectedVehicle.brand_name} ${selectedVehicle.model_name}`}
+                  size="lg"
+                />
+                <div className="min-w-0 text-xs">
+                  <p className="font-semibold text-heading">
+                    {selectedVehicle.brand_name} {selectedVehicle.model_name} ·{' '}
+                    {selectedVehicle.variant_name}
+                  </p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    {selectedVehicle.color ?? 'Colour not recorded'} ·{' '}
+                    <span className="font-mono">{selectedVehicle.vin}</span>
+                  </p>
+                </div>
+              </div>
+            ) : null}
           </Section>
           <Section icon={CalendarDays} title="3. Schedule">
             <div className="grid gap-4 md:grid-cols-2">
@@ -449,20 +488,26 @@ export function TestDriveCreateView({
               value={selectedLead?.customer_name ?? 'Select a customer'}
               sub={selectedLead?.phone ?? undefined}
             />
-            <Summary
-              icon={Car}
-              label="Vehicle"
-              value={
-                selectedVehicle
-                  ? `${selectedVehicle.brand_name} ${selectedVehicle.model_name}`
-                  : 'Select a vehicle'
-              }
-              sub={
-                selectedVehicle
-                  ? `${selectedVehicle.variant_name} · ${selectedVehicle.color ?? 'Colour N/A'}`
-                  : undefined
-              }
-            />
+            {selectedVehicle && selectedVehicleThumb ? (
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 bg-slate-50/40 p-2.5">
+                <CatalogThumbnail
+                  src={selectedVehicleThumb}
+                  alt={`${selectedVehicle.brand_name} ${selectedVehicle.model_name}`}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Vehicle</p>
+                  <p className="truncate font-semibold text-heading">
+                    {selectedVehicle.brand_name} {selectedVehicle.model_name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {selectedVehicle.variant_name} · {selectedVehicle.color ?? 'Colour N/A'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <Summary icon={Car} label="Vehicle" value="Select a vehicle" />
+            )}
             <Summary
               icon={Building2}
               label="Branch"

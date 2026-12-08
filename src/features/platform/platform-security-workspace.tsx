@@ -5,6 +5,7 @@ import { AlertTriangle, KeyRound, Lock, ShieldAlert, ShieldCheck, UsersRound } f
 import Link from 'next/link';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
@@ -12,7 +13,6 @@ import { SectionCard } from '@/components/shared/section-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { SecurityWorkspaceSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -179,22 +179,21 @@ export function PlatformSecurityWorkspace({ spec }: { spec: PageSpec }) {
               </SelectContent>
             </Select>
           </div>
-          <label className="grid gap-1.5 text-xs text-muted-foreground">
-            From
-            <Input
-              type="date"
-              value={from}
-              onChange={(e) => changeFilter(() => setFrom(e.target.value))}
+          <div className="grid gap-1.5 md:w-64">
+            <span className="text-xs text-muted-foreground">Date range</span>
+            <DateRangeField
+              value={{ from, to }}
+              pastOnly
+              title="Security event date range"
+              description="Show sign-in and security events recorded in this period (IST)."
+              onApply={(range) =>
+                changeFilter(() => {
+                  setFrom(range.from);
+                  setTo(range.to);
+                })
+              }
             />
-          </label>
-          <label className="grid gap-1.5 text-xs text-muted-foreground">
-            To
-            <Input
-              type="date"
-              value={to}
-              onChange={(e) => changeFilter(() => setTo(e.target.value))}
-            />
-          </label>
+          </div>
         </div>
         <div className={query.isFetching ? 'overflow-x-auto opacity-65' : 'overflow-x-auto'}>
           {rows.length ? (
