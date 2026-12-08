@@ -43,6 +43,7 @@ import {
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { humanizeEnum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -200,6 +201,15 @@ const sortOptions: Record<Exclude<InventoryView, 'dashboard'>, Array<[InventoryS
     ['type:asc', 'Type: A–Z'],
   ],
 };
+
+const stockStatusWords =
+  /\b(AVAILABLE|RESERVED|ALLOCATED|INCOMING|IN_TRANSIT|HOLD|READY_FOR_DELIVERY|DELIVERED)\b/g;
+
+/** Status changes store "(ALLOCATED to READY_FOR_DELIVERY)" in the reason; show words instead. */
+function readableReason(reason: string | null) {
+  if (!reason) return '—';
+  return reason.replace(stockStatusWords, (code) => humanizeEnum(code).toLowerCase());
+}
 
 function formatDate(value: string | null) {
   if (!value) return '—';
@@ -1050,7 +1060,7 @@ function AllocationTable({
           <div className="flex flex-col items-start gap-1">
             <StatusBadge value={row.original.status} />
             <span className="text-xs text-muted-foreground">
-              Stock: {row.original.stock_status}
+              Stock: {humanizeEnum(row.original.stock_status).toLowerCase()}
             </span>
           </div>
         ),
@@ -1154,9 +1164,14 @@ function MovementTable({
       {
         accessorKey: 'reason',
         header: 'Reason',
-        cell: ({ getValue }) => (
-          <span className="block max-w-xs truncate">{getValue<string | null>() ?? '—'}</span>
-        ),
+        cell: ({ getValue }) => {
+          const reason = readableReason(getValue<string | null>());
+          return (
+            <span className="block max-w-xs truncate" title={reason}>
+              {reason}
+            </span>
+          );
+        },
       },
       {
         accessorKey: 'moved_by_name',
