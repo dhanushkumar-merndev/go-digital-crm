@@ -198,8 +198,8 @@ export function parseInventoryQuery(params: URLSearchParams, view: InventoryView
       ? (sort as InventorySort)
       : defaultInventorySort(view),
     receivedFrom:
-      view === 'units' && isoDate(params.get('from')) ? (params.get('from') as string) : '',
-    receivedTo: view === 'units' && isoDate(params.get('to')) ? (params.get('to') as string) : '',
+      datedView(view) && isoDate(params.get('from')) ? (params.get('from') as string) : '',
+    receivedTo: datedView(view) && isoDate(params.get('to')) ? (params.get('to') as string) : '',
     brand: view === 'stock-check' ? (params.get('brand') ?? '').trim().slice(0, 100) : '',
     model: view === 'stock-check' ? (params.get('model') ?? '').trim().slice(0, 100) : '',
     variant: view === 'stock-check' ? (params.get('variant') ?? '').trim().slice(0, 100) : '',
@@ -231,6 +231,10 @@ export function toInventoryQueryString(query: InventoryQuery, view: InventoryVie
   }
   return params.toString();
 }
+
+/** Lists with a date-range picker: received (stock, ageing), allocated, moved. */
+const datedView = (view: InventoryView) =>
+  view === 'units' || view === 'ageing' || view === 'allocations' || view === 'movements';
 
 const isoDate = (value: string | null) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
 

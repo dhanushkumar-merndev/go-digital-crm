@@ -484,16 +484,15 @@ function Filters({
   const labelClass = 'grid min-w-0 gap-1 text-[10px] font-medium text-label';
   const triggerClass = 'h-8 w-full bg-white text-[10px]';
   const showAge = view === 'units' || view === 'ageing';
-  const showReceived = view === 'units';
+  const dateLabel =
+    view === 'allocations' ? 'Allocated' : view === 'movements' ? 'Moved on' : 'Received';
   return (
     <div
       className={cn(
         'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3',
-        showReceived
+        showAge
           ? 'xl:grid-cols-[1.7fr_1fr_1fr_.9fr_1.1fr_1fr_.6fr_auto]'
-          : showAge
-            ? 'xl:grid-cols-[1.8fr_1fr_1fr_.9fr_1fr_.6fr_auto]'
-            : 'xl:grid-cols-[2fr_1fr_1fr_1fr_.6fr_auto]',
+          : 'xl:grid-cols-[1.8fr_1fr_1fr_1.1fr_1fr_.6fr_auto]',
       )}
     >
       <label className={cn(labelClass, 'col-span-2 sm:col-span-3 xl:col-span-1')}>
@@ -574,23 +573,27 @@ function Filters({
           </Select>
         </label>
       ) : null}
-      {showReceived ? (
-        <div className={labelClass}>
-          Received
-          <DateRangeField
-            value={{ from: query.receivedFrom, to: query.receivedTo }}
-            pastOnly
-            title="Received date range"
-            description="Show cars received into stock in this period (IST)."
-            placeholder="Any date"
-            className="h-8 px-2.5 text-[10px]"
-            aria-label="Received date range"
-            onApply={(range) =>
-              onQueryChange({ receivedFrom: range.from, receivedTo: range.to, page: 1 })
-            }
-          />
-        </div>
-      ) : null}
+      <div className={labelClass}>
+        {dateLabel}
+        <DateRangeField
+          value={{ from: query.receivedFrom, to: query.receivedTo }}
+          pastOnly
+          title={`${dateLabel} date range`}
+          description={
+            view === 'allocations'
+              ? 'Show cars allocated to a booking in this period (IST).'
+              : view === 'movements'
+                ? 'Show stock movements in this period (IST).'
+                : 'Show cars received into stock in this period (IST).'
+          }
+          placeholder="Any date"
+          className="h-8 px-2.5 text-[10px]"
+          aria-label={`${dateLabel} date range`}
+          onApply={(range) =>
+            onQueryChange({ receivedFrom: range.from, receivedTo: range.to, page: 1 })
+          }
+        />
+      </div>
       <label className={labelClass}>
         Sort by
         <Select

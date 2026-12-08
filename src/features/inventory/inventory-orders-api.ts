@@ -77,6 +77,9 @@ export type StockOrderQuery = {
   status: OrderStatusFilter;
   branchId: string;
   search: string;
+  /** Expected arrival between these dates (YYYY-MM-DD); empty means no limit. */
+  from: string;
+  to: string;
   page: number;
   pageSize: 25 | 50 | 100;
 };
@@ -88,6 +91,8 @@ export async function fetchStockOrders(query: StockOrderQuery, signal?: AbortSig
     target_search: query.search.trim() || null,
     page_number: query.page,
     page_size: query.pageSize,
+    target_from: query.from || null,
+    target_to: query.to || null,
   });
   return orderPageSchema.parse(await readRpc(request, signal));
 }

@@ -109,6 +109,9 @@ export type InventoryRequestQuery = {
   status: RequestStatusFilter;
   mine: RequestMine;
   search: string;
+  /** Raised between these IST dates (YYYY-MM-DD); empty means no limit. */
+  from: string;
+  to: string;
   page: number;
   pageSize: 25 | 50 | 100;
 };
@@ -122,6 +125,8 @@ export async function fetchInventoryRequests(query: InventoryRequestQuery, signa
     target_search: query.search.trim() || null,
     page_number: query.page,
     page_size: query.pageSize,
+    target_from: query.from || null,
+    target_to: query.to || null,
   });
   return requestPageSchema.parse(await readRpc(request, signal));
 }

@@ -330,6 +330,8 @@ export async function fetchAllocationPage(query: InventoryQuery, signal?: AbortS
     target_status: inventoryFilterValue(query.filter),
     target_branch_id: query.branchId || null,
     target_sort: query.sort,
+    target_from: query.receivedFrom || null,
+    target_to: query.receivedTo || null,
   });
   const data = await readRpc(request, signal);
   return allocationPageSchema.parse(data);
@@ -378,6 +380,8 @@ export async function fetchMovementPage(query: InventoryQuery, signal?: AbortSig
     target_movement_type: inventoryFilterValue(query.filter),
     target_branch_id: query.branchId || null,
     target_sort: query.sort,
+    target_from: query.receivedFrom || null,
+    target_to: query.receivedTo || null,
   });
   const data = await readRpc(request, signal);
   return movementPageSchema.parse(data);

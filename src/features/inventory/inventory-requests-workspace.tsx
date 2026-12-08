@@ -56,6 +56,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
@@ -155,6 +156,10 @@ function parseQuery(params: URLSearchParams): InventoryRequestQuery {
       : 'OPEN',
     mine: mine === 'MINE' || mine === 'UNCLAIMED' ? mine : 'ALL',
     search: params.get('q') ?? '',
+    from: /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') ?? '')
+      ? (params.get('from') as string)
+      : '',
+    to: /^\d{4}-\d{2}-\d{2}$/.test(params.get('to') ?? '') ? (params.get('to') as string) : '',
     page: Math.max(1, Number(params.get('page')) || 1),
     pageSize: size === 50 || size === 100 ? size : 25,
   };
@@ -165,6 +170,8 @@ function toQueryString(query: InventoryRequestQuery) {
   if (query.status !== 'OPEN') params.set('status', query.status);
   if (query.mine !== 'ALL') params.set('mine', query.mine);
   if (query.search) params.set('q', query.search);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
   if (query.page > 1) params.set('page', String(query.page));
   if (query.pageSize !== 25) params.set('size', String(query.pageSize));
   return params.toString();
@@ -328,7 +335,7 @@ export function InventoryRequestsWorkspace({
 
       <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
         <CardContent className="space-y-4 p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr]">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr_1.1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
               <div className="relative">
@@ -359,6 +366,19 @@ export function InventoryRequestsWorkspace({
                 </SelectContent>
               </Select>
             </label>
+            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Raised
+              <DateRangeField
+                value={{ from: query.from, to: query.to }}
+                pastOnly
+                title="Raised date range"
+                description="Show requests raised in this period (IST)."
+                placeholder="Any date"
+                className="h-8 px-2.5 text-[10px]"
+                aria-label="Raised date range"
+                onApply={(range) => change({ from: range.from, to: range.to })}
+              />
+            </div>
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Taken by
               <Select

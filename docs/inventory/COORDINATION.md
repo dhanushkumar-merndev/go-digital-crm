@@ -34,7 +34,7 @@ Read this before you touch Inventory files, and update your section when your sc
 
 0. **Look and feel:** follow `docs/ui-standards.md` (the Telecaller look). New Inventory pages are built to it from the start, so they don't need a separate restyle pass.
 
-1. **Migrations: take the next free number.** List `backend/db/migrations/` right before creating one; never reuse a number. (Both of us created a `202612080011_*`. It works because the names differ, but don't do it again.) Next free number at the time of writing: `202612080018`.
+1. **Migrations: take the next free number.** List `backend/db/migrations/` right before creating one; never reuse a number. (Both of us created a `202612080011_*`. It works because the names differ, but don't do it again.) Next free number at the time of writing: `202612080021` (merged duplicate catalog variants in `202612080020_merge_duplicate_vehicle_variants.sql`).
 2. **Never change an applied migration file.** `infra/scripts/db-migrate.sh` checksums every file. Write a new file instead.
 3. **Patch live functions; never re-emit them.**
    - Read the current body with `pg_get_functiondef`, `replace()` an anchor, and `raise exception '<fn> anchor not found'` if the anchor is missing.

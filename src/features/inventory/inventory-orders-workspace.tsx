@@ -12,6 +12,7 @@ import {
   Truck,
   UserRound,
 } from 'lucide-react';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { useState } from 'react';
 import { ErrorState } from '@/components/shared/page-states';
@@ -137,6 +138,8 @@ export function StockOrdersWorkspace({
     status: 'OPEN',
     branchId: '',
     search: '',
+    from: '',
+    to: '',
     page: 1,
     pageSize: 25,
   });
@@ -232,7 +235,7 @@ export function StockOrdersWorkspace({
       />
       <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
         <CardContent className="space-y-4 p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr]">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1.2fr_1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
               <div className="relative">
@@ -245,6 +248,19 @@ export function StockOrdersWorkspace({
                 />
               </div>
             </label>
+            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Expected arrival
+              <DateRangeField
+                value={{ from: query.from, to: query.to }}
+
+                title="Expected arrival range"
+                description="Show orders due to arrive in this period."
+                placeholder="Any date"
+                className="h-8 px-2.5 text-[10px]"
+                aria-label="Expected arrival range"
+                onApply={(range) => change({ from: range.from, to: range.to })}
+              />
+            </div>
             {branches.length > 1 ? (
               <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
                 Branch
