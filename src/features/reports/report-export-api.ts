@@ -16,6 +16,9 @@ const recordSchema = z.object({
   expires_at: z.string().nullable(),
   completed_at: z.string().nullable(),
   created_at: z.string(),
+  period_from: z.string().nullable().optional(),
+  period_to: z.string().nullable().optional(),
+  branch_name: z.string().nullable().optional(),
 });
 export type ReportExportRecord = z.infer<typeof recordSchema>;
 const chartDatum = z.object({ name: z.string(), value: z.coerce.number().nonnegative() });
@@ -62,12 +65,20 @@ export async function fetchReportPermissions() {
 
 const requestResult = z.object({ id: z.uuid(), status: z.string(), replayed: z.boolean() });
 export type ReportFileFormat = 'CSV' | 'XLSX' | 'PDF';
-export async function requestReportExport(reportKey: ReportKind, format: ReportFileFormat = 'CSV') {
+export type ReportRequestOptions = { branchId?: string; from?: string; to?: string };
+
+export async function requestReportExport(
+  reportKey: ReportKind,
+  format: ReportFileFormat = 'CSV',
+  options: ReportRequestOptions = {},
+) {
   const { data, error } = await createClient().rpc('request_report_export', {
     target_report_key: reportKey,
-    target_branch_id: null,
+    target_branch_id: options.branchId || null,
     target_request_id: crypto.randomUUID(),
     target_file_format: format,
+    target_from: options.from || null,
+    target_to: options.to || null,
   });
   if (error) throw error;
   return requestResult.parse(data);
@@ -79,4 +90,29 @@ export async function presignReportDownload(objectFileId: string) {
   });
   if (error) throw error;
   return z.object({ data: downloadResponse }).parse(data).data;
+}
+
+/** Branches the person can open (RLS), for the report branch picker. */
+export async function fetchReportBranches(signal?: AbortSignal) {
+  const request = createClient()
+    .from('branches')
+    .select('id,name')
+    .eq('active', true)
+    .is('deleted_at', null)
+    .order('name');
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return z.array(z.object({ id: z.uuid(), name: z.string() })).parse(data);
+}
+
+const reportRequestErrors: Record<string, string> = {
+  ORGANIZATION_SCOPE_REQUIRED: 'Pick one of your branches for this report.',
+  REPORT_BRANCH_SCOPE_DENIED: 'You cannot run reports for that branch.',
+  REPORT_EXPORT_PERMISSION_REQUIRED: 'Your role cannot request this report.',
+  INVALID_REPORT_PERIOD: 'The period start must be before its end.',
+};
+
+export function reportRequestErrorText(error: unknown) {
+  const message = (error as { message?: string } | null)?.message ?? '';
+  return reportRequestErrors[message] ?? 'The report could not be requested. Try again.';
 }

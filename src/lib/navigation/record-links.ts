@@ -58,6 +58,13 @@ export function notificationDetailHref(
     return `/${role}/follow-ups?status=all&q=${encodeURIComponent(resourceId)}&focus=${encodeURIComponent(resourceId)}`;
   if (resourceType === 'lead') return leadDetailHref(role, resourceId);
   if (resourceType === 'customer') return customerDetailHref(role, resourceId);
+  if (resourceType === 'master_data_request') {
+    // Approvers land on their Requests tab; the person who asked lands on the page they work in.
+    if (role === 'client-admin') return `/${role}/crm-configuration?view=requests`;
+    if (role === 'system-administrator') return `/${role}/master-data?view=requests`;
+    if (role === 'inventory' || role === 'inventory-executive') return `/${role}/vehicle-inventory`;
+    return null;
+  }
   return null;
 }
 

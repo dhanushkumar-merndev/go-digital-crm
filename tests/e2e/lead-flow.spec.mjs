@@ -197,8 +197,8 @@ async function provisionFlowStock(leadId) {
   };
 
   const [testDriveStock, bookingStock] = await Promise.all([
-    createStock('Browser test drive'),
-    createStock('Browser booking allocation'),
+    createStock('Daytona Grey'),
+    createStock('Pristine White'),
   ]);
   allocationVin = bookingStock.vin;
   return testDriveStock;

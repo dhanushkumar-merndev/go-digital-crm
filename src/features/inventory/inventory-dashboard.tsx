@@ -273,7 +273,11 @@ export function InventoryDashboardView({
       value: data.kpis.available.toLocaleString('en-IN'),
       icon: CarFront,
       tone: 'emerald',
-      helper: `${shareOfStock(data.kpis.available)}% of ${data.kpis.total_stock.toLocaleString('en-IN')} active units`,
+      helper: `${shareOfStock(data.kpis.available)}% of ${data.kpis.total_stock.toLocaleString('en-IN')} active units${
+        data.kpis.stock_value
+          ? ` · stock worth ${formatCompactCurrency(data.kpis.stock_value)}${data.kpis.stock_value_has_costs ? '' : ' (list price)'}`
+          : ''
+      }`,
       href: `/${role}/vehicle-inventory?status=available`,
     },
     {
@@ -431,7 +435,15 @@ export function InventoryDashboardView({
                 )}
               </div>
               <div className="rounded-lg border border-slate-100 bg-slate-50/40 p-3">
-                <p className="mb-2 text-xs font-semibold text-heading">Fleet mix by model</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-heading">Stock mix by model</p>
+                  <Link
+                    href={`/${role}/vehicle-inventory?view=models`}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    All models and counts
+                  </Link>
+                </div>
                 {data.model_distribution.length ? (
                   <div className="flex items-center gap-3">
                     <EChart
@@ -1384,7 +1396,7 @@ function AgeingCard({
                         {unit.days}d
                       </span>
                       <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {unit.price ? formatCompactCurrency(unit.price) : 'Price not set'}
+                        {unit.price ? formatCompactCurrency(unit.price) : 'No cost or price yet'}
                       </p>
                     </div>
                   </li>

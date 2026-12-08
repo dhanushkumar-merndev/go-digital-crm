@@ -1,6 +1,8 @@
 'use client';
 
 import { useMutation, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { fetchBookingVariantOptions } from '@/features/sales/sales-document-api';
+import { cn } from '@/lib/utils';
 import {
   ArrowLeft,
   Building2,
@@ -101,6 +103,15 @@ export function TestDriveCreateView({
   const [branchId, setBranchId] = useState('');
   const [vehicleSearch, setVehicleSearch] = useState('');
   const [stockUnitId, setStockUnitId] = useState('');
+  // 'inventory': book the slot and model now; Inventory assigns a ready fleet car later.
+  const [carMode, setCarMode] = useState<'pick' | 'inventory'>('pick');
+  const [variantId, setVariantId] = useState('');
+  const variantOptions = useQuery({
+    queryKey: ['test-drive-variant-options', ...queryScope],
+    queryFn: ({ signal }) => fetchBookingVariantOptions(null, signal),
+    enabled: carMode === 'inventory',
+    staleTime: 5 * 60_000,
+  });
   const [scheduledAt, setScheduledAt] = useState(nextHour);
   const [duration, setDuration] = useState('60');
   const [registration, setRegistration] = useState('');
@@ -227,7 +238,8 @@ export function TestDriveCreateView({
       requestId.current ??= crypto.randomUUID();
       return createTestDrive({
         leadId,
-        stockUnitId,
+        stockUnitId: carMode === 'pick' ? stockUnitId : null,
+        variantId: carMode === 'inventory' ? variantId : null,
         scheduledAt: new Date(scheduledAt).toISOString(),
         expectedDurationMinutes: Number(duration),
         vehicleRegistration: normalizeTestDriveRegistration(registration),
@@ -254,17 +266,25 @@ export function TestDriveCreateView({
       ? 'Loading the selected customer…'
       : !selectedLead
         ? 'The selected customer is no longer available. Select the customer again.'
-        : !stockUnitId
-          ? 'Select an available test-drive vehicle.'
-          : !selectedVehicle
-            ? 'The selected vehicle is no longer available. Select another vehicle.'
+        : carMode === 'inventory'
+          ? !variantId
+            ? 'Choose the model the customer wants to drive.'
             : !scheduledAt
               ? 'Choose a date and time.'
               : Number(duration) < 15
                 ? 'Expected duration must be at least 15 minutes.'
-                : registrationValidationMessage
-                  ? registrationValidationMessage
-                  : null;
+                : null
+          : !stockUnitId
+            ? 'Select an available test-drive vehicle.'
+            : !selectedVehicle
+              ? 'The selected vehicle is no longer available. Select another vehicle.'
+              : !scheduledAt
+                ? 'Choose a date and time.'
+                : Number(duration) < 15
+                  ? 'Expected duration must be at least 15 minutes.'
+                  : registrationValidationMessage
+                    ? registrationValidationMessage
+                    : null;
   const valid = validationMessage === null;
   const submit = () => valid && mutation.mutate();
   return (
@@ -339,76 +359,133 @@ export function TestDriveCreateView({
             </div>
           </Section>
           <Section icon={Car} title="2. Vehicle">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Available test-drive vehicle">
-                <SearchSelect
-                  disabled={!resolvedBranchId}
-                  value={stockUnitId}
-                  search={vehicleSearch}
-                  onSearchChange={setVehicleSearch}
-                  options={vehicleOptions}
-                  isPending={vehicles.isPending}
-                  isFetching={vehicles.isFetching}
-                  isError={vehicles.isError}
-                  placeholder="Select available vehicle"
-                  disabledMessage="Select customer first"
-                  searchPlaceholder="Search model, variant, VIN or chassis"
-                  emptyMessage="No test-drive vehicle is available in this branch right now."
-                  aria-label="Available test-drive vehicle"
-                  onValueChange={(value) => {
+            <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              {(
+                [
+                  ['pick', 'Pick a car now'],
+                  ['inventory', 'Inventory will assign the car'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
                     requestId.current = null;
-                    setPickedVehicle(
-                      vehicles.data?.find((item) => item.stock_unit_id === value) ?? null,
-                    );
-                    setStockUnitId(value);
-                    setRegistration('');
+                    setCarMode(mode);
                   }}
-                />
-              </Field>
-              <div className="space-y-2">
-                <Label htmlFor="test-drive-registration-number">
-                  Registration number <span aria-hidden="true">*</span>
-                  <span className="sr-only"> (required)</span>
-                </Label>
-                <Input
-                  ref={registrationInputRef}
-                  id="test-drive-registration-number"
-                  type="text"
-                  required
-                  value={registration}
-                  minLength={TEST_DRIVE_REGISTRATION_MIN_LENGTH}
-                  maxLength={TEST_DRIVE_REGISTRATION_MAX_LENGTH}
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
-                  inputMode="text"
-                  className="cursor-text bg-background"
-                  placeholder="KA 01 AB 1234"
-                  aria-invalid={Boolean(stockUnitId && registrationValidationMessage)}
-                  aria-describedby={
-                    stockUnitId && registrationValidationMessage
-                      ? 'test-drive-registration-help test-drive-registration-error'
-                      : 'test-drive-registration-help'
-                  }
-                  onChange={(event) => {
-                    requestId.current = null;
-                    setRegistration(sanitizeTestDriveRegistrationInput(event.target.value));
-                  }}
-                />
-                <p id="test-drive-registration-help" className="text-xs text-muted-foreground">
-                  Enter the selected vehicle’s actual registration; it is not filled automatically.
-                </p>
-                {stockUnitId && registrationValidationMessage && (
-                  <p
-                    id="test-drive-registration-error"
-                    className="text-xs font-medium text-destructive"
-                    role="alert"
-                  >
-                    {registrationValidationMessage}
-                  </p>
-                )}
-              </div>
+                  className={cn(
+                    'rounded-md px-3 py-1.5 font-medium transition-colors',
+                    carMode === mode
+                      ? 'bg-white text-heading shadow-xs'
+                      : 'text-muted-foreground hover:text-heading',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+            {carMode === 'inventory' ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Model to test drive">
+                  <Select
+                    value={variantId}
+                    onValueChange={(value) => {
+                      requestId.current = null;
+                      setVariantId(value);
+                    }}
+                  >
+                    <SelectTrigger aria-label="Model to test drive">
+                      <SelectValue
+                        placeholder={variantOptions.isPending ? 'Loading models…' : 'Select model'}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(variantOptions.data?.variants ?? []).map((variant) => (
+                        <SelectItem key={variant.id} value={variant.id}>
+                          {variant.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <p className="self-end rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                  Inventory gets a request and assigns a ready demo car with its registration. The
+                  drive cannot start until a car is assigned; you will see it on the test drive.
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Available test-drive vehicle">
+                  <SearchSelect
+                    disabled={!resolvedBranchId}
+                    value={stockUnitId}
+                    search={vehicleSearch}
+                    onSearchChange={setVehicleSearch}
+                    options={vehicleOptions}
+                    isPending={vehicles.isPending}
+                    isFetching={vehicles.isFetching}
+                    isError={vehicles.isError}
+                    placeholder="Select available vehicle"
+                    disabledMessage="Select customer first"
+                    searchPlaceholder="Search model, variant, VIN or chassis"
+                    emptyMessage="No test-drive vehicle is available in this branch right now."
+                    aria-label="Available test-drive vehicle"
+                    onValueChange={(value) => {
+                      requestId.current = null;
+                      setPickedVehicle(
+                        vehicles.data?.find((item) => item.stock_unit_id === value) ?? null,
+                      );
+                      setStockUnitId(value);
+                      setRegistration('');
+                    }}
+                  />
+                </Field>
+                <div className="space-y-2">
+                  <Label htmlFor="test-drive-registration-number">
+                    Registration number <span aria-hidden="true">*</span>
+                    <span className="sr-only"> (required)</span>
+                  </Label>
+                  <Input
+                    ref={registrationInputRef}
+                    id="test-drive-registration-number"
+                    type="text"
+                    required
+                    value={registration}
+                    minLength={TEST_DRIVE_REGISTRATION_MIN_LENGTH}
+                    maxLength={TEST_DRIVE_REGISTRATION_MAX_LENGTH}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    inputMode="text"
+                    className="cursor-text bg-background"
+                    placeholder="KA 01 AB 1234"
+                    aria-invalid={Boolean(stockUnitId && registrationValidationMessage)}
+                    aria-describedby={
+                      stockUnitId && registrationValidationMessage
+                        ? 'test-drive-registration-help test-drive-registration-error'
+                        : 'test-drive-registration-help'
+                    }
+                    onChange={(event) => {
+                      requestId.current = null;
+                      setRegistration(sanitizeTestDriveRegistrationInput(event.target.value));
+                    }}
+                  />
+                  <p id="test-drive-registration-help" className="text-xs text-muted-foreground">
+                    Enter the selected vehicle’s actual registration; it is not filled
+                    automatically.
+                  </p>
+                  {stockUnitId && registrationValidationMessage && (
+                    <p
+                      id="test-drive-registration-error"
+                      className="text-xs font-medium text-destructive"
+                      role="alert"
+                    >
+                      {registrationValidationMessage}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
             {selectedVehicle && selectedVehicleThumb ? (
               <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-slate-200/90 bg-slate-50/50 p-3">
                 <CatalogThumbnail

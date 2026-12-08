@@ -19,17 +19,10 @@ import { ErrorState } from '@/components/shared/page-states';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { Badge } from '@/components/ui/badge';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +30,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SearchSelect } from '@/components/ui/search-select';
 import {
   Select,
@@ -514,12 +506,6 @@ export function NewStockOrderDialog({
       onDone();
       onClose();
     },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Order not placed',
-        description: stockOrderErrorText(error),
-      }),
   });
   const valid =
     branchId &&
@@ -527,123 +513,113 @@ export function NewStockOrderDialog({
     expectedAt &&
     (forBooking || (Number.isInteger(qty) && qty >= 1 && qty <= 50));
   return (
-    <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>
-            {forBooking ? `Order a car for ${forBooking.bookingNumber}` : 'Order stock'}
-          </DialogTitle>
-          <DialogDescription>
-            {forBooking
-              ? `${forBooking.vehicle}. Receiving it allocates it to this booking straight away.`
-              : 'Record an order placed with the OEM or supplier so everyone sees what arrives when.'}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {!forBooking ? (
-            <>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label>Variant</Label>
-                <SearchSelect
-                  value={variantId}
-                  onValueChange={setVariantId}
-                  options={(variants.data ?? []).map((option) => ({
-                    value: option.id,
-                    label: option.label,
-                  }))}
-                  search={variantSearch}
-                  onSearchChange={setVariantSearch}
-                  isPending={variants.isPending}
-                  isFetching={variants.isFetching}
-                  isError={variants.isError}
-                  placeholder="Search model or variant"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Branch</Label>
-                <Select value={branchId} onValueChange={setBranchId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Pick a branch" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {branches.map((branch) => (
-                      <SelectItem key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="order-qty">Number of cars</Label>
-                <Input
-                  id="order-qty"
-                  inputMode="numeric"
-                  value={quantity}
-                  onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ''))}
-                />
-              </div>
-            </>
-          ) : null}
-          <div className="space-y-1.5">
-            <Label htmlFor="order-color">Colour</Label>
-            <Input
-              id="order-color"
-              maxLength={60}
-              value={color}
-              onChange={(event) => setColor(event.target.value)}
-              placeholder="Any colour"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Expected arrival</Label>
-            <DatePickerInput
-              value={expectedAt}
-              onChange={setExpectedAt}
-              clearable={false}
-              aria-label="Expected arrival"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="order-supplier">OEM / supplier</Label>
-            <Input
-              id="order-supplier"
-              maxLength={120}
-              value={supplier}
-              onChange={(event) => setSupplier(event.target.value)}
-              placeholder="e.g. Tata Motors"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="order-po">PO number</Label>
-            <Input
-              id="order-po"
-              maxLength={60}
-              value={poNumber}
-              onChange={(event) => setPoNumber(event.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="order-notes">Notes</Label>
-            <Textarea
-              id="order-notes"
-              rows={2}
-              maxLength={1000}
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={create.isPending}>
-            Cancel
-          </Button>
-          <Button disabled={!valid || create.isPending} onClick={() => create.mutate()}>
-            {create.isPending ? 'Placing…' : 'Place order'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={forBooking ? `Order a car for ${forBooking.bookingNumber}` : 'Order stock'}
+      description={
+        forBooking
+          ? `${forBooking.vehicle}. Receiving it allocates it to this booking straight away.`
+          : 'Record an order placed with the OEM or supplier so everyone sees what arrives when.'
+      }
+      submitLabel="Place order"
+      pendingLabel="Placing…"
+      pending={create.isPending}
+      submitDisabled={!valid}
+      error={create.error ? stockOrderErrorText(create.error) : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        create.mutate();
+      }}
+    >
+      <FormDialogSection title="The order">
+        {!forBooking ? (
+          <>
+            <FormDialogField label="Variant" className="sm:col-span-2">
+              <SearchSelect
+                value={variantId}
+                onValueChange={setVariantId}
+                options={(variants.data ?? []).map((option) => ({
+                  value: option.id,
+                  label: option.label,
+                }))}
+                search={variantSearch}
+                onSearchChange={setVariantSearch}
+                isPending={variants.isPending}
+                isFetching={variants.isFetching}
+                isError={variants.isError}
+                placeholder="Search model or variant"
+              />
+            </FormDialogField>
+            <FormDialogField label="Branch">
+              <Select value={branchId} onValueChange={setBranchId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Pick a branch" />
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.map((branch) => (
+                    <SelectItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormDialogField>
+            <FormDialogField label="Number of cars">
+              <Input
+                id="order-qty"
+                inputMode="numeric"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ''))}
+              />
+            </FormDialogField>
+          </>
+        ) : null}
+        <FormDialogField label="Colour">
+          <Input
+            id="order-color"
+            maxLength={60}
+            value={color}
+            onChange={(event) => setColor(event.target.value)}
+            placeholder="Any colour"
+          />
+        </FormDialogField>
+        <FormDialogField label="Expected arrival">
+          <DatePickerInput
+            value={expectedAt}
+            onChange={setExpectedAt}
+            clearable={false}
+            aria-label="Expected arrival"
+          />
+        </FormDialogField>
+        <FormDialogField label="OEM / supplier">
+          <Input
+            id="order-supplier"
+            maxLength={120}
+            value={supplier}
+            onChange={(event) => setSupplier(event.target.value)}
+            placeholder="e.g. Tata Motors"
+          />
+        </FormDialogField>
+        <FormDialogField label="PO number">
+          <Input
+            id="order-po"
+            maxLength={60}
+            value={poNumber}
+            onChange={(event) => setPoNumber(event.target.value)}
+          />
+        </FormDialogField>
+        <FormDialogField label="Notes" className="sm:col-span-2">
+          <Textarea
+            id="order-notes"
+            rows={2}
+            maxLength={1000}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+          />
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -684,80 +660,81 @@ function ReceiveOrderDialog({
       onDone();
       onClose();
     },
-    onError: (error) =>
-      toast.add({ type: 'error', title: 'Not received', description: stockOrderErrorText(error) }),
   });
   const valid = units.every((unit) => /^[A-HJ-NPR-Z0-9]{17}$/i.test(unit.vin.trim()));
   return (
-    <Dialog open onOpenChange={(open) => !open && !receive.isPending && onClose()}>
-      <DialogContent size="lg" className="max-h-[88dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Receive cars on {row.order_number}</DialogTitle>
-          <DialogDescription>
-            {row.vehicle} · {due} still due. Each car joins sales stock as Available
-            {row.booking ? ` and the first goes to ${row.booking.booking_number}` : ''}.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          {units.map((unit, index) => (
-            <div key={index} className="grid gap-2 rounded-md border p-3 sm:grid-cols-4">
-              <Input
-                aria-label="VIN"
-                placeholder="VIN (17)"
-                maxLength={17}
-                className="font-mono uppercase sm:col-span-2"
-                value={unit.vin}
-                onChange={(event) => setField(index, 'vin', event.target.value)}
-              />
-              <Input
-                aria-label="Engine number"
-                placeholder="Engine no."
-                className="font-mono uppercase"
-                value={unit.engine_number}
-                onChange={(event) => setField(index, 'engine_number', event.target.value)}
-              />
-              <Input
-                aria-label="Colour"
-                placeholder="Colour"
-                value={unit.color}
-                onChange={(event) => setField(index, 'color', event.target.value)}
-              />
-              <Input
-                aria-label="Chassis number"
-                placeholder="Chassis no. (blank = VIN)"
-                className="font-mono uppercase sm:col-span-3"
-                value={unit.chassis_number}
-                onChange={(event) => setField(index, 'chassis_number', event.target.value)}
-              />
-              {units.length > 1 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setUnits(units.filter((_, position) => position !== index))}
-                >
-                  Remove
-                </Button>
-              ) : null}
-            </div>
-          ))}
-          {units.length < due ? (
-            <Button variant="outline" size="sm" onClick={() => setUnits([...units, blank()])}>
-              Add another car
-            </Button>
-          ) : null}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={receive.isPending}>
-            Cancel
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Receive cars on ${row.order_number}`}
+      description={`${row.vehicle} · ${due} still due. Each car joins sales stock as Available${row.booking ? ` and the first goes to ${row.booking.booking_number}` : ''}.`}
+      submitLabel={`Receive ${units.length} car${units.length === 1 ? '' : 's'}`}
+      pendingLabel="Receiving…"
+      pending={receive.isPending}
+      submitDisabled={!valid}
+      error={receive.error ? stockOrderErrorText(receive.error) : undefined}
+      footerExtra="VIN is 17 letters and digits (no I, O or Q)."
+      onSubmit={(event) => {
+        event.preventDefault();
+        receive.mutate();
+      }}
+    >
+      <FormDialogSection title="Cars that arrived" columns={1}>
+        {units.map((unit, index) => (
+          <div key={index} className="grid gap-2 rounded-lg border bg-white p-3 sm:grid-cols-4">
+            <Input
+              aria-label="VIN"
+              placeholder="VIN (17)"
+              maxLength={17}
+              className="font-mono uppercase sm:col-span-2"
+              value={unit.vin}
+              onChange={(event) => setField(index, 'vin', event.target.value)}
+            />
+            <Input
+              aria-label="Engine number"
+              placeholder="Engine no."
+              className="font-mono uppercase"
+              value={unit.engine_number}
+              onChange={(event) => setField(index, 'engine_number', event.target.value)}
+            />
+            <Input
+              aria-label="Colour"
+              placeholder="Colour"
+              value={unit.color}
+              onChange={(event) => setField(index, 'color', event.target.value)}
+            />
+            <Input
+              aria-label="Chassis number"
+              placeholder="Chassis no. (blank = VIN)"
+              className="font-mono uppercase sm:col-span-3"
+              value={unit.chassis_number}
+              onChange={(event) => setField(index, 'chassis_number', event.target.value)}
+            />
+            {units.length > 1 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setUnits(units.filter((_, position) => position !== index))}
+              >
+                Remove
+              </Button>
+            ) : null}
+          </div>
+        ))}
+        {units.length < due ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => setUnits([...units, blank()])}
+          >
+            Add another car
           </Button>
-          <Button disabled={!valid || receive.isPending} onClick={() => receive.mutate()}>
-            {receive.isPending
-              ? 'Receiving…'
-              : `Receive ${units.length} car${units.length === 1 ? '' : 's'}`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        ) : null}
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -803,8 +780,6 @@ function OrderChangeDialog({
       onDone();
       onClose();
     },
-    onError: (error) =>
-      toast.add({ type: 'error', title: 'Not saved', description: stockOrderErrorText(error) }),
   });
   const titles = {
     dispatch: `Mark ${row.order_number} dispatched`,
@@ -813,76 +788,81 @@ function OrderChangeDialog({
   };
   const valid = mode === 'cancel' ? reason.trim().length >= 5 : Boolean(expectedAt);
   return (
-    <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{titles[mode]}</DialogTitle>
-          <DialogDescription>
-            {row.vehicle} · {row.quantity - row.received_quantity} car(s) due
-            {row.booking ? ` · for ${row.booking.booking_number}` : ''}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {mode !== 'cancel' ? (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Expected arrival</Label>
-              <DatePickerInput
-                value={expectedAt}
-                onChange={setExpectedAt}
-                clearable={false}
-                aria-label="Expected arrival"
-              />
-            </div>
-          ) : null}
-          {mode === 'dispatch' ? (
-            <>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={titles[mode]}
+      description={`${row.vehicle} · ${row.quantity - row.received_quantity} car(s) due${row.booking ? ` · for ${row.booking.booking_number}` : ''}`}
+      size="md"
+      submitLabel={mode === 'cancel' ? 'Cancel order' : 'Save'}
+      pendingLabel="Saving…"
+      cancelLabel="Back"
+      destructive={mode === 'cancel'}
+      pending={save.isPending}
+      submitDisabled={!valid}
+      error={save.error ? stockOrderErrorText(save.error) : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <FormDialogSection
+        title={
+          mode === 'dispatch'
+            ? 'Dispatch details'
+            : mode === 'cancel'
+              ? 'Why it is cancelled'
+              : 'New arrival date'
+        }
+      >
+        {mode !== 'cancel' ? (
+          <FormDialogField label="Expected arrival" required className="sm:col-span-2">
+            <DatePickerInput
+              value={expectedAt}
+              onChange={setExpectedAt}
+              clearable={false}
+              aria-label="Expected arrival"
+            />
+          </FormDialogField>
+        ) : null}
+        {mode === 'dispatch' ? (
+          <>
+            <FormDialogField label="Transporter" optional>
               <Input
-                aria-label="Transporter"
-                placeholder="Transporter"
+                placeholder="e.g. TCI Express"
                 value={transporter}
                 onChange={(event) => setTransporter(event.target.value)}
               />
+            </FormDialogField>
+            <FormDialogField label="LR number" optional>
+              <Input value={lrNumber} onChange={(event) => setLrNumber(event.target.value)} />
+            </FormDialogField>
+            <FormDialogField label="OEM invoice number" optional className="sm:col-span-2">
               <Input
-                aria-label="LR number"
-                placeholder="LR number"
-                value={lrNumber}
-                onChange={(event) => setLrNumber(event.target.value)}
-              />
-              <Input
-                aria-label="Invoice number"
-                placeholder="OEM invoice number"
-                className="sm:col-span-2"
                 value={invoiceNumber}
                 onChange={(event) => setInvoiceNumber(event.target.value)}
               />
-            </>
-          ) : null}
-          {mode !== 'dispatch' ? (
+            </FormDialogField>
+          </>
+        ) : null}
+        {mode !== 'dispatch' ? (
+          <FormDialogField
+            label={mode === 'cancel' ? 'Reason' : 'Why'}
+            required={mode === 'cancel'}
+            optional={mode !== 'cancel'}
+            hint={mode === 'cancel' ? 'At least 5 characters' : undefined}
+            className="sm:col-span-2"
+          >
             <Textarea
-              className="sm:col-span-2"
               rows={2}
               maxLength={300}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder={
-                mode === 'cancel' ? 'Why is the order cancelled? (required)' : 'Why (optional)'
-              }
+              placeholder={mode === 'cancel' ? 'e.g. OEM stopped this variant' : 'e.g. Port delay'}
             />
-          ) : null}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={save.isPending}>
-            Back
-          </Button>
-          <Button
-            variant={mode === 'cancel' ? 'destructive' : 'default'}
-            disabled={!valid || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {mode === 'cancel' ? 'Cancel order' : 'Save'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </FormDialogField>
+        ) : null}
+      </FormDialogSection>
+    </FormDialog>
   );
 }

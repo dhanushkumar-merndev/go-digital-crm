@@ -80,6 +80,7 @@ const requestRowSchema = z.object({
       status: z.string(),
       customer_name: nullableString,
       consultant_name: nullableString,
+      requested_vehicle: nullableString.optional(),
     })
     .nullable(),
 });

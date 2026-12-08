@@ -12,8 +12,6 @@ import {
   Building2,
   Cable,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   Download,
   FileDown,
   History,
@@ -31,13 +29,14 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
-import { EChart } from '@/components/charts/e-chart';
 import {
   hasWorkspacePermission,
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { TablePagination } from '@/components/shared/table-pagination';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { ReportExportWorkspaceSkeleton } from '@/components/skeletons';
@@ -63,9 +62,11 @@ import {
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import {
+  fetchReportBranches,
   fetchReportExports,
   fetchReportPermissions,
   presignReportDownload,
+  reportRequestErrorText,
   requestReportExport,
   type ReportFileFormat,
   type ReportExportRecord,
@@ -75,7 +76,6 @@ import {
   reportKinds,
   reportDescriptions,
   reportLabel,
-  reportPageSizes,
   toReportExportQueryString,
   type ReportExportQuery,
   type ReportKind,
@@ -128,6 +128,14 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   INTEGRATION_ERRORS: [PlugZap, 'bg-rose-50 text-rose-600'],
   AI_USAGE: [Bot, 'bg-violet-50 text-violet-600'],
   AUDIT_EXPORT: [History, 'bg-slate-100 text-slate-600'],
+  INVENTORY_STOCK_REGISTER: [Warehouse, 'bg-blue-50 text-blue-600'],
+  INVENTORY_AGEING: [History, 'bg-rose-50 text-rose-600'],
+  INVENTORY_REQUESTS: [Inbox, 'bg-amber-50 text-amber-600'],
+  INVENTORY_REPLACEMENTS: [Activity, 'bg-violet-50 text-violet-600'],
+  INVENTORY_TRANSFERS: [Network, 'bg-cyan-50 text-cyan-600'],
+  INVENTORY_FLEET: [CalendarDays, 'bg-emerald-50 text-emerald-600'],
+  INVENTORY_ACCESSORIES: [Layers, 'bg-indigo-50 text-indigo-600'],
+  INVENTORY_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
 };
 
 export function ReportExportWorkspace({
@@ -190,8 +198,20 @@ export function ReportExportWorkspace({
   });
   const permissions = bootstrapPermissions ?? legacyPermissions.data;
   const [fileFormat, setFileFormat] = useState<ReportFileFormat>('CSV');
+  const [period, setPeriod] = useState({ from: '', to: '' });
+  const [reportBranch, setReportBranch] = useState('');
+  const branches = useQuery({
+    queryKey: ['report-branches', ...queryScope],
+    queryFn: ({ signal }) => fetchReportBranches(signal),
+    staleTime: 5 * 60_000,
+  });
   const requestExport = useMutation({
-    mutationFn: (key: ReportKind) => requestReportExport(key, fileFormat),
+    mutationFn: (key: ReportKind) =>
+      requestReportExport(key, fileFormat, {
+        branchId: reportBranch,
+        from: period.from,
+        to: period.to,
+      }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: exportsKey }),
   });
   const download = useMutation({
@@ -205,6 +225,25 @@ export function ReportExportWorkspace({
         header: 'Report',
         cell: ({ getValue }) => (
           <span className="font-medium">{reportLabel(String(getValue()))}</span>
+        ),
+      },
+      {
+        id: 'period',
+        header: 'Period',
+        cell: ({ row }) =>
+          row.original.period_from || row.original.period_to ? (
+            <span className="text-xs">
+              {row.original.period_from ?? '…'} → {row.original.period_to ?? 'today'}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Default</span>
+          ),
+      },
+      {
+        id: 'branch',
+        header: 'Branch',
+        cell: ({ row }) => (
+          <span className="text-xs">{row.original.branch_name ?? 'All my branches'}</span>
         ),
       },
       {
@@ -284,158 +323,165 @@ export function ReportExportWorkspace({
         />
       </PageShell>
     );
-  const pages = Math.max(1, Math.ceil(page.data.total / query.pageSize));
-  // A ring with one slice says nothing the KPI tiles do not; show it only to compare statuses.
-  // A donut with one slice says nothing; show it only when there is a split to see.
-  const showChart =
-    preset !== 'REQUEST' && page.data.status_chart.filter((slice) => slice.value > 0).length > 1;
-  const wideCatalog = !showChart;
   return (
-    <div className="space-y-6">
+    <PageShell>
       <PageHeader
         spec={preset === 'QUEUE' ? { ...spec, primaryAction: undefined } : spec}
         primaryActionHref="#request-export"
       />
       {intro}
       {preset !== 'REQUEST' ? <KpiGrid metrics={metrics(page.data)} /> : null}
-      <div
+      <Card
+        id="request-export"
         className={
-          showChart && preset === 'FULL'
-            ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]'
-            : 'grid gap-4'
+          preset === 'QUEUE'
+            ? 'hidden'
+            : 'sales-consultant-list-card scroll-mt-24 overflow-hidden border-slate-200/90 shadow-none'
         }
       >
-        <Card className={showChart ? 'shadow-none' : 'hidden'}>
-          <CardHeader>
-            <CardTitle>Export activity</CardTitle>
-            <CardDescription>
-              Aggregate exports only; files are private and expire after 30 days.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {page.data.status_chart.some((slice) => slice.value > 0) ? (
-              <EChart kind="donut" data={page.data.status_chart} className="h-64" />
-            ) : (
-              // An empty ring read as a chart that failed to load.
-              <p className="grid h-64 place-items-center text-center text-sm text-muted-foreground">
-                No exports in the last 30 days. Request one to see its status here.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-        <Card
-          id="request-export"
-          className={preset === 'QUEUE' ? 'hidden' : 'scroll-mt-24 shadow-none'}
-        >
-          <CardHeader>
-            <CardTitle>Request an export</CardTitle>
-            <CardDescription>
-              Exports run in the background and never expose provider credentials or detailed
-              customer data.
-            </CardDescription>
-          </CardHeader>
-          <CardContent
-            className={
-              wideCatalog ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid gap-2'
-            }
-          >
-            <div className="col-span-full flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">File type</span>
-              {(['CSV', 'XLSX', 'PDF'] as const).map((format) => (
-                <Button
-                  key={format}
-                  size="sm"
-                  type="button"
-                  variant={fileFormat === format ? 'default' : 'outline'}
-                  aria-pressed={fileFormat === format}
-                  onClick={() => setFileFormat(format)}
-                >
-                  {format === 'XLSX' ? 'Excel' : format}
-                </Button>
-              ))}
-            </div>
-            {kinds.map((kind) => {
-              const [Icon, tone] = reportIcons[kind] ?? [
-                FileDown,
-                'bg-muted text-muted-foreground',
-              ];
-              const pending = requestExport.isPending && requestExport.variables === kind;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  className="group flex items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={!permissions.canExport || requestExport.isPending}
-                  onClick={() => requestExport.mutate(kind)}
-                >
-                  <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
-                    {pending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Icon className="size-4" />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{reportLabel(kind)}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {reportDescriptions[kind] ?? 'Export as a file'}
-                    </span>
-                  </span>
-                  <FileDown className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                </button>
-              );
-            })}
-            {!permissions.canExport && (
-              <p className="col-span-full text-xs text-muted-foreground">
-                Your role can view report history but cannot request an export.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b p-4">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative min-w-0 flex-1">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                value={searchInput}
-                maxLength={80}
-                onChange={(event) => {
-                  setSearchInput(event.target.value);
-                  setQuery({ search: event.target.value, page: 1 });
-                }}
-                placeholder="Search report or status"
+        <CardHeader className="border-b border-slate-100 p-4">
+          <CardTitle className="text-sm">Request a report</CardTitle>
+          <CardDescription className="text-xs">
+            Pick the period, branch and file type, then the report. It is built in the background;
+            the file appears in the list below and stays for 30 days.
+          </CardDescription>
+          <div className="mt-3 grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.2fr_1fr_auto]">
+            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Period
+              <DateRangeField
+                value={period}
+                pastOnly
+                title="Report period"
+                description="Rows from this period (IST). Leave empty for each report's default period."
+                placeholder="Default period"
+                className="h-8 px-2.5 text-[10px]"
+                aria-label="Report period"
+                onApply={setPeriod}
               />
             </div>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                setQuery({ pageSize: Number(value) as ReportExportQuery['pageSize'], page: 1 })
-              }
-            >
-              <SelectTrigger className="sm:w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {reportPageSizes.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size} rows
-                  </SelectItem>
+            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Branch
+              <Select
+                value={reportBranch || 'all'}
+                onValueChange={(value) => setReportBranch(value === 'all' ? '' : value)}
+              >
+                <SelectTrigger className="h-8 w-full" aria-label="Report branch">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All my branches</SelectItem>
+                  {(branches.data ?? []).map((branch) => (
+                    <SelectItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <div className="grid gap-1 text-[10px] font-medium text-label">
+              File type
+              <div className="flex gap-1">
+                {(['CSV', 'XLSX', 'PDF'] as const).map((format) => (
+                  <Button
+                    key={format}
+                    size="sm"
+                    type="button"
+                    className="h-8"
+                    variant={fileFormat === format ? 'default' : 'outline'}
+                    aria-pressed={fileFormat === format}
+                    onClick={() => setFileFormat(format)}
+                  >
+                    {format === 'XLSX' ? 'Excel' : format}
+                  </Button>
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            </div>
           </div>
         </CardHeader>
-        <CardContent className={`p-0 ${page.isFetching ? 'opacity-60' : ''}`}>
-          <div className="overflow-x-auto">
+        <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {kinds.map((kind) => {
+            const [Icon, tone] = reportIcons[kind] ?? [FileDown, 'bg-muted text-muted-foreground'];
+            const pending = requestExport.isPending && requestExport.variables === kind;
+            return (
+              <button
+                key={kind}
+                type="button"
+                className="group flex items-start gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!permissions.canExport || requestExport.isPending}
+                onClick={() => requestExport.mutate(kind)}
+              >
+                <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}>
+                  {pending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Icon className="size-4" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{reportLabel(kind)}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {reportDescriptions[kind] ?? 'Export as a file'}
+                  </span>
+                </span>
+                <FileDown className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            );
+          })}
+          {requestExport.isError ? (
+            <p className="col-span-full rounded-md bg-amber-50 p-2.5 text-xs text-amber-900">
+              {reportRequestErrorText(requestExport.error)}
+            </p>
+          ) : requestExport.isSuccess ? (
+            <p className="col-span-full rounded-md bg-emerald-50 p-2.5 text-xs text-emerald-900">
+              Requested. It shows as Queued below and becomes Ready to download in a minute or two.
+            </p>
+          ) : null}
+          {!permissions.canExport && (
+            <p className="col-span-full text-xs text-muted-foreground">
+              Your role can view report history but cannot request a report.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="space-y-4 p-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_auto]">
+            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Search
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-8 bg-white pl-8 text-[10px]"
+                  value={searchInput}
+                  maxLength={80}
+                  onChange={(event) => {
+                    setSearchInput(event.target.value);
+                    setQuery({ search: event.target.value, page: 1 });
+                  }}
+                  placeholder="Report or status"
+                />
+              </div>
+            </label>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8"
+              disabled={!searchInput}
+              onClick={() => {
+                setSearchInput('');
+                setQuery({ search: '', page: 1 });
+              }}
+            >
+              Clear
+            </Button>
+          </div>
+          <div className={`overflow-x-auto ${page.isFetching ? 'opacity-60' : ''}`}>
             <Table>
               <TableHeader>
                 {table.getHeaderGroups().map((group) => (
                   <TableRow key={group.id}>
                     {group.headers.map((header) => (
-                      <TableHead key={header.id}>
+                      <TableHead key={header.id} className="uppercase">
                         {header.isPlaceholder
                           ? null
                           : flexRender(header.column.columnDef.header, header.getContext())}
@@ -460,38 +506,25 @@ export function ReportExportWorkspace({
                       colSpan={columns.length}
                       className="h-28 text-center text-muted-foreground"
                     >
-                      No report exports in this scope.
+                      No reports yet. Request one above.
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
           </div>
-          <div className="flex items-center justify-between border-t p-3 text-sm">
-            <span>
-              Page {query.page} of {pages}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                size="icon"
-                variant="outline"
-                disabled={query.page <= 1}
-                onClick={() => setQuery({ page: query.page - 1 })}
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                disabled={query.page >= pages}
-                onClick={() => setQuery({ page: query.page + 1 })}
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={page.data.total}
+            hasNextPage={query.page * query.pageSize < page.data.total}
+            onPageChange={(next) => setQuery({ page: next })}
+            onPageSizeChange={(size) =>
+              setQuery({ pageSize: size as ReportExportQuery['pageSize'], page: 1 })
+            }
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageShell>
   );
 }

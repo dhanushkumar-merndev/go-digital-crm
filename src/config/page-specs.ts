@@ -658,7 +658,10 @@ const descriptionOverrides: Partial<Record<string, string>> = {
     'Bookings and test drives waiting for a car: take a request, allocate, replace or release.',
   'stock-ageing': 'How long each unsold car has been in stock, and what it is worth.',
   'stock-transfer': 'Cars moving between branches, and the history of every stock movement.',
-  accessories: 'Accessory catalogue with price, stock and images.',
+  accessories: 'Accessory catalogue, stock per branch, and accessories to fit on booked cars.',
+  'test-drive-fleet':
+    'Demo cars: registration, insurance, PUC, condition, service and their drives.',
+  'activity-log': 'Every inventory action, who did it and when.',
   // Pages in the catch-all configuration family; each says what it is for.
   'sales-overview':
     'Organization-wide leads, conversion and bookings by showroom, model and source.',

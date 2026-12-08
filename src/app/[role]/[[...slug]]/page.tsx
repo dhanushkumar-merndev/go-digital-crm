@@ -39,7 +39,11 @@ import { AiImageCreationWorkspace } from '@/features/marketing/ai-image-creation
 import { BulkCampaignWorkspace } from '@/features/marketing/bulk-campaign-workspace';
 import { AssetLibraryWorkspace } from '@/features/marketing/asset-library-workspace';
 import { ReportExportWorkspace } from '@/features/reports/report-export-workspace';
-import { adminReportKinds, reportKinds } from '@/features/reports/report-export-query';
+import {
+  adminReportKinds,
+  inventoryReportKinds,
+  reportKinds,
+} from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
 import { AdminDashboard } from '@/features/administration/admin-dashboard';
 import { ExecutiveDashboard } from '@/features/dashboards/executive-dashboard';
@@ -78,6 +82,8 @@ import { UserWorkspace } from '@/features/administration/users/user-workspace';
 import { IntegrationWorkspace } from '@/features/integrations/integration-workspace';
 import { InventoryWorkspace } from '@/features/inventory/inventory-workspace';
 import { AccessoriesWorkspace } from '@/features/inventory/accessories-workspace';
+import { TestDriveFleetWorkspace } from '@/features/inventory/inventory-fleet-workspace';
+import { InventoryActivityLog } from '@/features/inventory/inventory-activity-log';
 import { InboxWorkspace } from '@/features/inbox/inbox-workspace';
 import { LeadAssignmentWorkspace } from '@/features/leads/lead-assignment-workspace';
 import { DuplicateLeadDeletionWorkspace } from '@/features/leads/duplicate-lead-deletion-workspace';
@@ -377,6 +383,14 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <InventoryPerformance spec={spec} role={role} />;
+  if (role === 'inventory' && slug[0] === 'activity-log' && !isLocalPreviewMode())
+    return <InventoryActivityLog spec={spec} />;
+  if (
+    (role === 'inventory' || role === 'inventory-executive') &&
+    slug[0] === 'test-drive-fleet' &&
+    !isLocalPreviewMode()
+  )
+    return <TestDriveFleetWorkspace spec={spec} />;
   if (
     (role === 'inventory' || role === 'inventory-executive') &&
     slug[0] === 'accessories' &&
@@ -449,7 +463,9 @@ export default async function RolePage({ params }: Props) {
         kinds={
           role === 'client-admin' || role === 'system-administrator'
             ? adminReportKinds
-            : reportKinds
+            : role === 'inventory' || role === 'inventory-executive'
+              ? inventoryReportKinds
+              : reportKinds
         }
       />
     );

@@ -3,6 +3,7 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -162,6 +163,36 @@ export function FormDialogField({
       </span>
       {children}
       {hint ? <span className="text-[11px] font-normal text-muted-foreground">{hint}</span> : null}
+    </label>
+  );
+}
+
+/** A full-row checkbox with its label and an explanation underneath, for use inside a section. */
+export function FormDialogCheckbox({
+  checked,
+  onCheckedChange,
+  label,
+  description,
+  disabled,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="col-span-full flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200/80 bg-white p-3 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+      <Checkbox
+        className="mt-0.5"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+      />
+      <span className="grid gap-0.5">
+        <span className="font-medium text-heading">{label}</span>
+        {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
+      </span>
     </label>
   );
 }

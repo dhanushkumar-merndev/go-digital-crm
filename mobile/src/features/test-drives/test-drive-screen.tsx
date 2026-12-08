@@ -398,7 +398,14 @@ export function TestDriveScreen({ bare }: { bare?: boolean } = {}) {
                 </Text>
               ) : null}
 
-              {record.status === 'READY' ? (
+              {record.status === 'READY' && !record.vin && !record.vehicle_registration ? (
+                <View style={styles.actionPanel}>
+                  <Text style={styles.fieldLabel}>Waiting for a car</Text>
+                  <Text style={styles.meta}>
+                    Inventory will assign a demo car. You can start once it is assigned.
+                  </Text>
+                </View>
+              ) : record.status === 'READY' ? (
                 <View style={styles.actionPanel}>
                   <Text style={styles.fieldLabel}>Starting odometer (km)</Text>
                   <TextInput

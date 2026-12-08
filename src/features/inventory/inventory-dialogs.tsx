@@ -9,6 +9,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
 import {
   useWorkspaceSession,
@@ -18,12 +19,14 @@ import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { toast } from '@/components/ui/toast';
 import {
+  imageUploadMessage,
   resolveEntityImageUrl,
   uploadPrivateImage,
   useCatalogCoverUrls,
   useObjectImageUrls,
 } from '@/lib/media-urls';
 import { fallbackVehicleImage } from '@/lib/vehicle-image';
+import { RequestVehicleLinks } from '@/features/master-data-requests/request-vehicle-links';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -49,12 +52,14 @@ import {
   fetchBookingOptions,
   fetchStockUnitDetail,
   fetchVariantOptions,
-  moveStockUnit,
   releaseStockAllocation,
+  setStockUnitDetails,
   setStockUnitPhoto,
+  setVariantSellingPrice,
   updateStockUnit,
   type InventoryBranch,
   type InventoryPermissions,
+  type StockUnitDetail,
 } from './inventory-api';
 import { isInventoryVersionConflict } from './inventory-query';
 
@@ -102,6 +107,11 @@ export function StockIntakeDialog({
   const [variantId, setVariantId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [status, setStatus] = useState<'INCOMING' | 'AVAILABLE'>('AVAILABLE');
+  const [purchaseCost, setPurchaseCost] = useState('');
+  const [sellingPrice, setSellingPrice] = useState('');
+  const [yardLocation, setYardLocation] = useState('');
+  const [keyLocation, setKeyLocation] = useState('');
+  const isLead = workspaceSession?.roleKey === 'inventory';
   const debouncedVariantSearch = useDebouncedValue(variantSearch, 300);
   const requestId = useRef<string | null>(null);
   const variants = useQuery({
@@ -111,8 +121,28 @@ export function StockIntakeDialog({
     enabled: open,
     placeholderData: keepPreviousData,
   });
+  const selectedVariant = variants.data?.find((variant) => variant.id === variantId);
   const mutation = useMutation({
-    mutationFn: createStockUnit,
+    mutationFn: async (input: Parameters<typeof createStockUnit>[0]) => {
+      const created = await createStockUnit(input);
+      // Cost, yard and key are saved on the new car; a missing selling price goes on the variant.
+      if (purchaseCost.trim() || yardLocation.trim() || keyLocation.trim())
+        await setStockUnitDetails({
+          stockUnitId: created.stock_unit_id,
+          expectedVersion: created.version,
+          purchaseCost: purchaseCost.trim() ? Number(purchaseCost) : null,
+          yardLocation,
+          keyLocation,
+        });
+      if (
+        isLead &&
+        selectedVariant &&
+        selectedVariant.ex_showroom_price == null &&
+        sellingPrice.trim()
+      )
+        await setVariantSellingPrice(selectedVariant.id, Number(sellingPrice));
+      return created;
+    },
     onSuccess: () => {
       requestId.current = null;
       onCreated();
@@ -131,6 +161,10 @@ export function StockIntakeDialog({
       setVariantId('');
       setBranchId('');
       setStatus('AVAILABLE');
+      setPurchaseCost('');
+      setSellingPrice('');
+      setYardLocation('');
+      setKeyLocation('');
     }
     onOpenChange(nextOpen);
   };
@@ -205,6 +239,7 @@ export function StockIntakeDialog({
           />
         </FormDialogField>
         <FormDialogField label="Variant" required>
+          <RequestVehicleLinks sourceType="INTAKE" />
           <Select value={variantId} onValueChange={setVariantId}>
             <SelectTrigger className="bg-white">
               <SelectValue
@@ -261,6 +296,70 @@ export function StockIntakeDialog({
           <Input name="receivedTime" type="time" defaultValue={initialTime} />
         </FormDialogField>
       </FormDialogSection>
+
+      <FormDialogSection
+        title="Price and place"
+        description="The purchase cost is seen only by inventory and managers. Quotations use the selling price."
+      >
+        <FormDialogField
+          label="Purchase cost (₹)"
+          optional
+          hint="What the dealership paid for this car"
+        >
+          <Input
+            inputMode="decimal"
+            value={purchaseCost}
+            onChange={(event) => setPurchaseCost(event.target.value.replace(/[^0-9.]/g, ''))}
+            placeholder="e.g. 1085000"
+          />
+        </FormDialogField>
+        <FormDialogField
+          label="Selling price, ex-showroom (₹)"
+          optional
+          hint={
+            !selectedVariant
+              ? 'Pick a variant to see its price'
+              : selectedVariant.ex_showroom_price != null
+                ? 'From the price list; quotations fill it in'
+                : isLead
+                  ? 'Not set yet. Set it here once for this variant'
+                  : 'Not set yet. Ask the Inventory Manager or admin to set it'
+          }
+        >
+          {selectedVariant?.ex_showroom_price != null ? (
+            <Input
+              readOnly
+              value={`₹ ${selectedVariant.ex_showroom_price.toLocaleString('en-IN')}`}
+            />
+          ) : (
+            <Input
+              inputMode="decimal"
+              disabled={!selectedVariant || !isLead}
+              value={sellingPrice}
+              onChange={(event) => setSellingPrice(event.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder={selectedVariant ? 'e.g. 1199000' : '—'}
+            />
+          )}
+        </FormDialogField>
+        <FormDialogField
+          label="Yard location"
+          optional
+          hint="e.g. Yard B · Bay 12, or Showroom floor"
+        >
+          <Input
+            maxLength={80}
+            value={yardLocation}
+            onChange={(event) => setYardLocation(event.target.value)}
+          />
+        </FormDialogField>
+        <FormDialogField label="Key location" optional hint="e.g. Key cabinet, hook 34">
+          <Input
+            maxLength={80}
+            value={keyLocation}
+            onChange={(event) => setKeyLocation(event.target.value)}
+          />
+        </FormDialogField>
+      </FormDialogSection>
     </FormDialog>
   );
 }
@@ -282,17 +381,18 @@ function OperationError({ error }: { error: unknown }) {
 
 export function StockUnitDetailSheet({
   stockUnitId,
-  branches,
   permissions,
   onOpenChange,
   onChanged,
 }: {
   stockUnitId: string | null;
-  branches: InventoryBranch[];
+  /** Kept for callers; moving a car now goes through Stock Transfer. */
+  branches?: InventoryBranch[];
   permissions: InventoryPermissions;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void;
 }) {
+  const transferHref = usePathname().replace(/\/[^/]*$/, '/stock-transfer');
   const workspaceSession = useWorkspaceSession();
   const queryScope = workspaceQueryScope(workspaceSession);
   const detail = useQuery({
@@ -302,7 +402,6 @@ export function StockUnitDetailSheet({
     enabled: Boolean(stockUnitId),
   });
   const [status, setStatus] = useState('');
-  const [toBranchId, setToBranchId] = useState('');
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingId, setBookingId] = useState('');
   const [allocationStatus, setAllocationStatus] = useState<'RESERVED' | 'ALLOCATED'>('ALLOCATED');
@@ -334,7 +433,6 @@ export function StockUnitDetailSheet({
   };
   const updateMutation = useMutation({ mutationFn: updateStockUnit, onSuccess: afterMutation });
   const statusMutation = useMutation({ mutationFn: changeStockStatus, onSuccess: afterMutation });
-  const moveMutation = useMutation({ mutationFn: moveStockUnit, onSuccess: afterMutation });
   const allocationMutation = useMutation({
     mutationFn: allocateStockUnit,
     onSuccess: afterMutation,
@@ -377,8 +475,7 @@ export function StockUnitDetailSheet({
       toast.add({
         type: 'error',
         title: 'Could not update photo',
-        description:
-          err instanceof Error ? err.message : 'Check file type (JPEG/PNG/WebP, max 5 MB).',
+        description: imageUploadMessage(err),
       });
     },
   });
@@ -397,7 +494,6 @@ export function StockUnitDetailSheet({
         if (!open) {
           requestIds.current = {};
           setStatus('');
-          setToBranchId('');
           setBookingSearch('');
           setBookingId('');
         }
@@ -501,7 +597,47 @@ export function StockUnitDetailSheet({
               <div>
                 <span className="text-muted-foreground">Branch:</span> {data.branch_name}
               </div>
+              <div>
+                <span className="text-muted-foreground">Yard:</span> {data.yard_location ?? '—'}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Key:</span> {data.key_location ?? '—'}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Selling price:</span>{' '}
+                {data.selling_price != null ? rupees(data.selling_price) : 'Not set'}
+              </div>
+              {data.can_see_cost ? (
+                <div>
+                  <span className="text-muted-foreground">Purchase cost:</span>{' '}
+                  {data.purchase_cost != null ? rupees(data.purchase_cost) : 'Not recorded'}
+                </div>
+              ) : null}
+              {data.booking_price != null ? (
+                <div>
+                  <span className="text-muted-foreground">Booking price:</span>{' '}
+                  {rupees(data.booking_price)}
+                </div>
+              ) : null}
+              {data.can_see_margin && data.booking_price != null && data.purchase_cost != null ? (
+                <div>
+                  <span className="text-muted-foreground">Margin:</span>{' '}
+                  <span
+                    className={
+                      data.booking_price - data.purchase_cost >= 0
+                        ? 'font-medium text-emerald-700'
+                        : 'font-medium text-rose-700'
+                    }
+                  >
+                    {rupees(data.booking_price - data.purchase_cost)}
+                  </span>
+                </div>
+              ) : null}
             </div>
+
+            {permissions.canUpdate && data.status !== 'DELIVERED' ? (
+              <PriceAndPlaceCard data={data} onSaved={afterMutation} />
+            ) : null}
 
             {permissions.canUpdate && data.status !== 'DELIVERED' && (
               <Card className="shadow-none">
@@ -536,7 +672,11 @@ export function StockUnitDetailSheet({
                         defaultValue={data.engine_number ?? ''}
                         placeholder="Engine number"
                       />
-                      <VehicleColourInput defaultValue={data.color ?? ''} />
+                      <VehicleColourInput
+                        defaultValue={data.color ?? ''}
+                        sourceType="STOCK_UNIT"
+                        sourceId={data.id}
+                      />
                       <div className="grid grid-cols-[1fr_110px] gap-2">
                         <DatePickerInput
                           name="receivedDate"
@@ -626,62 +766,23 @@ export function StockUnitDetailSheet({
             )}
 
             {permissions.canMove &&
-              ['INCOMING', 'AVAILABLE', 'HOLD'].includes(data.status) &&
+              ['AVAILABLE', 'HOLD'].includes(data.status) &&
               !activeAllocation && (
                 <Card className="shadow-none">
                   <CardHeader>
-                    <CardTitle className="text-base">Transfer branch</CardTitle>
+                    <CardTitle className="text-base">Move to another branch</CardTitle>
                   </CardHeader>
-                  <CardContent>
-                    <form
-                      className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!toBranchId) return;
-                        const form = new FormData(event.currentTarget);
-                        moveMutation.mutate({
-                          stockUnitId: data.id,
-                          expectedVersion: data.version,
-                          toBranchId,
-                          reason: String(form.get('reason') ?? ''),
-                          requestId: requestId('move'),
-                        });
-                      }}
-                    >
-                      <Select value={toBranchId} onValueChange={setToBranchId}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Destination" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {branches
-                            .filter((branch) => branch.id !== data.branch_id)
-                            .map((branch) => (
-                              <SelectItem key={branch.id} value={branch.id}>
-                                {branch.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                      <Input
-                        name="reason"
-                        required
-                        minLength={5}
-                        maxLength={1000}
-                        placeholder="Transfer reason"
-                      />
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={!toBranchId || moveMutation.isPending}
-                      >
-                        <ArrowLeftRight className="size-3.5" /> Transfer
-                      </Button>
-                      {moveMutation.isError && (
-                        <div className="sm:col-span-3">
-                          <OperationError error={moveMutation.error} />
-                        </div>
-                      )}
-                    </form>
+                  <CardContent className="space-y-2 text-sm text-muted-foreground">
+                    <p>
+                      Cars move between branches through Stock Transfer: this branch sends the car,
+                      it shows as in transit, and the other branch accepts it on arrival (or rejects
+                      it with a reason).
+                    </p>
+                    <Button asChild size="sm" variant="outline">
+                      <a href={transferHref}>
+                        <ArrowLeftRight className="size-3.5" /> Open Stock Transfer
+                      </a>
+                    </Button>
                   </CardContent>
                 </Card>
               )}
@@ -883,5 +984,87 @@ export function StockUnitDetailSheet({
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function rupees(value: number) {
+  return `₹ ${Math.round(value).toLocaleString('en-IN')}`;
+}
+
+/** Purchase cost (when allowed), yard and key for one car. */
+function PriceAndPlaceCard({ data, onSaved }: { data: StockUnitDetail; onSaved: () => void }) {
+  const [cost, setCost] = useState(data.purchase_cost != null ? String(data.purchase_cost) : '');
+  const [yard, setYard] = useState(data.yard_location ?? '');
+  const [key, setKey] = useState(data.key_location ?? '');
+  const mutation = useMutation({
+    meta: { toast: false },
+    mutationFn: () =>
+      setStockUnitDetails({
+        stockUnitId: data.id,
+        expectedVersion: data.version,
+        purchaseCost: data.can_see_cost
+          ? cost.trim()
+            ? Number(cost)
+            : null
+          : (data.purchase_cost ?? null),
+        yardLocation: yard,
+        keyLocation: key,
+      }),
+    onSuccess: () => {
+      toast.add({ type: 'success', title: 'Saved' });
+      onSaved();
+    },
+  });
+  return (
+    <Card className="shadow-none">
+      <CardHeader>
+        <CardTitle className="text-base">Price and place</CardTitle>
+        <CardDescription>
+          Where the car and its key are{data.can_see_cost ? ', and what it cost' : ''}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="grid gap-3 sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            mutation.mutate();
+          }}
+        >
+          {data.can_see_cost ? (
+            <Input
+              inputMode="decimal"
+              aria-label="Purchase cost"
+              placeholder="Purchase cost (₹)"
+              value={cost}
+              onChange={(event) => setCost(event.target.value.replace(/[^0-9.]/g, ''))}
+            />
+          ) : null}
+          <Input
+            aria-label="Yard location"
+            placeholder="Yard location"
+            maxLength={80}
+            value={yard}
+            onChange={(event) => setYard(event.target.value)}
+          />
+          <Input
+            aria-label="Key location"
+            placeholder="Key location"
+            maxLength={80}
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+          />
+          {mutation.isError ? <OperationError error={mutation.error} /> : null}
+          <Button
+            type="submit"
+            size="sm"
+            className="justify-self-start"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

@@ -297,12 +297,14 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Vehicle Inventory', 'vehicle-inventory', 'CarFront'],
+      ['Test-Drive Fleet', 'test-drive-fleet', 'Route'],
       ['Stock Allocation', 'stock-allocation', 'PackageCheck'],
       ['Stock Ageing', 'stock-ageing', 'History'],
       ['Stock Transfer', 'stock-transfer', 'ArrowLeftRight'],
       ['Accessories', 'accessories', 'Package'],
       ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
+      ['Activity Log', 'activity-log', 'ScrollText'],
     ]),
   },
   'inventory-executive': {
@@ -313,10 +315,13 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Vehicle Inventory', 'vehicle-inventory', 'CarFront'],
+      ['Test-Drive Fleet', 'test-drive-fleet', 'Route'],
       ['Stock Allocation', 'stock-allocation', 'PackageCheck'],
       ['Stock Ageing', 'stock-ageing', 'History'],
-      ['Stock Movement', 'stock-transfer', 'ArrowLeftRight'],
+      ['Stock Transfer', 'stock-transfer', 'ArrowLeftRight'],
       ['Accessories', 'accessories', 'Package'],
+      ['Reports', 'reports', 'FileChartColumn'],
+      ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },
   'accessories-executive': {

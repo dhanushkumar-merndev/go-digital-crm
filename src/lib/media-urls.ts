@@ -17,6 +17,21 @@ async function invokeEdge<T>(name: string, body: Record<string, unknown>, fallba
   return data.data;
 }
 
+const imageErrorMessages: Record<string, string> = {
+  IMAGE_TYPE_INVALID: 'Use a JPG, PNG or WebP photo.',
+  IMAGE_SIZE_INVALID: 'The photo must be under 5 MB.',
+  PERMISSION_DENIED: 'You cannot add photos here.',
+  ACCESS_NOT_READY: 'Your access is still loading. Try again in a moment.',
+  IMAGE_UPLOAD_FAILED:
+    'The photo could not be sent to storage. Check your connection and try again; if it keeps failing, tell your administrator.',
+};
+
+/** Plain words for an upload failure, never the raw code. */
+export function imageUploadMessage(error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  return imageErrorMessages[code] ?? imageErrorMessages.IMAGE_UPLOAD_FAILED;
+}
+
 async function sha256Base64(buffer: ArrayBuffer) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
   let binary = '';

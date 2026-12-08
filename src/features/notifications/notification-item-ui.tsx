@@ -29,5 +29,6 @@ export function notificationVisual(eventType: string, resourceType: string | nul
 export function notificationResourceLabel(resourceType: string | null) {
   if (resourceType === 'followup') return 'Open follow-up';
   if (resourceType === 'lead') return 'Open lead';
+  if (resourceType === 'master_data_request') return 'Open requests';
   return 'Open customer';
 }

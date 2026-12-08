@@ -49,12 +49,34 @@ export const adminReportKinds = [
   'AI_USAGE',
   'AUDIT_EXPORT',
 ] as const;
-export type ReportKind = (typeof reportKinds)[number] | (typeof adminReportKinds)[number];
+/** Stock-desk reports (§54.7) for the Inventory Manager and Inventory Executive. */
+export const inventoryReportKinds = [
+  'INVENTORY_STOCK_REGISTER',
+  'INVENTORY_AGEING',
+  'INVENTORY_REQUESTS',
+  'INVENTORY_REPLACEMENTS',
+  'INVENTORY_TRANSFERS',
+  'INVENTORY_FLEET',
+  'INVENTORY_ACCESSORIES',
+  'INVENTORY_TEAM',
+] as const;
+export type ReportKind =
+  | (typeof reportKinds)[number]
+  | (typeof adminReportKinds)[number]
+  | (typeof inventoryReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
   AI_USAGE: 'AI usage',
   AUDIT_EXPORT: 'Audit log export',
+  INVENTORY_STOCK_REGISTER: 'Stock register',
+  INVENTORY_AGEING: 'Stock ageing',
+  INVENTORY_REQUESTS: 'Request turnaround',
+  INVENTORY_REPLACEMENTS: 'Replacements and releases',
+  INVENTORY_TRANSFERS: 'Branch transfers',
+  INVENTORY_FLEET: 'Test-drive fleet',
+  INVENTORY_ACCESSORIES: 'Accessory stock',
+  INVENTORY_TEAM: 'Team work',
 };
 
 export function reportLabel(value: string) {
@@ -85,4 +107,12 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   INTEGRATION_ERRORS: 'Provider events that failed or could not be mapped',
   AI_USAGE: 'Credits spent per AI feature and per user',
   AUDIT_EXPORT: 'The audit trail, up to 10,000 recent events',
+  INVENTORY_STOCK_REGISTER: 'Every sales car in stock with VIN, status, booking and age',
+  INVENTORY_AGEING: 'Unsold cars by age band with their value',
+  INVENTORY_REQUESTS: 'Requests of the last 90 days: who took and closed them, and how fast',
+  INVENTORY_REPLACEMENTS: 'Cars replaced or released on bookings, with the reason',
+  INVENTORY_TRANSFERS: 'Branch transfers with dispatch, arrival and days in transit',
+  INVENTORY_FLEET: 'Demo cars with registration, insurance, PUC, condition and drives',
+  INVENTORY_ACCESSORIES: 'Accessory stock per branch with reserved units and reorder level',
+  INVENTORY_TEAM: 'Each inventory person’s requests over the last 30 days',
 };

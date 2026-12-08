@@ -70,8 +70,12 @@ describe('test-drive web API boundary', () => {
     expect(createView.match(/setRegistration\(''\)/g)?.length).toBeGreaterThanOrEqual(2);
     expect(dialogs).toContain('ref={registrationInputRef}');
     expect(dialogs).toContain('sanitizeTestDriveRegistrationInput(event.target.value)');
-    expect(api).toContain('if (!isValidTestDriveRegistration(vehicleRegistration))');
-    expect(api).toContain('target_vehicle_registration: vehicleRegistration');
+    expect(api).toContain(
+      'if (input.stockUnitId && !isValidTestDriveRegistration(vehicleRegistration))',
+    );
+    expect(api).toContain(
+      'target_vehicle_registration: input.stockUnitId ? vehicleRegistration : null',
+    );
     expect(registration).toContain('const validRegistration = /^[A-Z0-9 -]{4,24}$/');
   });
 });

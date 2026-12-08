@@ -39,6 +39,23 @@ only names the concrete components.
 - **Detail or preview:** `Sheet`, which opens on the **right** by default.
   - Same frame: fixed header, scrolling body, pinned action footer.
 - **Confirming something destructive:** `AlertDialog`.
+- **Field layout inside a section:** text areas and checkboxes take the whole row. Use
+  `FormDialogCheckbox`, which puts the explanation under the label; never put a checkbox beside a
+  text area. Errors show inside the dialog above the footer, not as a toast.
+
+## Page order
+
+Header (actions on the right, Refresh last) → **one** `UnderlineTabs` row straight under the
+header, with counts and no buttons in it → KPI row → filter card → table → `TablePagination`.
+When a page shows a second workspace (Stock Transfer's list, Stock Allocation's queue), the page
+owns that tab row and passes the selected tab down, so there is still only one row.
+
+## Refusals and errors
+
+A refusal says what happened and offers the fix in the same place (`ErrorWithFix`): e.g. a demo
+car with booked drives lists those drives with **Move to another car** / **Send back to wait**.
+Never show a raw error code; map it to a sentence that says what to do next. A side task that
+fails (a photo upload) must not lose the main form: save without it and say so in an amber toast.
 
 ## Copy
 

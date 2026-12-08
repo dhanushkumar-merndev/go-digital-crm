@@ -54,6 +54,9 @@ import {
   type MasterDataCategory,
   type MasterDataRecord,
 } from './master-data-workspace-api';
+import { fetchMasterDataRequests } from '@/features/master-data-requests/master-data-requests-api';
+import { MasterDataRequestsPanel } from '@/features/master-data-requests/master-data-requests-panel';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 
 const categories: Array<{ value: MasterDataCategory; label: string }> = [
   { value: 'MODELS', label: 'Models' },
@@ -78,6 +81,17 @@ const asPriceOrNull = (value: string) => {
 export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
   const [category, setCategory] = useState<MasterDataCategory>('MODELS');
+  const [section, setSection] = useState<'catalogue' | 'requests'>(() =>
+    typeof window !== 'undefined' && window.location.search.includes('view=requests')
+      ? 'requests'
+      : 'catalogue',
+  );
+  const pendingRequests = useQuery({
+    queryKey: ['master-data-requests', 'PENDING', 1, 25],
+    queryFn: ({ signal }) =>
+      fetchMasterDataRequests({ status: 'PENDING', page: 1, pageSize: 25 }, signal),
+    staleTime: 60_000,
+  });
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -289,295 +303,309 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-      <KpiGrid metrics={metrics} />
-      <div className="grid gap-5 xl:grid-cols-[210px_minmax(0,1fr)]">
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Master categories</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {categories.map((item) => (
-              <Button
-                key={item.value}
-                className="w-full justify-start"
-                variant={category === item.value ? 'secondary' : 'ghost'}
-                onClick={() => {
-                  setCategory(item.value);
-                  setPage(1);
-                }}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
-        <Card className="shadow-none">
-          <CardHeader className="border-b">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative min-w-0 flex-1">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
+      <UnderlineTabs
+        ariaLabel="Master data sections"
+        value={section}
+        onValueChange={setSection}
+        tabs={[
+          { value: 'catalogue', label: 'Catalogue' },
+          { value: 'requests', label: 'Requests', count: pendingRequests.data?.counts.PENDING },
+        ]}
+      />
+      {section === 'requests' ? <MasterDataRequestsPanel /> : null}
+      <div className={section === 'requests' ? 'hidden' : 'space-y-5'}>
+        <KpiGrid metrics={metrics} />
+        <div className="grid gap-5 xl:grid-cols-[210px_minmax(0,1fr)]">
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base">Master categories</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1">
+              {categories.map((item) => (
+                <Button
+                  key={item.value}
+                  className="w-full justify-start"
+                  variant={category === item.value ? 'secondary' : 'ghost'}
+                  onClick={() => {
+                    setCategory(item.value);
                     setPage(1);
                   }}
-                  placeholder={`Search ${category.toLowerCase().replaceAll('_', ' ')}`}
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="h-9 gap-2 px-3 font-medium">
-                  <Filter className="size-4" /> Server filtered
-                </Badge>
-                {category !== 'LEAD_SOURCES' && (
-                  <Button size="sm" className="gap-1.5" onClick={() => openEditor(null)}>
-                    <Plus className="size-4" /> Add {categoryLabel}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="overflow-x-auto p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  {category === 'MODELS' && <TableHead>Brand</TableHead>}
-                  {category === 'VARIANTS' && (
-                    <>
-                      <TableHead>Model</TableHead>
-                      <TableHead>Brand</TableHead>
-                    </>
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </CardContent>
+          </Card>
+          <Card className="shadow-none">
+            <CardHeader className="border-b">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder={`Search ${category.toLowerCase().replaceAll('_', ' ')}`}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="h-9 gap-2 px-3 font-medium">
+                    <Filter className="size-4" /> Server filtered
+                  </Badge>
+                  {category !== 'LEAD_SOURCES' && (
+                    <Button size="sm" className="gap-1.5" onClick={() => openEditor(null)}>
+                      <Plus className="size-4" /> Add {categoryLabel}
+                    </Button>
                   )}
-                  {category === 'LEAD_SOURCES' && <TableHead>Canonical source</TableHead>}
-                  <TableHead>Status</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.data.records.length ? (
-                  table.getRowModel().rows.map(({ original: row }) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.name}</TableCell>
-                      {category === 'MODELS' && <TableCell>{row.brand_name}</TableCell>}
-                      {category === 'VARIANTS' && (
-                        <>
-                          <TableCell className="font-medium text-primary">
-                            {row.model_name ?? '—'}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {row.brand_name ?? '—'}
-                          </TableCell>
-                        </>
-                      )}
-                      {category === 'LEAD_SOURCES' && <TableCell>{row.canonical_source}</TableCell>}
-                      <TableCell>
-                        <StatusBadge value={row.active ? 'Active' : 'Inactive'} />
-                      </TableCell>
-                      <TableCell>
-                        {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
-                          new Date(row.created_at),
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    {category === 'MODELS' && <TableHead>Brand</TableHead>}
+                    {category === 'VARIANTS' && (
+                      <>
+                        <TableHead>Model</TableHead>
+                        <TableHead>Brand</TableHead>
+                      </>
+                    )}
+                    {category === 'LEAD_SOURCES' && <TableHead>Canonical source</TableHead>}
+                    <TableHead>Status</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.data.records.length ? (
+                    table.getRowModel().rows.map(({ original: row }) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="font-medium">{row.name}</TableCell>
+                        {category === 'MODELS' && <TableCell>{row.brand_name}</TableCell>}
+                        {category === 'VARIANTS' && (
+                          <>
+                            <TableCell className="font-medium text-primary">
+                              {row.model_name ?? '—'}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {row.brand_name ?? '—'}
+                            </TableCell>
+                          </>
                         )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {category !== 'LEAD_SOURCES' && (
+                        {category === 'LEAD_SOURCES' && (
+                          <TableCell>{row.canonical_source}</TableCell>
+                        )}
+                        <TableCell>
+                          <StatusBadge value={row.active ? 'Active' : 'Inactive'} />
+                        </TableCell>
+                        <TableCell>
+                          {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+                            new Date(row.created_at),
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {category !== 'LEAD_SOURCES' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={toggle.isPending || data.isPlaceholderData}
+                              onClick={() => openEditor(row)}
+                            >
+                              <Pencil className="mr-1 size-3.5" /> Edit
+                            </Button>
+                          )}
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="outline"
                             disabled={toggle.isPending || data.isPlaceholderData}
-                            onClick={() => openEditor(row)}
+                            onClick={() => toggle.mutate({ id: row.id, active: !row.active })}
                           >
-                            <Pencil className="mr-1 size-3.5" /> Edit
+                            <ToggleLeft className="size-3.5 mr-1" />{' '}
+                            {row.active ? 'Deactivate' : 'Activate'}
                           </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={toggle.isPending || data.isPlaceholderData}
-                          onClick={() => toggle.mutate({ id: row.id, active: !row.active })}
-                        >
-                          <ToggleLeft className="size-3.5 mr-1" />{' '}
-                          {row.active ? 'Deactivate' : 'Activate'}
-                        </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={columns.length}
+                        className="h-24 text-center text-muted-foreground"
+                      >
+                        No records found.
                       </TableCell>
                     </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={columns.length}
-                      className="h-24 text-center text-muted-foreground"
-                    >
-                      No records found.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-          <TablePagination
-            page={page}
-            pageSize={pageSize}
-            total={data.data.total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        </Card>
-      </div>
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+            <TablePagination
+              page={page}
+              pageSize={pageSize}
+              total={data.data.total}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </Card>
+        </div>
 
-      {/* Add Model / Variant Dialog */}
-      <Dialog
-        open={isAddOpen}
-        onOpenChange={(open) => {
-          if (!createMutation.isPending) setIsAddOpen(open);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? 'Edit' : 'Add'} {categoryLabel}
-            </DialogTitle>
-            <DialogDescription>
-              Manage the dealership vehicle catalog. Saved stock colours and sales document
-              snapshots are preserved.
-            </DialogDescription>
-          </DialogHeader>
+        {/* Add Model / Variant Dialog */}
+        <Dialog
+          open={isAddOpen}
+          onOpenChange={(open) => {
+            if (!createMutation.isPending) setIsAddOpen(open);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {editing ? 'Edit' : 'Add'} {categoryLabel}
+              </DialogTitle>
+              <DialogDescription>
+                Manage the dealership vehicle catalog. Saved stock colours and sales document
+                snapshots are preserved.
+              </DialogDescription>
+            </DialogHeader>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              createMutation.mutate();
-            }}
-            className="space-y-4 py-2"
-          >
-            {needsParent && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createMutation.mutate();
+              }}
+              className="space-y-4 py-2"
+            >
+              {needsParent && (
+                <div className="space-y-2">
+                  <Label htmlFor="master-parent">
+                    {category === 'MODELS' ? 'Brand' : 'Vehicle model'}
+                  </Label>
+                  <SearchSelect
+                    key={`${category}-${editing?.id ?? 'new'}`}
+                    id="master-parent"
+                    value={selectedParentId}
+                    onValueChange={setSelectedParentId}
+                    options={parentOptions}
+                    search={parentSearch}
+                    onSearchChange={setParentSearch}
+                    isPending={parentQuery.isPending}
+                    isFetching={parentQuery.isFetching}
+                    isError={parentQuery.isError}
+                    placeholder={category === 'MODELS' ? 'Choose brand' : 'Choose model'}
+                  />
+                </div>
+              )}
+
               <div className="space-y-2">
-                <Label htmlFor="master-parent">
-                  {category === 'MODELS' ? 'Brand' : 'Vehicle model'}
-                </Label>
-                <SearchSelect
-                  key={`${category}-${editing?.id ?? 'new'}`}
-                  id="master-parent"
-                  value={selectedParentId}
-                  onValueChange={setSelectedParentId}
-                  options={parentOptions}
-                  search={parentSearch}
-                  onSearchChange={setParentSearch}
-                  isPending={parentQuery.isPending}
-                  isFetching={parentQuery.isFetching}
-                  isError={parentQuery.isError}
-                  placeholder={category === 'MODELS' ? 'Choose brand' : 'Choose model'}
+                <Label htmlFor="master-name">{categoryLabel} name</Label>
+                <Input
+                  id="master-name"
+                  required
+                  maxLength={80}
+                  placeholder={category === 'COLOURS' ? 'e.g. Platinum White Pearl' : 'Name'}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
                 />
               </div>
-            )}
 
-            <div className="space-y-2">
-              <Label htmlFor="master-name">{categoryLabel} name</Label>
-              <Input
-                id="master-name"
-                required
-                maxLength={80}
-                placeholder={category === 'COLOURS' ? 'e.g. Platinum White Pearl' : 'Name'}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-              />
-            </div>
+              {category === 'VARIANTS' && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="fuel-type">Fuel Type</Label>
+                    <Select value={fuelType} onValueChange={setFuelType}>
+                      <SelectTrigger id="fuel-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PETROL">Petrol</SelectItem>
+                        <SelectItem value="DIESEL">Diesel</SelectItem>
+                        <SelectItem value="ELECTRIC">Electric (EV)</SelectItem>
+                        <SelectItem value="HYBRID">Strong Hybrid</SelectItem>
+                        <SelectItem value="CNG">CNG</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="trans-type">Transmission</Label>
+                    <Select value={transmission} onValueChange={setTransmission}>
+                      <SelectTrigger id="trans-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="MANUAL">Manual</SelectItem>
+                        <SelectItem value="AUTOMATIC">Automatic (AT)</SelectItem>
+                        <SelectItem value="CVT">CVT</SelectItem>
+                        <SelectItem value="DCT">DCT / DSG</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
 
-            {category === 'VARIANTS' && (
-              <div className="grid grid-cols-2 gap-4">
+              {category === 'VARIANTS' && (
                 <div className="space-y-2">
-                  <Label htmlFor="fuel-type">Fuel Type</Label>
-                  <Select value={fuelType} onValueChange={setFuelType}>
-                    <SelectTrigger id="fuel-type">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PETROL">Petrol</SelectItem>
-                      <SelectItem value="DIESEL">Diesel</SelectItem>
-                      <SelectItem value="ELECTRIC">Electric (EV)</SelectItem>
-                      <SelectItem value="HYBRID">Strong Hybrid</SelectItem>
-                      <SelectItem value="CNG">CNG</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Price list — used to prefill new quotations. Ex-showroom price is also shown in
+                    shared comparisons; insurance and registration stay private.
+                  </p>
+                  <div className="grid grid-cols-3 gap-4">
+                    {(
+                      [
+                        ['Ex-showroom', exShowroomPrice, setExShowroomPrice],
+                        ['Insurance', insuranceAmount, setInsuranceAmount],
+                        ['Registration', registrationAmount, setRegistrationAmount],
+                      ] as const
+                    ).map(([label, value, set]) => (
+                      <div key={label} className="space-y-2">
+                        <Label htmlFor={`price-${label}`}>{label}</Label>
+                        <Input
+                          id={`price-${label}`}
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={value}
+                          onChange={(event) => set(event.target.value)}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="trans-type">Transmission</Label>
-                  <Select value={transmission} onValueChange={setTransmission}>
-                    <SelectTrigger id="trans-type">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="MANUAL">Manual</SelectItem>
-                      <SelectItem value="AUTOMATIC">Automatic (AT)</SelectItem>
-                      <SelectItem value="CVT">CVT</SelectItem>
-                      <SelectItem value="DCT">DCT / DSG</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
+              )}
 
-            {category === 'VARIANTS' && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Price list — used to prefill new quotations. Ex-showroom price is also shown in
-                  shared comparisons; insurance and registration stay private.
-                </p>
-                <div className="grid grid-cols-3 gap-4">
-                  {(
-                    [
-                      ['Ex-showroom', exShowroomPrice, setExShowroomPrice],
-                      ['Insurance', insuranceAmount, setInsuranceAmount],
-                      ['Registration', registrationAmount, setRegistrationAmount],
-                    ] as const
-                  ).map(([label, value, set]) => (
-                    <div key={label} className="space-y-2">
-                      <Label htmlFor={`price-${label}`}>{label}</Label>
-                      <Input
-                        id={`price-${label}`}
-                        inputMode="decimal"
-                        placeholder="0"
-                        value={value}
-                        onChange={(event) => set(event.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              {category === 'VARIANTS' && (
+                <VehicleSpecificationsEditor value={specifications} onChange={setSpecifications} />
+              )}
 
-            {category === 'VARIANTS' && (
-              <VehicleSpecificationsEditor value={specifications} onChange={setSpecifications} />
-            )}
-
-            <DialogFooter className="pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={createMutation.isPending}
-                onClick={() => setIsAddOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  (needsParent && !selectedParentId) ||
-                  !nameInput.trim() ||
-                  createMutation.isPending
-                }
-              >
-                {createMutation.isPending ? 'Saving…' : 'Save record'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              <DialogFooter className="pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={createMutation.isPending}
+                  onClick={() => setIsAddOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    (needsParent && !selectedParentId) ||
+                    !nameInput.trim() ||
+                    createMutation.isPending
+                  }
+                >
+                  {createMutation.isPending ? 'Saving…' : 'Save record'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
   );
 }

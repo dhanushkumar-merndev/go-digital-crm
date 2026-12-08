@@ -78,13 +78,22 @@ import { ConnectedOperationalOverview } from './connected-operational-overview';
 
 const commonViews = ['ALL', 'OPEN', 'DOCUMENTS', 'ACTION_DUE', 'DUE_TODAY', 'COMPLETED'] as const;
 
+/** Readable text for the refusals a person can act on; anything else stays generic. */
+const actionMessages: Record<string, string> = {
+  OPERATIONAL_CASE_VERSION_CONFLICT:
+    'This case changed in another session. Close and reopen it before retrying.',
+  DELIVERY_CAR_NOT_ALLOCATED:
+    'No car is allocated to this booking yet. Ask Inventory to allocate one before marking the delivery ready.',
+  DELIVERY_CHECKLIST_INCOMPLETE: 'Finish every checklist item first.',
+  DELIVERY_CHECKLIST_REQUIRED: 'Add the delivery checklist first.',
+  DELIVERY_SCHEDULE_REQUIRED: 'Set the delivery date and time first.',
+  DELIVERY_EVIDENCE_REQUIRED: 'Add the handover time and the customer signature first.',
+};
+
 function safeActionMessage(error: unknown) {
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { message?: string }).message === 'OPERATIONAL_CASE_VERSION_CONFLICT'
-  )
-    return 'This case changed in another session. Close and reopen it before retrying.';
+  const code =
+    typeof error === 'object' && error !== null ? (error as { message?: string }).message : '';
+  if (code && actionMessages[code]) return actionMessages[code];
   return 'The case action could not be completed. Review the required fields and try again.';
 }
 

@@ -285,10 +285,21 @@ function TestDriveTable({
         header: 'Test-drive unit',
         cell: ({ row }) => (
           <div>
-            <p className="font-medium">{row.original.vehicle_registration ?? 'No registration'}</p>
-            <p className="max-w-36 truncate text-xs text-muted-foreground">
-              {row.original.vin ?? row.original.chassis_number ?? 'No VIN'}
-            </p>
+            {row.original.stock_unit_id ? (
+              <>
+                <p className="font-medium">
+                  {row.original.vehicle_registration ?? 'No registration'}
+                </p>
+                <p className="max-w-36 truncate text-xs text-muted-foreground">
+                  {row.original.vin ?? row.original.chassis_number ?? 'No VIN'}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-amber-700">Waiting for a car</p>
+                <p className="text-xs text-muted-foreground">Inventory will assign one</p>
+              </>
+            )}
           </div>
         ),
       },
@@ -382,7 +393,9 @@ function TestDriveTable({
             permissions.canManage &&
             (record.status === 'READY' || record.status === 'ACTIVE') &&
             (role !== 'sales-consultant' || record.assigned_user_id === permissions.userId);
-          const canStart = canProgress && record.status === 'READY';
+          // A drive booked with "Inventory will assign the car" cannot start until it has one.
+          const canStart =
+            canProgress && record.status === 'READY' && Boolean(record.stock_unit_id);
           const canReach = canProgress && record.status === 'ACTIVE' && !record.reached_at;
           const canEnd = canProgress && record.status === 'ACTIVE';
           const canFinalize =

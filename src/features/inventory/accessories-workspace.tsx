@@ -4,7 +4,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   Box,
   CheckCircle2,
-  Filter,
   ImagePlus,
   Package,
   Plus,
@@ -21,12 +20,18 @@ import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import {
+  AccessoryBranchStockPanel,
+  AccessoryFitmentPanel,
+  AccessoryMovementPanel,
+} from './accessory-stock-panels';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { TablePagination, type TablePageSize } from '@/components/shared/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -49,7 +54,12 @@ import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/format';
-import { resolveEntityImageUrl, uploadPrivateImage, useObjectImageUrls } from '@/lib/media-urls';
+import {
+  imageUploadMessage,
+  resolveEntityImageUrl,
+  uploadPrivateImage,
+  useObjectImageUrls,
+} from '@/lib/media-urls';
 import { fallbackAccessoryImage } from '@/lib/vehicle-image';
 import {
   fetchAccessoriesCatalog,
@@ -71,8 +81,27 @@ const categories: Array<{ value: AccessoryCategory | 'ALL'; label: string }> = [
   { value: 'SAFETY_UTILITY', label: 'Safety & Utility' },
 ];
 
+type AccessoryTab = 'catalogue' | 'stock' | 'fitment' | 'movements';
+
+const accessorySaveMessages: Record<string, string> = {
+  INVALID_ACCESSORY_DATA: 'Check the name, part number, price and stock, then save again.',
+  ACCESSORIES_PERMISSION_REQUIRED: 'Your role cannot change the accessory catalogue.',
+  INVENTORY_MANAGE_PERMISSION_REQUIRED: 'Your role cannot change the accessory catalogue.',
+  INVENTORY_VERSION_CONFLICT: 'Someone else changed this accessory. Close and open it again.',
+  ACCESSORY_NOT_FOUND: 'This accessory no longer exists. Refresh the list.',
+};
+
+function accessorySaveMessage(error: unknown) {
+  const raw = error instanceof Error ? error.message : '';
+  const code = Object.keys(accessorySaveMessages).find((key) => raw.includes(key));
+  if (code) return accessorySaveMessages[code];
+  if (/duplicate|unique/i.test(raw)) return 'An accessory with this part number already exists.';
+  return 'Something went wrong while saving. Try again.';
+}
+
 export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
+  const [tab, setTab] = useState<AccessoryTab>('catalogue');
   const [selectedCategory, setSelectedCategory] = useState<AccessoryCategory | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim());
@@ -128,16 +157,22 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
     meta: { toast: false },
     mutationFn: async () => {
       let imageObjectFileId: string | null = null;
+      let photoProblem: string | null = null;
       if (pendingFile && session?.organizationId) {
-        imageObjectFileId = await uploadPrivateImage({
-          organizationId: session.organizationId,
-          branchId: null,
-          resourceType: 'organization',
-          resourceId: session.organizationId,
-          file: pendingFile,
-        });
+        // A photo that fails must not lose the rest of the form: save without it and say so.
+        try {
+          imageObjectFileId = await uploadPrivateImage({
+            organizationId: session.organizationId,
+            branchId: null,
+            resourceType: 'organization',
+            resourceId: session.organizationId,
+            file: pendingFile,
+          });
+        } catch (error) {
+          photoProblem = imageUploadMessage(error);
+        }
       }
-      return upsertAccessory({
+      const saved = await upsertAccessory({
         id: editingItem?.id,
         name: formName,
         partNumber: formPartNumber,
@@ -148,13 +183,22 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
         imageObjectFileId,
         clearImage: !imageObjectFileId && clearExistingImage,
       });
+      return { saved, photoProblem };
     },
-    onSuccess: () => {
-      toast.add({
-        type: 'success',
-        title: editingItem ? 'Accessory updated' : 'Accessory added',
-        description: `${formName} has been saved to the dealership catalog.`,
-      });
+    onSuccess: ({ photoProblem }) => {
+      toast.add(
+        photoProblem
+          ? {
+              type: 'warning',
+              title: `${formName} saved without the photo`,
+              description: `${photoProblem} Open Edit to add the photo later.`,
+            }
+          : {
+              type: 'success',
+              title: editingItem ? 'Accessory updated' : 'Accessory added',
+              description: `${formName} has been saved to the dealership catalog.`,
+            },
+      );
       setIsCreateOpen(false);
       setEditingItem(null);
       setPendingFile(null);
@@ -164,8 +208,8 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
     onError: (err: unknown) => {
       toast.add({
         type: 'error',
-        title: 'Save failed',
-        description: err instanceof Error ? err.message : 'Could not save accessory.',
+        title: 'The accessory was not saved',
+        description: accessorySaveMessage(err),
       });
     },
   });
@@ -242,187 +286,216 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
 
   return (
     <PageShell>
-      <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        actions={
+          tab === 'catalogue' ? (
+            <Button className="shrink-0" onClick={openCreateDialog}>
+              <Plus className="size-4" /> Add accessory
+            </Button>
+          ) : undefined
+        }
+      />
 
-      <KpiGrid metrics={metrics} />
+      <UnderlineTabs
+        ariaLabel="Accessories views"
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: 'catalogue', label: 'Catalogue' },
+          { value: 'stock', label: 'Branch stock' },
+          { value: 'fitment', label: 'To fit' },
+          { value: 'movements', label: 'Movements' },
+        ]}
+      />
 
-      <div className="grid gap-5 xl:grid-cols-[230px_minmax(0,1fr)]">
-        <Card className="border-slate-200/90 shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Categories</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {categories.map((cat) => (
-              <Button
-                key={cat.value}
-                className="w-full justify-start gap-2.5 text-xs font-medium"
-                variant={selectedCategory === cat.value ? 'secondary' : 'ghost'}
-                onClick={() => {
-                  setSelectedCategory(cat.value);
-                  setPage(1);
-                }}
-              >
-                {cat.value !== 'ALL' ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={fallbackAccessoryImage(cat.value)}
-                    alt=""
-                    className="size-5 rounded object-cover"
-                  />
-                ) : (
-                  <Package className="size-4 text-muted-foreground" />
-                )}
-                {cat.label}
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
+      {tab === 'stock' ? <AccessoryBranchStockPanel /> : null}
+      {tab === 'fitment' ? <AccessoryFitmentPanel /> : null}
+      {tab === 'movements' ? <AccessoryMovementPanel /> : null}
+      {tab === 'catalogue' ? (
+        <>
+          <KpiGrid metrics={metrics} />
 
-        <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-          <CardHeader className="border-b border-slate-100 bg-white pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative min-w-[280px] flex-1">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="bg-white pl-9"
-                  placeholder="Search accessory name or part number..."
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
+          <div>
+            <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+              <CardHeader className="border-b border-slate-100 bg-white p-4">
+                <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_auto]">
+                  <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                    Search
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        className="h-8 bg-white pl-8 text-[10px]"
+                        placeholder="Accessory name or part number"
+                        value={search}
+                        onChange={(e) => {
+                          setSearch(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                    </div>
+                  </label>
+                  <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                    Category
+                    <Select
+                      value={selectedCategory}
+                      onValueChange={(value) => {
+                        setSelectedCategory(value as typeof selectedCategory);
+                        setPage(1);
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-full" aria-label="Category">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map((cat) => (
+                          <SelectItem key={cat.value} value={cat.value}>
+                            {cat.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8"
+                    disabled={!search && selectedCategory === 'ALL'}
+                    onClick={() => {
+                      setSearch('');
+                      setSelectedCategory('ALL');
+                      setPage(1);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </CardHeader>
+
+              <CardContent className="p-0">
+                <Table className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="uppercase">Accessory</TableHead>
+                      <TableHead className="uppercase">Part number</TableHead>
+                      <TableHead className="uppercase">Category</TableHead>
+                      <TableHead className="uppercase">Price</TableHead>
+                      <TableHead className="uppercase">Stock</TableHead>
+                      <TableHead className="uppercase">Type</TableHead>
+                      <TableHead className="uppercase">Status</TableHead>
+                      <TableHead className="text-right uppercase">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {catalogQuery.isPending ? (
+                      Array.from({ length: 6 }, (_, index) => (
+                        <TableRow key={index}>
+                          <TableCell colSpan={8}>
+                            <Skeleton className="h-8 w-full" />
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : catalogQuery.isError && !catalogQuery.data ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="p-0">
+                          <ErrorState
+                            className="border-0"
+                            title="The accessory catalog could not be loaded"
+                            onRetry={() => void catalogQuery.refetch()}
+                            retrying={catalogQuery.isFetching}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ) : catalogQuery.data?.records.length ? (
+                      catalogQuery.data.records.map((item) => {
+                        const thumbSrc = resolveEntityImageUrl({
+                          objectFileId: item.image_object_file_id,
+                          objectUrls,
+                          fallback: fallbackAccessoryImage(item.category),
+                        });
+                        return (
+                          <TableRow key={item.id}>
+                            <TableCell>
+                              <div className="flex items-center gap-3">
+                                <CatalogThumbnail src={thumbSrc} alt={item.name} size="md" square />
+                                <span className="font-medium text-heading">{item.name}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">{item.part_number}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-xs">
+                                {categoryLabel(item.category)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-semibold tabular-nums">
+                              {formatCurrency(item.price)}
+                            </TableCell>
+                            <TableCell>
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                                  item.stock_quantity <= 3
+                                    ? 'bg-rose-50 text-rose-700'
+                                    : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {item.stock_quantity} in stock
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              {item.oem ? (
+                                <Badge variant="secondary" className="bg-blue-50 text-blue-700">
+                                  OEM
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline">Aftermarket</Badge>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge value={item.active ? 'Active' : 'Inactive'} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openEditDialog(item)}
+                              >
+                                Edit
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={8} className="p-0">
+                          <EmptyState
+                            bare
+                            icon={Package}
+                            title="No accessories match these filters"
+                            description="Try another category or search term, or add the item to the catalog."
+                          />
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+
+                <TablePagination
+                  className="border-t"
+                  page={page}
+                  pageSize={pageSize}
+                  total={catalogQuery.data?.total ?? 0}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
                     setPage(1);
                   }}
                 />
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="h-9 gap-1.5 px-3">
-                  <Filter className="size-3.5" />
-                  {catalogQuery.data?.total ?? 0} items
-                </Badge>
-                <Button size="sm" onClick={openCreateDialog} className="gap-1.5">
-                  <Plus className="size-4" /> Add item
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="p-0">
-            <Table className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="uppercase">Accessory</TableHead>
-                  <TableHead className="uppercase">Part number</TableHead>
-                  <TableHead className="uppercase">Category</TableHead>
-                  <TableHead className="uppercase">Price</TableHead>
-                  <TableHead className="uppercase">Stock</TableHead>
-                  <TableHead className="uppercase">Type</TableHead>
-                  <TableHead className="uppercase">Status</TableHead>
-                  <TableHead className="text-right uppercase">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {catalogQuery.isPending ? (
-                  Array.from({ length: 6 }, (_, index) => (
-                    <TableRow key={index}>
-                      <TableCell colSpan={8}>
-                        <Skeleton className="h-8 w-full" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : catalogQuery.isError && !catalogQuery.data ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="p-0">
-                      <ErrorState
-                        className="border-0"
-                        title="The accessory catalog could not be loaded"
-                        onRetry={() => void catalogQuery.refetch()}
-                        retrying={catalogQuery.isFetching}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : catalogQuery.data?.records.length ? (
-                  catalogQuery.data.records.map((item) => {
-                    const thumbSrc = resolveEntityImageUrl({
-                      objectFileId: item.image_object_file_id,
-                      objectUrls,
-                      fallback: fallbackAccessoryImage(item.category),
-                    });
-                    return (
-                      <TableRow key={item.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <CatalogThumbnail src={thumbSrc} alt={item.name} size="md" square />
-                            <span className="font-medium text-heading">{item.name}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{item.part_number}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs">
-                            {categoryLabel(item.category)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="font-semibold tabular-nums">
-                          {formatCurrency(item.price)}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                              item.stock_quantity <= 3
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-emerald-50 text-emerald-700'
-                            }`}
-                          >
-                            {item.stock_quantity} in stock
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {item.oem ? (
-                            <Badge variant="secondary" className="bg-blue-50 text-blue-700">
-                              OEM
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline">Aftermarket</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge value={item.active ? 'Active' : 'Inactive'} />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" onClick={() => openEditDialog(item)}>
-                            Edit
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={8} className="p-0">
-                      <EmptyState
-                        bare
-                        icon={Package}
-                        title="No accessories match these filters"
-                        description="Try another category or search term, or add the item to the catalog."
-                      />
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-
-            <TablePagination
-              className="border-t"
-              page={page}
-              pageSize={pageSize}
-              total={catalogQuery.data?.total ?? 0}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          </CardContent>
-        </Card>
-      </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      ) : null}
 
       <FormDialog
         open={isCreateOpen}
@@ -551,13 +624,20 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
             />
           </FormDialogField>
 
-          <FormDialogField label="Stock Quantity" required>
+          <FormDialogField
+            label={editingItem ? 'Total stock (change it in Branch stock)' : 'Opening stock'}
+            required={!editingItem}
+            hint={
+              editingItem ? undefined : 'Goes into the first branch; receive more in Branch stock'
+            }
+          >
             <Input
               id="acc-stock"
               type="number"
               required
               min="0"
               value={formStock}
+              disabled={Boolean(editingItem)}
               onChange={(e) => setFormStock(e.target.value)}
             />
           </FormDialogField>

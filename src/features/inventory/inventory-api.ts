@@ -102,6 +102,8 @@ export type InventoryModelShowcase = z.infer<typeof modelShowcaseSchema>;
 
 const inventoryDashboardSchema = z.object({
   kpis: z.object({
+    stock_value: z.coerce.number().nonnegative().optional(),
+    stock_value_has_costs: z.boolean().optional(),
     total_stock: z.coerce.number().int().nonnegative(),
     available: z.coerce.number().int().nonnegative(),
     reserved: z.coerce.number().int().nonnegative(),
@@ -173,6 +175,9 @@ export const stockUnitSchema = z.object({
   photo_object_file_id: nullableUuid.optional(),
   hold_reason: nullableString.optional(),
   stock_order_id: nullableUuid.optional(),
+  purchase_cost: z.coerce.number().nullable().optional(),
+  yard_location: nullableString.optional(),
+  key_location: nullableString.optional(),
 });
 
 export type StockUnit = z.infer<typeof stockUnitSchema>;
@@ -296,6 +301,7 @@ export const allocationRowSchema = z.object({
   stock_version: z.coerce.number().int().positive(),
   vin: z.string(),
   stock_status: z.string(),
+  stage: z.string(),
   color: nullableString,
   branch_name: z.string(),
   brand_name: z.string(),
@@ -317,6 +323,10 @@ const allocationPageSchema = z.object({
     reserved: z.coerce.number().int().nonnegative(),
     allocated: z.coerce.number().int().nonnegative(),
     released: z.coerce.number().int().nonnegative(),
+    held: z.coerce.number().int().nonnegative(),
+    ready: z.coerce.number().int().nonnegative(),
+    delivered: z.coerce.number().int().nonnegative(),
+    undone: z.coerce.number().int().nonnegative(),
   }),
 });
 
@@ -387,7 +397,11 @@ export async function fetchMovementPage(query: InventoryQuery, signal?: AbortSig
   return movementPageSchema.parse(data);
 }
 
-const optionSchema = z.object({ id: z.uuid(), label: z.string() });
+const optionSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  ex_showroom_price: z.coerce.number().nullable().optional(),
+});
 export type InventoryVariantOption = z.infer<typeof optionSchema>;
 
 export async function fetchVariantOptions(search: string, signal?: AbortSignal) {
@@ -449,6 +463,10 @@ const stockDetailSchema = stockUnitSchema
         version: z.coerce.number().int().positive(),
       }),
     ),
+    can_see_cost: z.boolean().optional(),
+    can_see_margin: z.boolean().optional(),
+    selling_price: z.coerce.number().nullable().optional(),
+    booking_price: z.coerce.number().nullable().optional(),
   });
 
 export type StockUnitDetail = z.infer<typeof stockDetailSchema>;
@@ -518,6 +536,35 @@ export async function setStockUnitPhoto(input: {
       photo_object_file_id: nullableUuid,
     })
     .parse(data);
+}
+
+/** Purchase cost, yard and key for one car. */
+export async function setStockUnitDetails(input: {
+  stockUnitId: string;
+  expectedVersion: number;
+  purchaseCost: number | null;
+  yardLocation: string;
+  keyLocation: string;
+}) {
+  const { data, error } = await createClient().rpc('set_stock_unit_details', {
+    target_stock_unit_id: input.stockUnitId,
+    expected_version: input.expectedVersion,
+    target_purchase_cost: input.purchaseCost,
+    target_yard_location: input.yardLocation,
+    target_key_location: input.keyLocation,
+  });
+  if (isInventoryVersionConflict(error)) throw new InventoryVersionConflictError();
+  if (error) throw error;
+  return z.object({ id: z.uuid(), version: z.coerce.number().int().positive() }).parse(data);
+}
+
+/** Fills a variant's missing selling (ex-showroom) price; quotations auto-fill from it. */
+export async function setVariantSellingPrice(variantId: string, price: number) {
+  const { error } = await createClient().rpc('set_variant_selling_price', {
+    target_variant_id: variantId,
+    target_price: price,
+  });
+  if (error) throw error;
 }
 
 export type UpdateStockInput = {

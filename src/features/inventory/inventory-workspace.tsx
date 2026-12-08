@@ -6,7 +6,6 @@ import { ErrorState } from '@/components/shared/page-states';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
-  ArrowLeftRight,
   BadgeCheck,
   Bookmark,
   CalendarDays,
@@ -16,6 +15,8 @@ import {
   Warehouse,
   ListFilter,
   Package,
+  PackageSearch,
+  Send,
   Plus,
   Upload,
   Search,
@@ -41,6 +42,7 @@ import {
   StockCheckSkeleton,
 } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { humanizeEnum } from '@/lib/format';
@@ -92,7 +94,18 @@ import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { InventoryDashboardView } from './inventory-dashboard';
 import { StockOrdersWorkspace } from './inventory-orders-workspace';
-import { InventoryRequestsWorkspace } from './inventory-requests-workspace';
+import { StockTransfersWorkspace, transferViewLabels } from './inventory-transfers-workspace';
+import { transferViews, type TransferView } from './inventory-transfers-api';
+import { StockAgeingSummary } from './inventory-ageing-summary';
+import { InventoryModelSummary } from './inventory-model-summary';
+import { InventoryArrivalChecks } from './inventory-arrival-checks';
+import { InventoryStockCount } from './inventory-stock-count';
+import {
+  InventoryRequestsWorkspace,
+  requestKindFromParams,
+  requestKindLabels,
+} from './inventory-requests-workspace';
+import { requestKinds, type RequestKindTab } from './inventory-requests-api';
 import { StockIntakeDialog, StockUnitDetailSheet } from './inventory-dialogs';
 import {
   defaultInventoryFilter,
@@ -125,7 +138,8 @@ const filterOptions: Record<
     ['delivered', 'Delivered'],
   ],
   ageing: [
-    ['all', 'All statuses'],
+    ['unsold', 'Unsold (not allocated)'],
+    ['all', 'All in stock'],
     ['incoming', 'Incoming'],
     ['available', 'Available'],
     ['reserved', 'Reserved'],
@@ -143,12 +157,9 @@ const filterOptions: Record<
   ],
   allocations: [
     ['all', 'All allocations'],
-    ['active', 'Active / review'],
-    ['pending', 'Pending'],
-    ['suggested', 'Suggested'],
-    ['reserved', 'Reserved'],
-    ['allocated', 'Allocated'],
-    ['on-hold', 'On hold'],
+    ['allocated', 'Allocated (not ready yet)'],
+    ['ready-for-delivery', 'Ready for delivery'],
+    ['delivered', 'Delivered'],
     ['released', 'Released'],
     ['cancelled', 'Cancelled'],
   ],
@@ -304,10 +315,10 @@ function pageMetrics(page: InventoryPage): Metric[] {
       { label: 'Status changes', value: page.kpis.status_changes.toLocaleString('en-IN') },
     ];
   return [
-    { label: 'Review queue', value: page.kpis.active.toLocaleString('en-IN') },
-    { label: 'Reserved', value: page.kpis.reserved.toLocaleString('en-IN') },
-    { label: 'Allocated', value: page.kpis.allocated.toLocaleString('en-IN') },
-    { label: 'Released', value: page.kpis.released.toLocaleString('en-IN') },
+    { label: 'Allocated, not ready', value: page.kpis.held.toLocaleString('en-IN') },
+    { label: 'Ready for delivery', value: page.kpis.ready.toLocaleString('en-IN') },
+    { label: 'Delivered', value: page.kpis.delivered.toLocaleString('en-IN') },
+    { label: 'Released or cancelled', value: page.kpis.undone.toLocaleString('en-IN') },
   ];
 }
 
@@ -815,7 +826,19 @@ function StockUnitTable({
           </div>
         ),
       },
-      { accessorKey: 'branch_name', header: 'Branch' },
+      {
+        accessorKey: 'branch_name',
+        header: 'Branch / yard',
+        cell: ({ row }) => (
+          <div>
+            <p>{row.original.branch_name}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {row.original.yard_location ?? 'Yard not set'}
+              {row.original.key_location ? ` · Key: ${row.original.key_location}` : ''}
+            </p>
+          </div>
+        ),
+      },
       {
         id: 'age',
         header: 'Stock age',
@@ -1055,13 +1078,20 @@ function AllocationTable({
       { accessorKey: 'branch_name', header: 'Branch' },
       {
         id: 'states',
-        header: 'Allocation / stock',
+        header: 'Stage',
         cell: ({ row }) => (
           <div className="flex flex-col items-start gap-1">
-            <StatusBadge value={row.original.status} />
-            <span className="text-xs text-muted-foreground">
-              Stock: {humanizeEnum(row.original.stock_status).toLowerCase()}
-            </span>
+            <Badge
+              variant={allocationStageVariant[row.original.stage] ?? 'secondary'}
+              className="rounded px-2 py-0 text-[11px]"
+            >
+              {allocationStageLabel[row.original.stage] ?? humanizeEnum(row.original.stage)}
+            </Badge>
+            {row.original.released_at && row.original.release_reason ? (
+              <span className="max-w-56 truncate text-xs text-muted-foreground">
+                {row.original.release_reason}
+              </span>
+            ) : null}
           </div>
         ),
       },
@@ -1100,6 +1130,25 @@ function AllocationTable({
     />
   );
 }
+
+/** One colour per allocation stage, so a held car, a ready car and a delivered car differ at a glance. */
+const allocationStageVariant: Record<string, 'info' | 'indigo' | 'success' | 'secondary' | 'rose'> =
+  {
+    RESERVED: 'info',
+    ALLOCATED: 'info',
+    READY_FOR_DELIVERY: 'indigo',
+    DELIVERED: 'success',
+    RELEASED: 'secondary',
+    CANCELLED: 'rose',
+  };
+const allocationStageLabel: Record<string, string> = {
+  RESERVED: 'Reserved',
+  ALLOCATED: 'Allocated',
+  READY_FOR_DELIVERY: 'Ready for delivery',
+  DELIVERED: 'Delivered',
+  RELEASED: 'Released',
+  CANCELLED: 'Cancelled',
+};
 
 function MovementTable({
   page,
@@ -1267,7 +1316,15 @@ function ListWorkspace({
         retrying={page.isFetching}
         onRetry={() => void page.refetch()}
       />
-      <KpiGrid metrics={pageMetrics(page.data)} />
+      {view === 'ageing' ? (
+        <StockAgeingSummary
+          branchId={query.branchId}
+          age={query.age}
+          onAgeChange={(age) => onQueryChange({ age, page: 1 })}
+        />
+      ) : (
+        <KpiGrid metrics={pageMetrics(page.data)} />
+      )}
       <Card className="sales-consultant-list-card shadow-none">
         <CardHeader className="p-4">
           <Filters
@@ -1350,8 +1407,38 @@ export function InventoryWorkspace({
   const [allocationHistory, setAllocationHistory] = useState(
     () => searchParams.get('view') === 'history',
   );
-  const [ordersView, setOrdersView] = useState(() => searchParams.get('view') === 'orders');
+  // Vehicle Inventory shows the car list, or one of its extra tabs.
+  const [unitsPanel, setUnitsPanel] = useState<'list' | 'orders' | 'models' | 'arrivals' | 'count'>(
+    () => {
+      const view = searchParams.get('view');
+      return view === 'orders' || view === 'models' || view === 'arrivals' || view === 'count'
+        ? view
+        : 'list';
+    },
+  );
+  const ordersView = unitsPanel === 'orders';
+  const [movementLog, setMovementLog] = useState(() => searchParams.get('view') === 'log');
+  const [requestKind, setRequestKind] = useState<RequestKindTab>(() =>
+    requestKindFromParams(new URLSearchParams(searchParams.toString())),
+  );
+  const [requestKindCounts, setRequestKindCounts] = useState<Record<RequestKindTab, number> | null>(
+    null,
+  );
+  const [transferView, setTransferView] = useState<TransferView>('OPEN');
+  const [transferDialog, setTransferDialog] = useState<'request' | 'send' | null>(null);
+  const [transferSummary, setTransferSummary] = useState<{
+    counts: Record<TransferView, number>;
+    canMove: boolean;
+  } | null>(null);
+  const onTransferSummary = useCallback(
+    (summary: { counts: Record<TransferView, number>; canMove: boolean }) =>
+      setTransferSummary(summary),
+    [],
+  );
   const showOrders = selectedView === 'units' && ordersView;
+  const showModels = selectedView === 'units' && unitsPanel === 'models';
+  const showArrivals = selectedView === 'units' && unitsPanel === 'arrivals';
+  const showCount = selectedView === 'units' && unitsPanel === 'count';
   const [query, setQuery] = useState<InventoryQuery>(() =>
     parseInventoryQuery(searchParams, selectedView),
   );
@@ -1525,6 +1612,7 @@ export function InventoryWorkspace({
               permissions.canCreate &&
               selectedView !== 'stock-check' &&
               selectedView !== 'allocations' &&
+              selectedView !== 'movements' &&
               !showOrders && (
                 <Button
                   className="shrink-0"
@@ -1542,6 +1630,20 @@ export function InventoryWorkspace({
               <Button variant="outline" className="shrink-0" onClick={() => setImportOpen(true)}>
                 <Upload className="size-4" /> Import stock
               </Button>
+            )}
+            {selectedView === 'movements' && transferSummary?.canMove && (
+              <>
+                <Button
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => setTransferDialog('request')}
+                >
+                  <PackageSearch className="size-4" /> Request a car
+                </Button>
+                <Button className="shrink-0" onClick={() => setTransferDialog('send')}>
+                  <Send className="size-4" /> Send a car
+                </Button>
+              </>
             )}
             {selectedView === 'dashboard' && (
               <DashboardRefreshControl
@@ -1567,31 +1669,45 @@ export function InventoryWorkspace({
           </>
         }
       />
-      {selectedView === 'movements' && permissions.canMove && (
-        <Alert className="mb-6">
-          <ArrowLeftRight className="size-4" />
-          <div>
-            <AlertTitle>Branch transfers use the stock detail</AlertTitle>
-            <AlertDescription>
-              Open an eligible unit from this history or Vehicle Inventory to transfer it with a
-              reason and version check.
-            </AlertDescription>
-          </div>
-        </Alert>
-      )}
       {selectedView === 'allocations' && (
         <UnderlineTabs
           ariaLabel="Stock allocation views"
           className="mb-4"
-          value={allocationHistory ? 'history' : 'requests'}
+          value={allocationHistory ? 'HISTORY' : requestKind}
           onValueChange={(next) => {
-            const history = next === 'history';
+            const history = next === 'HISTORY';
             setAllocationHistory(history);
-            replaceQueryString(pathname, history ? 'view=history' : '');
+            if (!history) setRequestKind(next as RequestKindTab);
+            replaceQueryString(pathname, history ? 'view=history' : `kind=${next}`);
           }}
           tabs={[
-            { value: 'requests', label: 'Requests' },
-            { value: 'history', label: 'Allocation history' },
+            ...requestKinds.map((kind) => ({
+              value: kind,
+              label: requestKindLabels[kind],
+              count: requestKindCounts?.[kind],
+            })),
+            { value: 'HISTORY', label: 'Allocation history' },
+          ]}
+        />
+      )}
+      {selectedView === 'movements' && (
+        <UnderlineTabs
+          ariaLabel="Stock transfer views"
+          className="mb-4"
+          value={movementLog ? 'LOG' : transferView}
+          onValueChange={(next) => {
+            const log = next === 'LOG';
+            setMovementLog(log);
+            if (!log) setTransferView(next as TransferView);
+            replaceQueryString(pathname, log ? 'view=log' : '');
+          }}
+          tabs={[
+            ...transferViews.map((view) => ({
+              value: view,
+              label: transferViewLabels[view],
+              count: transferSummary?.counts[view],
+            })),
+            { value: 'LOG', label: 'Movement log' },
           ]}
         />
       )}
@@ -1599,33 +1715,57 @@ export function InventoryWorkspace({
         <UnderlineTabs
           ariaLabel="Vehicle inventory views"
           className="mb-4"
-          value={ordersView ? 'orders' : query.filter}
+          value={unitsPanel === 'list' ? query.filter : unitsPanel}
           onValueChange={(next) => {
-            if (next === 'orders') {
-              setOrdersView(true);
-              replaceQueryString(pathname, 'view=orders');
+            if (next === 'orders' || next === 'models' || next === 'arrivals' || next === 'count') {
+              setUnitsPanel(next);
+              replaceQueryString(pathname, `view=${next}`);
               return;
             }
-            setOrdersView(false);
+            setUnitsPanel('list');
             onQueryChange({ filter: next as InventoryFilter, page: 1 });
           }}
           tabs={[
+            { value: 'models', label: 'By model' },
             { value: 'in-stock', label: 'In stock' },
             { value: 'available', label: 'Available' },
             { value: 'allocated', label: 'Allocated' },
             { value: 'hold', label: 'On hold' },
             { value: 'delivered', label: 'Delivered' },
             { value: 'orders', label: 'On order (future stock)' },
+            { value: 'arrivals', label: 'Arrival checks' },
+            { value: 'count', label: 'Stock count' },
           ]}
         />
       )}
-      {showOrders ? (
+      {showModels ? (
+        <InventoryModelSummary queryScope={queryScope} branches={branchOptions} />
+      ) : showCount ? (
+        <InventoryStockCount queryScope={queryScope} branches={branchOptions} />
+      ) : showArrivals ? (
+        <InventoryArrivalChecks
+          queryScope={queryScope}
+          branches={branchOptions}
+          canCheck={permissions.canUpdate}
+        />
+      ) : showOrders ? (
         <StockOrdersWorkspace queryScope={queryScope} branches={branchOptions} />
+      ) : selectedView === 'movements' && !movementLog ? (
+        <StockTransfersWorkspace
+          queryScope={queryScope}
+          branches={branchOptions}
+          view={transferView}
+          dialogRequest={transferDialog}
+          onDialogDone={() => setTransferDialog(null)}
+          onSummary={onTransferSummary}
+        />
       ) : selectedView === 'allocations' && !allocationHistory ? (
         <InventoryRequestsWorkspace
           queryScope={queryScope}
           branches={branchOptions}
           transferHref={pathname.replace(/stock-allocation.*$/, 'stock-transfer')}
+          kind={requestKind}
+          onKindCounts={setRequestKindCounts}
         />
       ) : selectedView === 'dashboard' ? (
         dashboard.isPending ? (
@@ -1661,16 +1801,8 @@ export function InventoryWorkspace({
       {importOpen && (
         <RecordImportDialog
           kind="STOCK"
-          branchId={
-            query.branchId || (branchOptions.length === 1 ? (branchOptions[0]?.id ?? null) : null)
-          }
-          branchName={
-            branchOptions.find(
-              (branch) =>
-                branch.id ===
-                (query.branchId || (branchOptions.length === 1 ? branchOptions[0]?.id : '')),
-            )?.name
-          }
+          branchId={query.branchId || null}
+          branches={branchOptions}
           onClose={() => setImportOpen(false)}
           onImported={invalidate}
         />

@@ -8,6 +8,7 @@ export type InventoryView =
 export const inventoryFilters = [
   'all',
   'in-stock',
+  'unsold',
   'incoming',
   'available',
   'limited',
@@ -124,6 +125,7 @@ const filtersByView: Record<InventoryView, readonly InventoryFilter[]> = {
     'cancelled',
   ],
   ageing: [
+    'unsold',
     'all',
     'incoming',
     'available',
@@ -238,9 +240,9 @@ const datedView = (view: InventoryView) =>
 
 const isoDate = (value: string | null) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
 
-/** Vehicle Inventory opens on cars still in the yard; every other view on everything. */
+/** Vehicle Inventory opens on cars still in the yard, Stock Ageing on unsold cars; others on everything. */
 export function defaultInventoryFilter(view: InventoryView): InventoryFilter {
-  return view === 'units' ? 'in-stock' : 'all';
+  return view === 'units' ? 'in-stock' : view === 'ageing' ? 'unsold' : 'all';
 }
 
 export const inventoryFilterValue = (value: InventoryFilter) =>

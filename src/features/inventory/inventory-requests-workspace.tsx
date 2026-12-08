@@ -15,21 +15,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorState } from '@/components/shared/page-states';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,7 +30,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -57,7 +48,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
-import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
+import { assignFleetCar, fetchFleetCandidates, fleetErrorText } from './inventory-fleet-api';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -86,7 +78,7 @@ import {
 // car, test drives that need a fleet car, and cars to replace or release land here. Executives
 // take a request, work it and close it; the manager sees everyone's and can reassign.
 
-const kindLabels: Record<RequestKindTab, string> = {
+export const requestKindLabels: Record<RequestKindTab, string> = {
   BOOKING_CAR: 'Booking cars',
   TEST_DRIVE_CAR: 'Test-drive cars',
   CHANGES: 'Replace / release',
@@ -179,6 +171,7 @@ function toQueryString(query: InventoryRequestQuery) {
 
 type Dialogs =
   | { type: 'pick'; row: InventoryRequestRow }
+  | { type: 'fleet'; row: InventoryRequestRow }
   | { type: 'replace'; row: InventoryRequestRow }
   | { type: 'release'; row: InventoryRequestRow }
   | { type: 'fail'; row: InventoryRequestRow }
@@ -187,14 +180,23 @@ type Dialogs =
   | { type: 'order'; row: InventoryRequestRow }
   | null;
 
+/** The kind tab a request URL points at (the page header owns the tab row). */
+export function requestKindFromParams(params: URLSearchParams): RequestKindTab {
+  return parseQuery(params).kind;
+}
+
 export function InventoryRequestsWorkspace({
   queryScope,
   branches,
   transferHref,
+  kind,
+  onKindCounts,
 }: {
   queryScope: readonly unknown[];
   branches: InventoryBranch[];
   transferHref: string;
+  kind: RequestKindTab;
+  onKindCounts: (counts: Record<RequestKindTab, number>) => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -205,7 +207,12 @@ export function InventoryRequestsWorkspace({
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [timelineFor, setTimelineFor] = useState<InventoryRequestRow | null>(null);
   const [now] = useState(() => Date.now());
-  const effective = { ...query, search, page: search === query.search ? query.page : 1 };
+  const effective = {
+    ...query,
+    kind,
+    search,
+    page: search === query.search && kind === query.kind ? query.page : 1,
+  };
 
   const page = useQuery({
     queryKey: ['inventory-requests', ...queryScope, effective],
@@ -214,6 +221,10 @@ export function InventoryRequestsWorkspace({
     retry: retryRpcRead,
   });
 
+  const kindCounts = page.data?.kind_counts;
+  useEffect(() => {
+    if (kindCounts) onKindCounts(kindCounts);
+  }, [kindCounts, onKindCounts]);
   const change = (next: Partial<InventoryRequestQuery>) => {
     const updated = { ...effective, page: 1, ...next };
     setQuery(updated);
@@ -295,13 +306,13 @@ export function InventoryRequestsWorkspace({
           {
             label: 'In process',
             value: String(data.status_counts.IN_PROCESS),
-            helper: kindLabels[query.kind],
+            helper: requestKindLabels[query.kind],
             icon: Hand,
           },
           {
             label: 'Done',
             value: String(data.status_counts.DONE),
-            helper: kindLabels[query.kind],
+            helper: requestKindLabels[query.kind],
             icon: CheckCircle2,
             tone: 'bg-emerald-50 text-emerald-700',
           },
@@ -320,17 +331,6 @@ export function InventoryRequestsWorkspace({
             tone: 'bg-slate-100 text-slate-600',
           },
         ]}
-      />
-
-      <UnderlineTabs
-        ariaLabel="Request kinds"
-        value={query.kind}
-        onValueChange={(kind) => change({ kind })}
-        tabs={requestKinds.map((kind) => ({
-          value: kind,
-          label: kindLabels[kind],
-          count: data.kind_counts[kind],
-        }))}
       />
 
       <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
@@ -400,7 +400,7 @@ export function InventoryRequestsWorkspace({
           {rows.length === 0 ? (
             <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {query.status === 'OPEN'
-                ? `No open ${kindLabels[query.kind].toLowerCase()} requests. Nothing is waiting.`
+                ? `No open ${requestKindLabels[query.kind].toLowerCase()} requests. Nothing is waiting.`
                 : 'No requests match these filters.'}
             </div>
           ) : (
@@ -485,6 +485,9 @@ export function InventoryRequestsWorkspace({
           onDone={refresh}
         />
       ) : null}
+      {dialog?.type === 'fleet' ? (
+        <AssignFleetDialog row={dialog.row} onClose={() => setDialog(null)} onDone={refresh} />
+      ) : null}
       {dialog?.type === 'release' ? (
         <ReleaseDialog row={dialog.row} onClose={() => setDialog(null)} onDone={refresh} />
       ) : null}
@@ -543,7 +546,9 @@ function RequestRow({
   canAct: boolean;
   busy: boolean;
   onAction: (action: 'CLAIM' | 'UNCLAIM' | 'REOPEN') => void;
-  onDialog: (type: 'pick' | 'replace' | 'release' | 'fail' | 'note' | 'reassign' | 'order') => void;
+  onDialog: (
+    type: 'pick' | 'fleet' | 'replace' | 'release' | 'fail' | 'note' | 'reassign' | 'order',
+  ) => void;
   onTimeline: () => void;
 }) {
   const open = row.status === 'PENDING' || row.status === 'IN_PROCESS';
@@ -595,6 +600,13 @@ function RequestRow({
             <span className="block">{booking.vehicle ?? 'Variant not recorded'}</span>
             <span className="text-xs text-muted-foreground">{booking.color ?? 'Any colour'}</span>
           </>
+        ) : row.test_drive ? (
+          <>
+            <span className="block">{row.test_drive.requested_vehicle ?? 'Model not given'}</span>
+            <span className="text-xs text-muted-foreground">
+              Test drive · {shortDate(row.test_drive.scheduled_at)}
+            </span>
+          </>
         ) : (
           '—'
         )}
@@ -615,6 +627,8 @@ function RequestRow({
               {shortDate(row.stock_order.expected_at)}
             </span>
           </>
+        ) : row.kind === 'TEST_DRIVE_CAR' && row.status === 'DONE' ? (
+          <span className="text-xs font-medium text-emerald-700">Fleet car assigned</span>
         ) : (
           <span className="text-xs text-muted-foreground">No car yet</span>
         )}
@@ -652,6 +666,11 @@ function RequestRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
+              {mayWork && row.kind === 'TEST_DRIVE_CAR' && row.test_drive ? (
+                <DropdownMenuItem onSelect={() => onDialog('fleet')}>
+                  <CarFront className="size-4" /> Assign fleet car
+                </DropdownMenuItem>
+              ) : null}
               {mayWork && row.kind === 'BOOKING_CAR' && booking && !row.allocation ? (
                 <DropdownMenuItem onSelect={() => onDialog('pick')}>
                   <CarFront className="size-4" /> Pick a car
@@ -744,51 +763,42 @@ function ReleaseDialog({
       onDone();
       onClose();
     },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Not released',
-        description: inventoryRequestErrorText(error),
-      }),
   });
   return (
-    <Dialog open onOpenChange={(open) => !open && !release.isPending && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {isRelease ? 'Release' : 'Cancel allocation of'} {row.allocation?.vin}
-          </DialogTitle>
-          <DialogDescription>
-            {row.booking?.cancel_requested
-              ? `The booking ${row.booking.booking_number} is being cancelled. Releasing the car cancels it.`
-              : `${row.booking?.booking_number ?? 'The booking'} goes back to waiting for a car, and a new booking request opens so it is not forgotten.`}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="release-reason">Reason (required)</Label>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`${isRelease ? 'Release' : 'Cancel allocation of'} ${row.allocation?.vin ?? 'the car'}`}
+      description={
+        row.booking?.cancel_requested
+          ? `The booking ${row.booking.booking_number} is being cancelled. Releasing the car cancels it.`
+          : `${row.booking?.booking_number ?? 'The booking'} goes back to waiting for a car, and a new booking request opens so it is not forgotten.`
+      }
+      size="md"
+      submitLabel="Release the car"
+      pendingLabel="Releasing…"
+      cancelLabel="Keep the car"
+      destructive
+      pending={release.isPending}
+      submitDisabled={reason.trim().length < 5}
+      error={release.error ? inventoryRequestErrorText(release.error) : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        release.mutate();
+      }}
+    >
+      <FormDialogSection title="Why it is released" columns={1}>
+        <FormDialogField label="Reason" required hint="At least 5 characters">
           <Textarea
-            id="release-reason"
             rows={3}
             maxLength={500}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder="e.g. Customer changed to the automatic"
           />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={release.isPending}>
-            Keep the car
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={reason.trim().length < 5 || release.isPending}
-            onClick={() => release.mutate()}
-          >
-            {release.isPending ? 'Releasing…' : 'Release the car'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -808,42 +818,44 @@ function ReasonDialog({
   const [note, setNote] = useState('');
   const fail = mode === 'fail';
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {fail ? 'Mark failed' : 'Add a note'}:{' '}
-            {row.booking?.booking_number ?? rowKindLabels[row.kind]}
-          </DialogTitle>
-          <DialogDescription>
-            {fail
-              ? 'Use this when the request cannot be met (no car can be found or ordered). It can be reopened later.'
-              : 'Notes go on the request timeline, for the team and the manager.'}
-          </DialogDescription>
-        </DialogHeader>
-        <Textarea
-          rows={3}
-          maxLength={500}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder={
-            fail ? 'e.g. Variant discontinued by the OEM' : 'e.g. Called OEM, car ships Friday'
-          }
-        />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant={fail ? 'destructive' : 'default'}
-            disabled={busy || note.trim().length < (fail ? 5 : 1)}
-            onClick={() => onSubmit(note.trim())}
-          >
-            {fail ? 'Mark failed' : 'Add note'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={`${fail ? 'Mark failed' : 'Add a note'}: ${row.booking?.booking_number ?? rowKindLabels[row.kind]}`}
+      description={
+        fail
+          ? 'Use this when the request cannot be met (no car can be found or ordered). It can be reopened later.'
+          : 'Notes go on the request timeline, for the team and the manager.'
+      }
+      size="md"
+      submitLabel={fail ? 'Mark failed' : 'Add note'}
+      pendingLabel="Saving…"
+      destructive={fail}
+      pending={busy}
+      submitDisabled={note.trim().length < (fail ? 5 : 1)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(note.trim());
+      }}
+    >
+      <FormDialogSection title={fail ? 'Why it failed' : 'Note'} columns={1}>
+        <FormDialogField
+          label={fail ? 'Reason' : 'Note'}
+          required
+          hint={fail ? 'At least 5 characters' : undefined}
+        >
+          <Textarea
+            rows={3}
+            maxLength={500}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={
+              fail ? 'e.g. Variant discontinued by the OEM' : 'e.g. Called OEM, car ships Friday'
+            }
+          />
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -866,18 +878,25 @@ function ReassignDialog({
     staleTime: 60_000,
   });
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Reassign {row.booking?.booking_number ?? 'request'}</DialogTitle>
-          <DialogDescription>
-            {row.claimed_by_name ? `Now with ${row.claimed_by_name}.` : 'Nobody has taken it yet.'}{' '}
-            The person you pick sees it under Mine.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={`Reassign ${row.booking?.booking_number ?? 'request'}`}
+      description={`${row.claimed_by_name ? `Now with ${row.claimed_by_name}.` : 'Nobody has taken it yet.'} The person you pick sees it under Mine.`}
+      size="md"
+      submitLabel="Reassign"
+      pendingLabel="Reassigning…"
+      pending={busy}
+      submitDisabled={!assignee}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(assignee, note.trim());
+      }}
+    >
+      <FormDialogSection title="New owner" columns={1}>
+        <FormDialogField label="Person" required>
           <Select value={assignee} onValueChange={setAssignee}>
-            <SelectTrigger>
+            <SelectTrigger className="w-full">
               <SelectValue placeholder={people.isPending ? 'Loading…' : 'Pick a person'} />
             </SelectTrigger>
             <SelectContent>
@@ -890,24 +909,18 @@ function ReassignDialog({
                 ))}
             </SelectContent>
           </Select>
+        </FormDialogField>
+        <FormDialogField label="Why" optional>
           <Textarea
             rows={2}
             maxLength={300}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Why (optional)"
+            placeholder="e.g. Ravi is on leave this week"
           />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button disabled={!assignee || busy} onClick={() => onSubmit(assignee, note.trim())}>
-            Reassign
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
   );
 }
 
@@ -962,5 +975,110 @@ function TimelineSheet({ row, onClose }: { row: InventoryRequestRow | null; onCl
         </ol>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function AssignFleetDialog({
+  row,
+  onClose,
+  onDone,
+}: {
+  row: InventoryRequestRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [chosen, setChosen] = useState('');
+  const candidates = useQuery({
+    queryKey: ['inventory-fleet-candidates', row.id],
+    queryFn: ({ signal }) => fetchFleetCandidates(row.id, signal),
+  });
+  const mutation = useMutation({
+    mutationFn: () => assignFleetCar(row.id, row.version, chosen),
+    onSuccess: (result) => {
+      toast.add({
+        type: 'success',
+        title: 'Fleet car assigned',
+        description: `${result.registration_number} for ${row.test_drive?.customer_name ?? 'the test drive'}`,
+      });
+      onDone();
+      onClose();
+    },
+  });
+  const list = candidates.data?.candidates ?? [];
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Assign a fleet car"
+      description={`${row.test_drive?.customer_name ?? 'Customer'} · wants ${row.test_drive?.requested_vehicle ?? 'a test drive'} · ${shortDate(row.test_drive?.scheduled_at ?? null)}`}
+      submitLabel="Assign car"
+      pendingLabel="Assigning…"
+      pending={mutation.isPending}
+      submitDisabled={!chosen}
+      error={mutation.error ? fleetErrorText(mutation.error) : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        mutation.mutate();
+      }}
+    >
+      <FormDialogSection
+        title="Fleet cars free at that time"
+        description="Same model first. Cars that are not ready say why."
+      >
+        {candidates.isPending ? (
+          <Skeleton className="h-40" />
+        ) : list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No fleet car in this branch is free at that time. Move the drive or add a car to the
+            fleet.
+          </p>
+        ) : (
+          <div className="max-h-72 space-y-1 overflow-y-auto rounded-md border bg-white p-1">
+            {list.map((car) => (
+              <button
+                key={car.stock_unit_id}
+                type="button"
+                disabled={!car.ready}
+                onClick={() => setChosen(car.stock_unit_id)}
+                className={cn(
+                  'flex w-full items-center justify-between gap-3 rounded px-2 py-2 text-left text-sm',
+                  car.ready ? 'hover:bg-slate-50' : 'cursor-not-allowed opacity-60',
+                  chosen === car.stock_unit_id && 'bg-blue-50 ring-1 ring-blue-200',
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-heading">
+                    {car.vehicle}
+                    {car.same_variant ? (
+                      <Badge variant="success" className="ml-2">
+                        Same variant
+                      </Badge>
+                    ) : car.same_model ? (
+                      <Badge variant="info" className="ml-2">
+                        Same model
+                      </Badge>
+                    ) : null}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {car.registration_number ?? 'No registration'} · {car.color ?? '—'}
+                    {car.odometer_km !== null
+                      ? ` · ${car.odometer_km.toLocaleString('en-IN')} km`
+                      : ''}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    'shrink-0 text-xs',
+                    car.ready ? 'text-emerald-700' : 'text-amber-700',
+                  )}
+                >
+                  {car.ready ? 'Ready' : car.blocker}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </FormDialogSection>
+    </FormDialog>
   );
 }

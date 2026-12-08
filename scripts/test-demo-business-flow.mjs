@@ -238,8 +238,8 @@ async function main() {
       target_request_id: requestId(),
     });
   };
-  const driveStock = await createFlowStock('Test drive verification');
-  const allocationStock = await createFlowStock('Allocation verification');
+  const driveStock = await createFlowStock('Daytona Grey');
+  const allocationStock = await createFlowStock('Pristine White');
   const stockUnitId = driveStock.stock_unit_id;
 
   const vehicleOptions = await rpc(salesToken, 'get_test_drive_vehicle_options', {

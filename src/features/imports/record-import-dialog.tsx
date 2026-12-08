@@ -1,21 +1,20 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Download, FileUp, Upload } from 'lucide-react';
+import { Download, FileUp } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { FormDialog } from '@/components/shared/form-dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -78,7 +77,8 @@ const resultSchema = z.object({
 type ImportResult = z.infer<typeof resultSchema>;
 
 const codeLabels: Record<string, string> = {
-  UNKNOWN_MODEL_OR_VARIANT: 'Model or variant not found in the vehicle master.',
+  UNKNOWN_MODEL_OR_VARIANT:
+    'Model or variant not in the list. Check the spelling, or use Request a variant in Intake stock unit.',
   INVALID_VIN: 'VIN must be 17 letters and digits (no I, O or Q).',
   INVALID_CHASSIS_NUMBER: 'Chassis number must be 6–32 letters and digits.',
   INVALID_ENGINE_NUMBER: 'Engine number must be 4–32 letters and digits.',
@@ -165,18 +165,24 @@ async function runImport(
  */
 export function RecordImportDialog({
   kind,
-  branchId = null,
-  branchName,
+  branchId: initialBranchId = null,
+  branches = [],
   onClose,
   onImported,
 }: {
   kind: RecordImportKind;
+  /** Branch to preselect (the list filter's branch, or the user's only branch). */
   branchId?: string | null;
-  branchName?: string;
+  /** Branches the user may import stock into; stock asks for one inside the dialog. */
+  branches?: { id: string; name: string }[];
   onClose: () => void;
   onImported: () => void;
 }) {
   const config = kinds[kind];
+  const [branchId, setBranchId] = useState<string | null>(
+    initialBranchId ?? (branches.length === 1 ? (branches[0]?.id ?? null) : null),
+  );
+  const branchName = branches.find((branch) => branch.id === branchId)?.name;
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [parseError, setParseError] = useState('');
@@ -191,151 +197,144 @@ export function RecordImportDialog({
   const needsBranch = kind === 'STOCK' && !branchId;
   const imported = result && !result.dry_run;
 
+  const checked = Boolean(result?.dry_run && result.valid > 0);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>{config.title}</DialogTitle>
-          <DialogDescription>
-            Upload a CSV file (up to {MAX_ROWS} rows). Check the file first to see any problems;
-            nothing is saved until you press Import.
-            {kind === 'STOCK' && branchName ? ` Vehicles are added to ${branchName}.` : ''}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => downloadTemplate(kind)}
-            >
-              <Download className="size-3.5" /> Download template
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Required columns: {config.required.join(', ')}
-            </span>
-          </div>
-          {needsBranch && (
-            <Alert variant="destructive">
-              <AlertTitle>Choose a branch first</AlertTitle>
-              <AlertDescription>Select one branch in the filter, then import.</AlertDescription>
-            </Alert>
-          )}
-          <label className="grid gap-1.5 text-sm font-medium">
-            CSV file
-            <Input
-              type="file"
-              accept=".csv,text/csv"
-              disabled={needsBranch || mutation.isPending}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                setResult(null);
-                setParseError('');
-                setRows([]);
-                setFileName(file?.name ?? '');
-                if (!file) return;
-                if (file.size > MAX_BYTES) {
-                  setParseError('The file is larger than 1 MB.');
-                  return;
-                }
-                try {
-                  setRows(parseFile(kind, await file.text()));
-                } catch (error) {
-                  setParseError(
-                    error instanceof Error ? error.message : 'The file could not be read.',
-                  );
-                }
-              }}
-            />
-          </label>
-          {parseError && <p className="text-sm text-destructive">{parseError}</p>}
-          {rows.length > 0 && !result && (
-            <p className="text-sm text-muted-foreground">
-              <FileUp className="mr-1 inline size-4" />
-              {fileName}: {rows.length} {config.noun} row(s) ready to check.
-            </p>
-          )}
-          {mutation.isError && (
-            <Alert variant="destructive">
-              <AlertTitle>Import failed</AlertTitle>
-              <AlertDescription>{errorMessage(mutation.error)}</AlertDescription>
-            </Alert>
-          )}
-          {result && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2 text-sm">
-                <Badge variant={result.dry_run ? 'info' : 'success'}>
-                  {result.dry_run ? 'Checked' : 'Imported'}: {result.valid} of {result.total}
-                </Badge>
-                {result.rejected > 0 && (
-                  <Badge variant="destructive">With problems: {result.rejected}</Badge>
-                )}
-              </div>
-              {result.rejected > 0 && (
-                <div className="max-h-64 overflow-auto rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-16">Row</TableHead>
-                        <TableHead>Problem</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {result.rows
-                        .filter((row) => !row.ok)
-                        .map((row) => (
-                          <TableRow key={row.row}>
-                            <TableCell>{row.row + 1}</TableCell>
-                            <TableCell className="text-sm">
-                              {codeLabels[row.code ?? ''] ?? row.code ?? 'Not valid'}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Row numbers count the header as row 1, as in a spreadsheet.
-              </p>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {imported ? 'Close' : 'Cancel'}
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={config.title}
+      description={`Upload a CSV file (up to ${MAX_ROWS} rows). Check the file first to see any problems; nothing is saved until you press Import.${kind === 'STOCK' && branchName ? ` Vehicles are added to ${branchName}.` : ''}`}
+      submitLabel={
+        imported ? 'Done' : checked ? `Import ${result?.valid ?? 0} row(s)` : 'Check file'
+      }
+      pendingLabel="Working…"
+      cancelLabel={imported ? 'Close' : 'Cancel'}
+      pending={mutation.isPending}
+      submitDisabled={
+        !imported &&
+        (rows.length === 0 || needsBranch || (result?.dry_run === true && result.valid === 0))
+      }
+      error={mutation.isError ? errorMessage(mutation.error) : undefined}
+      errorTitle="Import failed"
+      footerExtra={checked ? 'Only the rows without problems are imported.' : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (imported) onClose();
+        else mutation.mutate(!checked);
+      }}
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => downloadTemplate(kind)}>
+            <Download className="size-3.5" /> Download template
           </Button>
-          {!imported && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={rows.length === 0 || mutation.isPending || needsBranch}
-                onClick={() => mutation.mutate(true)}
-              >
-                Check file
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  rows.length === 0 ||
-                  mutation.isPending ||
-                  needsBranch ||
-                  !result ||
-                  result.valid === 0
-                }
-                onClick={() => mutation.mutate(false)}
-              >
-                <Upload className="size-3.5" />
-                {mutation.isPending ? 'Working…' : `Import ${result?.valid ?? 0} row(s)`}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <span className="text-xs text-muted-foreground">
+            Required columns: {config.required.join(', ')}
+          </span>
+        </div>
+        {kind === 'STOCK' && (
+          <label className="grid gap-1.5 text-sm font-medium">
+            Branch
+            <Select
+              value={branchId ?? ''}
+              onValueChange={(value) => {
+                setBranchId(value || null);
+                setResult(null);
+              }}
+              disabled={mutation.isPending || branches.length === 0}
+            >
+              <SelectTrigger className="w-full" aria-label="Branch to import into">
+                <SelectValue placeholder="Choose the branch the cars are at" />
+              </SelectTrigger>
+              <SelectContent>
+                {branches.map((branch) => (
+                  <SelectItem key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {needsBranch && (
+              <span className="text-xs font-normal text-muted-foreground">
+                Choose a branch to upload the file.
+              </span>
+            )}
+          </label>
+        )}
+        <label className="grid gap-1.5 text-sm font-medium">
+          CSV file
+          <Input
+            type="file"
+            accept=".csv,text/csv"
+            disabled={needsBranch || mutation.isPending}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              setResult(null);
+              setParseError('');
+              setRows([]);
+              setFileName(file?.name ?? '');
+              if (!file) return;
+              if (file.size > MAX_BYTES) {
+                setParseError('The file is larger than 1 MB.');
+                return;
+              }
+              try {
+                setRows(parseFile(kind, await file.text()));
+              } catch (error) {
+                setParseError(
+                  error instanceof Error ? error.message : 'The file could not be read.',
+                );
+              }
+            }}
+          />
+        </label>
+        {parseError && <p className="text-sm text-destructive">{parseError}</p>}
+        {rows.length > 0 && !result && (
+          <p className="text-sm text-muted-foreground">
+            <FileUp className="mr-1 inline size-4" />
+            {fileName}: {rows.length} {config.noun} row(s) ready to check.
+          </p>
+        )}
+        {result && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2 text-sm">
+              <Badge variant={result.dry_run ? 'info' : 'success'}>
+                {result.dry_run ? 'Checked' : 'Imported'}: {result.valid} of {result.total}
+              </Badge>
+              {result.rejected > 0 && (
+                <Badge variant="destructive">With problems: {result.rejected}</Badge>
+              )}
+            </div>
+            {result.rejected > 0 && (
+              <div className="max-h-64 overflow-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-16">Row</TableHead>
+                      <TableHead>Problem</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {result.rows
+                      .filter((row) => !row.ok)
+                      .map((row) => (
+                        <TableRow key={row.row}>
+                          <TableCell>{row.row + 1}</TableCell>
+                          <TableCell className="text-sm">
+                            {codeLabels[row.code ?? ''] ?? row.code ?? 'Not valid'}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Row numbers count the header as row 1, as in a spreadsheet.
+            </p>
+          </div>
+        )}
+      </div>
+    </FormDialog>
   );
 }

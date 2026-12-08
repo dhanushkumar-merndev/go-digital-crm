@@ -14,11 +14,7 @@ Read this before you touch Inventory files, and update your section when your sc
 - **Test-drive fleet:** `stock_units.stock_class` (`SALE` / `TEST_DRIVE`) and `test_drive_fleet_vehicles`.
 - **Next pages:**
   - Vehicle Inventory (sales only), plus future stock orders (`stock_orders`, migrations `202612080013`–`0014`) and receiving — **done**;
-  - Test-Drive Fleet;
-  - Stock Transfer with accept / reject (`stock_transfers`);
-  - accessory **branch stock** and movements, and the To-fit queue;
-  - Stock Ageing;
-  - Reports, My Performance and the Activity Log.
+  - Test-Drive Fleet, Stock Transfer with accept / reject, accessory branch stock and the To-fit queue, Stock Ageing, Reports, My Performance and the Activity Log — **done** (migrations up to `202612080032`, see `docs/inventory/README.md`).
 - **Files:**
   - `src/features/inventory/inventory-requests-*.ts(x)`
   - `allocate-for-booking-dialog.tsx`
@@ -34,7 +30,7 @@ Read this before you touch Inventory files, and update your section when your sc
 
 0. **Look and feel:** follow `docs/ui-standards.md` (the Telecaller look). New Inventory pages are built to it from the start, so they don't need a separate restyle pass.
 
-1. **Migrations: take the next free number.** List `backend/db/migrations/` right before creating one; never reuse a number. (Both of us created a `202612080011_*`. It works because the names differ, but don't do it again.) Next free number at the time of writing: `202612080021` (merged duplicate catalog variants in `202612080020_merge_duplicate_vehicle_variants.sql`).
+1. **Migrations: take the next free number.** List `backend/db/migrations/` right before creating one; never reuse a number. (Both of us created a `202612080011_*`. It works because the names differ, but don't do it again.) Next free number at the time of writing: `202612080044` (merged duplicate catalog variants in `202612080020_merge_duplicate_vehicle_variants.sql`).
 2. **Never change an applied migration file.** `infra/scripts/db-migrate.sh` checksums every file. Write a new file instead.
 3. **Patch live functions; never re-emit them.**
    - Read the current body with `pg_get_functiondef`, `replace()` an anchor, and `raise exception '<fn> anchor not found'` if the anchor is missing.

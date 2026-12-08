@@ -1188,7 +1188,8 @@ insert into public.delivery_cases (
   scheduled_at, delivered_at, priority, due_at, notes, created_by, created_at, updated_at
 )
 select
-  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, stock.stock_id, delivery.user_id,
+  -- vehicle_id is the customer's own vehicle (customer_vehicles), never the stock unit.
+  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, null::uuid, delivery.user_id,
   delivery_state.status,
   case
     when delivery_state.status = 'DELIVERED' then least(booking.booked_at + interval '24 days', now() - interval '6 hours')
