@@ -183,6 +183,16 @@ pub async fn credit_expiry(ctx: &JobCtx) -> StepResult {
     Ok(json!({ "expired_allocations": if data.is_null() { json!(0) } else { data } }))
 }
 
+/// Asks whoever ordered a car whether it has arrived, on its expected date and again two
+/// days later (migration 202612090048). Repeats are ignored by the database.
+pub async fn stock_order_reminders(ctx: &JobCtx) -> StepResult {
+    let queued = ctx
+        .rpc("queue_stock_order_reminders", json!({}))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(json!({ "queued": queued }))
+}
+
 pub async fn comparison_expiry(ctx: &JobCtx) -> StepResult {
     let data = ctx
         .rpc("expire_vehicle_comparison_ai", json!({}))

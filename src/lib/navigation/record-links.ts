@@ -58,6 +58,12 @@ export function notificationDetailHref(
     return `/${role}/follow-ups?status=all&q=${encodeURIComponent(resourceId)}&focus=${encodeURIComponent(resourceId)}`;
   if (resourceType === 'lead') return leadDetailHref(role, resourceId);
   if (resourceType === 'customer') return customerDetailHref(role, resourceId);
+  if (resourceType === 'stock_order') {
+    // "Has it arrived?" reminders land on the On order list, where Mark arrived lives.
+    if (role === 'inventory' || role === 'inventory-executive')
+      return `/${role}/vehicle-inventory?view=orders`;
+    return null;
+  }
   if (resourceType === 'master_data_request') {
     // Approvers land on their Requests tab; the person who asked lands on the page they work in.
     if (role === 'client-admin') return `/${role}/crm-configuration?view=requests`;
@@ -69,7 +75,7 @@ export function notificationDetailHref(
 }
 
 const PUSH_OPEN_PATTERN =
-  /^(lead|customer|followup):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^(lead|customer|followup|stock_order):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** A browser push opens `/?open=lead:<uuid>` (crm-worker tasks/push.rs); this is where it lands. */
 export function pushOpenHref(role: string, open: string | null) {

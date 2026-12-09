@@ -112,6 +112,52 @@ const statusVariant = {
   CANCELLED: 'secondary',
   FAILED: 'destructive',
 } as const;
+type BadgeVariant =
+  'warning' | 'info' | 'success' | 'secondary' | 'destructive' | 'indigo' | 'violet';
+
+/** What the row is actually waiting on, in words: Ordered, Dispatched, Finding a car, Allocated. */
+function rowStatus(
+  row: InventoryRequestRow,
+  now: number,
+): {
+  label: string;
+  variant: BadgeVariant;
+  hint?: string;
+} {
+  const open = row.status === 'PENDING' || row.status === 'IN_PROCESS';
+  if (open && row.stock_order) {
+    const arrivalDue =
+      row.stock_order.expected_at &&
+      new Date(`${row.stock_order.expected_at.slice(0, 10)}T23:59:59`).getTime() < now;
+    return row.stock_order.status === 'DISPATCHED'
+      ? {
+          label: 'Dispatched',
+          variant: 'violet',
+          hint: arrivalDue ? 'Due: has it arrived?' : undefined,
+        }
+      : {
+          label: 'Ordered',
+          variant: 'indigo',
+          hint: arrivalDue ? 'Due: has it arrived?' : undefined,
+        };
+  }
+  if (row.status === 'IN_PROCESS') {
+    if (row.kind === 'RELEASE_CAR') return { label: 'Releasing', variant: 'info' };
+    if (row.kind === 'REPLACE_CAR') return { label: 'Finding a new car', variant: 'info' };
+    return { label: 'Finding a car', variant: 'info' };
+  }
+  if (row.status === 'DONE') {
+    const done: Record<InventoryRequestRow['kind'], string> = {
+      BOOKING_CAR: 'Allocated',
+      TEST_DRIVE_CAR: 'Car assigned',
+      REPLACE_CAR: 'Replaced',
+      RELEASE_CAR: 'Released',
+    };
+    return { label: done[row.kind], variant: 'success' };
+  }
+  return { label: statusLabels[row.status], variant: statusVariant[row.status] };
+}
+
 const eventLabels: Record<string, string> = {
   opened: 'Request opened',
   claimed: 'Taken',
@@ -573,6 +619,7 @@ function RequestRow({
   const booking = row.booking;
   const due = booking?.expected_delivery_date ?? row.test_drive?.scheduled_at ?? row.due_at;
   const late = open && due ? new Date(due).getTime() < now - dayMs : false;
+  const status = rowStatus(row, now);
   const age = daysFrom(row.created_at, now);
 
   return (
@@ -648,7 +695,10 @@ function RequestRow({
         {late ? <span className="text-xs text-rose-700">Late</span> : null}
       </TableCell>
       <TableCell>
-        <Badge variant={statusVariant[row.status]}>{statusLabels[row.status]}</Badge>
+        <Badge variant={status.variant}>{status.label}</Badge>
+        {status.hint ? (
+          <span className="mt-1 block text-xs font-medium text-amber-700">{status.hint}</span>
+        ) : null}
         <span className="mt-1 block text-xs text-muted-foreground">
           {open
             ? row.claimed_by_name

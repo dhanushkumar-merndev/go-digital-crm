@@ -105,3 +105,26 @@ describe('Stock Transfer request', () => {
     expect(source('src/features/inventory/transfer-detail-sheet.tsx')).toContain('Timeline');
   });
 });
+
+describe('Stock order notifications', () => {
+  const sql = migration('202612090048');
+  it('the Sales Consultant hears about their customer car, and opens the lead', () => {
+    expect(sql).toContain('after insert or update of status, expected_at on public.stock_orders');
+    expect(sql).toContain("then 'lead' end, booking_row.lead_id");
+  });
+  it('the person who ordered is asked on the date and two days late, once each', () => {
+    expect(sql).toContain('order_row.expected_at = today or order_row.expected_at = today - 2');
+    expect(sql).toContain(
+      "'stock_order_reminder:' || due.id || ':' || due.expected_at || ':' || due.stage",
+    );
+    expect(source('backend/crates/crm-worker/src/tasks/minute.rs')).toContain(
+      'tasks::stock_order_reminders(ctx)',
+    );
+  });
+  it('allocation rows say Ordered or Dispatched instead of In process', () => {
+    const page = source('src/features/inventory/inventory-requests-workspace.tsx');
+    expect(page).toContain("label: 'Ordered'");
+    expect(page).toContain("label: 'Dispatched'");
+    expect(source('src/lib/navigation/record-links.ts')).toContain('vehicle-inventory?view=orders');
+  });
+});
