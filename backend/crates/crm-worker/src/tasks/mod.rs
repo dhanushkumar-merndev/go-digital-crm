@@ -20,6 +20,7 @@ pub mod provider_events;
 pub mod push;
 pub mod recording;
 pub mod report;
+pub mod report_email;
 pub mod retention;
 pub mod voice_escalation;
 

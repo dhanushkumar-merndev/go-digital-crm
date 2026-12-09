@@ -62,24 +62,16 @@ import {
 } from '@/lib/media-urls';
 import { fallbackAccessoryImage } from '@/lib/vehicle-image';
 import {
+  AccessoryCategorySelect,
+  useAccessoryCategories,
+  useAccessoryCategoryLabel,
+} from './accessory-category-select';
+import {
   fetchAccessoriesCatalog,
   upsertAccessory,
   type AccessoryCategory,
   type AccessoryRecord,
 } from './accessories-api';
-
-function categoryLabel(value: AccessoryCategory) {
-  return categories.find((category) => category.value === value)?.label ?? value;
-}
-
-const categories: Array<{ value: AccessoryCategory | 'ALL'; label: string }> = [
-  { value: 'ALL', label: 'All categories' },
-  { value: 'EXTERIOR', label: 'Exterior' },
-  { value: 'INTERIOR', label: 'Interior' },
-  { value: 'ELECTRICAL', label: 'Electrical' },
-  { value: 'CAR_CARE', label: 'Car care' },
-  { value: 'SAFETY_UTILITY', label: 'Safety & Utility' },
-];
 
 type AccessoryTab = 'catalogue' | 'stock' | 'fitment' | 'movements';
 
@@ -101,6 +93,8 @@ function accessorySaveMessage(error: unknown) {
 
 export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
+  const categoryList = useAccessoryCategories();
+  const categoryLabel = useAccessoryCategoryLabel();
   const [tab, setTab] = useState<AccessoryTab>('catalogue');
   const [selectedCategory, setSelectedCategory] = useState<AccessoryCategory | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
@@ -316,9 +310,9 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
         <>
           <KpiGrid metrics={metrics} />
 
-          <div>
-            <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-              <CardHeader className="border-b border-slate-100 bg-white p-4">
+          <div className="space-y-4">
+            <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+              <CardHeader className="p-4">
                 <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_auto]">
                   <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
                     Search
@@ -348,9 +342,10 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {categories.map((cat) => (
-                          <SelectItem key={cat.value} value={cat.value}>
-                            {cat.label}
+                        <SelectItem value="ALL">All categories</SelectItem>
+                        {(categoryList.data?.categories ?? []).map((cat) => (
+                          <SelectItem key={cat.key} value={cat.key}>
+                            {cat.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -371,7 +366,8 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
                   </Button>
                 </div>
               </CardHeader>
-
+            </Card>
+            <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
               <CardContent className="p-0">
                 <Table className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4">
                   <TableHeader>
@@ -593,21 +589,7 @@ export function AccessoriesWorkspace({ spec }: { spec: PageSpec }) {
           </FormDialogField>
 
           <FormDialogField label="Category" required>
-            <Select
-              value={formCategory}
-              onValueChange={(val) => setFormCategory(val as AccessoryCategory)}
-            >
-              <SelectTrigger id="acc-cat" className="bg-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="EXTERIOR">Exterior</SelectItem>
-                <SelectItem value="INTERIOR">Interior</SelectItem>
-                <SelectItem value="ELECTRICAL">Electrical</SelectItem>
-                <SelectItem value="CAR_CARE">Car Care</SelectItem>
-                <SelectItem value="SAFETY_UTILITY">Safety & Utility</SelectItem>
-              </SelectContent>
-            </Select>
+            <AccessoryCategorySelect id="acc-cat" value={formCategory} onChange={setFormCategory} />
           </FormDialogField>
         </FormDialogSection>
 

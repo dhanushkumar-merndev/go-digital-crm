@@ -2,17 +2,31 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 
-export const masterDataKinds = ['COLOUR', 'MODEL', 'VARIANT', 'ACCESSORY'] as const;
+export const masterDataKinds = [
+  'COLOUR',
+  'MODEL',
+  'VARIANT',
+  'ACCESSORY',
+  'VEHICLE',
+  'CATEGORY',
+] as const;
 export type MasterDataKind = (typeof masterDataKinds)[number];
 export const masterDataKindLabels: Record<MasterDataKind, string> = {
   COLOUR: 'Colour',
   MODEL: 'Model',
   VARIANT: 'Variant',
   ACCESSORY: 'Accessory',
+  VEHICLE: 'New vehicle',
+  CATEGORY: 'Accessory category',
 };
 
 export type MasterDataRequestValues = {
-  name: string;
+  name?: string;
+  /** VEHICLE: the whole vehicle at once; approval creates whatever is missing. */
+  brand?: string;
+  model?: string;
+  variant?: string;
+  color?: string;
   brand_id?: string;
   model_id?: string;
   part_number?: string;
@@ -53,6 +67,10 @@ const rowSchema = z.object({
   part_number: z.string().nullable(),
   category: z.string().nullable(),
   price: z.string().nullable(),
+  vehicle_brand: z.string().nullable().optional(),
+  vehicle_model: z.string().nullable().optional(),
+  vehicle_variant: z.string().nullable().optional(),
+  vehicle_color: z.string().nullable().optional(),
   note: z.string().nullable(),
   requested_by_name: z.string(),
   created_at: z.string(),
@@ -107,6 +125,7 @@ const errors: Record<string, string> = {
   MASTER_DATA_BRAND_REQUIRED: 'Pick the brand this model belongs to.',
   MASTER_DATA_MODEL_REQUIRED: 'Pick the model this variant belongs to.',
   MASTER_DATA_ACCESSORY_DETAILS_REQUIRED: 'Give the part number, category and price.',
+  MASTER_DATA_VEHICLE_DETAILS_REQUIRED: 'Give the brand, model and variant.',
   MASTER_DATA_REQUEST_NOT_ALLOWED: 'Your role cannot ask for new items.',
   MASTER_DATA_DECIDE_NOT_ALLOWED: 'Only an administrator can approve this.',
   MASTER_DATA_REQUEST_VERSION_CONFLICT: 'Someone else just decided this. The list was refreshed.',

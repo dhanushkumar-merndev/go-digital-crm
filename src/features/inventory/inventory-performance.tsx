@@ -523,9 +523,7 @@ export function InventoryPerformance({ spec }: { spec: PageSpec; role: string })
                     </TableCell>
                     <TableCell>
                       <span className="block text-sm">{row.vehicle ?? '—'}</span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {row.vin ?? ''}
-                      </span>
+                      <span className="text-xs text-muted-foreground">{row.vin ?? ''}</span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs">
                       {new Date(row.closed_at).toLocaleString('en-IN', {

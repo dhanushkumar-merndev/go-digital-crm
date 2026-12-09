@@ -9,7 +9,6 @@ import { FormDialog, FormDialogField, FormDialogSection } from '@/components/sha
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
-import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -113,19 +112,6 @@ export function InventoryArrivalChecks({
   };
   return (
     <div className="space-y-5">
-      <UnderlineTabs
-        ariaLabel="Arrival check views"
-        value={view}
-        onValueChange={(next) => {
-          setView(next);
-          setPage(1);
-        }}
-        tabs={(['PENDING', 'DAMAGED', 'PASSED', 'ALL'] as const).map((key) => ({
-          value: key,
-          label: viewLabels[key],
-          count: data.counts[key],
-        }))}
-      />
       <KpiGrid
         metrics={[
           {
@@ -160,9 +146,9 @@ export function InventoryArrivalChecks({
           },
         ]}
       />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_auto]">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr_auto]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
               <Input
@@ -174,6 +160,27 @@ export function InventoryArrivalChecks({
                   setPage(1);
                 }}
               />
+            </label>
+            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Status
+              <Select
+                value={view}
+                onValueChange={(next) => {
+                  setView(next as ArrivalView);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-full" aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(['PENDING', 'DAMAGED', 'PASSED', 'ALL'] as const).map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {viewLabels[key]} ({data.counts[key]})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Branch
@@ -210,8 +217,12 @@ export function InventoryArrivalChecks({
               Clear
             </Button>
           </div>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {view === 'PENDING'
                 ? 'Every arrived car is checked. New cars from intake, orders and transfers show up here.'
                 : 'No cars here.'}
@@ -246,7 +257,7 @@ export function InventoryArrivalChecks({
                           />
                           <div>
                             <p className="font-medium text-heading">{row.vehicle}</p>
-                            <p className="font-mono text-xs text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               {row.vin}
                               {row.color ? ` · ${row.color}` : ''}
                             </p>

@@ -107,6 +107,28 @@ Only the Super Admin adds Credits (§20.1).
   - the support session;
   - the recorded changes and metadata.
 
+### Scheduled email reports (top of Reports; Business Owner sees it read-only)
+
+Migration `202612090046`. The Client Admin turns on a **weekly** email (last Monday–Sunday,
+sent Monday 9:00 am IST) and a **monthly** one (last month, sent on the 1st at 9:00 am), and
+ticks the roles that get them. Each person gets the numbers for their own job and showrooms,
+compared with the period before, plus a "needs your attention" list and one table:
+
+| Role                                                                | Numbers                                                                             | Table                                        |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------- |
+| Business Owner, Client Admin                                        | leads, qualified, test drives, bookings, deliveries, booking value, lead to booking | each showroom                                |
+| GM Sales                                                            | the same for their showrooms                                                        | each showroom, top 5 lead sources            |
+| Sales Manager, Team Manager                                         | leads, calls, follow-ups done, test drives, quotations, bookings                    | each consultant and telecaller               |
+| Inventory Manager                                                   | cars received, requests done, delivered, in stock, stock value, bookings waiting    | each executive: taken, done, failed, on time |
+| Finance, Insurance, RTO, Delivery, Exchange, Customer care managers | cases opened, completed, open, overdue                                              | each person                                  |
+
+- **Preview** shows the exact email for any role; **Send test to me** and **Send now** (asks to
+  confirm) queue it. Recent sends list sent / sending / failed with the reason.
+- Sent from the platform Brevo account (`MAIL_FROM_EMAIL`) by the `crm-worker` `report_email`
+  task, never charged to the dealership. `report_email_runs` keeps one row per recipient, so a
+  scheduled period goes out once; temporary Brevo failures retry up to 3 times.
+- People without a working address (and demo `.invalid` addresses) are skipped.
+
 ### Reports (`/client-admin/reports`, also System Administrator)
 
 Client Admin and System Administrator request the administration reports, not the sales

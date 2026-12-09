@@ -27,6 +27,13 @@ Manager and Client Admin of **Go Digital Demo Motors (Test Only)**.
    - **Client Admin sees:** a notification, and CRM Configuration → Requests → **Approve and add**.
    - **Executive sees:** a notification, and the colour in the list.
 
+6. **A new brand or variant:** in Intake stock unit, under Variant: **Request a new vehicle** →
+   Maruti Suzuki · Swift · ZXi Plus · Pearl Arctic White → **Send request**.
+   - **Client Admin sees:** a notification, and CRM Configuration → Requests → **Approve and add**.
+     Every missing part (brand, model, variant, colour) is created in one go.
+   - **Executive sees:** the new variant in the Intake list, takes the car in, and the model
+     shows under **By model**. (Browser test story S7.)
+
 ## S2. A car becomes a demo car, and goes on a test drive
 
 1. **Inventory Manager:** Test-Drive Fleet → **Add from sales stock**: pick the car and give its registration.

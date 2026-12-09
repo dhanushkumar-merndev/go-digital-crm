@@ -15,37 +15,35 @@ export function RequestVehicleLinks({
 }: {
   sourceType?: 'INTAKE' | 'STOCK_ORDER' | 'IMPORT';
 }) {
-  const [open, setOpen] = useState<'VARIANT' | 'MODEL' | null>(null);
-  const models = useQuery({
-    queryKey: ['request-vehicle-models'],
+  const [open, setOpen] = useState<'VARIANT' | 'MODEL' | 'VEHICLE' | null>(null);
+  // One call returns both lists; the API does not serve the model and brand tables directly.
+  const lists = useQuery({
+    queryKey: ['request-vehicle-options'],
     queryFn: async ({ signal }) =>
-      options.parse(
-        await readRpc(
-          createClient().from('vehicle_models').select('id,name').eq('active', true).order('name'),
-          signal,
-        ),
-      ),
-    enabled: open === 'VARIANT',
+      z
+        .object({ brands: options, models: options })
+        .parse(await readRpc(createClient().rpc('get_vehicle_request_options'), signal)),
+    enabled: open === 'VARIANT' || open === 'MODEL',
     staleTime: 5 * 60_000,
   });
-  const brands = useQuery({
-    queryKey: ['request-vehicle-brands'],
-    queryFn: async ({ signal }) =>
-      options.parse(
-        await readRpc(
-          createClient().from('vehicle_brands').select('id,name').order('name'),
-          signal,
-        ),
-      ),
-    enabled: open === 'MODEL',
-    staleTime: 5 * 60_000,
-  });
+  const models = { data: lists.data?.models, isPending: lists.isPending };
+  const brands = { data: lists.data?.brands, isPending: lists.isPending };
   return (
     <span className="text-[11px] font-normal text-muted-foreground">
       Not in the list?{' '}
       <button
         type="button"
         className="text-primary hover:underline"
+        aria-label="Request a new vehicle"
+        onClick={() => setOpen('VEHICLE')}
+      >
+        Request a new vehicle
+      </button>{' '}
+      ·{' '}
+      <button
+        type="button"
+        className="text-primary hover:underline"
+        aria-label="Request a variant"
         onClick={() => setOpen('VARIANT')}
       >
         Request a variant
@@ -54,22 +52,32 @@ export function RequestVehicleLinks({
       <button
         type="button"
         className="text-primary hover:underline"
+        aria-label="Request a model"
         onClick={() => setOpen('MODEL')}
       >
         Request a model
       </button>
-      {open === 'VARIANT' && models.data ? (
+      {open === 'VARIANT' ? (
         <RequestMasterDataDialog
           kind="VARIANT"
-          models={models.data}
+          models={models.data ?? []}
+          listLoading={models.isPending}
           sourceType={sourceType}
           onClose={() => setOpen(null)}
         />
       ) : null}
-      {open === 'MODEL' && brands.data ? (
+      {open === 'VEHICLE' ? (
+        <RequestMasterDataDialog
+          kind="VEHICLE"
+          sourceType={sourceType}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open === 'MODEL' ? (
         <RequestMasterDataDialog
           kind="MODEL"
-          brands={brands.data}
+          brands={brands.data ?? []}
+          listLoading={brands.isPending}
           sourceType={sourceType}
           onClose={() => setOpen(null)}
         />

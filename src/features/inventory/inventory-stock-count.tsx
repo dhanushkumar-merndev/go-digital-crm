@@ -174,8 +174,8 @@ export function InventoryStockCount({
           },
         ]}
       />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="space-y-3 p-4">
           {!count ? (
             <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1fr_auto]">
               {branchPicker}
@@ -254,43 +254,49 @@ export function InventoryStockCount({
                 value={lineSearch}
                 onChange={(event) => setLineSearch(event.target.value)}
               />
-              <div className={cn('overflow-x-auto', state.isFetching && 'opacity-70')}>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="uppercase">Car</TableHead>
-                      <TableHead className="uppercase">Yard</TableHead>
-                      <TableHead className="uppercase">Status in CRM</TableHead>
-                      <TableHead className="uppercase">Count</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visible.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                          {filter === 'TODO' ? 'Every car is ticked.' : 'Nothing here.'}
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      visible
-                        .slice(0, 300)
-                        .map((line) => (
-                          <CountRow
-                            key={line.id}
-                            line={line}
-                            busy={mark.isPending}
-                            onMark={(result) => mark.mutate({ vin: line.vin, result })}
-                          />
-                        ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
             </>
           )}
         </CardContent>
       </Card>
+      {count ? (
+        <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+          <CardContent className="p-0">
+            <div className={cn('overflow-x-auto', state.isFetching && 'opacity-70')}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="uppercase">Car</TableHead>
+                    <TableHead className="uppercase">Yard</TableHead>
+                    <TableHead className="uppercase">Status in CRM</TableHead>
+                    <TableHead className="uppercase">Count</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                        {filter === 'TODO' ? 'Every car is ticked.' : 'Nothing here.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    visible
+                      .slice(0, 300)
+                      .map((line) => (
+                        <CountRow
+                          key={line.id}
+                          line={line}
+                          busy={mark.isPending}
+                          onMark={(result) => mark.mutate({ vin: line.vin, result })}
+                        />
+                      ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
       {history.length ? (
         <Card className="overflow-hidden border-slate-200/90 shadow-none">
           <CardContent className="p-4">
@@ -351,7 +357,7 @@ function CountRow({
     <TableRow>
       <TableCell>
         <span className="block font-medium text-heading">{line.vehicle ?? 'Unknown car'}</span>
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {line.vin}
           {line.color ? ` · ${line.color}` : ''}
         </span>

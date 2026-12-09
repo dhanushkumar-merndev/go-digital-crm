@@ -5,7 +5,6 @@ import {
   CalendarClock,
   MoreHorizontal,
   PackageCheck,
-  PackagePlus,
   Search,
   Send,
   Timer,
@@ -13,8 +12,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
-import { UnderlineTabs } from '@/components/shared/underline-tabs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorState } from '@/components/shared/page-states';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { TablePagination } from '@/components/shared/table-pagination';
@@ -121,9 +119,15 @@ export function invalidateInventoryOrders(queryClient: ReturnType<typeof useQuer
 export function StockOrdersWorkspace({
   queryScope,
   branches,
+  newOrderOpen = false,
+  onNewOrderOpenChange,
+  onCanOrderChange,
 }: {
   queryScope: readonly unknown[];
   branches: InventoryBranch[];
+  newOrderOpen?: boolean;
+  onNewOrderOpenChange?: (open: boolean) => void;
+  onCanOrderChange?: (canOrder: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState<StockOrderQuery>({
@@ -150,6 +154,9 @@ export function StockOrdersWorkspace({
     placeholderData: keepPreviousData,
     retry: retryRpcRead,
   });
+  useEffect(() => {
+    onCanOrderChange?.(Boolean(page.data?.can_order));
+  }, [onCanOrderChange, page.data?.can_order]);
   const change = (next: Partial<StockOrderQuery>) => setQuery({ ...effective, page: 1, ...next });
 
   if (page.isPending) return <Skeleton className="h-96" />;
@@ -212,22 +219,9 @@ export function StockOrdersWorkspace({
           },
         ]}
       />
-      <UnderlineTabs
-        ariaLabel="Order status"
-        value={query.status}
-        onValueChange={(status) => change({ status })}
-        tabs={orderStatuses.map((status) => ({ value: status, label: statusLabels[status] }))}
-        rightSlot={
-          data.can_order ? (
-            <Button size="sm" onClick={() => setDialog({ type: 'new' })}>
-              <PackagePlus className="size-4" /> Order stock
-            </Button>
-          ) : null
-        }
-      />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1.2fr_1fr]">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1.1fr_1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
               <div className="relative">
@@ -239,6 +233,24 @@ export function StockOrdersWorkspace({
                   onChange={(event) => setSearchText(event.target.value)}
                 />
               </div>
+            </label>
+            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Status
+              <Select
+                value={query.status}
+                onValueChange={(status) => change({ status: status as OrderStatusFilter })}
+              >
+                <SelectTrigger className="h-8 w-full" aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {orderStatuses.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {statusLabels[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Expected arrival
@@ -275,8 +287,12 @@ export function StockOrdersWorkspace({
               </label>
             ) : null}
           </div>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {query.status === 'OPEN'
                 ? 'Nothing is on order. Use Order stock when you place an order with the OEM.'
                 : 'No orders match these filters.'}
@@ -423,11 +439,17 @@ export function StockOrdersWorkspace({
           />
         </CardContent>
       </Card>
-      {dialog?.type === 'new' ? (
+      {newOrderOpen || dialog?.type === 'new' ? (
         <NewStockOrderDialog
           branches={branches}
-          onClose={() => setDialog(null)}
-          onDone={() => invalidateInventoryOrders(queryClient)}
+          onClose={() => {
+            setDialog(null);
+            onNewOrderOpenChange?.(false);
+          }}
+          onDone={() => {
+            onNewOrderOpenChange?.(false);
+            invalidateInventoryOrders(queryClient);
+          }}
         />
       ) : null}
       {dialog && dialog.type !== 'new' ? (

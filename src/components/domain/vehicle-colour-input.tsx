@@ -38,24 +38,32 @@ export function VehicleColourInput({
   if (value && !options.some((row) => row.value === value))
     options.unshift({ value, label: value });
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1.5">
       <input type="hidden" name={name} value={value} />
-      <SearchSelect
-        value={value}
-        onValueChange={setValue}
-        options={options}
-        search={search}
-        onSearchChange={setSearch}
-        isPending={colours.isPending}
-        isFetching={colours.isFetching}
-        isError={colours.isError}
-        aria-label="Vehicle colour"
-        placeholder="Select colour"
-        searchPlaceholder="Search colours…"
-        emptyMessage="This colour is not in the list yet. Use Request it to ask for it."
-      />
+      <div className="min-w-[160px] flex-1">
+        <SearchSelect
+          value={value}
+          onValueChange={setValue}
+          options={options}
+          search={search}
+          onSearchChange={setSearch}
+          isPending={colours.isPending}
+          isFetching={colours.isFetching}
+          isError={colours.isError}
+          aria-label="Vehicle colour"
+          placeholder="Select colour"
+          searchPlaceholder="Search colours…"
+          emptyMessage="This colour is not in the list yet. Use Request it to ask for it."
+        />
+      </div>
       {value && (
-        <Button type="button" variant="ghost" size="sm" onClick={() => setValue('')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 shrink-0 px-2 text-xs"
+          onClick={() => setValue('')}
+        >
           Clear
         </Button>
       )}
@@ -63,7 +71,7 @@ export function VehicleColourInput({
         type="button"
         variant="ghost"
         size="sm"
-        className="shrink-0 text-primary"
+        className="h-8 shrink-0 px-2 text-xs text-primary"
         onClick={() => setRequesting(true)}
       >
         Request it

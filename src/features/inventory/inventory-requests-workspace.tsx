@@ -37,7 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -333,8 +340,8 @@ export function InventoryRequestsWorkspace({
         ]}
       />
 
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr_1.1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
@@ -396,9 +403,12 @@ export function InventoryRequestsWorkspace({
               </Select>
             </label>
           </div>
-
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {query.status === 'OPEN'
                 ? `No open ${requestKindLabels[query.kind].toLowerCase()} requests. Nothing is waiting.`
                 : 'No requests match these filters.'}
@@ -932,47 +942,83 @@ function TimelineSheet({ row, onClose }: { row: InventoryRequestRow | null; onCl
   });
   return (
     <Sheet open={Boolean(row)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full max-w-lg overflow-y-auto p-6 sm:w-[480px]">
-        <SheetTitle>
-          {row?.booking?.booking_number ?? (row ? rowKindLabels[row.kind] : 'Request')}
-        </SheetTitle>
-        <SheetDescription>
-          {row ? `${rowKindLabels[row.kind]} · opened ${dateTime(row.created_at)}` : ''}
-        </SheetDescription>
-        {row?.booking ? (
-          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border p-3 text-sm">
-            <dt className="text-muted-foreground">Customer</dt>
-            <dd>{row.booking.customer_name ?? '—'}</dd>
-            <dt className="text-muted-foreground">Consultant</dt>
-            <dd>{row.booking.consultant_name ?? '—'}</dd>
-            <dt className="text-muted-foreground">Vehicle</dt>
-            <dd>{row.booking.vehicle ?? 'Not recorded'}</dd>
-            <dt className="text-muted-foreground">Colour</dt>
-            <dd>{row.booking.color ?? 'Any'}</dd>
-            <dt className="text-muted-foreground">Delivery</dt>
-            <dd>{shortDate(row.booking.expected_delivery_date)}</dd>
-            <dt className="text-muted-foreground">Booking status</dt>
-            <dd>{row.booking.status.replaceAll('_', ' ').toLowerCase()}</dd>
-            <dt className="text-muted-foreground">Car</dt>
-            <dd className="font-mono text-xs">{row.allocation?.vin ?? 'None yet'}</dd>
-          </dl>
-        ) : null}
-        <ol className="mt-5 space-y-3 border-l pl-4">
-          {events.isPending ? (
-            <Skeleton className="h-16" />
-          ) : (
-            (events.data ?? []).map((event) => (
-              <li key={event.id} className="relative">
-                <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-primary" />
-                <p className="text-sm font-medium">{eventLabels[event.event] ?? event.event}</p>
-                <p className="text-xs text-muted-foreground">
-                  {dateTime(event.created_at)} · {event.actor_name ?? 'System'}
-                </p>
-                {event.note ? <p className="mt-0.5 text-sm">{event.note}</p> : null}
-              </li>
-            ))
-          )}
-        </ol>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="border-b p-4 pr-12">
+          <SheetTitle>
+            {row?.booking?.booking_number ?? (row ? rowKindLabels[row.kind] : 'Request')}
+          </SheetTitle>
+          <SheetDescription>
+            {row ? `${rowKindLabels[row.kind]} · opened ${dateTime(row.created_at)}` : ''}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {row?.booking ? (
+            <FormDialogSection title="Booking details" columns={2}>
+              <FormDialogField label="Customer">
+                <span className="text-sm font-normal text-heading">
+                  {row.booking.customer_name ?? '—'}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Consultant">
+                <span className="text-sm font-normal text-heading">
+                  {row.booking.consultant_name ?? '—'}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Vehicle">
+                <span className="text-sm font-normal text-heading">
+                  {row.booking.vehicle ?? 'Not recorded'}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Colour">
+                <span className="text-sm font-normal text-heading">
+                  {row.booking.color ?? 'Any'}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Delivery">
+                <span className="text-sm font-normal text-heading">
+                  {shortDate(row.booking.expected_delivery_date)}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Booking status">
+                <span className="text-sm font-normal capitalize text-heading">
+                  {row.booking.status.replaceAll('_', ' ').toLowerCase()}
+                </span>
+              </FormDialogField>
+              <FormDialogField label="Allocated car" className="sm:col-span-2">
+                <span className="font-mono text-xs font-normal text-heading">
+                  {row.allocation?.vin ?? 'None yet'}
+                </span>
+              </FormDialogField>
+            </FormDialogSection>
+          ) : null}
+          <FormDialogSection title="Request timeline" columns={1}>
+            <ol className="space-y-3 border-l border-slate-200 pl-4">
+              {events.isPending ? (
+                <Skeleton className="h-16" />
+              ) : (
+                (events.data ?? []).map((event) => (
+                  <li key={event.id} className="relative">
+                    <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-primary" />
+                    <p className="text-sm font-medium text-heading">
+                      {eventLabels[event.event] ?? event.event}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {dateTime(event.created_at)} · {event.actor_name ?? 'System'}
+                    </p>
+                    {event.note ? (
+                      <p className="mt-0.5 text-sm text-heading">{event.note}</p>
+                    ) : null}
+                  </li>
+                ))
+              )}
+            </ol>
+          </FormDialogSection>
+        </div>
+        <SheetFooter className="flex-row justify-end gap-2 border-t bg-slate-50/60 p-4">
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

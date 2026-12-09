@@ -3297,655 +3297,661 @@ function LeadTable({
   };
 
   return (
-    <Card className="overflow-hidden border-slate-200/90 shadow-none">
-      <CardHeader className="space-y-0 border-b border-slate-100 p-0">
-        <div className="bg-white px-3 py-3.5 sm:px-5">
-          <div
-            className={cn(
-              'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-4',
-              showLeadStageFilter
-                ? 'lg:grid-cols-[1.3fr_.85fr_.8fr_.95fr_.9fr_.9fr_1fr_1fr_auto]'
-                : 'lg:grid-cols-[1.3fr_.9fr_.85fr_.95fr_.9fr_1fr_1fr_auto]',
-            )}
-          >
-            <div className="relative col-span-2 min-w-0 sm:col-span-4 lg:col-span-1">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query.search}
-                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-                className="h-8 bg-white pl-9 text-[10px]"
-                placeholder="Search by name or mobile…"
-              />
-            </div>
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Model
-              <Select
-                value={query.model || 'all'}
-                onValueChange={(model) =>
-                  onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
-                }
-              >
-                <SelectTrigger className="h-8 bg-white text-[10px]">
-                  <SelectValue placeholder="All models" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All models</SelectItem>
-                  {data.filters.models.map((model) => (
-                    <SelectItem key={model} value={model}>
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Source
-              <Select
-                value={query.source || 'all'}
-                onValueChange={(source) =>
-                  onQueryChange({ source: source === 'all' ? '' : source, page: 1 })
-                }
-              >
-                <SelectTrigger className="h-8 bg-white text-[10px]">
-                  <SelectValue placeholder="All sources" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All sources</SelectItem>
-                  {sourceOptions.map((source) => (
-                    <SelectItem key={source} value={source}>
-                      {source}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            {showLeadStageFilter && (
+    <div className="space-y-4">
+      <Card className="overflow-hidden border-slate-200/90 shadow-none">
+        <CardHeader className="space-y-0 p-0">
+          <div className="bg-white px-3 py-3.5 sm:px-5">
+            <div
+              className={cn(
+                'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-4',
+                showLeadStageFilter
+                  ? 'lg:grid-cols-[1.3fr_.85fr_.8fr_.95fr_.9fr_.9fr_1fr_1fr_auto]'
+                  : 'lg:grid-cols-[1.3fr_.9fr_.85fr_.95fr_.9fr_1fr_1fr_auto]',
+              )}
+            >
+              <div className="relative col-span-2 min-w-0 sm:col-span-4 lg:col-span-1">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query.search}
+                  onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+                  className="h-8 bg-white pl-9 text-[10px]"
+                  placeholder="Search by name or mobile…"
+                />
+              </div>
               <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-                Lead stage
+                Model
                 <Select
-                  value={query.stage}
-                  onValueChange={(stage) =>
-                    onQueryChange({ stage: stage as LeadStageFilter, page: 1 })
+                  value={query.model || 'all'}
+                  onValueChange={(model) =>
+                    onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
                   }
                 >
                   <SelectTrigger className="h-8 bg-white text-[10px]">
-                    <SelectValue placeholder="All lead stages" />
+                    <SelectValue placeholder="All models" />
                   </SelectTrigger>
                   <SelectContent>
-                    {leadStageOptions.map((stage) => (
-                      <SelectItem key={stage} value={stage}>
-                        {stage === 'all' ? 'All lead stages' : stage}
+                    <SelectItem value="all">All models</SelectItem>
+                    {data.filters.models.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </label>
-            )}
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Temperature
-              <Select
-                value={query.temperature}
-                onValueChange={(temperature) =>
-                  onQueryChange({ temperature: temperature as LeadTemperatureFilter, page: 1 })
-                }
-              >
-                <SelectTrigger className="h-8 bg-white text-[10px]">
-                  <SelectValue placeholder="All temperatures" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All temperatures</SelectItem>
-                  {temperatureOptions.map((temperature) => (
-                    <SelectItem key={temperature} value={temperature}>
-                      {temperature[0] + temperature.slice(1).toLowerCase()}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Buyer type
-              <Select
-                value={query.buyerType}
-                onValueChange={(buyerType) =>
-                  onQueryChange({ buyerType: buyerType as LeadBuyerTypeFilter, page: 1 })
-                }
-              >
-                <SelectTrigger className="h-8 bg-white text-[10px]">
-                  <SelectValue placeholder="Individual & company" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Individual &amp; company</SelectItem>
-                  <SelectItem value="INDIVIDUAL">{leadBuyerTypeLabels.INDIVIDUAL}</SelectItem>
-                  <SelectItem value="COMPANY">{leadBuyerTypeLabels.COMPANY}</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Created date
-              <Button
-                type="button"
-                variant="outline"
-                className={cn(
-                  'h-8 justify-start bg-white px-2 text-[10px] font-normal',
-                  query.createdFrom || query.createdTo
-                    ? 'text-heading-soft'
-                    : 'text-muted-foreground',
-                )}
-                onClick={() => setCreatedRangeOpen(true)}
-              >
-                <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
-                <span className="truncate">{createdDateLabel}</span>
-              </Button>
-            </div>
-            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Follow-up date
-              <Button
-                type="button"
-                variant="outline"
-                // White like the selects beside it: on the page background the
-                // outline button read as a disabled field.
-                className={cn(
-                  'h-8 justify-start bg-white px-2 text-[10px] font-normal',
-                  query.followupFrom || query.followupTo
-                    ? 'text-heading-soft'
-                    : 'text-muted-foreground',
-                )}
-                onClick={() => setDateRangeOpen(true)}
-              >
-                <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
-                <span className="truncate">{followupDateLabel}</span>
-              </Button>
-            </div>
-            <div className="flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className="h-8 w-[108px] whitespace-nowrap bg-white px-2 text-[10px]"
-                  >
-                    <SlidersHorizontal className="size-3.5" /> Saved Filters
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  <DropdownMenuLabel>Saved filters ({savedFilters.length}/5)</DropdownMenuLabel>
-                  {!savedFiltersAvailable ? (
-                    <DropdownMenuItem disabled>
-                      Saved filters need an active CRM session.
-                    </DropdownMenuItem>
-                  ) : savedFiltersLoading ? (
-                    <DropdownMenuItem disabled>Loading saved filters…</DropdownMenuItem>
-                  ) : savedFilters.length ? (
-                    savedFilters.flatMap((savedFilter) => [
-                      <DropdownMenuItem
-                        key={`apply-${savedFilter.id}`}
-                        onSelect={() => onQueryChange({ ...savedFilter.filters, page: 1 })}
-                      >
-                        <SlidersHorizontal className="size-3.5 text-blue-600" />
-                        <span className="truncate">{savedFilter.name}</span>
-                      </DropdownMenuItem>,
-                      <DropdownMenuItem
-                        key={`remove-${savedFilter.id}`}
-                        className="pl-9 text-destructive focus:text-destructive"
-                        onSelect={() => {
-                          void onRemoveSavedFilter(savedFilter.id).catch(() =>
-                            toast.add({
-                              type: 'error',
-                              title: 'Filter could not be removed',
-                              description: 'Please try again.',
-                            }),
-                          );
-                        }}
-                      >
-                        <X className="size-3.5" /> Remove “{savedFilter.name}”
-                      </DropdownMenuItem>,
-                    ])
-                  ) : (
-                    <DropdownMenuItem disabled>No saved filters yet</DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={
-                      !hasFilters ||
-                      !savedFiltersAvailable ||
-                      savedFiltersLoading ||
-                      savedFilterLimitReached
-                    }
-                    onSelect={openSaveFilter}
-                  >
-                    Save current filters
-                  </DropdownMenuItem>
-                  {savedFilterLimitReached ? (
-                    <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                      Maximum of 5 saved filters. Remove one to save another.
-                    </p>
-                  ) : null}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={!hasFilters}
-                    onSelect={() =>
-                      onQueryChange({
-                        ...emptySavedLeadFilterValues(),
-                        page: 1,
-                      })
+              <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                Source
+                <Select
+                  value={query.source || 'all'}
+                  onValueChange={(source) =>
+                    onQueryChange({ source: source === 'all' ? '' : source, page: 1 })
+                  }
+                >
+                  <SelectTrigger className="h-8 bg-white text-[10px]">
+                    <SelectValue placeholder="All sources" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sources</SelectItem>
+                    {sourceOptions.map((source) => (
+                      <SelectItem key={source} value={source}>
+                        {source}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              {showLeadStageFilter && (
+                <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                  Lead stage
+                  <Select
+                    value={query.stage}
+                    onValueChange={(stage) =>
+                      onQueryChange({ stage: stage as LeadStageFilter, page: 1 })
                     }
                   >
-                    Clear current filters
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {/* Only while something is filtering the list, so an empty result
-                can be undone in one click without opening the menu. */}
-              {hasFilters ? (
+                    <SelectTrigger className="h-8 bg-white text-[10px]">
+                      <SelectValue placeholder="All lead stages" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {leadStageOptions.map((stage) => (
+                        <SelectItem key={stage} value={stage}>
+                          {stage === 'all' ? 'All lead stages' : stage}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+              <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                Temperature
+                <Select
+                  value={query.temperature}
+                  onValueChange={(temperature) =>
+                    onQueryChange({ temperature: temperature as LeadTemperatureFilter, page: 1 })
+                  }
+                >
+                  <SelectTrigger className="h-8 bg-white text-[10px]">
+                    <SelectValue placeholder="All temperatures" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All temperatures</SelectItem>
+                    {temperatureOptions.map((temperature) => (
+                      <SelectItem key={temperature} value={temperature}>
+                        {temperature[0] + temperature.slice(1).toLowerCase()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                Buyer type
+                <Select
+                  value={query.buyerType}
+                  onValueChange={(buyerType) =>
+                    onQueryChange({ buyerType: buyerType as LeadBuyerTypeFilter, page: 1 })
+                  }
+                >
+                  <SelectTrigger className="h-8 bg-white text-[10px]">
+                    <SelectValue placeholder="Individual & company" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Individual &amp; company</SelectItem>
+                    <SelectItem value="INDIVIDUAL">{leadBuyerTypeLabels.INDIVIDUAL}</SelectItem>
+                    <SelectItem value="COMPANY">{leadBuyerTypeLabels.COMPANY}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                Created date
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
-                  aria-label="Clear all filters"
-                  title="Clear all filters"
-                  onClick={() => onQueryChange({ ...emptySavedLeadFilterValues(), page: 1 })}
+                  variant="outline"
+                  className={cn(
+                    'h-8 justify-start bg-white px-2 text-[10px] font-normal',
+                    query.createdFrom || query.createdTo
+                      ? 'text-heading-soft'
+                      : 'text-muted-foreground',
+                  )}
+                  onClick={() => setCreatedRangeOpen(true)}
                 >
-                  <X className="size-4" />
+                  <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
+                  <span className="truncate">{createdDateLabel}</span>
                 </Button>
-              ) : null}
+              </div>
+              <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+                Follow-up date
+                <Button
+                  type="button"
+                  variant="outline"
+                  // White like the selects beside it: on the page background the
+                  // outline button read as a disabled field.
+                  className={cn(
+                    'h-8 justify-start bg-white px-2 text-[10px] font-normal',
+                    query.followupFrom || query.followupTo
+                      ? 'text-heading-soft'
+                      : 'text-muted-foreground',
+                  )}
+                  onClick={() => setDateRangeOpen(true)}
+                >
+                  <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
+                  <span className="truncate">{followupDateLabel}</span>
+                </Button>
+              </div>
+              <div className="flex items-center gap-1">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className="h-8 w-[108px] whitespace-nowrap bg-white px-2 text-[10px]"
+                    >
+                      <SlidersHorizontal className="size-3.5" /> Saved Filters
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-64">
+                    <DropdownMenuLabel>Saved filters ({savedFilters.length}/5)</DropdownMenuLabel>
+                    {!savedFiltersAvailable ? (
+                      <DropdownMenuItem disabled>
+                        Saved filters need an active CRM session.
+                      </DropdownMenuItem>
+                    ) : savedFiltersLoading ? (
+                      <DropdownMenuItem disabled>Loading saved filters…</DropdownMenuItem>
+                    ) : savedFilters.length ? (
+                      savedFilters.flatMap((savedFilter) => [
+                        <DropdownMenuItem
+                          key={`apply-${savedFilter.id}`}
+                          onSelect={() => onQueryChange({ ...savedFilter.filters, page: 1 })}
+                        >
+                          <SlidersHorizontal className="size-3.5 text-blue-600" />
+                          <span className="truncate">{savedFilter.name}</span>
+                        </DropdownMenuItem>,
+                        <DropdownMenuItem
+                          key={`remove-${savedFilter.id}`}
+                          className="pl-9 text-destructive focus:text-destructive"
+                          onSelect={() => {
+                            void onRemoveSavedFilter(savedFilter.id).catch(() =>
+                              toast.add({
+                                type: 'error',
+                                title: 'Filter could not be removed',
+                                description: 'Please try again.',
+                              }),
+                            );
+                          }}
+                        >
+                          <X className="size-3.5" /> Remove “{savedFilter.name}”
+                        </DropdownMenuItem>,
+                      ])
+                    ) : (
+                      <DropdownMenuItem disabled>No saved filters yet</DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={
+                        !hasFilters ||
+                        !savedFiltersAvailable ||
+                        savedFiltersLoading ||
+                        savedFilterLimitReached
+                      }
+                      onSelect={openSaveFilter}
+                    >
+                      Save current filters
+                    </DropdownMenuItem>
+                    {savedFilterLimitReached ? (
+                      <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                        Maximum of 5 saved filters. Remove one to save another.
+                      </p>
+                    ) : null}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={!hasFilters}
+                      onSelect={() =>
+                        onQueryChange({
+                          ...emptySavedLeadFilterValues(),
+                          page: 1,
+                        })
+                      }
+                    >
+                      Clear current filters
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {/* Only while something is filtering the list, so an empty result
+                can be undone in one click without opening the menu. */}
+                {hasFilters ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label="Clear all filters"
+                    title="Clear all filters"
+                    onClick={() => onQueryChange({ ...emptySavedLeadFilterValues(), page: 1 })}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div
-          ref={tableScrollRef}
-          className={cn(
-            'transition-opacity',
-            virtualizeRows
-              ? '[&>div]:max-h-[70vh] [&>div]:overflow-y-auto'
-              : '[&>div]:overflow-y-hidden',
-            isFetching && 'opacity-65',
-          )}
-        >
-          <Table className="min-w-[1000px]">
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id} className="hover:bg-transparent">
-                  {group.headers.map((header) => (
-                    <TableHead
-                      key={header.id}
-                      className={cn(
-                        'h-11 whitespace-nowrap bg-slate-50 px-3 text-[10px] font-semibold uppercase tracking-wide text-heading-soft',
-                        // Actions sits last, so without this it inherits the
-                        // table's leftover width and opens a gap between the
-                        // icons and the right edge. w-px collapses the column to
-                        // its content and hands the slack back to the text
-                        // columns, which are the ones that benefit from it.
-                        header.column.id === 'actions' && 'w-px !pr-4 !pl-12',
-                        virtualizeRows && 'sticky top-0 z-10',
-                      )}
-                    >
-                      {header.isPlaceholder ? null : header.column.id === 'next_followup_at' ? (
-                        // Overdue follow-ups stay on top in both directions; the
-                        // toggle only flips the order inside each block.
-                        <button
-                          type="button"
-                          className={cn(
-                            '-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 uppercase tracking-wide hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            overdueDirection && 'text-blue-700',
-                          )}
-                          aria-label={
-                            overdueDirection === 'asc'
-                              ? 'Next follow-up, overdue first, earliest due on top. Switch to latest due on top.'
-                              : 'Next follow-up, overdue first. Switch to earliest due on top.'
-                          }
-                          title={
-                            overdueDirection === 'desc'
-                              ? 'Overdue first · latest due on top'
-                              : 'Overdue first · earliest due on top'
-                          }
-                          onClick={() =>
-                            onQueryChange({
-                              sort: overdueDirection === 'asc' ? 'overdue:desc' : 'updated:desc',
-                              page: 1,
-                            })
-                          }
-                        >
-                          Next follow-up
-                          {overdueDirection === 'desc' ? (
-                            <ArrowDown className="size-3" />
-                          ) : (
-                            <ArrowUp className={cn('size-3', !overdueDirection && 'opacity-40')} />
-                          )}
-                        </button>
-                      ) : (
-                        flexRender(header.column.columnDef.header, header.getContext())
-                      )}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {topSpacer > 0 ? (
-                <tr aria-hidden="true">
-                  <td colSpan={columns.length} style={{ height: topSpacer, padding: 0 }} />
-                </tr>
-              ) : null}
-              {leadRows.length ? (
-                renderedLeadRows.map((row, renderedIndex) => (
-                  <Fragment key={row.id}>
-                    <TableRow
-                      ref={virtualRows ? rowVirtualizer.measureElement : undefined}
-                      data-index={virtualRows?.[renderedIndex]?.index}
-                      id={`lead-row-${row.original.id}`}
-                      tabIndex={row.original.read_only ? 0 : undefined}
-                      aria-label={
-                        row.original.read_only
-                          ? `Open read-only lead L-${shortId(row.original.id)} for ${row.original.customer_name}`
-                          : undefined
-                      }
-                      title={row.original.read_only ? 'Open read-only lead details' : undefined}
-                      className={cn(
-                        row.original.read_only &&
-                          'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                        highlightedLeadId === row.original.id
-                          ? row.original.next_followup_at &&
+        </CardHeader>
+      </Card>
+      <Card className="overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
+          <div
+            ref={tableScrollRef}
+            className={cn(
+              'transition-opacity',
+              virtualizeRows
+                ? '[&>div]:max-h-[70vh] [&>div]:overflow-y-auto'
+                : '[&>div]:overflow-y-hidden',
+              isFetching && 'opacity-65',
+            )}
+          >
+            <Table className="min-w-[1000px]">
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id} className="hover:bg-transparent">
+                    {group.headers.map((header) => (
+                      <TableHead
+                        key={header.id}
+                        className={cn(
+                          'h-11 whitespace-nowrap bg-slate-50 px-3 text-[10px] font-semibold uppercase tracking-wide text-heading-soft',
+                          // Actions sits last, so without this it inherits the
+                          // table's leftover width and opens a gap between the
+                          // icons and the right edge. w-px collapses the column to
+                          // its content and hands the slack back to the text
+                          // columns, which are the ones that benefit from it.
+                          header.column.id === 'actions' && 'w-px !pr-4 !pl-12',
+                          virtualizeRows && 'sticky top-0 z-10',
+                        )}
+                      >
+                        {header.isPlaceholder ? null : header.column.id === 'next_followup_at' ? (
+                          // Overdue follow-ups stay on top in both directions; the
+                          // toggle only flips the order inside each block.
+                          <button
+                            type="button"
+                            className={cn(
+                              '-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 uppercase tracking-wide hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              overdueDirection && 'text-blue-700',
+                            )}
+                            aria-label={
+                              overdueDirection === 'asc'
+                                ? 'Next follow-up, overdue first, earliest due on top. Switch to latest due on top.'
+                                : 'Next follow-up, overdue first. Switch to earliest due on top.'
+                            }
+                            title={
+                              overdueDirection === 'desc'
+                                ? 'Overdue first · latest due on top'
+                                : 'Overdue first · earliest due on top'
+                            }
+                            onClick={() =>
+                              onQueryChange({
+                                sort: overdueDirection === 'asc' ? 'overdue:desc' : 'updated:desc',
+                                page: 1,
+                              })
+                            }
+                          >
+                            Next follow-up
+                            {overdueDirection === 'desc' ? (
+                              <ArrowDown className="size-3" />
+                            ) : (
+                              <ArrowUp
+                                className={cn('size-3', !overdueDirection && 'opacity-40')}
+                              />
+                            )}
+                          </button>
+                        ) : (
+                          flexRender(header.column.columnDef.header, header.getContext())
+                        )}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {topSpacer > 0 ? (
+                  <tr aria-hidden="true">
+                    <td colSpan={columns.length} style={{ height: topSpacer, padding: 0 }} />
+                  </tr>
+                ) : null}
+                {leadRows.length ? (
+                  renderedLeadRows.map((row, renderedIndex) => (
+                    <Fragment key={row.id}>
+                      <TableRow
+                        ref={virtualRows ? rowVirtualizer.measureElement : undefined}
+                        data-index={virtualRows?.[renderedIndex]?.index}
+                        id={`lead-row-${row.original.id}`}
+                        tabIndex={row.original.read_only ? 0 : undefined}
+                        aria-label={
+                          row.original.read_only
+                            ? `Open read-only lead L-${shortId(row.original.id)} for ${row.original.customer_name}`
+                            : undefined
+                        }
+                        title={row.original.read_only ? 'Open read-only lead details' : undefined}
+                        className={cn(
+                          row.original.read_only &&
+                            'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                          highlightedLeadId === row.original.id
+                            ? row.original.next_followup_at &&
+                              Date.parse(row.original.next_followup_at) < Date.now() &&
+                              row.original.lifecycle_status !== 'Lost'
+                              ? 'ring-1 ring-inset ring-blue-200/80 transition-colors duration-500'
+                              : focusedRowClassName
+                            : expandedLeadId === row.original.id
+                              ? 'bg-blue-50/40 hover:bg-blue-50/60 transition-colors duration-500'
+                              : 'hover:bg-slate-50/70 transition-colors duration-500',
+                          // A lead already handed to Sales is the consultant's
+                          // follow-up now; tinting it made the Telecaller's whole
+                          // list read as overdue work that is not theirs.
+                          !row.original.context_only &&
+                            !row.original.read_only &&
+                            row.original.lifecycle_status !== 'Lost' &&
+                            row.original.next_followup_at &&
                             Date.parse(row.original.next_followup_at) < Date.now() &&
-                            row.original.lifecycle_status !== 'Lost'
-                            ? 'ring-1 ring-inset ring-blue-200/80 transition-colors duration-500'
-                            : focusedRowClassName
-                          : expandedLeadId === row.original.id
-                            ? 'bg-blue-50/40 hover:bg-blue-50/60 transition-colors duration-500'
-                            : 'hover:bg-slate-50/70 transition-colors duration-500',
-                        // A lead already handed to Sales is the consultant's
-                        // follow-up now; tinting it made the Telecaller's whole
-                        // list read as overdue work that is not theirs.
-                        !row.original.context_only &&
-                          !row.original.read_only &&
-                          row.original.lifecycle_status !== 'Lost' &&
-                          row.original.next_followup_at &&
-                          Date.parse(row.original.next_followup_at) < Date.now() &&
-                          overdueTableRowClassName,
-                      )}
-                      onClick={(event) => {
-                        if (!row.original.read_only) return;
-                        if (
-                          (event.target as HTMLElement).closest(
-                            'a, button, input, select, textarea, [role="button"], [role="menuitem"]',
+                            overdueTableRowClassName,
+                        )}
+                        onClick={(event) => {
+                          if (!row.original.read_only) return;
+                          if (
+                            (event.target as HTMLElement).closest(
+                              'a, button, input, select, textarea, [role="button"], [role="menuitem"]',
+                            )
                           )
-                        )
-                          return;
-                        tableRouter.push(leadDetailHref(role, row.original.id));
-                      }}
-                      onKeyDown={(event) => {
-                        if (!row.original.read_only) return;
-                        if (event.key !== 'Enter' && event.key !== ' ') return;
-                        if (event.target !== event.currentTarget) return;
-                        event.preventDefault();
-                        tableRouter.push(leadDetailHref(role, row.original.id));
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(
-                            'whitespace-nowrap px-3 py-2.5 text-xs text-heading-soft',
-                            cell.column.id === 'lead_id' && 'relative',
-                            cell.column.id === 'customer_name' && 'max-w-[190px]',
-                            cell.column.id === 'actions' && 'w-px !pr-4',
-                          )}
-                        >
-                          {renderLeadCell(cell)}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                    {expandedLeadId === row.original.id && phoneHistory.isPending ? (
-                      <TableRow className="bg-blue-50/20 hover:bg-blue-50/30">
-                        <TableCell
-                          colSpan={columns.length}
-                          className="px-8 py-2.5 text-xs text-blue-700/80"
-                        >
-                          Loading all leads for {row.original.phone}…
-                        </TableCell>
+                            return;
+                          tableRouter.push(leadDetailHref(role, row.original.id));
+                        }}
+                        onKeyDown={(event) => {
+                          if (!row.original.read_only) return;
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          if (event.target !== event.currentTarget) return;
+                          event.preventDefault();
+                          tableRouter.push(leadDetailHref(role, row.original.id));
+                        }}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell
+                            key={cell.id}
+                            className={cn(
+                              'whitespace-nowrap px-3 py-2.5 text-xs text-heading-soft',
+                              cell.column.id === 'lead_id' && 'relative',
+                              cell.column.id === 'customer_name' && 'max-w-[190px]',
+                              cell.column.id === 'actions' && 'w-px !pr-4',
+                            )}
+                          >
+                            {renderLeadCell(cell)}
+                          </TableCell>
+                        ))}
                       </TableRow>
-                    ) : null}
-                    {expandedLeadId === row.original.id && phoneHistory.isError ? (
-                      <TableRow className="bg-red-50/50 hover:bg-red-50/50">
-                        <TableCell
-                          colSpan={columns.length}
-                          className="px-8 py-2.5 text-xs text-destructive"
-                        >
-                          The lead history could not be loaded. Collapse this row and try again.
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                    {expandedLeadId === row.original.id
-                      ? historyTable.getRowModel().rows.map((historyRow) => {
-                          const historyLead = historyRow.original;
-                          // The viewer's own lead in the group is a separate
-                          // opportunity (another model, another purchase) and
-                          // is worked from here like any other row.
-                          const isWorkable = !contextLeadIds.has(historyLead.id);
-                          // Another consultant's or telecaller's lead: shown so
-                          // the customer's other enquiries are visible, never
-                          // opened from here.
-                          const isOpenable = !historyLead.context_only;
-                          const openLead = () =>
-                            tableRouter.push(leadDetailHref(role, historyLead.id));
-                          return (
-                            <TableRow
-                              key={`history-${historyLead.id}`}
-                              id={`lead-row-${historyLead.id}`}
-                              tabIndex={isOpenable ? 0 : undefined}
-                              aria-label={
-                                isOpenable
-                                  ? `Open lead L-${shortId(historyLead.id)} for ${historyLead.customer_name}`
-                                  : `Lead L-${shortId(historyLead.id)} for ${historyLead.customer_name}, assigned to someone else`
-                              }
-                              title={
-                                isOpenable
-                                  ? `Open lead L-${shortId(historyLead.id)}`
-                                  : 'Assigned to someone else — shown for context'
-                              }
-                              className={
-                                highlightedLeadId === historyLead.id
-                                  ? focusedRowClassName
-                                  : isWorkable
-                                    ? 'cursor-pointer border-b border-b-slate-100/80 transition-colors hover:bg-slate-50/70 focus-visible:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-                                    : cn(
-                                        'bg-slate-50/40 text-slate-500 transition-colors border-b border-b-slate-100/80',
-                                        isOpenable &&
-                                          'cursor-pointer hover:bg-slate-100/70 focus-visible:bg-slate-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                                      )
-                              }
-                              onClick={(event) => {
-                                if (!isOpenable) return;
-                                if (
-                                  (event.target as HTMLElement).closest(
-                                    'a, button, input, select, textarea, [role="button"], [role="menuitem"]',
+                      {expandedLeadId === row.original.id && phoneHistory.isPending ? (
+                        <TableRow className="bg-blue-50/20 hover:bg-blue-50/30">
+                          <TableCell
+                            colSpan={columns.length}
+                            className="px-8 py-2.5 text-xs text-blue-700/80"
+                          >
+                            Loading all leads for {row.original.phone}…
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {expandedLeadId === row.original.id && phoneHistory.isError ? (
+                        <TableRow className="bg-red-50/50 hover:bg-red-50/50">
+                          <TableCell
+                            colSpan={columns.length}
+                            className="px-8 py-2.5 text-xs text-destructive"
+                          >
+                            The lead history could not be loaded. Collapse this row and try again.
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {expandedLeadId === row.original.id
+                        ? historyTable.getRowModel().rows.map((historyRow) => {
+                            const historyLead = historyRow.original;
+                            // The viewer's own lead in the group is a separate
+                            // opportunity (another model, another purchase) and
+                            // is worked from here like any other row.
+                            const isWorkable = !contextLeadIds.has(historyLead.id);
+                            // Another consultant's or telecaller's lead: shown so
+                            // the customer's other enquiries are visible, never
+                            // opened from here.
+                            const isOpenable = !historyLead.context_only;
+                            const openLead = () =>
+                              tableRouter.push(leadDetailHref(role, historyLead.id));
+                            return (
+                              <TableRow
+                                key={`history-${historyLead.id}`}
+                                id={`lead-row-${historyLead.id}`}
+                                tabIndex={isOpenable ? 0 : undefined}
+                                aria-label={
+                                  isOpenable
+                                    ? `Open lead L-${shortId(historyLead.id)} for ${historyLead.customer_name}`
+                                    : `Lead L-${shortId(historyLead.id)} for ${historyLead.customer_name}, assigned to someone else`
+                                }
+                                title={
+                                  isOpenable
+                                    ? `Open lead L-${shortId(historyLead.id)}`
+                                    : 'Assigned to someone else — shown for context'
+                                }
+                                className={
+                                  highlightedLeadId === historyLead.id
+                                    ? focusedRowClassName
+                                    : isWorkable
+                                      ? 'cursor-pointer border-b border-b-slate-100/80 transition-colors hover:bg-slate-50/70 focus-visible:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+                                      : cn(
+                                          'bg-slate-50/40 text-slate-500 transition-colors border-b border-b-slate-100/80',
+                                          isOpenable &&
+                                            'cursor-pointer hover:bg-slate-100/70 focus-visible:bg-slate-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                                        )
+                                }
+                                onClick={(event) => {
+                                  if (!isOpenable) return;
+                                  if (
+                                    (event.target as HTMLElement).closest(
+                                      'a, button, input, select, textarea, [role="button"], [role="menuitem"]',
+                                    )
                                   )
-                                )
-                                  return;
-                                openLead();
-                              }}
-                              onKeyDown={(event) => {
-                                if (!isOpenable) return;
-                                if (event.key !== 'Enter' && event.key !== ' ') return;
-                                if (event.target !== event.currentTarget) return;
-                                event.preventDefault();
-                                openLead();
-                              }}
-                            >
-                              {historyRow.getVisibleCells().map((cell) => (
-                                <TableCell
-                                  key={`history-${cell.id}`}
-                                  className={cn(
-                                    'whitespace-nowrap px-3 py-2.5 text-xs',
-                                    !isWorkable && 'text-slate-500',
-                                    cell.column.id === 'lead_id' && 'relative',
-                                    cell.column.id === 'customer_name' && 'max-w-[190px]',
-                                    cell.column.id === 'actions' && 'w-px !pr-4',
-                                  )}
-                                >
-                                  {/* A context row repeats nothing actionable:
+                                    return;
+                                  openLead();
+                                }}
+                                onKeyDown={(event) => {
+                                  if (!isOpenable) return;
+                                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                                  if (event.target !== event.currentTarget) return;
+                                  event.preventDefault();
+                                  openLead();
+                                }}
+                              >
+                                {historyRow.getVisibleCells().map((cell) => (
+                                  <TableCell
+                                    key={`history-${cell.id}`}
+                                    className={cn(
+                                      'whitespace-nowrap px-3 py-2.5 text-xs',
+                                      !isWorkable && 'text-slate-500',
+                                      cell.column.id === 'lead_id' && 'relative',
+                                      cell.column.id === 'customer_name' && 'max-w-[190px]',
+                                      cell.column.id === 'actions' && 'w-px !pr-4',
+                                    )}
+                                  >
+                                    {/* A context row repeats nothing actionable:
                                       its actions cell renders empty. */}
-                                  {renderLeadCell(cell)}
-                                </TableCell>
-                              ))}
-                            </TableRow>
-                          );
-                        })
-                      : null}
-                  </Fragment>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <p className="font-medium">No leads match this view</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Try a different status or page-local search.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-              {bottomSpacer > 0 ? (
-                <tr aria-hidden="true">
-                  <td colSpan={columns.length} style={{ height: bottomSpacer, padding: 0 }} />
-                </tr>
-              ) : null}
-            </TableBody>
-          </Table>
-        </div>
-        <div className="flex flex-col gap-3 border-t px-5 py-3 text-sm lg:flex-row lg:items-center lg:justify-between">
-          <p className="text-xs text-label">
-            <>
-              Showing {data.total ? (query.page - 1) * query.pageSize + 1 : 0} to{' '}
-              {Math.min(query.page * query.pageSize, data.total)} of {data.total}{' '}
-              {personalView === 'starred' ? 'starred ' : ''}mobile groups ({data.lead_total}{' '}
-              {data.lead_total === 1 ? 'lead' : 'leads'})
-            </>
-          </p>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={query.page <= 1}
-              onClick={() => onQueryChange({ page: query.page - 1 })}
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            {pageNumbers.map((page) => (
+                                    {renderLeadCell(cell)}
+                                  </TableCell>
+                                ))}
+                              </TableRow>
+                            );
+                          })
+                        : null}
+                    </Fragment>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      <p className="font-medium">No leads match this view</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Try a different status or page-local search.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
+                {bottomSpacer > 0 ? (
+                  <tr aria-hidden="true">
+                    <td colSpan={columns.length} style={{ height: bottomSpacer, padding: 0 }} />
+                  </tr>
+                ) : null}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="flex flex-col gap-3 border-t px-5 py-3 text-sm lg:flex-row lg:items-center lg:justify-between">
+            <p className="text-xs text-label">
+              <>
+                Showing {data.total ? (query.page - 1) * query.pageSize + 1 : 0} to{' '}
+                {Math.min(query.page * query.pageSize, data.total)} of {data.total}{' '}
+                {personalView === 'starred' ? 'starred ' : ''}mobile groups ({data.lead_total}{' '}
+                {data.lead_total === 1 ? 'lead' : 'leads'})
+              </>
+            </p>
+            <div className="flex items-center gap-1.5">
               <Button
-                key={page}
-                variant={page === query.page ? 'default' : 'outline'}
+                variant="outline"
                 size="icon"
                 className="size-8"
-                onClick={() => onQueryChange({ page })}
+                disabled={query.page <= 1}
+                onClick={() => onQueryChange({ page: query.page - 1 })}
+                aria-label="Previous page"
               >
-                {page}
+                <ChevronLeft className="size-4" />
               </Button>
-            ))}
-            {pages > pageNumbers[pageNumbers.length - 1]! && (
-              <span className="px-1 text-muted-foreground">…</span>
-            )}
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={query.page >= pages}
-              onClick={() => onQueryChange({ page: query.page + 1 })}
-              aria-label="Next page"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                onQueryChange({ pageSize: Number(value) as LeadQuery['pageSize'], page: 1 })
-              }
-            >
-              <SelectTrigger className="ml-3 h-8 w-[112px] text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="25">25 / page</SelectItem>
-                <SelectItem value="50">50 / page</SelectItem>
-                <SelectItem value="100">100 / page</SelectItem>
-              </SelectContent>
-            </Select>
+              {pageNumbers.map((page) => (
+                <Button
+                  key={page}
+                  variant={page === query.page ? 'default' : 'outline'}
+                  size="icon"
+                  className="size-8"
+                  onClick={() => onQueryChange({ page })}
+                >
+                  {page}
+                </Button>
+              ))}
+              {pages > pageNumbers[pageNumbers.length - 1]! && (
+                <span className="px-1 text-muted-foreground">…</span>
+              )}
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-8"
+                disabled={query.page >= pages}
+                onClick={() => onQueryChange({ page: query.page + 1 })}
+                aria-label="Next page"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+              <Select
+                value={String(query.pageSize)}
+                onValueChange={(value) =>
+                  onQueryChange({ pageSize: Number(value) as LeadQuery['pageSize'], page: 1 })
+                }
+              >
+                <SelectTrigger className="ml-3 h-8 w-[112px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25 / page</SelectItem>
+                  <SelectItem value="50">50 / page</SelectItem>
+                  <SelectItem value="100">100 / page</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
-      </CardContent>
-      {/* Plain date fields, as on the Follow-ups page. The day stepper used
+        </CardContent>
+        {/* Plain date fields, as on the Follow-ups page. The day stepper used
           here before capped both ends at today, so an upcoming follow-up could
           not be picked at all, and two of them overflowed the dialog. */}
-      <DateRangeDialog
-        open={dateRangeOpen}
-        onOpenChange={setDateRangeOpen}
-        title="Follow-up date range"
-        description="Show leads with a follow-up scheduled in this period."
-        value={{ from: query.followupFrom, to: query.followupTo }}
-        onApply={(range) =>
-          onQueryChange({ followupFrom: range.from, followupTo: range.to, page: 1 })
-        }
-      />
-      <DateRangeDialog
-        open={createdRangeOpen}
-        onOpenChange={setCreatedRangeOpen}
-        title="Created date range"
-        description="Show leads that were created in this period."
-        value={{ from: query.createdFrom, to: query.createdTo }}
-        pastOnly
-        onApply={(range) =>
-          onQueryChange({ createdFrom: range.from, createdTo: range.to, page: 1 })
-        }
-      />
-      <Dialog
-        open={saveFilterOpen}
-        onOpenChange={(open) => {
-          setSaveFilterOpen(open);
-          if (!open) setSavedFilterError(undefined);
-        }}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Save current filters</DialogTitle>
-            <DialogDescription>
-              Save this filter combination for your account on this device. You can keep up to 5.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveCurrentFilter();
-            }}
-          >
-            <label className="grid gap-1.5 text-sm font-medium">
-              Filter name
-              <Input
-                value={savedFilterName}
-                maxLength={40}
-                autoFocus
-                placeholder="For example, Hot website leads"
-                onChange={(event) => {
-                  setSavedFilterName(event.target.value);
-                  setSavedFilterError(undefined);
-                }}
-              />
-            </label>
-            {savedFilterError ? (
-              <p className="text-sm text-destructive">{savedFilterError}</p>
-            ) : null}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setSaveFilterOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Save filter</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </Card>
+        <DateRangeDialog
+          open={dateRangeOpen}
+          onOpenChange={setDateRangeOpen}
+          title="Follow-up date range"
+          description="Show leads with a follow-up scheduled in this period."
+          value={{ from: query.followupFrom, to: query.followupTo }}
+          onApply={(range) =>
+            onQueryChange({ followupFrom: range.from, followupTo: range.to, page: 1 })
+          }
+        />
+        <DateRangeDialog
+          open={createdRangeOpen}
+          onOpenChange={setCreatedRangeOpen}
+          title="Created date range"
+          description="Show leads that were created in this period."
+          value={{ from: query.createdFrom, to: query.createdTo }}
+          pastOnly
+          onApply={(range) =>
+            onQueryChange({ createdFrom: range.from, createdTo: range.to, page: 1 })
+          }
+        />
+        <Dialog
+          open={saveFilterOpen}
+          onOpenChange={(open) => {
+            setSaveFilterOpen(open);
+            if (!open) setSavedFilterError(undefined);
+          }}
+        >
+          <DialogContent size="sm">
+            <DialogHeader>
+              <DialogTitle>Save current filters</DialogTitle>
+              <DialogDescription>
+                Save this filter combination for your account on this device. You can keep up to 5.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveCurrentFilter();
+              }}
+            >
+              <label className="grid gap-1.5 text-sm font-medium">
+                Filter name
+                <Input
+                  value={savedFilterName}
+                  maxLength={40}
+                  autoFocus
+                  placeholder="For example, Hot website leads"
+                  onChange={(event) => {
+                    setSavedFilterName(event.target.value);
+                    setSavedFilterError(undefined);
+                  }}
+                />
+              </label>
+              {savedFilterError ? (
+                <p className="text-sm text-destructive">{savedFilterError}</p>
+              ) : null}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setSaveFilterOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">Save filter</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </Card>
+    </div>
   );
 }
 

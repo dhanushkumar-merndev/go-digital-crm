@@ -782,435 +782,441 @@ function WorkTable({
           : 'Select Date Range';
 
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-      <CardHeader className="space-y-0 border-b border-slate-100 p-0">
-        <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-3 sm:px-4">
-          <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query.search}
-              onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="h-9 bg-white pl-9 text-xs"
-              maxLength={160}
-              placeholder="Search customer, phone, lead or work ID…"
-            />
-          </div>
-          <FilterDialogButton
-            activeCount={activeFilterCount}
-            onClear={() => onQueryChange(clearedFilters)}
-            title={kind === 'followups' ? 'Follow-up filters' : 'Appointment filters'}
-          >
-            {kind !== 'followups' && (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Status
-                <Select
-                  value={query.status}
-                  onValueChange={(status) =>
-                    onQueryChange({ status: status as WorkStatusFilter, page: 1 })
-                  }
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statuses.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {status === 'all' ? 'All statuses' : statusLabel(status)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-            )}
-            {kind === 'followups' ? (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Priority
-                <Select
-                  value={query.priority}
-                  onValueChange={(priority) =>
-                    onQueryChange({ priority: priority as WorkQuery['priority'], page: 1 })
-                  }
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All priorities</SelectItem>
-                    <SelectItem value="LOW">Low priority</SelectItem>
-                    <SelectItem value="NORMAL">Normal priority</SelectItem>
-                    <SelectItem value="HIGH">High priority</SelectItem>
-                    <SelectItem value="URGENT">Urgent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-            ) : (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Type
-                <Select
-                  value={query.appointmentType}
-                  onValueChange={(appointmentType) =>
-                    onQueryChange({
-                      appointmentType: appointmentType as WorkQuery['appointmentType'],
-                      page: 1,
-                    })
-                  }
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All appointment types</SelectItem>
-                    <SelectItem value="Showroom Visit">Showroom visits</SelectItem>
-                    <SelectItem value="Video Call">Video calls</SelectItem>
-                    <SelectItem value="Consultant Call">Consultant calls</SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-            )}
-            {kind === 'followups' && (
-              <>
-                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                  Model
-                  <Select
-                    value={query.model || 'all'}
-                    onValueChange={(model) =>
-                      onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
-                    }
-                  >
-                    <SelectTrigger className="h-9 bg-white text-xs">
-                      <SelectValue placeholder="All models" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All models</SelectItem>
-                      {result.filters.models.map((model) => (
-                        <SelectItem key={model} value={model}>
-                          {model}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                  Source
-                  <Select
-                    value={query.source || 'all'}
-                    onValueChange={(source) =>
-                      onQueryChange({ source: source === 'all' ? '' : source, page: 1 })
-                    }
-                  >
-                    <SelectTrigger className="h-9 bg-white text-xs">
-                      <SelectValue placeholder="All sources" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All sources</SelectItem>
-                      {result.filters.sources.map((source) => (
-                        <SelectItem key={source} value={source}>
-                          {source}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                  Temperature
-                  <Select
-                    value={query.temperature}
-                    onValueChange={(temperature) =>
-                      onQueryChange({
-                        temperature: temperature as WorkQuery['temperature'],
-                        page: 1,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-9 bg-white text-xs">
-                      <SelectValue placeholder="All temperatures" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All temperatures</SelectItem>
-                      <SelectItem value="HOT">Hot</SelectItem>
-                      <SelectItem value="WARM">Warm</SelectItem>
-                      <SelectItem value="COLD">Cold</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
-                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                  Buyer type
-                  <Select
-                    value={query.buyerType}
-                    onValueChange={(buyerType) =>
-                      onQueryChange({
-                        buyerType: buyerType as WorkQuery['buyerType'],
-                        page: 1,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-9 bg-white text-xs">
-                      <SelectValue placeholder="Individual & company" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Individual &amp; company</SelectItem>
-                      <SelectItem value="INDIVIDUAL">Individual</SelectItem>
-                      <SelectItem value="COMPANY">Company</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
-                <div className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                  Follow-up date
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9 justify-start px-2 text-xs font-normal text-muted-foreground"
-                    onClick={() => setDateRangeOpen(true)}
-                  >
-                    <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
-                    <span className="truncate">{followupDateLabel}</span>
-                  </Button>
-                </div>
-              </>
-            )}
-            {managerial ? (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Branch
-                <Select
-                  value={query.branchId}
-                  onValueChange={(branchId) => onQueryChange({ branchId, teamId: 'all', page: 1 })}
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue placeholder="Branch" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All assigned branches</SelectItem>
-                    {result.filters.branches.map((branch) => (
-                      <SelectItem key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-            ) : null}
-            {managerial && (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Team
-                <Select
-                  value={query.teamId}
-                  onValueChange={(teamId) => onQueryChange({ teamId, page: 1 })}
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue placeholder="Team" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All teams</SelectItem>
-                    {selectedBranchTeams.map((team) => (
-                      <SelectItem key={team.id} value={team.id}>
-                        {team.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-            )}
-            {managerial && (
-              <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
-                Assigned user
-                <Select
-                  value={query.ownerId}
-                  onValueChange={(ownerId) => onQueryChange({ ownerId, page: 1 })}
-                >
-                  <SelectTrigger className="h-9 bg-white text-xs">
-                    <SelectValue placeholder="Responsible user" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All users</SelectItem>
-                    {result.filters.owners.map((owner) => (
-                      <SelectItem key={owner.id} value={owner.id}>
-                        {owner.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-            )}
-          </FilterDialogButton>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <label className="w-40 shrink-0" aria-label="Sort by">
-              <Select
-                value={query.sort}
-                onValueChange={(sort) =>
-                  onQueryChange({ sort: sort as WorkQuery['sort'], page: 1 })
-                }
-              >
-                <SelectTrigger className="h-9 bg-white text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="scheduled:asc">Soonest first</SelectItem>
-                  <SelectItem value="scheduled:desc">Latest first</SelectItem>
-                  <SelectItem value="updated:desc">Recently updated</SelectItem>
-                  <SelectItem value="customer:asc">Customer A–Z</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="w-40 shrink-0" aria-label="Rows">
-              <Select
-                value={String(query.pageSize)}
-                onValueChange={(value) =>
-                  onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
-                }
-              >
-                <SelectTrigger className="h-9 w-full bg-white text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="25">25 rows</SelectItem>
-                  <SelectItem value="50">50 rows</SelectItem>
-                  <SelectItem value="100">100 rows</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            {kind === 'followups' && (
-              <div className="flex h-9 shrink-0 items-center rounded-md border bg-slate-50 p-1">
-                <button
-                  type="button"
-                  className={`flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium ${
-                    view === 'table'
-                      ? 'bg-white text-blue-700 shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => onViewChange('table')}
-                >
-                  <List className="size-3.5" /> Table
-                </button>
-                <button
-                  type="button"
-                  className={`flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium ${
-                    view === 'calendar'
-                      ? 'bg-white text-blue-700 shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => onViewChange('calendar')}
-                >
-                  <CalendarDays className="size-3.5" /> Calendar
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {view === 'calendar' && kind === 'followups' ? (
-          <FollowupCalendar
-            role={role}
-            query={calendarQuery}
-            timezone={timezone}
-            organizationId={organizationId}
-            scopeKey={scopeKey}
-            permissions={permissions}
-            isActive
-            onEdit={onEdit}
-            onAction={onAction}
-          />
-        ) : (
-          <>
-            <div
-              className={
-                isFetching
-                  ? 'overflow-x-auto opacity-65 transition-opacity'
-                  : 'overflow-x-auto transition-opacity'
-              }
-            >
-              <Table className="min-w-[1180px]">
-                <TableHeader>
-                  {table.getHeaderGroups().map((group) => (
-                    <TableRow key={group.id} className="hover:bg-transparent">
-                      {group.headers.map((header) => (
-                        <TableHead
-                          key={header.id}
-                          className="h-11 whitespace-nowrap bg-slate-50 px-4 text-[10px] font-semibold uppercase tracking-wide text-heading-soft"
-                        >
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableHeader>
-                <TableBody>
-                  {table.getRowModel().rows.length ? (
-                    table.getRowModel().rows.map((row) => {
-                      const focused = focusedRowIds.has(row.original.id);
-                      const isOverdue =
-                        kind === 'followups' &&
-                        ((row.original as FollowupRecord).display_status === 'OVERDUE' ||
-                          (row.original as FollowupRecord).status === 'OVERDUE');
-                      return (
-                        <TableRow
-                          key={row.id}
-                          id={focusRowElementId(kind, row.original.id)}
-                          data-overdue={isOverdue || undefined}
-                          className={cn(
-                            focused &&
-                              (isOverdue
-                                ? 'ring-1 ring-inset ring-blue-200/80'
-                                : focusedRowClassName),
-                            isOverdue && overdueTableRowClassName,
-                            !focused && !isOverdue && 'hover:bg-slate-50/70',
-                          )}
-                        >
-                          {row.getVisibleCells().map((cell) => (
-                            <TableCell
-                              key={cell.id}
-                              className={cn(
-                                'whitespace-nowrap px-4 py-4 align-middle text-xs text-heading-soft',
-                                cell.column.id === 'actions' && 'w-px',
-                                cell.column.id === 'customer' && 'max-w-[190px]',
-                              )}
-                            >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableCell>
-                          ))}
-                        </TableRow>
-                      );
-                    })
-                  ) : (
-                    <TableRow>
-                      <TableCell colSpan={columns.length} className="h-44 text-center">
-                        <p className="font-medium">No matching work items</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {kind === 'followups'
-                            ? 'Clear the page-local filters or select another status tab.'
-                            : 'Clear the page-local filters or schedule a new appointment if permitted.'}
-                        </p>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardHeader className="space-y-0 p-0">
+          <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-3 sm:px-4">
+            <div className="relative min-w-0 flex-1 basis-56 sm:max-w-sm">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query.search}
+                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+                className="h-9 bg-white pl-9 text-xs"
+                maxLength={160}
+                placeholder="Search customer, phone, lead or work ID…"
+              />
             </div>
-            <TablePagination
-              page={query.page}
-              pageSize={query.pageSize}
-              total={result.total}
-              onPageChange={(page) => onQueryChange({ page })}
-              onPageSizeChange={(pageSize) => onQueryChange({ pageSize, page: 1 })}
+            <FilterDialogButton
+              activeCount={activeFilterCount}
+              onClear={() => onQueryChange(clearedFilters)}
+              title={kind === 'followups' ? 'Follow-up filters' : 'Appointment filters'}
+            >
+              {kind !== 'followups' && (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Status
+                  <Select
+                    value={query.status}
+                    onValueChange={(status) =>
+                      onQueryChange({ status: status as WorkStatusFilter, page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {statuses.map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {status === 'all' ? 'All statuses' : statusLabel(status)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+              {kind === 'followups' ? (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Priority
+                  <Select
+                    value={query.priority}
+                    onValueChange={(priority) =>
+                      onQueryChange({ priority: priority as WorkQuery['priority'], page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All priorities</SelectItem>
+                      <SelectItem value="LOW">Low priority</SelectItem>
+                      <SelectItem value="NORMAL">Normal priority</SelectItem>
+                      <SelectItem value="HIGH">High priority</SelectItem>
+                      <SelectItem value="URGENT">Urgent</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+              ) : (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Type
+                  <Select
+                    value={query.appointmentType}
+                    onValueChange={(appointmentType) =>
+                      onQueryChange({
+                        appointmentType: appointmentType as WorkQuery['appointmentType'],
+                        page: 1,
+                      })
+                    }
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All appointment types</SelectItem>
+                      <SelectItem value="Showroom Visit">Showroom visits</SelectItem>
+                      <SelectItem value="Video Call">Video calls</SelectItem>
+                      <SelectItem value="Consultant Call">Consultant calls</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+              {kind === 'followups' && (
+                <>
+                  <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                    Model
+                    <Select
+                      value={query.model || 'all'}
+                      onValueChange={(model) =>
+                        onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-white text-xs">
+                        <SelectValue placeholder="All models" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All models</SelectItem>
+                        {result.filters.models.map((model) => (
+                          <SelectItem key={model} value={model}>
+                            {model}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                    Source
+                    <Select
+                      value={query.source || 'all'}
+                      onValueChange={(source) =>
+                        onQueryChange({ source: source === 'all' ? '' : source, page: 1 })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-white text-xs">
+                        <SelectValue placeholder="All sources" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All sources</SelectItem>
+                        {result.filters.sources.map((source) => (
+                          <SelectItem key={source} value={source}>
+                            {source}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                    Temperature
+                    <Select
+                      value={query.temperature}
+                      onValueChange={(temperature) =>
+                        onQueryChange({
+                          temperature: temperature as WorkQuery['temperature'],
+                          page: 1,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-white text-xs">
+                        <SelectValue placeholder="All temperatures" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All temperatures</SelectItem>
+                        <SelectItem value="HOT">Hot</SelectItem>
+                        <SelectItem value="WARM">Warm</SelectItem>
+                        <SelectItem value="COLD">Cold</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                    Buyer type
+                    <Select
+                      value={query.buyerType}
+                      onValueChange={(buyerType) =>
+                        onQueryChange({
+                          buyerType: buyerType as WorkQuery['buyerType'],
+                          page: 1,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-white text-xs">
+                        <SelectValue placeholder="Individual & company" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Individual &amp; company</SelectItem>
+                        <SelectItem value="INDIVIDUAL">Individual</SelectItem>
+                        <SelectItem value="COMPANY">Company</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <div className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                    Follow-up date
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 justify-start px-2 text-xs font-normal text-muted-foreground"
+                      onClick={() => setDateRangeOpen(true)}
+                    >
+                      <CalendarDays className="size-3.5 shrink-0 text-blue-600" />
+                      <span className="truncate">{followupDateLabel}</span>
+                    </Button>
+                  </div>
+                </>
+              )}
+              {managerial ? (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Branch
+                  <Select
+                    value={query.branchId}
+                    onValueChange={(branchId) =>
+                      onQueryChange({ branchId, teamId: 'all', page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue placeholder="Branch" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All assigned branches</SelectItem>
+                      {result.filters.branches.map((branch) => (
+                        <SelectItem key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              ) : null}
+              {managerial && (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Team
+                  <Select
+                    value={query.teamId}
+                    onValueChange={(teamId) => onQueryChange({ teamId, page: 1 })}
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue placeholder="Team" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All teams</SelectItem>
+                      {selectedBranchTeams.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+              {managerial && (
+                <label className="grid min-w-0 gap-1 text-xs font-medium text-label">
+                  Assigned user
+                  <Select
+                    value={query.ownerId}
+                    onValueChange={(ownerId) => onQueryChange({ ownerId, page: 1 })}
+                  >
+                    <SelectTrigger className="h-9 bg-white text-xs">
+                      <SelectValue placeholder="Responsible user" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All users</SelectItem>
+                      {result.filters.owners.map((owner) => (
+                        <SelectItem key={owner.id} value={owner.id}>
+                          {owner.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
+            </FilterDialogButton>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <label className="w-40 shrink-0" aria-label="Sort by">
+                <Select
+                  value={query.sort}
+                  onValueChange={(sort) =>
+                    onQueryChange({ sort: sort as WorkQuery['sort'], page: 1 })
+                  }
+                >
+                  <SelectTrigger className="h-9 bg-white text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="scheduled:asc">Soonest first</SelectItem>
+                    <SelectItem value="scheduled:desc">Latest first</SelectItem>
+                    <SelectItem value="updated:desc">Recently updated</SelectItem>
+                    <SelectItem value="customer:asc">Customer A–Z</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="w-40 shrink-0" aria-label="Rows">
+                <Select
+                  value={String(query.pageSize)}
+                  onValueChange={(value) =>
+                    onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
+                  }
+                >
+                  <SelectTrigger className="h-9 w-full bg-white text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="25">25 rows</SelectItem>
+                    <SelectItem value="50">50 rows</SelectItem>
+                    <SelectItem value="100">100 rows</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              {kind === 'followups' && (
+                <div className="flex h-9 shrink-0 items-center rounded-md border bg-slate-50 p-1">
+                  <button
+                    type="button"
+                    className={`flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium ${
+                      view === 'table'
+                        ? 'bg-white text-blue-700 shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                    onClick={() => onViewChange('table')}
+                  >
+                    <List className="size-3.5" /> Table
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium ${
+                      view === 'calendar'
+                        ? 'bg-white text-blue-700 shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                    onClick={() => onViewChange('calendar')}
+                  >
+                    <CalendarDays className="size-3.5" /> Calendar
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none overflow-hidden">
+        <CardContent className="p-0">
+          {view === 'calendar' && kind === 'followups' ? (
+            <FollowupCalendar
+              role={role}
+              query={calendarQuery}
+              timezone={timezone}
+              organizationId={organizationId}
+              scopeKey={scopeKey}
+              permissions={permissions}
+              isActive
+              onEdit={onEdit}
+              onAction={onAction}
             />
-          </>
+          ) : (
+            <>
+              <div
+                className={
+                  isFetching
+                    ? 'overflow-x-auto opacity-65 transition-opacity'
+                    : 'overflow-x-auto transition-opacity'
+                }
+              >
+                <Table className="min-w-[1180px]">
+                  <TableHeader>
+                    {table.getHeaderGroups().map((group) => (
+                      <TableRow key={group.id} className="hover:bg-transparent">
+                        {group.headers.map((header) => (
+                          <TableHead
+                            key={header.id}
+                            className="h-11 whitespace-nowrap bg-slate-50 px-4 text-[10px] font-semibold uppercase tracking-wide text-heading-soft"
+                          >
+                            {header.isPlaceholder
+                              ? null
+                              : flexRender(header.column.columnDef.header, header.getContext())}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableHeader>
+                  <TableBody>
+                    {table.getRowModel().rows.length ? (
+                      table.getRowModel().rows.map((row) => {
+                        const focused = focusedRowIds.has(row.original.id);
+                        const isOverdue =
+                          kind === 'followups' &&
+                          ((row.original as FollowupRecord).display_status === 'OVERDUE' ||
+                            (row.original as FollowupRecord).status === 'OVERDUE');
+                        return (
+                          <TableRow
+                            key={row.id}
+                            id={focusRowElementId(kind, row.original.id)}
+                            data-overdue={isOverdue || undefined}
+                            className={cn(
+                              focused &&
+                                (isOverdue
+                                  ? 'ring-1 ring-inset ring-blue-200/80'
+                                  : focusedRowClassName),
+                              isOverdue && overdueTableRowClassName,
+                              !focused && !isOverdue && 'hover:bg-slate-50/70',
+                            )}
+                          >
+                            {row.getVisibleCells().map((cell) => (
+                              <TableCell
+                                key={cell.id}
+                                className={cn(
+                                  'whitespace-nowrap px-4 py-4 align-middle text-xs text-heading-soft',
+                                  cell.column.id === 'actions' && 'w-px',
+                                  cell.column.id === 'customer' && 'max-w-[190px]',
+                                )}
+                              >
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        );
+                      })
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={columns.length} className="h-44 text-center">
+                          <p className="font-medium">No matching work items</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {kind === 'followups'
+                              ? 'Clear the page-local filters or select another status tab.'
+                              : 'Clear the page-local filters or schedule a new appointment if permitted.'}
+                          </p>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              <TablePagination
+                page={query.page}
+                pageSize={query.pageSize}
+                total={result.total}
+                onPageChange={(page) => onQueryChange({ page })}
+                onPageSizeChange={(pageSize) => onQueryChange({ pageSize, page: 1 })}
+              />
+            </>
+          )}
+        </CardContent>
+        {kind === 'followups' && (
+          <DateRangeDialog
+            open={dateRangeOpen}
+            onOpenChange={setDateRangeOpen}
+            title="Follow-up date range"
+            description="Show follow-ups due in this period."
+            value={{ from: query.followupFrom, to: query.followupTo }}
+            onApply={(range) =>
+              onQueryChange({ followupFrom: range.from, followupTo: range.to, page: 1 })
+            }
+          />
         )}
-      </CardContent>
-      {kind === 'followups' && (
-        <DateRangeDialog
-          open={dateRangeOpen}
-          onOpenChange={setDateRangeOpen}
-          title="Follow-up date range"
-          description="Show follow-ups due in this period."
-          value={{ from: query.followupFrom, to: query.followupTo }}
-          onApply={(range) =>
-            onQueryChange({ followupFrom: range.from, followupTo: range.to, page: 1 })
-          }
-        />
-      )}
-    </Card>
+      </Card>
+    </div>
   );
 }
 

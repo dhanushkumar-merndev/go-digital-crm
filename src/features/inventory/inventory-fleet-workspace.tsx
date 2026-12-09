@@ -256,8 +256,8 @@ export function TestDriveFleetWorkspace({ spec }: { spec: PageSpec }) {
         ]}
       />
 
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
@@ -291,9 +291,12 @@ export function TestDriveFleetWorkspace({ spec }: { spec: PageSpec }) {
               </Select>
             </label>
           </div>
-
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               No fleet cars match these filters.
             </div>
           ) : (

@@ -385,33 +385,52 @@ export function AllocateForBookingDialog({
                   </AlertDescription>
                 </Alert>
               ) : null}
+              {allocate.isError ? (
+                <Alert variant="destructive">
+                  <AlertTriangle className="size-4" />
+                  <AlertDescription>
+                    {replace
+                      ? inventoryRequestErrorText(allocate.error)
+                      : failureText(allocate.error)}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
             </div>
           )}
         </div>
-        <DialogFooter className="items-center border-t border-slate-100 bg-slate-50/60 px-6 py-3.5 sm:justify-end">
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={allocate.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={() => allocate.mutate()}
-            disabled={
-              !chosen ||
-              allocate.isPending ||
-              (Boolean(replace) && reason === 'OTHER' && note.trim().length < 5)
-            }
-          >
-            {allocate.isPending
-              ? replace
-                ? 'Replacing…'
-                : 'Allocating…'
-              : chosen
-                ? `${replace ? 'Replace with' : 'Allocate'} ${chosen.vin}`
-                : 'Pick a car'}
-          </Button>
+        <DialogFooter className="items-center border-t border-slate-100 bg-slate-50/60 px-6 py-3.5 sm:justify-between">
+          <span className="text-xs text-muted-foreground">
+            {chosen
+              ? `${chosen.vin} · ${chosen.color ?? 'Colour not recorded'}`
+              : here.length
+                ? `${here.length} free in branch`
+                : ''}
+          </span>
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={allocate.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => allocate.mutate()}
+              disabled={
+                !chosen ||
+                allocate.isPending ||
+                (Boolean(replace) && reason === 'OTHER' && note.trim().length < 5)
+              }
+            >
+              {allocate.isPending
+                ? replace
+                  ? 'Replacing…'
+                  : 'Allocating…'
+                : chosen
+                  ? `${replace ? 'Replace with' : 'Allocate'} ${chosen.vin}`
+                  : 'Pick a car'}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

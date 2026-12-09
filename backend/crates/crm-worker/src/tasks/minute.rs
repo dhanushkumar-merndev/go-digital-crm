@@ -61,6 +61,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ),
         ("report_export", super::report::run(ctx, deps).boxed()),
         ("web_push", super::push::run(ctx, deps).boxed()),
+        ("report_email", super::report_email::run(ctx, deps).boxed()),
     ];
     let (names, futures): (Vec<&str>, Vec<_>) = steps.into_iter().unzip();
     let outcomes = futures::future::join_all(futures).await;

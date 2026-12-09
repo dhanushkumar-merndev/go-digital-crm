@@ -1392,185 +1392,191 @@ function CallTable({
   });
 
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div>
-              <CardTitle className="text-sm">
-                Calls ({data.total.toLocaleString('en-IN')})
-              </CardTitle>
-              <CardDescription className="mt-1 text-xs">
-                {role === 'telecaller' || role === 'sales-consultant'
-                  ? 'Calls you made or received'
-                  : 'Calls by the people in your scope'}
-              </CardDescription>
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardHeader className="p-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div>
+                <CardTitle className="text-sm">
+                  Calls ({data.total.toLocaleString('en-IN')})
+                </CardTitle>
+                <CardDescription className="mt-1 text-xs">
+                  {role === 'telecaller' || role === 'sales-consultant'
+                    ? 'Calls you made or received'
+                    : 'Calls by the people in your scope'}
+                </CardDescription>
+              </div>
+              <div className="relative min-w-0 lg:w-72">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query.search}
+                  onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+                  className="bg-white pl-9"
+                  maxLength={160}
+                  placeholder="Search call UUID, customer, phone or provider call ID…"
+                />
+              </div>
             </div>
-            <div className="relative min-w-0 lg:w-72">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query.search}
-                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-                className="bg-white pl-9"
-                maxLength={160}
-                placeholder="Search call UUID, customer, phone or provider call ID…"
-              />
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
+              <Select
+                value={query.status}
+                onValueChange={(status) =>
+                  onQueryChange({ status: status as CallStatusFilter, page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white sm:w-[150px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="failed">Failed</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={query.outcome}
+                onValueChange={(outcome) =>
+                  onQueryChange({ outcome: outcome as CallOutcomeFilter, page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white sm:w-[175px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All outcomes</SelectItem>
+                  <SelectItem value="connected">Connected</SelectItem>
+                  <SelectItem value="no-answer">No answer</SelectItem>
+                  <SelectItem value="busy">Busy</SelectItem>
+                  <SelectItem value="switched-off">Switched off</SelectItem>
+                  <SelectItem value="callback-required">Callback required</SelectItem>
+                  <SelectItem value="wrong-number">Wrong number</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={query.source}
+                onValueChange={(source) =>
+                  onQueryChange({ source: source as CallSourceFilter, page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white sm:w-[170px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All sources</SelectItem>
+                  <SelectItem value="provider">Provider</SelectItem>
+                  <SelectItem value="personal-manual">Personal / manual</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={query.sort}
+                onValueChange={(sort) =>
+                  onQueryChange({ sort: sort as CallQuery['sort'], page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white sm:w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="started:desc">Called: newest</SelectItem>
+                  <SelectItem value="started:asc">Called: oldest</SelectItem>
+                  <SelectItem value="duration:desc">Duration: longest</SelectItem>
+                  <SelectItem value="duration:asc">Duration: shortest</SelectItem>
+                  <SelectItem value="customer:asc">Customer: A–Z</SelectItem>
+                  <SelectItem value="customer:desc">Customer: Z–A</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(query.pageSize)}
+                onValueChange={(value) =>
+                  onQueryChange({ pageSize: Number(value) as CallQuery['pageSize'], page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white sm:w-[105px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25 rows</SelectItem>
+                  <SelectItem value="50">50 rows</SelectItem>
+                  <SelectItem value="100">100 rows</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
-            <Select
-              value={query.status}
-              onValueChange={(status) =>
-                onQueryChange({ status: status as CallStatusFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-full bg-white sm:w-[150px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="failed">Failed</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.outcome}
-              onValueChange={(outcome) =>
-                onQueryChange({ outcome: outcome as CallOutcomeFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-full bg-white sm:w-[175px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All outcomes</SelectItem>
-                <SelectItem value="connected">Connected</SelectItem>
-                <SelectItem value="no-answer">No answer</SelectItem>
-                <SelectItem value="busy">Busy</SelectItem>
-                <SelectItem value="switched-off">Switched off</SelectItem>
-                <SelectItem value="callback-required">Callback required</SelectItem>
-                <SelectItem value="wrong-number">Wrong number</SelectItem>
-                <SelectItem value="other">Other</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.source}
-              onValueChange={(source) =>
-                onQueryChange({ source: source as CallSourceFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-full bg-white sm:w-[170px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All sources</SelectItem>
-                <SelectItem value="provider">Provider</SelectItem>
-                <SelectItem value="personal-manual">Personal / manual</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.sort}
-              onValueChange={(sort) => onQueryChange({ sort: sort as CallQuery['sort'], page: 1 })}
-            >
-              <SelectTrigger className="w-full bg-white sm:w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="started:desc">Called: newest</SelectItem>
-                <SelectItem value="started:asc">Called: oldest</SelectItem>
-                <SelectItem value="duration:desc">Duration: longest</SelectItem>
-                <SelectItem value="duration:asc">Duration: shortest</SelectItem>
-                <SelectItem value="customer:asc">Customer: A–Z</SelectItem>
-                <SelectItem value="customer:desc">Customer: Z–A</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                onQueryChange({ pageSize: Number(value) as CallQuery['pageSize'], page: 1 })
-              }
-            >
-              <SelectTrigger className="w-full bg-white sm:w-[105px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="25">25 rows</SelectItem>
-                <SelectItem value="50">50 rows</SelectItem>
-                <SelectItem value="100">100 rows</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className={`overflow-x-auto transition-opacity ${isFetching ? 'opacity-65' : ''}`}>
-          <Table>
-            <TableHeader className="bg-slate-50/70">
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="whitespace-nowrap">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => (
-                  <Fragment key={row.id}>
-                    <TableRow>
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id} className="whitespace-nowrap align-middle">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                    {expandedId === row.original.id && (
-                      <TableRow className="hover:bg-transparent">
-                        <TableCell colSpan={columns.length} className="p-0">
-                          <CallRowPreview
-                            callId={row.original.id}
-                            onOpen={() => onOpen(row.original)}
-                          />
-                        </TableCell>
+        </CardHeader>
+      </Card>
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none overflow-hidden">
+        <CardContent className="p-0">
+          <div className={`overflow-x-auto transition-opacity ${isFetching ? 'opacity-65' : ''}`}>
+            <Table>
+              <TableHeader className="bg-slate-50/70">
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="whitespace-nowrap">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => (
+                    <Fragment key={row.id}>
+                      <TableRow>
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="whitespace-nowrap align-middle">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
                       </TableRow>
-                    )}
-                  </Fragment>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <PhoneCall className="mx-auto size-6 text-muted-foreground" />
-                    {filtered ? (
-                      <>
-                        <p className="mt-2 font-medium">No calls match these filters</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Clear a filter or the search to see more calls.
-                        </p>
-                      </>
-                    ) : (
-                      <p className="mt-2 font-medium">No calls here yet</p>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={data.total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
+                      {expandedId === row.original.id && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={columns.length} className="p-0">
+                            <CallRowPreview
+                              callId={row.original.id}
+                              onOpen={() => onOpen(row.original)}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      <PhoneCall className="mx-auto size-6 text-muted-foreground" />
+                      {filtered ? (
+                        <>
+                          <p className="mt-2 font-medium">No calls match these filters</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Clear a filter or the search to see more calls.
+                          </p>
+                        </>
+                      ) : (
+                        <p className="mt-2 font-medium">No calls here yet</p>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={data.total}
+            onPageChange={(page) => onQueryChange({ page })}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

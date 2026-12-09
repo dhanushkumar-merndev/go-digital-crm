@@ -23,7 +23,6 @@ import { FormDialog, FormDialogField, FormDialogSection } from '@/components/sha
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
-import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -203,8 +202,8 @@ export function AccessoryBranchStockPanel() {
           },
         ]}
       />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_auto]">
             <SearchFilter
               value={searchText}
@@ -232,8 +231,12 @@ export function AccessoryBranchStockPanel() {
               Low stock only
             </label>
           </div>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               No accessories match.
             </div>
           ) : (
@@ -256,7 +259,7 @@ export function AccessoryBranchStockPanel() {
                     <TableRow key={`${row.accessory_id}:${row.branch_id}`}>
                       <TableCell>
                         <span className="block font-medium text-heading">{row.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {row.part_number} · {humanizeEnum(row.category)}
                         </span>
                       </TableCell>
@@ -532,22 +535,9 @@ export function AccessoryFitmentPanel() {
           },
         ]}
       />
-      <UnderlineTabs
-        ariaLabel="Fitment views"
-        value={view}
-        onValueChange={(next) => {
-          setView(next);
-          setPage(1);
-        }}
-        tabs={fitmentViews.map((key) => ({
-          value: key,
-          label: fitmentLabels[key],
-          count: data.counts[key],
-        }))}
-      />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr]">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr]">
             <SearchFilter
               value={searchText}
               onChange={(value) => {
@@ -556,6 +546,27 @@ export function AccessoryFitmentPanel() {
               }}
               placeholder="Booking, customer or accessory"
             />
+            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Status
+              <Select
+                value={view}
+                onValueChange={(next) => {
+                  setView(next as FitmentView);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-full" aria-label="Fitment status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {fitmentViews.map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {fitmentLabels[key]} ({data.counts[key]})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
             <BranchFilter
               value={branchId}
               onChange={(value) => {
@@ -564,8 +575,12 @@ export function AccessoryFitmentPanel() {
               }}
             />
           </div>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {view === 'TO_FIT' ? 'Nothing to fit right now.' : 'No accessories match.'}
             </div>
           ) : (
@@ -600,7 +615,7 @@ export function AccessoryFitmentPanel() {
                         </TableCell>
                         <TableCell>
                           <span className="block">{row.accessory_name}</span>
-                          <span className="font-mono text-xs text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {row.part_number} · {row.branch_quantity} in branch stock
                           </span>
                         </TableCell>
@@ -769,124 +784,130 @@ export function AccessoryMovementPanel() {
     placeholderData: keepPreviousData,
   });
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-      <CardContent className="space-y-4 p-4">
-        <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_1.1fr]">
-          <SearchFilter
-            value={searchText}
-            onChange={(value) => {
-              setSearchText(value);
-              setPage(1);
-            }}
-            placeholder="Accessory, part number or reason"
-          />
-          <BranchFilter
-            value={branchId}
-            onChange={(value) => {
-              setBranchId(value);
-              setPage(1);
-            }}
-          />
-          <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-            Date
-            <DateRangeField
-              value={range}
-              pastOnly
-              title="Movement date range"
-              description="Show stock movements in this period (IST)."
-              placeholder="Any date"
-              className="h-8 px-2.5 text-[10px]"
-              aria-label="Movement date range"
-              onApply={(next) => {
-                setRange(next);
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_1.1fr]">
+            <SearchFilter
+              value={searchText}
+              onChange={(value) => {
+                setSearchText(value);
+                setPage(1);
+              }}
+              placeholder="Accessory, part number or reason"
+            />
+            <BranchFilter
+              value={branchId}
+              onChange={(value) => {
+                setBranchId(value);
                 setPage(1);
               }}
             />
+            <div className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
+              Date
+              <DateRangeField
+                value={range}
+                pastOnly
+                title="Movement date range"
+                description="Show stock movements in this period (IST)."
+                placeholder="Any date"
+                className="h-8 px-2.5 text-[10px]"
+                aria-label="Movement date range"
+                onApply={(next) => {
+                  setRange(next);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
-        </div>
-        {query.isPending ? (
-          <Skeleton className="h-64" />
-        ) : query.isError || !query.data ? (
-          <ErrorState
-            title="Movements could not be loaded"
-            reference="GDM-ACCESSORY-MOVEMENTS"
-            onRetry={() => void query.refetch()}
-          />
-        ) : query.data.rows.length === 0 ? (
-          <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
-            No stock movements match.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Accessory</TableHead>
-                  <TableHead>Branch</TableHead>
-                  <TableHead>Movement</TableHead>
-                  <TableHead className="text-right">Change</TableHead>
-                  <TableHead className="text-right">After</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>By</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {query.data.rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="text-xs">
-                      {new Date(row.created_at).toLocaleString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      <span className="block">{row.accessory_name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {row.part_number}
-                      </span>
-                    </TableCell>
-                    <TableCell>{row.branch_name}</TableCell>
-                    <TableCell>
-                      <Badge variant={movementVariant[row.movement_type] ?? 'secondary'}>
-                        {humanizeEnum(row.movement_type)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        'text-right font-medium tabular-nums',
-                        row.quantity_change > 0 ? 'text-emerald-700' : 'text-rose-700',
-                      )}
-                    >
-                      {row.quantity_change > 0 ? `+${row.quantity_change}` : row.quantity_change}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{row.quantity_after}</TableCell>
-                    <TableCell className="max-w-56 truncate text-xs" title={row.reason ?? ''}>
-                      {row.reason ?? '—'}
-                    </TableCell>
-                    <TableCell className="text-xs">{row.actor_name ?? 'System'}</TableCell>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
+          {query.isPending ? (
+            <Skeleton className="h-64" />
+          ) : query.isError || !query.data ? (
+            <ErrorState
+              title="Movements could not be loaded"
+              reference="GDM-ACCESSORY-MOVEMENTS"
+              onRetry={() => void query.refetch()}
+            />
+          ) : query.data.rows.length === 0 ? (
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+              No stock movements match.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>When</TableHead>
+                    <TableHead>Accessory</TableHead>
+                    <TableHead>Branch</TableHead>
+                    <TableHead>Movement</TableHead>
+                    <TableHead className="text-right">Change</TableHead>
+                    <TableHead className="text-right">After</TableHead>
+                    <TableHead>Reason</TableHead>
+                    <TableHead>By</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-        {query.data ? (
-          <TablePagination
-            page={page}
-            pageSize={pageSize}
-            total={query.data.total}
-            hasNextPage={page * pageSize < query.data.total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        ) : null}
-      </CardContent>
-    </Card>
+                </TableHeader>
+                <TableBody>
+                  {query.data.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="text-xs">
+                        {new Date(row.created_at).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </TableCell>
+                      <TableCell>
+                        <span className="block">{row.accessory_name}</span>
+                        <span className="text-xs text-muted-foreground">{row.part_number}</span>
+                      </TableCell>
+                      <TableCell>{row.branch_name}</TableCell>
+                      <TableCell>
+                        <Badge variant={movementVariant[row.movement_type] ?? 'secondary'}>
+                          {humanizeEnum(row.movement_type)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          'text-right font-medium tabular-nums',
+                          row.quantity_change > 0 ? 'text-emerald-700' : 'text-rose-700',
+                        )}
+                      >
+                        {row.quantity_change > 0 ? `+${row.quantity_change}` : row.quantity_change}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.quantity_after}
+                      </TableCell>
+                      <TableCell className="max-w-56 truncate text-xs" title={row.reason ?? ''}>
+                        {row.reason ?? '—'}
+                      </TableCell>
+                      <TableCell className="text-xs">{row.actor_name ?? 'System'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          {query.data ? (
+            <TablePagination
+              page={page}
+              pageSize={pageSize}
+              total={query.data.total}
+              hasNextPage={page * pageSize < query.data.total}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

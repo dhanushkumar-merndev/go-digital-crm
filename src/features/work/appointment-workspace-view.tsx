@@ -581,106 +581,110 @@ export function AppointmentWorkspaceView({
       />
       {filters}
       <div className="grid gap-4 xl:grid-cols-12">
-        <Card className="sales-consultant-list-card overflow-hidden shadow-none xl:col-span-9">
-          <CardHeader className="flex-row items-center justify-between border-b p-4">
-            <CardTitle className="text-sm">Appointments ({formatNumber(result.total)})</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className={isFetching ? 'overflow-x-auto opacity-60' : 'overflow-x-auto'}>
-              <Table className="min-w-[1000px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Appointment type</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Time</TableHead>
-                    <TableHead>Model</TableHead>
-                    {personal ? null : (
-                      <>
-                        <TableHead>Consultant</TableHead>
-                        <TableHead>Branch</TableHead>
-                      </>
-                    )}
-                    <TableHead>Status</TableHead>
-                    <TableHead>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {result.records.length ? (
-                    result.records.map((record) => {
-                      const visual = typeVisual(record.appointment_type);
-                      const Icon = visual.icon;
-                      const focused = focusedRowIds.has(record.id);
-                      return (
-                        <TableRow
-                          key={record.id}
-                          id={focusRowElementId('appointments', record.id)}
-                          className={focused ? focusedRowClassName : undefined}
-                        >
-                          <TableCell>
-                            <Link
-                              href={recordDetailHref(role, record) ?? '#'}
-                              className="font-semibold hover:text-blue-700 hover:underline"
-                            >
-                              {record.customer_name}
-                            </Link>
-                            <p className="text-[10px] text-muted-foreground">
-                              {record.phone ?? '—'}
-                            </p>
-                          </TableCell>
-                          <TableCell>
-                            <span className="flex items-center gap-2">
-                              <span
-                                className={`grid size-6 place-items-center rounded ${visual.tone}`}
-                              >
-                                <Icon className="size-3.5" />
-                              </span>
-                              {typeLabel(record.appointment_type)}
-                            </span>
-                          </TableCell>
-                          <TableCell>{formatDate(record.scheduled_at)}</TableCell>
-                          <TableCell>{formatTime(record.scheduled_at)}</TableCell>
-                          <TableCell>{record.interested_model ?? '—'}</TableCell>
-                          {personal ? null : (
-                            <>
-                              <TableCell>{record.assigned_user_name}</TableCell>
-                              <TableCell>{record.branch_name}</TableCell>
-                            </>
-                          )}
-                          <TableCell>
-                            <StatusBadge
-                              value={isOverdueAppointment(record) ? 'OVERDUE' : record.status}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <AppointmentActions
-                              record={record}
-                              permissions={permissions}
-                              onEdit={onEdit}
-                              onAction={onAction}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  ) : (
+        <div className="space-y-4 xl:col-span-9">
+          <Card className="sales-consultant-list-card shadow-none">
+            <CardHeader className="flex-row items-center justify-between p-4">
+              <CardTitle className="text-sm">Appointments ({formatNumber(result.total)})</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card className="sales-consultant-list-card shadow-none overflow-hidden">
+            <CardContent className="p-0">
+              <div className={isFetching ? 'overflow-x-auto opacity-60' : 'overflow-x-auto'}>
+                <Table className="min-w-[1000px]">
+                  <TableHeader>
                     <TableRow>
-                      <TableCell colSpan={personal ? 7 : 9} className="h-40 text-center">
-                        No matching appointments
-                      </TableCell>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Appointment type</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Time</TableHead>
+                      <TableHead>Model</TableHead>
+                      {personal ? null : (
+                        <>
+                          <TableHead>Consultant</TableHead>
+                          <TableHead>Branch</TableHead>
+                        </>
+                      )}
+                      <TableHead>Status</TableHead>
+                      <TableHead>Action</TableHead>
                     </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-            <TablePagination
-              page={query.page}
-              pageSize={query.pageSize}
-              total={result.total}
-              onPageChange={(page) => onQueryChange({ page })}
-            />
-          </CardContent>
-        </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {result.records.length ? (
+                      result.records.map((record) => {
+                        const visual = typeVisual(record.appointment_type);
+                        const Icon = visual.icon;
+                        const focused = focusedRowIds.has(record.id);
+                        return (
+                          <TableRow
+                            key={record.id}
+                            id={focusRowElementId('appointments', record.id)}
+                            className={focused ? focusedRowClassName : undefined}
+                          >
+                            <TableCell>
+                              <Link
+                                href={recordDetailHref(role, record) ?? '#'}
+                                className="font-semibold hover:text-blue-700 hover:underline"
+                              >
+                                {record.customer_name}
+                              </Link>
+                              <p className="text-[10px] text-muted-foreground">
+                                {record.phone ?? '—'}
+                              </p>
+                            </TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className={`grid size-6 place-items-center rounded ${visual.tone}`}
+                                >
+                                  <Icon className="size-3.5" />
+                                </span>
+                                {typeLabel(record.appointment_type)}
+                              </span>
+                            </TableCell>
+                            <TableCell>{formatDate(record.scheduled_at)}</TableCell>
+                            <TableCell>{formatTime(record.scheduled_at)}</TableCell>
+                            <TableCell>{record.interested_model ?? '—'}</TableCell>
+                            {personal ? null : (
+                              <>
+                                <TableCell>{record.assigned_user_name}</TableCell>
+                                <TableCell>{record.branch_name}</TableCell>
+                              </>
+                            )}
+                            <TableCell>
+                              <StatusBadge
+                                value={isOverdueAppointment(record) ? 'OVERDUE' : record.status}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <AppointmentActions
+                                record={record}
+                                permissions={permissions}
+                                onEdit={onEdit}
+                                onAction={onAction}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={personal ? 7 : 9} className="h-40 text-center">
+                          No matching appointments
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              <TablePagination
+                page={query.page}
+                pageSize={query.pageSize}
+                total={result.total}
+                onPageChange={(page) => onQueryChange({ page })}
+              />
+            </CardContent>
+          </Card>
+        </div>
         <div className="space-y-4 xl:col-span-3">
           <Card className="overflow-hidden shadow-none">
             {monthHeader}

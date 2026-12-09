@@ -264,140 +264,195 @@ function TableFrame<T>({
   });
   const statuses = kind === 'quotations' ? quotationStatusFilters : bookingStatusFilters;
   return (
-    <Card className="sales-consultant-list-card shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 basis-56 sm:max-w-md">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder={
-                kind === 'quotations'
-                  ? 'Search quotation, customer or phone'
-                  : 'Search booking, quotation, customer or phone'
-              }
-              value={query.search}
-              onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-            />
-          </div>
-          {kind === 'bookings' ? (
-            <>
-              <FilterDialogButton
-                title="Booking filters"
-                activeCount={
-                  [
-                    query.status !== 'all',
-                    Boolean(query.model),
-                    Boolean(query.branchId),
-                    Boolean(query.fromDate || query.toDate),
-                  ].filter(Boolean).length
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card shadow-none">
+        <CardHeader className="p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 basis-56 sm:max-w-md">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder={
+                  kind === 'quotations'
+                    ? 'Search quotation, customer or phone'
+                    : 'Search booking, quotation, customer or phone'
                 }
-                onClear={() =>
-                  onQueryChange({
-                    page: 1,
-                    status: 'all',
-                    model: '',
-                    branchId: '',
-                    fromDate: '',
-                    toDate: '',
-                  })
-                }
-              >
-                <Select
-                  value={query.model || 'all'}
-                  onValueChange={(model) =>
-                    onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
+                value={query.search}
+                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+              />
+            </div>
+            {kind === 'bookings' ? (
+              <>
+                <FilterDialogButton
+                  title="Booking filters"
+                  activeCount={
+                    [
+                      query.status !== 'all',
+                      Boolean(query.model),
+                      Boolean(query.branchId),
+                      Boolean(query.fromDate || query.toDate),
+                    ].filter(Boolean).length
+                  }
+                  onClear={() =>
+                    onQueryChange({
+                      page: 1,
+                      status: 'all',
+                      model: '',
+                      branchId: '',
+                      fromDate: '',
+                      toDate: '',
+                    })
                   }
                 >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="All models" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All models</SelectItem>
-                    {bookingOptions?.models.map((model) => (
-                      <SelectItem key={model} value={model}>
-                        {model}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <Select
+                    value={query.model || 'all'}
+                    onValueChange={(model) =>
+                      onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="All models" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All models</SelectItem>
+                      {bookingOptions?.models.map((model) => (
+                        <SelectItem key={model} value={model}>
+                          {model}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={query.status}
+                    onValueChange={(status) =>
+                      onQueryChange({ status: status as SalesDocumentQuery['status'], page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {statuses.map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {status === 'awaiting-allocation' ? 'Stock awaited' : label(status)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {role === 'sales-consultant' ? null : bookingOptions?.branches.length ===
+                    1 ? null : (
+                    <Select
+                      value={query.branchId || 'all'}
+                      onValueChange={(branchId) =>
+                        onQueryChange({ branchId: branchId === 'all' ? '' : branchId, page: 1 })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="All authorized branches" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All authorized branches</SelectItem>
+                        {bookingOptions?.branches.map((branch) => (
+                          <SelectItem key={branch.id} value={branch.id}>
+                            {branch.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <div className="grid gap-1 text-xs font-medium text-label">
+                    <span>Booked from</span>
+                    <DatePickerInput
+                      className="w-full"
+                      value={query.fromDate}
+                      max={query.toDate || undefined}
+                      onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
+                      aria-label="Booking date from"
+                      placeholder="Select start date"
+                    />
+                  </div>
+                  <div className="grid gap-1 text-xs font-medium text-label">
+                    <span>Booked until</span>
+                    <DatePickerInput
+                      className="w-full"
+                      value={query.toDate}
+                      min={query.fromDate || undefined}
+                      onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
+                      aria-label="Booking date to"
+                      placeholder="Select end date"
+                    />
+                  </div>
+                </FilterDialogButton>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <Select
+                    value={query.sort}
+                    onValueChange={(sort) =>
+                      onQueryChange({ sort: sort as SalesDocumentQuery['sort'], page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="delivery:asc">Earliest delivery</SelectItem>
+                      <SelectItem value="delivery:desc">Latest delivery</SelectItem>
+                      <SelectItem value="updated:desc">Recently booked</SelectItem>
+                      <SelectItem value="amount:desc">Highest value</SelectItem>
+                      <SelectItem value="customer:asc">Customer A–Z</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={String(query.pageSize)}
+                    onValueChange={(value) =>
+                      onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="25">25 rows</SelectItem>
+                      <SelectItem value="50">50 rows</SelectItem>
+                      <SelectItem value="100">100 rows</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            ) : (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
                 <Select
                   value={query.status}
                   onValueChange={(status) =>
                     onQueryChange({ status: status as SalesDocumentQuery['status'], page: 1 })
                   }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full sm:w-48">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {statuses.map((status) => (
                       <SelectItem key={status} value={status}>
-                        {status === 'awaiting-allocation' ? 'Stock awaited' : label(status)}
+                        {label(status)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                {role === 'sales-consultant' ? null : bookingOptions?.branches.length ===
-                  1 ? null : (
-                  <Select
-                    value={query.branchId || 'all'}
-                    onValueChange={(branchId) =>
-                      onQueryChange({ branchId: branchId === 'all' ? '' : branchId, page: 1 })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="All authorized branches" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All authorized branches</SelectItem>
-                      {bookingOptions?.branches.map((branch) => (
-                        <SelectItem key={branch.id} value={branch.id}>
-                          {branch.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                <div className="grid gap-1 text-xs font-medium text-label">
-                  <span>Booked from</span>
-                  <DatePickerInput
-                    className="w-full"
-                    value={query.fromDate}
-                    max={query.toDate || undefined}
-                    onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
-                    aria-label="Booking date from"
-                    placeholder="Select start date"
-                  />
-                </div>
-                <div className="grid gap-1 text-xs font-medium text-label">
-                  <span>Booked until</span>
-                  <DatePickerInput
-                    className="w-full"
-                    value={query.toDate}
-                    min={query.fromDate || undefined}
-                    onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
-                    aria-label="Booking date to"
-                    placeholder="Select end date"
-                  />
-                </div>
-              </FilterDialogButton>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
                 <Select
                   value={query.sort}
                   onValueChange={(sort) =>
                     onQueryChange({ sort: sort as SalesDocumentQuery['sort'], page: 1 })
                   }
                 >
-                  <SelectTrigger className="w-48">
+                  <SelectTrigger className="w-full sm:w-44">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="delivery:asc">Earliest delivery</SelectItem>
-                    <SelectItem value="delivery:desc">Latest delivery</SelectItem>
-                    <SelectItem value="updated:desc">Recently booked</SelectItem>
+                    <SelectItem value="updated:desc">Recently updated</SelectItem>
+                    <SelectItem value="updated:asc">Oldest updated</SelectItem>
                     <SelectItem value="amount:desc">Highest value</SelectItem>
+                    <SelectItem value="amount:asc">Lowest value</SelectItem>
                     <SelectItem value="customer:asc">Customer A–Z</SelectItem>
+                    <SelectItem value="customer:desc">Customer Z–A</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select
@@ -406,7 +461,7 @@ function TableFrame<T>({
                     onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
                   }
                 >
-                  <SelectTrigger className="w-28">
+                  <SelectTrigger className="w-full sm:w-28">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -416,118 +471,67 @@ function TableFrame<T>({
                   </SelectContent>
                 </Select>
               </div>
-            </>
-          ) : (
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Select
-                value={query.status}
-                onValueChange={(status) =>
-                  onQueryChange({ status: status as SalesDocumentQuery['status'], page: 1 })
-                }
-              >
-                <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {statuses.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {label(status)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={query.sort}
-                onValueChange={(sort) =>
-                  onQueryChange({ sort: sort as SalesDocumentQuery['sort'], page: 1 })
-                }
-              >
-                <SelectTrigger className="w-full sm:w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="updated:desc">Recently updated</SelectItem>
-                  <SelectItem value="updated:asc">Oldest updated</SelectItem>
-                  <SelectItem value="amount:desc">Highest value</SelectItem>
-                  <SelectItem value="amount:asc">Lowest value</SelectItem>
-                  <SelectItem value="customer:asc">Customer A–Z</SelectItem>
-                  <SelectItem value="customer:desc">Customer Z–A</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select
-                value={String(query.pageSize)}
-                onValueChange={(value) =>
-                  onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
-                }
-              >
-                <SelectTrigger className="w-full sm:w-28">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="25">25 rows</SelectItem>
-                  <SelectItem value="50">50 rows</SelectItem>
-                  <SelectItem value="100">100 rows</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="whitespace-nowrap">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => {
-                  const recordId = getRowId(row.original);
-                  return (
-                    <TableRow
-                      key={row.id}
-                      id={focusRowElementId(kind, recordId)}
-                      className={focusedRowIds.has(recordId) ? focusedRowClassName : undefined}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id} className="align-top">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <p className="font-medium">No matching {kind}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Clear the page-local filters to broaden this scoped result.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
+            )}
+          </div>
+        </CardHeader>
+      </Card>
+      <Card className="sales-consultant-list-card shadow-none overflow-hidden">
+        <CardContent className="p-0">
+          <div className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="whitespace-nowrap">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => {
+                    const recordId = getRowId(row.original);
+                    return (
+                      <TableRow
+                        key={row.id}
+                        id={focusRowElementId(kind, recordId)}
+                        className={focusedRowIds.has(recordId) ? focusedRowClassName : undefined}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="align-top">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    );
+                  })
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      <p className="font-medium">No matching {kind}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Clear the page-local filters to broaden this scoped result.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={total}
+            onPageChange={(page) => onQueryChange({ page })}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

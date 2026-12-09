@@ -39,6 +39,7 @@ import { AiImageCreationWorkspace } from '@/features/marketing/ai-image-creation
 import { BulkCampaignWorkspace } from '@/features/marketing/bulk-campaign-workspace';
 import { AssetLibraryWorkspace } from '@/features/marketing/asset-library-workspace';
 import { ReportExportWorkspace } from '@/features/reports/report-export-workspace';
+import { ReportEmailSettingsCard } from '@/features/reports/report-email-settings-card';
 import {
   adminReportKinds,
   inventoryReportKinds,
@@ -460,6 +461,11 @@ export default async function RolePage({ params }: Props) {
       <ReportExportWorkspace
         spec={spec}
         preset={role === 'system-administrator' ? 'REQUEST' : 'FULL'}
+        intro={
+          role === 'client-admin' || role === 'business-owner' ? (
+            <ReportEmailSettingsCard />
+          ) : undefined
+        }
         kinds={
           role === 'client-admin' || role === 'system-administrator'
             ? adminReportKinds

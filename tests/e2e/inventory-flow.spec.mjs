@@ -29,6 +29,14 @@ const vinFor = (tag) => `GD${tag}${run}`.replace(/[IOQ]/g, 'X').padEnd(17, '7').
 const saleVin = vinFor('S');
 const fleetVin = vinFor('F');
 const fleetRegistration = `KA01GD${run.slice(-4)}`;
+const suzukiVin = vinFor('M');
+// A brand the demo dealership does not sell yet, asked for from Intake and approved by the admin.
+const newVehicle = {
+  brand: 'Maruti Suzuki',
+  model: 'Swift',
+  variant: 'ZXi Plus',
+  color: 'Pearl Arctic White',
+};
 
 function envValue(file, key) {
   try {
@@ -211,6 +219,23 @@ test.describe('Inventory: the car journey', () => {
           where email = 'inventory-manager@demo.go-digital.invalid'),
         deletion_reason = 'Inventory flow test clean-up', version = version + 1
       where vin in ('${saleVin}', '${fleetVin}') and deleted_at is null;
+      update public.stock_units set deleted_at = now(), deleted_by = (select id from public.profiles
+          where email = 'inventory-manager@demo.go-digital.invalid'),
+        deletion_reason = 'Inventory flow test clean-up', version = version + 1
+      where vin = '${suzukiVin}' and deleted_at is null;
+      -- The test's new vehicle leaves the demo lists again (rows kept, switched off).
+      update public.vehicle_variants set active = false where active and name = '${newVehicle.variant}'
+        and model_id in (select id from public.vehicle_models where name = '${newVehicle.model}'
+          and brand_id in (select id from public.vehicle_brands where name = '${newVehicle.brand}'
+            and organization_id = '${fixture.org}'));
+      update public.vehicle_models set active = false where active and name = '${newVehicle.model}'
+        and brand_id in (select id from public.vehicle_brands where name = '${newVehicle.brand}'
+          and organization_id = '${fixture.org}');
+      update public.vehicle_brands set active = false where active and name = '${newVehicle.brand}'
+        and organization_id = '${fixture.org}';
+      update public.vehicle_colours set active = false where active and name = '${newVehicle.color}'
+        and organization_id = '${fixture.org}';
+      delete from auth.sessions where id = '00000000-0000-4000-8000-0000000e2e01';
       commit;
       select 'null';`);
   });
@@ -252,7 +277,8 @@ test.describe('Inventory: the car journey', () => {
       .getByRole('dialog')
       .getByRole('button', { name: /Save · all fine/ })
       .click();
-    await page.getByRole('tab', { name: /Passed/ }).click();
+    await page.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: /^Passed/ }).click();
     await expect(
       page.getByRole('row').filter({ hasText: saleVin }).getByText('Passed'),
     ).toBeVisible();
@@ -330,8 +356,9 @@ test.describe('Inventory: the car journey', () => {
     const row = page.getByRole('row').filter({ hasText: saleVin });
     await expect(row.getByText(fixture.booking_number)).toBeVisible();
     await row.getByRole('button', { name: 'Open' }).click();
-    await expect(page.getByText('Purchase cost:')).toBeVisible();
-    await expect(page.getByText('Booking price:')).toBeVisible();
+    const detail = page.getByRole('dialog');
+    await expect(detail.getByText('Purchase cost', { exact: true })).toBeVisible();
+    await expect(detail.getByText('Booking price', { exact: true })).toBeVisible();
     if (pause) await page.waitForTimeout(pause);
   });
 
@@ -391,6 +418,72 @@ test.describe('Inventory: the car journey', () => {
     await expect(
       page.getByRole('row').filter({ hasText: saleVin }).getByText('Delivered'),
     ).toBeVisible();
+  });
+
+  test('S7 a new brand arrives: request the vehicle, the admin approves, then take it in', async ({
+    page,
+  }) => {
+    await signInAs(page, 'inventory');
+    await show(page, '/inventory/vehicle-inventory');
+    await page.getByRole('button', { name: /Intake stock unit/ }).click();
+    const intake = page.getByRole('dialog', { name: 'Intake stock unit' });
+    await intake.getByRole('button', { name: 'Request a new vehicle' }).click();
+    const request = page.getByRole('dialog', { name: 'Request a new vehicle' });
+    await request.getByPlaceholder('e.g. Maruti Suzuki').fill(newVehicle.brand);
+    await request.getByPlaceholder('e.g. Swift').fill(newVehicle.model);
+    await request.getByPlaceholder('e.g. ZXi Plus').fill(newVehicle.variant);
+    await request.getByPlaceholder('e.g. Pearl Arctic White').fill(newVehicle.color);
+    await request
+      .getByPlaceholder(/New colour launched/)
+      .fill('Showroom starts selling Maruti Suzuki');
+    if (pause) await page.waitForTimeout(pause);
+    await request.getByRole('button', { name: 'Send request' }).click();
+    await expect(request).toBeHidden();
+    if (pause) await page.waitForTimeout(pause);
+
+    // The Client Admin approves it under CRM Configuration → Requests (done here through the
+    // same function that screen calls, so the admin's authenticator is not reset).
+    sql(`
+      insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+      select '00000000-0000-4000-8000-0000000e2e01', id, now(), now(), 'aal2'::auth.aal_level
+      from public.profiles where email = 'client-admin@demo.go-digital.invalid'
+      on conflict (id) do nothing;
+      begin;
+      select set_config('request.jwt.claims', json_build_object('sub', profile_row.id, 'role', 'authenticated',
+        'aal', 'aal2', 'session_id', '00000000-0000-4000-8000-0000000e2e01')::text, true)
+      from public.profiles profile_row where profile_row.email = 'client-admin@demo.go-digital.invalid';
+      set local role authenticated;
+      select public.decide_master_data_request(request_row.id, request_row.version, 'APPROVE')
+      from public.master_data_requests request_row
+      where request_row.kind = 'VEHICLE' and request_row.status = 'PENDING'
+        and request_row.requested ->> 'brand' = '${newVehicle.brand}'
+      order by request_row.created_at desc limit 1;
+      commit;
+      select 'null';`);
+
+    // Back in Intake, the new variant and colour are in the lists now.
+    await intake.getByRole('combobox').first().click();
+    await page.getByRole('option', { name: 'Bengaluru Demo Showroom' }).click();
+    await intake.getByPlaceholder('Brand, model or variant…').fill(newVehicle.variant);
+    await intake.getByRole('combobox').nth(2).click();
+    await page.getByRole('option').filter({ hasText: newVehicle.variant }).first().click();
+    await intake.locator('input[name="vin"]').fill(suzukiVin);
+    await intake.locator('input[name="chassisNumber"]').fill(`CH${suzukiVin}`);
+    await intake.getByRole('combobox', { name: 'Vehicle colour' }).click();
+    await page.getByPlaceholder('Search colours…').fill('Pearl');
+    await page.getByRole('option', { name: newVehicle.color }).click();
+    await intake.getByPlaceholder('e.g. 1085000').fill('645000');
+    await intake.getByLabel('Yard location').fill('Yard A · Bay 3');
+    if (pause) await page.waitForTimeout(pause);
+    await intake.getByRole('button', { name: 'Intake unit' }).click();
+    await expect(intake).toBeHidden();
+
+    await show(page, '/inventory/vehicle-inventory', suzukiVin);
+    const row = page.getByRole('row').filter({ hasText: suzukiVin });
+    await expect(row.getByText(newVehicle.model)).toBeVisible();
+    await expect(row.getByText(newVehicle.color)).toBeVisible();
+    await show(page, '/inventory/vehicle-inventory?view=models', 'Swift');
+    await expect(page.getByText(`${newVehicle.brand} ${newVehicle.model}`).first()).toBeVisible();
   });
 
   test('S6 every model and its counts', async ({ page }) => {

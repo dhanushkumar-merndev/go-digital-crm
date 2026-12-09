@@ -1,8 +1,9 @@
 'use client';
 
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient, type Query } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { headerChipShape } from '@/components/shared/header-chip';
 import { RefreshIcon } from '@/components/shared/refresh-icon';
 import { Button } from '@/components/ui/button';
 
@@ -28,6 +29,8 @@ function recentPresses(page: string, now: number) {
   pressesByPage.set(page, kept);
   return kept;
 }
+
+const subscribeNothing = () => () => {};
 
 function isPageQuery(query: Query) {
   const head = query.queryKey[0];
@@ -67,21 +70,47 @@ export function PageRefreshButton() {
     }
   };
 
+  // Last sync = the newest data any of this page's queries holds; re-read whenever fetching changes.
+  // Subscribing re-renders the chip when any page query fetches, so the time stays current.
+  useIsFetching({ predicate: isPageQuery });
+  const syncedAt = queryClient
+    .getQueryCache()
+    .findAll({ type: 'active', predicate: isPageQuery })
+    .reduce((latest, query) => Math.max(latest, query.state.dataUpdatedAt), 0);
+  // The server has no browser clock or cache, so the time is shown only once mounted.
+  const mounted = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+  const syncedLabel =
+    mounted && syncedAt
+      ? new Date(syncedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      : '—';
+
   const title =
     remaining > 0
-      ? `Reload this page's data · ${remaining}/${LIMIT} refreshes left this minute`
-      : 'Refresh limit reached. Try again in a minute.';
+      ? `Last synced ${syncedLabel} · reload this page's data · ${remaining}/${LIMIT} refreshes left this minute`
+      : `Last synced ${syncedLabel} · refresh limit reached, try again in a minute`;
   return (
     <Button
       type="button"
       variant="outline"
+      size="sm"
       onClick={() => void refresh()}
       disabled={refreshing || remaining === 0}
       title={title}
       aria-label={title}
+      className={`${headerChipShape} gap-1.5 bg-white text-heading-soft shadow-none hover:bg-slate-50`}
     >
-      <RefreshIcon className="size-4" spinning={refreshing} />
-      Refresh
+      <RefreshIcon className="size-3.5 shrink-0 text-muted-foreground" spinning={refreshing} />
+      <span className="tabular-nums">{syncedLabel}</span>
+      <span
+        aria-hidden
+        className="border-l border-border pl-1.5 text-[11px] font-medium tabular-nums text-muted-foreground"
+      >
+        {remaining}/{LIMIT}
+      </span>
     </Button>
   );
 }

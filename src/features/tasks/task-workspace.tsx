@@ -445,160 +445,167 @@ function TaskTable({
     rowCount: result.total,
   });
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-          <div className="relative min-w-0 flex-1 xl:w-[360px] xl:flex-none">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="bg-white pl-9"
-              placeholder="Search task, customer or phone"
-              value={searchInput}
-              maxLength={160}
-              aria-label="Search tasks"
-              onChange={(event) => onSearchChange(event.target.value)}
-            />
-          </div>
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3 xl:flex xl:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
-            <Select
-              value={query.priority}
-              onValueChange={(priority) =>
-                onQueryChange({ priority: priority as TaskQuery['priority'], page: 1 })
-              }
-            >
-              <SelectTrigger
-                className="w-full bg-white xl:w-[170px]"
-                aria-label="Filter by priority"
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardHeader className="p-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div className="relative min-w-0 flex-1 xl:w-[360px] xl:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="bg-white pl-9"
+                placeholder="Search task, customer or phone"
+                value={searchInput}
+                maxLength={160}
+                aria-label="Search tasks"
+                onChange={(event) => onSearchChange(event.target.value)}
+              />
+            </div>
+            <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3 xl:flex xl:justify-end [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
+              <Select
+                value={query.priority}
+                onValueChange={(priority) =>
+                  onQueryChange({ priority: priority as TaskQuery['priority'], page: 1 })
+                }
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {taskPriorityFilters.map((priority) => (
-                  <SelectItem key={priority} value={priority}>
-                    {priority === 'all' ? 'All priorities' : titleCase(priority)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.sort}
-              onValueChange={(sort) => onQueryChange({ sort: sort as TaskQuery['sort'], page: 1 })}
-            >
-              <SelectTrigger className="w-full bg-white xl:w-[170px]" aria-label="Sort tasks">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="due:asc">Due soonest</SelectItem>
-                <SelectItem value="due:desc">Due latest</SelectItem>
-                <SelectItem value="updated:desc">Recently updated</SelectItem>
-                <SelectItem value="priority:desc">Highest priority</SelectItem>
-                <SelectItem value="customer:asc">Customer A–Z</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
-              }
-            >
-              <SelectTrigger
-                className="w-full bg-white xl:w-[105px] xl:shrink-0"
-                aria-label="Rows per page"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="25">25 rows</SelectItem>
-                <SelectItem value="50">50 rows</SelectItem>
-                <SelectItem value="100">100 rows</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div
-          aria-busy={isFetching}
-          className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}
-        >
-          <Table className="min-w-[1120px]">
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead
-                      key={header.id}
-                      className="h-10 whitespace-nowrap bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-heading-soft"
-                    >
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
+                <SelectTrigger
+                  className="w-full bg-white xl:w-[170px]"
+                  aria-label="Filter by priority"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {taskPriorityFilters.map((priority) => (
+                    <SelectItem key={priority} value={priority}>
+                      {priority === 'all' ? 'All priorities' : titleCase(priority)}
+                    </SelectItem>
                   ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => {
-                  const overdue = isOverdueTask(row.original);
-                  return (
-                    <TableRow
-                      key={row.id}
-                      data-overdue={overdue || undefined}
-                      className={cn(overdue ? overdueTableRowClassName : 'hover:bg-slate-50/70')}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id} className="px-4 py-3 align-middle text-xs">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    {query.status === 'today' && result.status_counts.overdue > 0 ? (
-                      // The page opens on Today; an empty Today with overdue work
-                      // behind it should send the user there, not to the filters.
-                      <>
-                        <p className="font-medium">Nothing is due today</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {result.status_counts.overdue.toLocaleString('en-IN')} overdue{' '}
-                          {result.status_counts.overdue === 1 ? 'task is' : 'tasks are'} still open.
-                        </p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="mt-3"
-                          onClick={() => onQueryChange({ status: 'overdue', page: 1 })}
-                        >
-                          View overdue tasks
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-medium">No matching tasks</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Clear the page-local filters or create a lead-linked task.
-                        </p>
-                      </>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={result.total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
+                </SelectContent>
+              </Select>
+              <Select
+                value={query.sort}
+                onValueChange={(sort) =>
+                  onQueryChange({ sort: sort as TaskQuery['sort'], page: 1 })
+                }
+              >
+                <SelectTrigger className="w-full bg-white xl:w-[170px]" aria-label="Sort tasks">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="due:asc">Due soonest</SelectItem>
+                  <SelectItem value="due:desc">Due latest</SelectItem>
+                  <SelectItem value="updated:desc">Recently updated</SelectItem>
+                  <SelectItem value="priority:desc">Highest priority</SelectItem>
+                  <SelectItem value="customer:asc">Customer A–Z</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(query.pageSize)}
+                onValueChange={(value) =>
+                  onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
+                }
+              >
+                <SelectTrigger
+                  className="w-full bg-white xl:w-[105px] xl:shrink-0"
+                  aria-label="Rows per page"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25 rows</SelectItem>
+                  <SelectItem value="50">50 rows</SelectItem>
+                  <SelectItem value="100">100 rows</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none overflow-hidden">
+        <CardContent className="p-0">
+          <div
+            aria-busy={isFetching}
+            className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}
+          >
+            <Table className="min-w-[1120px]">
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead
+                        key={header.id}
+                        className="h-10 whitespace-nowrap bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-heading-soft"
+                      >
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => {
+                    const overdue = isOverdueTask(row.original);
+                    return (
+                      <TableRow
+                        key={row.id}
+                        data-overdue={overdue || undefined}
+                        className={cn(overdue ? overdueTableRowClassName : 'hover:bg-slate-50/70')}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="px-4 py-3 align-middle text-xs">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    );
+                  })
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      {query.status === 'today' && result.status_counts.overdue > 0 ? (
+                        // The page opens on Today; an empty Today with overdue work
+                        // behind it should send the user there, not to the filters.
+                        <>
+                          <p className="font-medium">Nothing is due today</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {result.status_counts.overdue.toLocaleString('en-IN')} overdue{' '}
+                            {result.status_counts.overdue === 1 ? 'task is' : 'tasks are'} still
+                            open.
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="mt-3"
+                            onClick={() => onQueryChange({ status: 'overdue', page: 1 })}
+                          >
+                            View overdue tasks
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-medium">No matching tasks</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Clear the page-local filters or create a lead-linked task.
+                          </p>
+                        </>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={result.total}
+            onPageChange={(page) => onQueryChange({ page })}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

@@ -139,8 +139,8 @@ export function InventoryModelSummary({
           },
         ]}
       />
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_auto]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
@@ -183,6 +183,10 @@ export function InventoryModelSummary({
               Clear
             </Button>
           </div>
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           <div className={cn('overflow-x-auto', summary.isFetching && 'opacity-70')}>
             <Table>
               <TableHeader>

@@ -15,5 +15,10 @@ export NEXT_PUBLIC_SUPABASE_URL=http://localhost:56080
 export NEXT_PUBLIC_SUPABASE_ANON_KEY="$anon"
 # The demo role switcher resets demo MFA with this key; the one in .env is the hosted project's.
 export SUPABASE_SERVICE_ROLE_KEY="$service"
+# Browser notifications: the Firebase web config and Web Push key, when local.env has them.
+for key in NEXT_PUBLIC_FIREBASE_API_KEY NEXT_PUBLIC_FIREBASE_PROJECT_ID NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID NEXT_PUBLIC_FIREBASE_APP_ID NEXT_PUBLIC_FIREBASE_VAPID_KEY; do
+  value="$(env_value "$key")"
+  if [ -n "$value" ]; then export "$key=$value"; fi
+done
 cd "$root"
 exec npx next dev -p "${WEB_PORT:-3200}" "$@"

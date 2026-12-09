@@ -38,6 +38,10 @@ const statusTabs: Array<{ value: MasterDataStatus; label: string }> = [
 ];
 
 function details(row: MasterDataRequestRow) {
+  if (row.kind === 'VEHICLE')
+    return [row.vehicle_brand, row.vehicle_model, row.vehicle_variant, row.vehicle_color]
+      .filter(Boolean)
+      .join(' · ');
   if (row.kind === 'VARIANT') return row.model_name ? `Variant of ${row.model_name}` : 'Variant';
   if (row.kind === 'MODEL') return row.brand_name ? `${row.brand_name} model` : 'Model';
   if (row.kind === 'ACCESSORY')
@@ -48,6 +52,7 @@ function details(row: MasterDataRequestRow) {
     ]
       .filter(Boolean)
       .join(' · ');
+  if (row.kind === 'CATEGORY') return 'Accessory category';
   return 'Colour';
 }
 
@@ -106,9 +111,9 @@ export function MasterDataRequestsPanel() {
         tabs={statusTabs.map((tab) => ({ ...tab, count: data.counts[tab.value] }))}
       />
       <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {status === 'PENDING'
                 ? 'Nothing is waiting. When someone asks for a missing colour, model, variant or accessory, it shows here.'
                 : 'No requests here.'}

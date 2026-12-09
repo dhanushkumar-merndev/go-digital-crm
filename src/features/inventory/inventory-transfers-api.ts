@@ -45,6 +45,9 @@ const transferRowSchema = z.object({
   closed_reason: text,
   can_send: z.boolean(),
   can_receive: z.boolean(),
+  photo_object_file_id: z.uuid().nullable().optional(),
+  cover_image_id: z.uuid().nullable().optional(),
+  updated_at: text.optional(),
 });
 export type TransferRow = z.infer<typeof transferRowSchema>;
 
@@ -99,16 +102,37 @@ const candidateSchema = z.object({
 });
 export type TransferCandidate = z.infer<typeof candidateSchema>;
 
-export async function fetchTransferCandidates(
-  toBranchId: string,
-  search: string,
+const optionCountSchema = z.object({ id: z.uuid(), name: z.string(), free_cars: count });
+const transferOptionsSchema = z.object({
+  total_free: count,
+  total: count,
+  branches: z.array(optionCountSchema),
+  models: z.array(optionCountSchema),
+  cars: z.array(
+    candidateSchema.extend({
+      brand: text,
+      model: z.string(),
+      variant: z.string(),
+      photo_object_file_id: z.uuid().nullable(),
+      cover_image_id: z.uuid().nullable(),
+    }),
+  ),
+});
+export type TransferOptions = z.infer<typeof transferOptionsSchema>;
+export type TransferOptionCar = TransferOptions['cars'][number];
+
+/** Free cars in other branches, with per-branch and per-model counts (migration 202612090047). */
+export async function fetchTransferOptions(
+  input: { toBranchId: string; search: string; fromBranchId: string; modelId: string },
   signal?: AbortSignal,
 ) {
-  const request = createClient().rpc('get_transfer_request_candidates', {
-    target_to_branch_id: toBranchId,
-    target_search: search.trim() || null,
+  const request = createClient().rpc('get_transfer_request_options', {
+    target_to_branch_id: input.toBranchId,
+    target_search: input.search.trim() || null,
+    target_from_branch_id: input.fromBranchId || null,
+    target_model_id: input.modelId || null,
   });
-  return z.array(candidateSchema).parse(await readRpc(request, signal));
+  return transferOptionsSchema.parse(await readRpc(request, signal));
 }
 
 export async function createStockTransfer(input: {

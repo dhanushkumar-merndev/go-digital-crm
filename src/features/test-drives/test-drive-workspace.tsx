@@ -480,131 +480,135 @@ function TestDriveTable({
     rowCount: result.total,
   });
   return (
-    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-      <CardHeader className="border-b p-4">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.2fr)_minmax(180px,1fr)_minmax(190px,1fr)_190px_190px_120px]">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <div className="space-y-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardHeader className="p-4">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.2fr)_minmax(180px,1fr)_minmax(190px,1fr)_190px_190px_120px]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="bg-white pl-9"
+                value={query.search}
+                maxLength={160}
+                placeholder="Search customer, mobile, registration…"
+                onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+              />
+            </div>
             <Input
-              className="bg-white pl-9"
-              value={query.search}
-              maxLength={160}
-              placeholder="Search customer, mobile, registration…"
-              onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
+              className="bg-white"
+              value={query.model}
+              maxLength={120}
+              placeholder="All models"
+              onChange={(event) => onQueryChange({ model: event.target.value, page: 1 })}
             />
+            <Select
+              value={query.sort}
+              onValueChange={(sort) =>
+                onQueryChange({ sort: sort as TestDriveQuery['sort'], page: 1 })
+              }
+            >
+              <SelectTrigger className="bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="scheduled:asc">Schedule earliest</SelectItem>
+                <SelectItem value="scheduled:desc">Schedule latest</SelectItem>
+                <SelectItem value="updated:desc">Recently updated</SelectItem>
+                <SelectItem value="customer:asc">Customer A–Z</SelectItem>
+              </SelectContent>
+            </Select>
+            <DatePickerInput
+              aria-label="From date"
+              placeholder="From date"
+              value={query.fromDate}
+              max={query.toDate || undefined}
+              onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
+            />
+            <DatePickerInput
+              aria-label="To date"
+              placeholder="To date"
+              value={query.toDate}
+              min={query.fromDate || undefined}
+              onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
+            />
+            <Select
+              value={String(query.pageSize)}
+              onValueChange={(value) =>
+                onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
+              }
+            >
+              <SelectTrigger className="w-full min-w-[120px] whitespace-nowrap bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="25">25 rows</SelectItem>
+                <SelectItem value="50">50 rows</SelectItem>
+                <SelectItem value="100">100 rows</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Input
-            className="bg-white"
-            value={query.model}
-            maxLength={120}
-            placeholder="All models"
-            onChange={(event) => onQueryChange({ model: event.target.value, page: 1 })}
-          />
-          <Select
-            value={query.sort}
-            onValueChange={(sort) =>
-              onQueryChange({ sort: sort as TestDriveQuery['sort'], page: 1 })
-            }
-          >
-            <SelectTrigger className="bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="scheduled:asc">Schedule earliest</SelectItem>
-              <SelectItem value="scheduled:desc">Schedule latest</SelectItem>
-              <SelectItem value="updated:desc">Recently updated</SelectItem>
-              <SelectItem value="customer:asc">Customer A–Z</SelectItem>
-            </SelectContent>
-          </Select>
-          <DatePickerInput
-            aria-label="From date"
-            placeholder="From date"
-            value={query.fromDate}
-            max={query.toDate || undefined}
-            onChange={(fromDate) => onQueryChange({ fromDate, page: 1 })}
-          />
-          <DatePickerInput
-            aria-label="To date"
-            placeholder="To date"
-            value={query.toDate}
-            min={query.fromDate || undefined}
-            onChange={(toDate) => onQueryChange({ toDate, page: 1 })}
-          />
-          <Select
-            value={String(query.pageSize)}
-            onValueChange={(value) =>
-              onQueryChange({ pageSize: Number(value) as 25 | 50 | 100, page: 1 })
-            }
-          >
-            <SelectTrigger className="w-full min-w-[120px] whitespace-nowrap bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="25">25 rows</SelectItem>
-              <SelectItem value="50">50 rows</SelectItem>
-              <SelectItem value="100">100 rows</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className={isFetching ? 'overflow-x-auto opacity-60' : 'overflow-x-auto'}>
-          <Table>
-            <TableHeader className="bg-slate-50/80">
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="whitespace-nowrap">
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    id={focusRowElementId('test-drives', row.original.id)}
-                    className={
-                      focusedRowIds.has(row.original.id)
-                        ? focusedRowClassName
-                        : isOverdueDrive(row.original)
-                          ? overdueTableRowClassName
-                          : 'hover:bg-slate-50/80'
-                    }
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className="align-top">
-                        {renderTestDriveCell(cell)}
-                      </TableCell>
+        </CardHeader>
+      </Card>
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none overflow-hidden">
+        <CardContent className="p-0">
+          <div className={isFetching ? 'overflow-x-auto opacity-60' : 'overflow-x-auto'}>
+            <Table>
+              <TableHeader className="bg-slate-50/80">
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="whitespace-nowrap">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
                     ))}
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <p className="font-medium">No matching test drives</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Clear the page-local filters or select another status tab.
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={result.total}
-          onPageChange={(page) => onQueryChange({ page })}
-        />
-      </CardContent>
-    </Card>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.length ? (
+                  table.getRowModel().rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      id={focusRowElementId('test-drives', row.original.id)}
+                      className={
+                        focusedRowIds.has(row.original.id)
+                          ? focusedRowClassName
+                          : isOverdueDrive(row.original)
+                            ? overdueTableRowClassName
+                            : 'hover:bg-slate-50/80'
+                      }
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id} className="align-top">
+                          {renderTestDriveCell(cell)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={columns.length} className="h-44 text-center">
+                      <p className="font-medium">No matching test drives</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Clear the page-local filters or select another status tab.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <TablePagination
+            page={query.page}
+            pageSize={query.pageSize}
+            total={result.total}
+            onPageChange={(page) => onQueryChange({ page })}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

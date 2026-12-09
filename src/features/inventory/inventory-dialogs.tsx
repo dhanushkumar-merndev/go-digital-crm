@@ -29,7 +29,6 @@ import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { RequestVehicleLinks } from '@/features/master-data-requests/request-vehicle-links';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import {
@@ -39,7 +38,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { VehicleColourInput } from '@/components/domain/vehicle-colour-input';
@@ -239,7 +245,6 @@ export function StockIntakeDialog({
           />
         </FormDialogField>
         <FormDialogField label="Variant" required>
-          <RequestVehicleLinks sourceType="INTAKE" />
           <Select value={variantId} onValueChange={setVariantId}>
             <SelectTrigger className="bg-white">
               <SelectValue
@@ -255,6 +260,10 @@ export function StockIntakeDialog({
             </SelectContent>
           </Select>
         </FormDialogField>
+        {/* Outside the label: a click inside a <label> goes to its first control only. */}
+        <div className="-mt-1 sm:col-span-2">
+          <RequestVehicleLinks sourceType="INTAKE" />
+        </div>
       </FormDialogSection>
 
       <FormDialogSection
@@ -500,27 +509,36 @@ export function StockUnitDetailSheet({
         onOpenChange(open);
       }}
     >
-      <SheetContent side="right" className="w-full max-w-3xl overflow-y-auto p-6 sm:w-[720px]">
-        <SheetTitle>Stock unit detail</SheetTitle>
-        <SheetDescription className="mt-1">
-          Physical identity, allocation state and append-only movement history.
-        </SheetDescription>
-        {detail.isPending && <p className="mt-8 text-sm text-muted-foreground">Loading unit…</p>}
-        {detail.isError && (
-          <Alert variant="destructive" className="mt-6">
-            <TriangleAlert className="size-4" />
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="border-b p-4 pr-12">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <AlertTitle>Stock unit unavailable</AlertTitle>
-              <AlertDescription>
-                The unit may be outside your authorized branch scope.
-              </AlertDescription>
+              <SheetTitle>{data ? data.vin : 'Stock unit detail'}</SheetTitle>
+              <SheetDescription>
+                {data
+                  ? `${data.brand_name} ${data.model_name} · ${data.variant_name} · ${data.branch_name}`
+                  : 'Physical identity, allocation state and movement history.'}
+              </SheetDescription>
             </div>
-          </Alert>
-        )}
-        {data && (
-          <div className="mt-6 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-              <div className="flex items-start gap-3.5">
+            {data ? <StatusBadge value={data.status} /> : null}
+          </div>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {detail.isPending && <p className="py-6 text-sm text-muted-foreground">Loading unit…</p>}
+          {detail.isError && (
+            <Alert variant="destructive">
+              <TriangleAlert className="size-4" />
+              <div>
+                <AlertTitle>Stock unit unavailable</AlertTitle>
+                <AlertDescription>
+                  The unit may be outside your authorized branch scope.
+                </AlertDescription>
+              </div>
+            </Alert>
+          )}
+          {data && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-white p-3.5">
                 <CatalogThumbnail
                   src={resolveEntityImageUrl({
                     objectFileId: data.photo_object_file_id,
@@ -532,10 +550,13 @@ export function StockUnitDetailSheet({
                   alt={`${data.brand_name} ${data.model_name}`}
                   size="lg"
                 />
-                <div>
-                  <p className="text-lg font-semibold">{data.vin}</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-heading">
                     {data.brand_name} {data.model_name} · {data.variant_name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Chassis {data.chassis_number}
+                    {data.color ? ` · ${data.color}` : ''}
                   </p>
                   {permissions.canUpdate && data.status !== 'DELIVERED' ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -582,70 +603,76 @@ export function StockUnitDetailSheet({
                   ) : null}
                 </div>
               </div>
-              <StatusBadge value={data.status} />
-            </div>
-            <div className="grid gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <span className="text-muted-foreground">Chassis:</span> {data.chassis_number}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Engine:</span> {data.engine_number ?? '—'}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Colour:</span> {data.color ?? '—'}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Branch:</span> {data.branch_name}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Yard:</span> {data.yard_location ?? '—'}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Key:</span> {data.key_location ?? '—'}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Selling price:</span>{' '}
-                {data.selling_price != null ? rupees(data.selling_price) : 'Not set'}
-              </div>
-              {data.can_see_cost ? (
-                <div>
-                  <span className="text-muted-foreground">Purchase cost:</span>{' '}
-                  {data.purchase_cost != null ? rupees(data.purchase_cost) : 'Not recorded'}
-                </div>
-              ) : null}
-              {data.booking_price != null ? (
-                <div>
-                  <span className="text-muted-foreground">Booking price:</span>{' '}
-                  {rupees(data.booking_price)}
-                </div>
-              ) : null}
-              {data.can_see_margin && data.booking_price != null && data.purchase_cost != null ? (
-                <div>
-                  <span className="text-muted-foreground">Margin:</span>{' '}
-                  <span
-                    className={
-                      data.booking_price - data.purchase_cost >= 0
-                        ? 'font-medium text-emerald-700'
-                        : 'font-medium text-rose-700'
-                    }
-                  >
-                    {rupees(data.booking_price - data.purchase_cost)}
+
+              <FormDialogSection title="Vehicle identity" columns={2}>
+                <FormDialogField label="Chassis">
+                  <span className="text-sm font-normal text-heading">{data.chassis_number}</span>
+                </FormDialogField>
+                <FormDialogField label="Engine">
+                  <span className="text-sm font-normal text-heading">
+                    {data.engine_number ?? '—'}
                   </span>
-                </div>
+                </FormDialogField>
+                <FormDialogField label="Colour">
+                  <span className="text-sm font-normal text-heading">{data.color ?? '—'}</span>
+                </FormDialogField>
+                <FormDialogField label="Branch">
+                  <span className="text-sm font-normal text-heading">{data.branch_name}</span>
+                </FormDialogField>
+                <FormDialogField label="Yard location">
+                  <span className="text-sm font-normal text-heading">
+                    {data.yard_location ?? '—'}
+                  </span>
+                </FormDialogField>
+                <FormDialogField label="Key location">
+                  <span className="text-sm font-normal text-heading">
+                    {data.key_location ?? '—'}
+                  </span>
+                </FormDialogField>
+                <FormDialogField label="Selling price">
+                  <span className="text-sm font-normal text-heading">
+                    {data.selling_price != null ? rupees(data.selling_price) : 'Not set'}
+                  </span>
+                </FormDialogField>
+                {data.can_see_cost ? (
+                  <FormDialogField label="Purchase cost">
+                    <span className="text-sm font-normal text-heading">
+                      {data.purchase_cost != null ? rupees(data.purchase_cost) : 'Not recorded'}
+                    </span>
+                  </FormDialogField>
+                ) : null}
+                {data.booking_price != null ? (
+                  <FormDialogField label="Booking price">
+                    <span className="text-sm font-normal text-heading">
+                      {rupees(data.booking_price)}
+                    </span>
+                  </FormDialogField>
+                ) : null}
+                {data.can_see_margin && data.booking_price != null && data.purchase_cost != null ? (
+                  <FormDialogField label="Margin">
+                    <span
+                      className={
+                        data.booking_price - data.purchase_cost >= 0
+                          ? 'text-sm font-medium text-emerald-700'
+                          : 'text-sm font-medium text-rose-700'
+                      }
+                    >
+                      {rupees(data.booking_price - data.purchase_cost)}
+                    </span>
+                  </FormDialogField>
+                ) : null}
+              </FormDialogSection>
+
+              {permissions.canUpdate && data.status !== 'DELIVERED' ? (
+                <PriceAndPlaceCard data={data} onSaved={afterMutation} />
               ) : null}
-            </div>
 
-            {permissions.canUpdate && data.status !== 'DELIVERED' ? (
-              <PriceAndPlaceCard data={data} onSaved={afterMutation} />
-            ) : null}
-
-            {permissions.canUpdate && data.status !== 'DELIVERED' && (
-              <Card className="shadow-none">
-                <CardHeader>
-                  <CardTitle className="text-base">Edit permitted details</CardTitle>
-                  <CardDescription>VIN and chassis remain immutable identifiers.</CardDescription>
-                </CardHeader>
-                <CardContent>
+              {permissions.canUpdate && data.status !== 'DELIVERED' && (
+                <FormDialogSection
+                  title="Edit permitted details"
+                  description="VIN and chassis remain immutable identifiers."
+                  columns={1}
+                >
                   <form
                     className="grid gap-3"
                     onSubmit={(event) => {
@@ -666,36 +693,44 @@ export function StockUnitDetailSheet({
                     }}
                   >
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Input
-                        name="engineNumber"
-                        maxLength={32}
-                        defaultValue={data.engine_number ?? ''}
-                        placeholder="Engine number"
-                      />
-                      <VehicleColourInput
-                        defaultValue={data.color ?? ''}
-                        sourceType="STOCK_UNIT"
-                        sourceId={data.id}
-                      />
-                      <div className="grid grid-cols-[1fr_110px] gap-2">
-                        <DatePickerInput
-                          name="receivedDate"
-                          defaultValue={data.received_at ? data.received_at.slice(0, 10) : ''}
-                          placeholder="Received date"
+                      <FormDialogField label="Engine number" optional>
+                        <Input
+                          name="engineNumber"
+                          maxLength={32}
+                          defaultValue={data.engine_number ?? ''}
+                          placeholder="Enter engine number"
                         />
+                      </FormDialogField>
+                      <FormDialogField label="Received time" optional>
                         <Input
                           name="receivedTime"
                           type="time"
                           defaultValue={data.received_at ? data.received_at.slice(11, 16) : '09:00'}
                         />
-                      </div>
-                      <Input
-                        name="reason"
-                        required
-                        minLength={5}
-                        maxLength={1000}
-                        placeholder="Reason for change"
-                      />
+                      </FormDialogField>
+                      <FormDialogField label="Received date" optional className="sm:col-span-2">
+                        <DatePickerInput
+                          name="receivedDate"
+                          defaultValue={data.received_at ? data.received_at.slice(0, 10) : ''}
+                          placeholder="Select date"
+                        />
+                      </FormDialogField>
+                      <FormDialogField label="Colour" optional className="sm:col-span-2">
+                        <VehicleColourInput
+                          defaultValue={data.color ?? ''}
+                          sourceType="STOCK_UNIT"
+                          sourceId={data.id}
+                        />
+                      </FormDialogField>
+                      <FormDialogField label="Reason for change" required className="sm:col-span-2">
+                        <Input
+                          name="reason"
+                          required
+                          minLength={5}
+                          maxLength={1000}
+                          placeholder="Explain why these details are changing"
+                        />
+                      </FormDialogField>
                     </div>
                     {updateMutation.isError && <OperationError error={updateMutation.error} />}
                     <Button
@@ -708,18 +743,13 @@ export function StockUnitDetailSheet({
                       {updateMutation.isPending ? 'Saving…' : 'Save details'}
                     </Button>
                   </form>
-                </CardContent>
-              </Card>
-            )}
+                </FormDialogSection>
+              )}
 
-            {permissions.canUpdate && lifecycleOptions.length > 0 && (
-              <Card className="shadow-none">
-                <CardHeader>
-                  <CardTitle className="text-base">Change lifecycle status</CardTitle>
-                </CardHeader>
-                <CardContent>
+              {permissions.canUpdate && lifecycleOptions.length > 0 && (
+                <FormDialogSection title="Change lifecycle status" columns={1}>
                   <form
-                    className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]"
+                    className="grid gap-3"
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (!status) return;
@@ -733,69 +763,69 @@ export function StockUnitDetailSheet({
                       });
                     }}
                   >
-                    <Select value={status} onValueChange={setStatus}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Next status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {lifecycleOptions.map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {item.replaceAll('_', ' ')}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      name="reason"
-                      required
-                      minLength={5}
-                      maxLength={1000}
-                      placeholder="Reason"
-                    />
-                    <Button type="submit" size="sm" disabled={!status || statusMutation.isPending}>
-                      Update
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormDialogField label="Next status" required>
+                        <Select value={status} onValueChange={setStatus}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select next status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {lifecycleOptions.map((item) => (
+                              <SelectItem key={item} value={item}>
+                                {item.replaceAll('_', ' ')}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </FormDialogField>
+                      <FormDialogField label="Reason" required>
+                        <Input
+                          name="reason"
+                          required
+                          minLength={5}
+                          maxLength={1000}
+                          placeholder="Reason for status change"
+                        />
+                      </FormDialogField>
+                    </div>
+                    {statusMutation.isError && <OperationError error={statusMutation.error} />}
+                    <Button
+                      type="submit"
+                      size="sm"
+                      className="justify-self-start"
+                      disabled={!status || statusMutation.isPending}
+                    >
+                      Update status
                     </Button>
-                    {statusMutation.isError && (
-                      <div className="sm:col-span-3">
-                        <OperationError error={statusMutation.error} />
-                      </div>
-                    )}
                   </form>
-                </CardContent>
-              </Card>
-            )}
+                </FormDialogSection>
+              )}
 
-            {permissions.canMove &&
-              ['AVAILABLE', 'HOLD'].includes(data.status) &&
-              !activeAllocation && (
-                <Card className="shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-base">Move to another branch</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 text-sm text-muted-foreground">
-                    <p>
+              {permissions.canMove &&
+                ['AVAILABLE', 'HOLD'].includes(data.status) &&
+                !activeAllocation && (
+                  <FormDialogSection title="Move to another branch" columns={1}>
+                    <p className="text-xs text-muted-foreground">
                       Cars move between branches through Stock Transfer: this branch sends the car,
                       it shows as in transit, and the other branch accepts it on arrival (or rejects
                       it with a reason).
                     </p>
-                    <Button asChild size="sm" variant="outline">
-                      <a href={transferHref}>
-                        <ArrowLeftRight className="size-3.5" /> Open Stock Transfer
-                      </a>
-                    </Button>
-                  </CardContent>
-                </Card>
-              )}
+                    <div>
+                      <Button asChild size="sm" variant="outline">
+                        <a href={transferHref}>
+                          <ArrowLeftRight className="size-3.5" /> Open Stock Transfer
+                        </a>
+                      </Button>
+                    </div>
+                  </FormDialogSection>
+                )}
 
-            {permissions.canAllocate && data.status === 'AVAILABLE' && !activeAllocation && (
-              <Card className="shadow-none">
-                <CardHeader>
-                  <CardTitle className="text-base">Reserve or allocate</CardTitle>
-                  <CardDescription>
-                    This links stock only; booking lifecycle remains booking-owned.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+              {permissions.canAllocate && data.status === 'AVAILABLE' && !activeAllocation && (
+                <FormDialogSection
+                  title="Reserve or allocate"
+                  description="This links stock only; booking lifecycle remains booking-owned."
+                  columns={1}
+                >
                   <form
                     className="grid gap-3"
                     onSubmit={(event) => {
@@ -812,44 +842,50 @@ export function StockUnitDetailSheet({
                       });
                     }}
                   >
-                    <Input
-                      value={bookingSearch}
-                      onChange={(event) => setBookingSearch(event.target.value)}
-                      maxLength={100}
-                      placeholder="Search booking or customer…"
-                    />
+                    <FormDialogField label="Find booking" optional>
+                      <Input
+                        value={bookingSearch}
+                        onChange={(event) => setBookingSearch(event.target.value)}
+                        maxLength={100}
+                        placeholder="Search booking or customer…"
+                      />
+                    </FormDialogField>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Select value={bookingId} onValueChange={setBookingId}>
-                        <SelectTrigger>
-                          <SelectValue
-                            placeholder={
-                              bookings.isPending ? 'Loading bookings…' : 'Select booking'
-                            }
-                          />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {bookings.data?.map((booking) => (
-                            <SelectItem key={booking.id} value={booking.id}>
-                              {booking.booking_number}
-                              {booking.customer_name ? ` · ${booking.customer_name}` : ''}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Select
-                        value={allocationStatus}
-                        onValueChange={(value) =>
-                          setAllocationStatus(value as typeof allocationStatus)
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="RESERVED">Reserve</SelectItem>
-                          <SelectItem value="ALLOCATED">Allocate VIN</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <FormDialogField label="Booking" required>
+                        <Select value={bookingId} onValueChange={setBookingId}>
+                          <SelectTrigger>
+                            <SelectValue
+                              placeholder={
+                                bookings.isPending ? 'Loading bookings…' : 'Select booking'
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {bookings.data?.map((booking) => (
+                              <SelectItem key={booking.id} value={booking.id}>
+                                {booking.booking_number}
+                                {booking.customer_name ? ` · ${booking.customer_name}` : ''}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </FormDialogField>
+                      <FormDialogField label="Allocation type" required>
+                        <Select
+                          value={allocationStatus}
+                          onValueChange={(value) =>
+                            setAllocationStatus(value as typeof allocationStatus)
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="RESERVED">Reserve</SelectItem>
+                            <SelectItem value="ALLOCATED">Allocate VIN</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormDialogField>
                     </div>
                     {allocationMutation.isError && (
                       <OperationError error={allocationMutation.error} />
@@ -864,56 +900,49 @@ export function StockUnitDetailSheet({
                       {allocationStatus === 'RESERVED' ? 'Reserve stock' : 'Allocate stock'}
                     </Button>
                   </form>
-                </CardContent>
-              </Card>
-            )}
+                </FormDialogSection>
+              )}
 
-            {permissions.canAllocate &&
-              data.status === 'RESERVED' &&
-              activeAllocation?.status === 'RESERVED' &&
-              activeAllocation.booking_id && (
-                <Card className="shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-base">Confirm VIN allocation</CardTitle>
-                    <CardDescription>
-                      {activeAllocation.booking_number ?? 'Linked booking'} is currently reserved.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
+              {permissions.canAllocate &&
+                data.status === 'RESERVED' &&
+                activeAllocation?.status === 'RESERVED' &&
+                activeAllocation.booking_id && (
+                  <FormDialogSection
+                    title="Confirm VIN allocation"
+                    description={`${activeAllocation.booking_number ?? 'Linked booking'} is currently reserved.`}
+                    columns={1}
+                  >
                     {allocationMutation.isError && (
                       <OperationError error={allocationMutation.error} />
                     )}
-                    <Button
-                      size="sm"
-                      disabled={allocationMutation.isPending}
-                      onClick={() =>
-                        allocationMutation.mutate({
-                          stockUnitId: data.id,
-                          expectedStockVersion: data.version,
-                          bookingId: activeAllocation.booking_id as string,
-                          allocationStatus: 'ALLOCATED',
-                          existingAllocationId: activeAllocation.id,
-                          expectedAllocationVersion: activeAllocation.version,
-                          requestId: requestId('allocation-advance'),
-                        })
-                      }
-                    >
-                      <PackageCheck className="size-3.5" /> Allocate reserved VIN
-                    </Button>
-                  </CardContent>
-                </Card>
-              )}
+                    <div>
+                      <Button
+                        size="sm"
+                        disabled={allocationMutation.isPending}
+                        onClick={() =>
+                          allocationMutation.mutate({
+                            stockUnitId: data.id,
+                            expectedStockVersion: data.version,
+                            bookingId: activeAllocation.booking_id as string,
+                            allocationStatus: 'ALLOCATED',
+                            existingAllocationId: activeAllocation.id,
+                            expectedAllocationVersion: activeAllocation.version,
+                            requestId: requestId('allocation-advance'),
+                          })
+                        }
+                      >
+                        <PackageCheck className="size-3.5" /> Allocate reserved VIN
+                      </Button>
+                    </div>
+                  </FormDialogSection>
+                )}
 
-            {permissions.canAllocate &&
-              activeAllocation &&
-              ((activeAllocation.status === 'RESERVED' && data.status === 'RESERVED') ||
-                (activeAllocation.status === 'ALLOCATED' &&
-                  ['ALLOCATED', 'READY_FOR_DELIVERY'].includes(data.status))) && (
-                <Card className="shadow-none">
-                  <CardHeader>
-                    <CardTitle className="text-base">Release allocation</CardTitle>
-                  </CardHeader>
-                  <CardContent>
+              {permissions.canAllocate &&
+                activeAllocation &&
+                ((activeAllocation.status === 'RESERVED' && data.status === 'RESERVED') ||
+                  (activeAllocation.status === 'ALLOCATED' &&
+                    ['ALLOCATED', 'READY_FOR_DELIVERY'].includes(data.status))) && (
+                  <FormDialogSection title="Release allocation" columns={1}>
                     <form
                       className="grid gap-3"
                       onSubmit={(event) => {
@@ -928,14 +957,16 @@ export function StockUnitDetailSheet({
                         });
                       }}
                     >
-                      <Textarea
-                        name="reason"
-                        required
-                        minLength={5}
-                        maxLength={1000}
-                        rows={2}
-                        placeholder="Release reason"
-                      />
+                      <FormDialogField label="Release reason" required>
+                        <Textarea
+                          name="reason"
+                          required
+                          minLength={5}
+                          maxLength={1000}
+                          rows={2}
+                          placeholder="Why is this car being released?"
+                        />
+                      </FormDialogField>
                       {releaseMutation.isError && <OperationError error={releaseMutation.error} />}
                       <Button
                         type="submit"
@@ -947,41 +978,51 @@ export function StockUnitDetailSheet({
                         Release to available
                       </Button>
                     </form>
-                  </CardContent>
-                </Card>
-              )}
-
-            <Card className="shadow-none">
-              <CardHeader>
-                <CardTitle className="text-base">Movement history</CardTitle>
-                <CardDescription>Latest 100 append-only events.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {data.movements.length ? (
-                  data.movements.map((movement) => (
-                    <div key={movement.id} className="rounded-lg border p-3 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <StatusBadge value={movement.movement_type} />
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(movement.moved_at).toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                      <p className="mt-2">
-                        {movement.from_branch_name ?? 'External / intake'} →{' '}
-                        {movement.to_branch_name ?? data.branch_name}
-                      </p>
-                      {movement.reason && (
-                        <p className="mt-1 text-xs text-muted-foreground">{movement.reason}</p>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground">No movement history is available.</p>
+                  </FormDialogSection>
                 )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
+
+              <FormDialogSection
+                title="Movement history"
+                description="Latest 100 append-only events."
+                columns={1}
+              >
+                <div className="space-y-2.5">
+                  {data.movements.length ? (
+                    data.movements.map((movement) => (
+                      <div
+                        key={movement.id}
+                        className="rounded-lg border border-slate-200/80 bg-white p-3 text-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <StatusBadge value={movement.movement_type} />
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(movement.moved_at).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="mt-2">
+                          {movement.from_branch_name ?? 'External / intake'} →{' '}
+                          {movement.to_branch_name ?? data.branch_name}
+                        </p>
+                        {movement.reason && (
+                          <p className="mt-1 text-xs text-muted-foreground">{movement.reason}</p>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No movement history is available.
+                    </p>
+                  )}
+                </div>
+              </FormDialogSection>
+            </div>
+          )}
+        </div>
+        <SheetFooter className="flex-row justify-end gap-2 border-t bg-slate-50/60 p-4">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );
@@ -1016,55 +1057,59 @@ function PriceAndPlaceCard({ data, onSaved }: { data: StockUnitDetail; onSaved: 
     },
   });
   return (
-    <Card className="shadow-none">
-      <CardHeader>
-        <CardTitle className="text-base">Price and place</CardTitle>
-        <CardDescription>
-          Where the car and its key are{data.can_see_cost ? ', and what it cost' : ''}.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          className="grid gap-3 sm:grid-cols-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            mutation.mutate();
-          }}
-        >
+    <FormDialogSection
+      title="Price and place"
+      description={`Where the car and its key are${data.can_see_cost ? ', and what it cost' : ''}.`}
+      columns={1}
+    >
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          mutation.mutate();
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
           {data.can_see_cost ? (
-            <Input
-              inputMode="decimal"
-              aria-label="Purchase cost"
-              placeholder="Purchase cost (₹)"
-              value={cost}
-              onChange={(event) => setCost(event.target.value.replace(/[^0-9.]/g, ''))}
-            />
+            <FormDialogField label="Purchase cost (₹)" optional className="sm:col-span-2">
+              <Input
+                inputMode="decimal"
+                aria-label="Purchase cost"
+                placeholder="Enter purchase cost in ₹"
+                value={cost}
+                onChange={(event) => setCost(event.target.value.replace(/[^0-9.]/g, ''))}
+              />
+            </FormDialogField>
           ) : null}
-          <Input
-            aria-label="Yard location"
-            placeholder="Yard location"
-            maxLength={80}
-            value={yard}
-            onChange={(event) => setYard(event.target.value)}
-          />
-          <Input
-            aria-label="Key location"
-            placeholder="Key location"
-            maxLength={80}
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-          />
-          {mutation.isError ? <OperationError error={mutation.error} /> : null}
-          <Button
-            type="submit"
-            size="sm"
-            className="justify-self-start"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? 'Saving…' : 'Save'}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+          <FormDialogField label="Yard location" optional>
+            <Input
+              aria-label="Yard location"
+              placeholder="e.g. Bay 4 / Row B"
+              maxLength={80}
+              value={yard}
+              onChange={(event) => setYard(event.target.value)}
+            />
+          </FormDialogField>
+          <FormDialogField label="Key location" optional>
+            <Input
+              aria-label="Key location"
+              placeholder="e.g. Key board #12"
+              maxLength={80}
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+            />
+          </FormDialogField>
+        </div>
+        {mutation.isError ? <OperationError error={mutation.error} /> : null}
+        <Button
+          type="submit"
+          size="sm"
+          className="justify-self-start"
+          disabled={mutation.isPending}
+        >
+          {mutation.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </form>
+    </FormDialogSection>
   );
 }

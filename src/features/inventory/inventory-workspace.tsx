@@ -462,21 +462,6 @@ function Filters({
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(value) =>
-                onQueryChange({ pageSize: Number(value) as InventoryQuery['pageSize'], page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[105px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="25">25 rows</SelectItem>
-                <SelectItem value="50">50 rows</SelectItem>
-                <SelectItem value="100">100 rows</SelectItem>
-              </SelectContent>
-            </Select>
             <Button
               variant="outline"
               disabled={!hasFilters}
@@ -512,8 +497,8 @@ function Filters({
       className={cn(
         'grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3',
         showAge
-          ? 'xl:grid-cols-[1.7fr_1fr_1fr_.9fr_1.1fr_1fr_.6fr_auto]'
-          : 'xl:grid-cols-[1.8fr_1fr_1fr_1.1fr_1fr_.6fr_auto]',
+          ? 'xl:grid-cols-[1.8fr_1fr_1fr_1fr_1.1fr_1fr_auto]'
+          : 'xl:grid-cols-[1.9fr_1fr_1fr_1.1fr_1fr_auto]',
       )}
     >
       <label className={cn(labelClass, 'col-span-2 sm:col-span-3 xl:col-span-1')}>
@@ -633,24 +618,6 @@ function Filters({
           </SelectContent>
         </Select>
       </label>
-      <label className={labelClass}>
-        Rows
-        <Select
-          value={String(query.pageSize)}
-          onValueChange={(value) =>
-            onQueryChange({ pageSize: Number(value) as InventoryQuery['pageSize'], page: 1 })
-          }
-        >
-          <SelectTrigger className={triggerClass} aria-label="Rows per page">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="25">25</SelectItem>
-            <SelectItem value="50">50</SelectItem>
-            <SelectItem value="100">100</SelectItem>
-          </SelectContent>
-        </Select>
-      </label>
       <Button
         variant="ghost"
         size="sm"
@@ -756,6 +723,9 @@ function ServerTable<T>({
           pageSize={query.pageSize}
           total={total}
           onPageChange={(page) => onQueryChange({ page })}
+          onPageSizeChange={(pageSize) =>
+            onQueryChange({ pageSize: pageSize as InventoryQuery['pageSize'], page: 1 })
+          }
         />
       </CardContent>
     </Card>
@@ -1417,6 +1387,8 @@ export function InventoryWorkspace({
     },
   );
   const ordersView = unitsPanel === 'orders';
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [ordersCanOrder, setOrdersCanOrder] = useState(false);
   const [movementLog, setMovementLog] = useState(() => searchParams.get('view') === 'log');
   const [requestKind, setRequestKind] = useState<RequestKindTab>(() =>
     requestKindFromParams(new URLSearchParams(searchParams.toString())),
@@ -1631,6 +1603,11 @@ export function InventoryWorkspace({
                 <Upload className="size-4" /> Import stock
               </Button>
             )}
+            {showOrders && ordersCanOrder && (
+              <Button className="shrink-0" onClick={() => setNewOrderOpen(true)}>
+                <Plus className="size-4" /> Order stock
+              </Button>
+            )}
             {selectedView === 'movements' && transferSummary?.canMove && (
               <>
                 <Button
@@ -1749,7 +1726,13 @@ export function InventoryWorkspace({
           canCheck={permissions.canUpdate}
         />
       ) : showOrders ? (
-        <StockOrdersWorkspace queryScope={queryScope} branches={branchOptions} />
+        <StockOrdersWorkspace
+          queryScope={queryScope}
+          branches={branchOptions}
+          newOrderOpen={newOrderOpen}
+          onNewOrderOpenChange={setNewOrderOpen}
+          onCanOrderChange={setOrdersCanOrder}
+        />
       ) : selectedView === 'movements' && !movementLog ? (
         <StockTransfersWorkspace
           queryScope={queryScope}

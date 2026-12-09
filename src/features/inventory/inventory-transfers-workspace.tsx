@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
@@ -49,12 +50,13 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { resolveEntityImageUrl, useCatalogCoverUrls, useObjectImageUrls } from '@/lib/media-urls';
 import { cn } from '@/lib/utils';
+import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import { fetchStockUnitPage, type InventoryBranch } from './inventory-api';
 import { parseInventoryQuery } from './inventory-query';
 import {
   createStockTransfer,
-  fetchTransferCandidates,
   fetchTransferPage,
   transferErrorText,
   updateStockTransfer,
@@ -63,6 +65,8 @@ import {
   type TransferView,
 } from './inventory-transfers-api';
 import { fetchStockUnitDetail, setStockUnitDetails } from './inventory-api';
+import { TransferDetailSheet } from './transfer-detail-sheet';
+import { TransferRequestDialog } from './transfer-request-dialog';
 
 export const transferViewLabels: Record<TransferView, string> = {
   OPEN: 'Open',
@@ -139,6 +143,7 @@ export function StockTransfersWorkspace({
     | { type: 'request' }
     | { type: 'send' }
     | { type: 'action'; action: RowAction; row: TransferRow }
+    | { type: 'detail'; row: TransferRow }
     | null
   >(null);
   const page = useQuery({
@@ -155,6 +160,9 @@ export function StockTransfersWorkspace({
   };
 
   const summary = page.data;
+  const imageRows = page.data?.rows ?? [];
+  const coverUrls = useCatalogCoverUrls(imageRows.map((row) => row.cover_image_id)).data;
+  const objectUrls = useObjectImageUrls(imageRows.map((row) => row.photo_object_file_id)).data;
   useEffect(() => {
     if (summary) onSummary({ counts: summary.counts, canMove: summary.can_move });
   }, [summary, onSummary]);
@@ -228,8 +236,8 @@ export function StockTransfersWorkspace({
         ]}
       />
 
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="space-y-4 p-4">
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_1fr_1.1fr]">
             <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
               Search
@@ -276,9 +284,12 @@ export function StockTransfersWorkspace({
               />
             </div>
           </div>
-
+        </CardContent>
+      </Card>
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
           {data.rows.length === 0 ? (
-            <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
               {query.view === 'OPEN'
                 ? 'No open transfers. Use Request a car or Send a car to move stock between branches.'
                 : 'No transfers match these filters.'}
@@ -304,25 +315,45 @@ export function StockTransfersWorkspace({
                     return (
                       <TableRow key={row.id}>
                         <TableCell>
-                          <span className="block font-medium text-heading">
+                          <button
+                            type="button"
+                            className="block font-medium text-heading hover:text-primary hover:underline"
+                            onClick={() => setDialog({ type: 'detail', row })}
+                          >
                             {row.transfer_number}
-                          </span>
+                          </button>
                           <span className="text-xs text-muted-foreground">
                             {row.origin === 'SEND' ? 'Sent' : 'Requested'} by{' '}
                             {row.requested_by_name ?? '—'} · {shortDate(row.requested_at)}
                           </span>
                         </TableCell>
                         <TableCell>
-                          <span className="block">{row.vehicle}</span>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {row.vin}
-                            {row.color ? ` · ${row.color}` : ''}
-                          </span>
+                          <div className="flex items-center gap-2.5">
+                            <CatalogThumbnail
+                              src={resolveEntityImageUrl({
+                                objectFileId: row.photo_object_file_id,
+                                coverImageId: row.cover_image_id,
+                                objectUrls,
+                                coverUrls,
+                                fallback: fallbackVehicleImage(row.vehicle),
+                              })}
+                              alt={row.vehicle}
+                              size="sm"
+                              className="shrink-0"
+                            />
+                            <span className="min-w-0">
+                              <span className="block">{row.vehicle}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {row.vin}
+                                {row.color ? ` · ${row.color}` : ''}
+                              </span>
+                            </span>
+                          </div>
                         </TableCell>
                         <TableCell>
-                          <span className="flex items-center gap-1.5 text-sm">
-                            {row.from_branch_name}
-                            <ArrowRight className="size-3.5 text-muted-foreground" />
+                          <span className="block">{row.from_branch_name}</span>
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <ArrowRight className="size-3 shrink-0" />
                             {row.to_branch_name}
                           </span>
                           {row.needed_by && row.status === 'REQUESTED' ? (
@@ -445,8 +476,9 @@ export function StockTransfersWorkspace({
       </Card>
 
       {openDialog?.type === 'request' ? (
-        <RequestCarDialog
+        <TransferRequestDialog
           branches={branches}
+          errorText={transferErrorText}
           onClose={closeDialog}
           onDone={() => {
             closeDialog();
@@ -466,6 +498,14 @@ export function StockTransfersWorkspace({
           }}
         />
       ) : null}
+      {dialog?.type === 'detail' ? (
+        <TransferDetailSheet
+          row={dialog.row}
+          statusLabel={statusLabel}
+          statusVariant={statusVariant}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog?.type === 'action' ? (
         <TransferActionDialog
           action={dialog.action}
@@ -478,133 +518,6 @@ export function StockTransfersWorkspace({
         />
       ) : null}
     </div>
-  );
-}
-
-function RequestCarDialog({
-  branches,
-  onClose,
-  onDone,
-}: {
-  branches: InventoryBranch[];
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [toBranchId, setToBranchId] = useState(branches[0]?.id ?? '');
-  const [searchText, setSearchText] = useState('');
-  const search = useDebouncedValue(searchText, 300);
-  const [unitId, setUnitId] = useState('');
-  const [reason, setReason] = useState('');
-  const [neededBy, setNeededBy] = useState('');
-  const candidates = useQuery({
-    queryKey: ['inventory-transfer-candidates', toBranchId, search],
-    queryFn: ({ signal }) => fetchTransferCandidates(toBranchId, search, signal),
-    enabled: Boolean(toBranchId),
-    placeholderData: keepPreviousData,
-  });
-  const mutation = useMutation({
-    mutationFn: () =>
-      createStockTransfer({
-        stockUnitId: unitId,
-        toBranchId,
-        origin: 'REQUEST',
-        reason,
-        neededBy,
-      }),
-    onSuccess: (result) => {
-      toast.add({
-        type: 'success',
-        title: `Car requested · ${result.transfer_number}`,
-        description: 'The branch holding it will dispatch it.',
-      });
-      onDone();
-    },
-  });
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title="Request a car from another branch"
-      description="Pick a free car another showroom holds. That branch dispatches it, and you accept it when it arrives."
-      submitLabel="Send request"
-      pendingLabel="Requesting…"
-      pending={mutation.isPending}
-      submitDisabled={!unitId || !toBranchId || reason.trim().length < 5}
-      error={mutation.error ? transferErrorText(mutation.error) : undefined}
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutation.mutate();
-      }}
-    >
-      <FormDialogSection title="Where it should come to" columns={2}>
-        <FormDialogField label="Your branch" required>
-          <Select
-            value={toBranchId}
-            onValueChange={(value) => {
-              setToBranchId(value);
-              setUnitId('');
-            }}
-          >
-            <SelectTrigger aria-label="Your branch">
-              <SelectValue placeholder="Select branch" />
-            </SelectTrigger>
-            <SelectContent>
-              {branches.map((branch) => (
-                <SelectItem key={branch.id} value={branch.id}>
-                  {branch.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FormDialogField>
-        <FormDialogField label="Needed by" optional>
-          <DatePickerInput value={neededBy} onChange={setNeededBy} aria-label="Needed by" />
-        </FormDialogField>
-      </FormDialogSection>
-      <FormDialogSection title="Car">
-        <FormDialogField label="Search free cars in other branches" hint="Model, VIN or colour">
-          <Input value={searchText} onChange={(event) => setSearchText(event.target.value)} />
-        </FormDialogField>
-        <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border bg-white p-1">
-          {(candidates.data ?? []).map((car) => (
-            <button
-              key={car.stock_unit_id}
-              type="button"
-              onClick={() => setUnitId(car.stock_unit_id)}
-              className={cn(
-                'flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50',
-                unitId === car.stock_unit_id && 'bg-blue-50 ring-1 ring-blue-200',
-              )}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{car.vehicle}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {car.vin} · {car.color ?? '—'}
-                </span>
-              </span>
-              <span className="shrink-0 text-right text-xs text-muted-foreground">
-                {car.branch_name}
-                <span className="block">{car.days_in_stock}d in stock</span>
-              </span>
-            </button>
-          ))}
-          {candidates.data && candidates.data.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">
-              No free car in another branch matches.
-            </p>
-          ) : null}
-        </div>
-      </FormDialogSection>
-      <FormDialogSection title="Why">
-        <FormDialogField label="Reason" required hint="At least 5 characters">
-          <Textarea
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="e.g. Customer booked this colour at our showroom"
-          />
-        </FormDialogField>
-      </FormDialogSection>
-    </FormDialog>
   );
 }
 
