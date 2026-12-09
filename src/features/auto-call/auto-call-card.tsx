@@ -261,7 +261,7 @@ export function AutoCallToggle() {
         type: 'success',
         title: enabled ? 'Auto call is on' : 'Auto call is off',
         description: enabled
-          ? 'Your new leads will be called one by one.'
+          ? 'Leads from the last 48 hours will be called one by one, newest first.'
           : 'A call already ringing will finish; no new calls start.',
       });
     },
@@ -292,7 +292,7 @@ export function AutoCallToggle() {
       ? blockedLabels[data.blocked_reason]
       : data.current_call
         ? `Calling ${data.current_call.customer_name}…`
-        : `${data.mode === 'AI_AGENT' ? 'An AI agent calls' : 'Calls'} your uncontacted new leads one by one, ${data.calling_window_start}–${data.calling_window_end}.`,
+        : `${data.mode === 'AI_AGENT' ? 'An AI agent calls' : 'Calls'} your uncontacted leads from the last 48 hours, newest first, ${data.calling_window_start}–${data.calling_window_end}.`,
     `${data.waiting_count} waiting · today ${data.today.calls} called, ${data.today.answered} answered, ${data.today.no_answer} no answer`,
   ];
 

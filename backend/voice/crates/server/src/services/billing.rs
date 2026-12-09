@@ -976,7 +976,11 @@ mod tests {
             credit_limit_paise: limit,
             low_balance_paise: 10_000,
             overrides: None,
-            rates: Rates::default(),
+            // A dealership with the old ₹1/min fee set (none by default since 2026-11-28).
+            rates: Rates {
+                ai_per_min: 1.0,
+                ..Rates::default()
+            },
         };
         // One minute of AI is ₹1 fee + about ₹1 cost = ₹2.36 with GST.
         assert!(acct("prepaid", 235, None).blocked(Kind::Ai));

@@ -135,14 +135,14 @@ async fn wallet_charges_and_statements() {
     .await;
     assert_ne!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
 
-    // A 61 s call that really cost ₹2.00, with the default ₹1/min fee per started
-    // minute: ₹2 cost + ₹2 fee = ₹4 + 18% GST = ₹4.72.
+    // A 61 s call that really cost ₹2.00, with no platform fee by default
+    // (2026-11-28): ₹2 cost + 18% GST = ₹2.36.
     let answered = finished_call(pool, &acme, Some(61)).await;
     assert_eq!(
         billing::try_charge_call(pool, CallId(answered))
             .await
             .unwrap(),
-        Some(472)
+        Some(236)
     );
     // Charging again (hangup webhook, then finalize, then the sweep) does nothing.
     assert_eq!(
@@ -171,12 +171,12 @@ async fn wallet_charges_and_statements() {
     ledger_matches_balance(pool, &acme).await;
 
     let (_, body) = call(app, "GET", "/v1/billing", Some(&admin), &[], None).await;
-    assert_eq!(body["balance"], 95.28);
-    assert_eq!(body["this_month"]["total"], 4.72);
-    assert_eq!(body["this_month"]["gst"], 0.72);
+    assert_eq!(body["balance"], 97.64);
+    assert_eq!(body["this_month"]["total"], 2.36);
+    assert_eq!(body["this_month"]["gst"], 0.36);
     assert_eq!(body["this_month"]["by_kind"][0]["kind"], "ai");
     assert_eq!(body["this_month"]["by_kind"][0]["billed_minutes"], 2.0);
-    assert_eq!(body["this_month"]["by_kind"][0]["amount"], 4.0);
+    assert_eq!(body["this_month"]["by_kind"][0]["amount"], 2.0);
 
     // The organisation sees its charge, never what the call really cost.
     let (status, body) = call(
@@ -189,7 +189,7 @@ async fn wallet_charges_and_statements() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["charge"]["total"], 4.72);
+    assert_eq!(body["charge"]["total"], 2.36);
     assert_eq!(body["charge"]["lines"][0]["billed_secs"], 120);
     assert!(
         body.get("cost").is_none() && body.get("usage").is_none(),
@@ -203,7 +203,7 @@ async fn wallet_charges_and_statements() {
     );
     let (_, body) = call(app, "GET", "/v1/stats?days=7", Some(&admin), &[], None).await;
     assert!(body.get("cost").is_none());
-    assert_eq!(body["charges"]["total"], 4.72);
+    assert_eq!(body["charges"]["total"], 2.36);
     // The platform owner sees both.
     let org = [("x-org-id", acme.as_str())];
     let (_, body) = call(
@@ -216,7 +216,7 @@ async fn wallet_charges_and_statements() {
     )
     .await;
     assert_eq!(body["cost"]["total_excl_gst"], 2.0);
-    assert_eq!(body["charge"]["total"], 4.72);
+    assert_eq!(body["charge"]["total"], 2.36);
 
     // Staff do not see the wallet, only whether calls are blocked.
     let (status, _) = call(
@@ -255,7 +255,7 @@ async fn wallet_charges_and_statements() {
         &credits,
         Some(&owner),
         &[],
-        Some(json!({ "kind": "adjustment", "amount_inr": -105.28, "note": "test usage" })),
+        Some(json!({ "kind": "adjustment", "amount_inr": -107.64, "note": "test usage" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -336,7 +336,10 @@ async fn wallet_charges_and_statements() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["rates"]["ai_per_min"], 1.0);
+    assert_eq!(
+        body["rates"]["ai_per_min"], 0.0,
+        "no platform fee by default"
+    );
 
     // The owner's overview: charged vs real cost.
     let (status, body) = call(
@@ -355,10 +358,10 @@ async fn wallet_charges_and_statements() {
         .iter()
         .find(|o| o["slug"] == "acme")
         .unwrap();
-    assert_eq!(row["charged"], 10.62);
-    assert_eq!(row["charged_excl_gst"], 9.0);
+    assert_eq!(row["charged"], 8.26);
+    assert_eq!(row["charged_excl_gst"], 7.0);
     assert_eq!(row["real_cost_excl_gst"], 6.0);
-    assert_eq!(row["margin_excl_gst"], 3.0);
+    assert_eq!(row["margin_excl_gst"], 1.0);
     let (status, _) = call(
         app,
         "GET",
@@ -379,7 +382,7 @@ async fn wallet_charges_and_statements() {
     assert!(
         lines
             .iter()
-            .any(|l| l.contains(",call,AI agent 1m 01s,") && l.contains(",4.00,0.72,-4.72,95.28")),
+            .any(|l| l.contains(",call,AI agent 1m 01s,") && l.contains(",2.00,0.36,-2.36,97.64")),
         "{csv}"
     );
     assert!(lines.last().unwrap().ends_with(",-15.90"), "{csv}");

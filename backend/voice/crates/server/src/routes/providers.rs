@@ -39,6 +39,7 @@ async fn keys_view(state: &AppState) -> Result<Value, AppError> {
     let keys = state.live.keys();
     let env_has = |name: &str| match name {
         "sarvam_api_key" => state.config.sarvam.api_key.is_some(),
+        "mirai_api_key" => state.config.mirai.api_key.is_some(),
         "plivo_auth_id" => state.config.plivo.auth_id.is_some(),
         _ => state.config.plivo.auth_token.is_some(),
     };
@@ -283,6 +284,8 @@ struct KeysBody {
     #[serde(default)]
     sarvam_api_key: Option<String>,
     #[serde(default)]
+    mirai_api_key: Option<String>,
+    #[serde(default)]
     plivo_auth_id: Option<String>,
     #[serde(default)]
     plivo_auth_token: Option<String>,
@@ -298,6 +301,7 @@ pub async fn put_keys(
     let req: KeysBody = parse(&body)?;
     let given: Vec<(&str, String)> = [
         ("sarvam_api_key", req.sarvam_api_key),
+        ("mirai_api_key", req.mirai_api_key),
         ("plivo_auth_id", req.plivo_auth_id),
         ("plivo_auth_token", req.plivo_auth_token),
     ]
@@ -335,10 +339,14 @@ pub async fn delete_key(
 /// `POST /v1/admin/providers/keys/from-env`: saves the `.env` keys into
 /// the dashboard (encrypted), so they can be deleted from `.env`.
 pub async fn keys_from_env(State(state): State<AppState>, p: Principal) -> ApiResult<Json<Value>> {
-    let env: [(&str, Option<&str>); 3] = [
+    let env: [(&str, Option<&str>); 4] = [
         (
             "sarvam_api_key",
             state.config.sarvam.api_key.as_ref().map(Secret::expose),
+        ),
+        (
+            "mirai_api_key",
+            state.config.mirai.api_key.as_ref().map(Secret::expose),
         ),
         ("plivo_auth_id", state.config.plivo.auth_id.as_deref()),
         (
@@ -372,12 +380,14 @@ struct TestBody {
     #[serde(default)]
     sarvam_api_key: Option<String>,
     #[serde(default)]
+    mirai_api_key: Option<String>,
+    #[serde(default)]
     plivo_auth_id: Option<String>,
     #[serde(default)]
     plivo_auth_token: Option<String>,
 }
 
-/// `POST /v1/admin/providers/test {provider: sarvam|plivo}`: checks a key
+/// `POST /v1/admin/providers/test {provider: sarvam|mirai|plivo}`: checks a key
 /// without spending anything. Sarvam gets a deliberately empty chat
 /// request (refused before any model runs, but only after the key is
 /// checked); Plivo is asked for the account's details.
@@ -401,6 +411,16 @@ pub async fn test(
             };
             Ok(Json(test_sarvam(&state, &key).await))
         }
+        "mirai" => {
+            let key = typed(req.mirai_api_key)
+                .or_else(|| keys.mirai.as_ref().map(|k| k.expose().to_owned()));
+            let Some(key) = key else {
+                return Ok(Json(
+                    json!({ "ok": false, "message": "No Mirai key to test" }),
+                ));
+            };
+            Ok(Json(test_mirai(&state, &key).await))
+        }
         "plivo" => {
             let id = typed(req.plivo_auth_id).or(keys.plivo_id.clone());
             let token = typed(req.plivo_auth_token)
@@ -412,7 +432,26 @@ pub async fn test(
             };
             Ok(Json(test_plivo(&state, &id, &token).await))
         }
-        _ => Err(AppError::bad_request("`provider` must be sarvam or plivo").into()),
+        _ => Err(AppError::bad_request("`provider` must be sarvam, mirai or plivo").into()),
+    }
+}
+
+/// Lists the voices, which needs a valid key and costs nothing.
+async fn test_mirai(state: &AppState, key: &str) -> Value {
+    let resp = state
+        .http
+        .get(format!("{}/v2/voices", state.config.mirai.base_url))
+        .bearer_auth(key)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await;
+    match resp {
+        Ok(r) if r.status().is_success() => json!({ "ok": true, "message": "Mirai key works" }),
+        Ok(r) if r.status().as_u16() == 401 || r.status().as_u16() == 403 => {
+            json!({ "ok": false, "message": "Mirai refused this key" })
+        }
+        Ok(r) => json!({ "ok": false, "message": format!("Mirai answered {}", r.status()) }),
+        Err(e) => json!({ "ok": false, "message": format!("Could not reach Mirai: {e}") }),
     }
 }
 

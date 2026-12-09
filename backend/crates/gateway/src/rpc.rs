@@ -43,10 +43,10 @@ pub async fn prepare(
     // A migration that adds or renames a parameter keeps the function's name, so the cached
     // copy still has the old list. Reload once before refusing the call (at most once every
     // few seconds, like a missing name).
-    if function.bind(&keys).is_err() {
-        if let Some(fresh) = catalog.reload_if_stale().await.functions.get(name).cloned() {
-            function = fresh;
-        }
+    if function.bind(&keys).is_err()
+        && let Some(fresh) = catalog.reload_if_stale().await.functions.get(name).cloned()
+    {
+        function = fresh;
     }
     let bound = function
         .bind(&keys)

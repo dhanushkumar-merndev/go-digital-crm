@@ -86,7 +86,10 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
                     tags: &["go-digital-crm", "report-email"],
                     idempotency_key: &key,
                 };
-                (id, brevo::send_html(&ctx.http, &deps.brevo_base_url, &email).await)
+                (
+                    id,
+                    brevo::send_html(&ctx.http, &deps.brevo_base_url, &email).await,
+                )
             },
         )
         .buffer_unordered(4)
@@ -122,8 +125,14 @@ mod tests {
 
     #[test]
     fn only_temporary_failures_are_retried() {
-        assert_eq!(failure_code(SendFailure::Network), ("BREVO_UNREACHABLE", true));
-        assert_eq!(failure_code(SendFailure::RateLimited), ("BREVO_RATE_LIMITED", true));
+        assert_eq!(
+            failure_code(SendFailure::Network),
+            ("BREVO_UNREACHABLE", true)
+        );
+        assert_eq!(
+            failure_code(SendFailure::RateLimited),
+            ("BREVO_RATE_LIMITED", true)
+        );
         assert!(!failure_code(SendFailure::Rejected).1);
         assert!(!failure_code(SendFailure::RecipientInvalid).1);
     }

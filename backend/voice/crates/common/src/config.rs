@@ -166,6 +166,8 @@ pub struct Config {
     pub crm: CrmConfig,
     /// Sarvam STT/TTS settings.
     pub sarvam: SarvamConfig,
+    /// Mirai Voice Infra TTS (the `mira-tts` model).
+    pub mirai: MiraiConfig,
     /// LLM settings (Sarvam OpenAI-compatible API).
     pub llm: LlmConfig,
     /// Real-time pipeline tuning and guardrails.
@@ -279,6 +281,15 @@ pub struct SarvamConfig {
     pub stt_rest_model: String,
 }
 
+/// Mirai Voice Infra settings (TTS only, model `mira-tts`).
+#[derive(Debug, Clone)]
+pub struct MiraiConfig {
+    /// `MIRAIMINDS_API_KEYS` (the first of a comma-separated list) or `MIRAI_API_KEY`.
+    pub api_key: Option<Secret>,
+    /// `MIRAI_TTS_URL`, the API base (sandbox until the account goes live).
+    pub base_url: String,
+}
+
 /// LLM settings.
 #[derive(Debug, Clone)]
 pub struct LlmConfig {
@@ -340,6 +351,9 @@ pub struct PipelineConfig {
     pub vad_threshold: f32,
     /// `BARGE_IN_MIN_MS`: caller speech needed to interrupt the agent.
     pub barge_in_min_ms: u32,
+    /// `INPUT_AGC`: raise a quiet caller's voice (up to 2x) before voice
+    /// detection and speech-to-text. On by default.
+    pub input_agc: bool,
     /// `BARGE_IN_VAD_THRESHOLD`: speech probability that counts towards an
     /// interruption, stricter than `VAD_THRESHOLD` so background voices and
     /// line noise don't stop the agent.
@@ -545,6 +559,22 @@ impl Config {
                 ),
                 stt_rest_model: env.string_or("SARVAM_STT_REST_MODEL", "saaras:v4"),
             },
+            mirai: MiraiConfig {
+                api_key: env
+                    .optional("MIRAIMINDS_API_KEYS")
+                    .and_then(|v| {
+                        v.split(',')
+                            .map(str::trim)
+                            .find(|k| !k.is_empty())
+                            .map(str::to_owned)
+                    })
+                    .or_else(|| env.optional("MIRAI_API_KEY"))
+                    .map(Secret::new),
+                base_url: env
+                    .string_or("MIRAI_TTS_URL", "https://sandbox.voice.miraiminds.co")
+                    .trim_end_matches('/')
+                    .to_owned(),
+            },
             llm: LlmConfig {
                 base_url: env
                     .string_or("LLM_BASE_URL", "https://api.sarvam.ai/v1")
@@ -567,6 +597,7 @@ impl Config {
                 barge_in_vad_threshold: env.parse_or("BARGE_IN_VAD_THRESHOLD", 0.7),
                 barge_in_talk_ms: env.parse_or("BARGE_IN_TALK_MS", 2000),
                 eager_llm: env.flag_or("EAGER_LLM", false),
+                input_agc: env.flag_or("INPUT_AGC", true),
                 silence_reprompt_secs: env.parse_or("SILENCE_REPROMPT_SECS", 5),
                 ack_wait_ms: env.parse_or("ACK_WAIT_MS", 800),
                 late_reply_ms: env.parse_or("LATE_REPLY_MS", 2000),

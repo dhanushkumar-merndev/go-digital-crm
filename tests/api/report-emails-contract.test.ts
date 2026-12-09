@@ -128,3 +128,11 @@ describe('Stock order notifications', () => {
     expect(source('src/lib/navigation/record-links.ts')).toContain('vehicle-inventory?view=orders');
   });
 });
+
+describe('Personal AI calling reaches fresh leads', () => {
+  it('only leads from the last 48 hours, newest first', () => {
+    const sql = migration('202612090049');
+    expect(sql).toContain("and candidate.created_at > now() - interval ''48 hours''");
+    expect(sql).toContain('order by candidate.created_at desc, candidate.id');
+  });
+});

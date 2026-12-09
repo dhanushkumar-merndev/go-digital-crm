@@ -145,6 +145,13 @@ const SEED: &[Seed] = &[
         note: "Every voice speaks every language.",
         on: true,
     },
+    Seed {
+        kind: Kind::Tts,
+        id: "mira-tts",
+        label: "Mirai TTS",
+        note: "Default voice (neha) for 9 languages; Sarvam speaks if Mirai fails.",
+        on: true,
+    },
 ];
 
 /// The admin's changes (`platform_settings` key `providers`).
@@ -965,8 +972,8 @@ mod tests {
         );
         let big = c.per_minute(&UsagePerMin::LOW, "saaras:v4", "glm5.3", "bulbul:v4-flash");
         assert!(big.llm > lo.llm * 5.0);
-        // Phone: $0.00475 at ₹91.4.
-        assert!((lo.phone - 0.00475 * 91.4).abs() < 1e-9);
+        // Phone: $0.00475 at ₹80 (₹0.19 per 30 s).
+        assert!((lo.phone - 0.00475 * 80.0).abs() < 1e-9);
         assert!((hi.times(30.0).total() - hi.total() * 30.0).abs() < 1e-9);
     }
 }

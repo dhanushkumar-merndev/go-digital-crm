@@ -286,13 +286,11 @@ async fn calls_in_progress_cannot_overdraw_a_prepaid_wallet() {
     let owner = body["token"].as_str().unwrap().to_owned();
     let (acme_id, acme) = org(app, &owner, "acme").await;
     let tenant = TenantId(acme_id.parse().unwrap());
-    // An AI minute holds the Rs 1 fee + a busy minute at today's prices, + 18% GST.
+    // An AI minute holds a busy minute at today's prices + 18% GST (no platform fee by
+    // default since 2026-11-28).
     let rates = billing::default_rates(&h.pool).await.unwrap();
     let per = billing::estimate(&rates, Kind::Ai, 60);
-    assert!(
-        per > 236,
-        "busy minute costs more than the old flat Rs 1: {per}"
-    );
+    assert!(per > 118, "busy minute costs more than Rs 1 + GST: {per}");
     // Enough for two and a half calls.
     let wallet = u32::try_from((per * 5 / 2 + 99) / 100).unwrap();
     top_up(app, &owner, &acme_id, wallet).await;

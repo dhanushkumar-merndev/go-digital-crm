@@ -140,6 +140,10 @@ services:
       PLIVO_AUTH_TOKEN: ${PLIVO_AUTH_TOKEN:-}
       PLIVO_FROM_NUMBER: ${PLIVO_FROM_NUMBER:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      # Mirai Voice Infra speaks the voices that have it (config/tts_voices.toml); Sarvam
+      # Bulbul is the fallback for anything Mirai cannot say, or every voice without a key.
+      MIRAIMINDS_API_KEYS: ${MIRAIMINDS_API_KEYS:-}
+      MIRAI_TTS_URL: ${MIRAI_TTS_URL:-https://sandbox.voice.miraiminds.co}
       LLM_BASE_URL: ${VOICE_LLM_BASE_URL:-}
       LLM_MODEL: ${VOICE_LLM_MODEL:-}
       # 32 random bytes, base64: encrypts provider keys saved from the admin screens.
@@ -149,6 +153,8 @@ services:
       EAGER_LLM: ${VOICE_EAGER_LLM:-true}
       VAD_THRESHOLD: ${VOICE_VAD_THRESHOLD:-0.6}
       VAD_THREADS: ${VOICE_VAD_THREADS:-4}
+      # The voice repo keeps the quiet-caller boost off on real calls (agents-code .env).
+      INPUT_AGC: ${VOICE_INPUT_AGC:-false}
       SHUTDOWN_GRACE_SECS: '110'
       LOG_FORMAT: json
       RUST_LOG: info,sqlx=warn

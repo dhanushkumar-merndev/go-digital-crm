@@ -89,6 +89,7 @@ fn settings() -> PipelineSettings {
         barge_in_threshold: 0.5,
         barge_in_talk: Duration::from_millis(300),
         eager_llm: false,
+        input_agc: true,
         silence_reprompt: Duration::from_secs(30),
         ack_wait: Duration::ZERO,
         late_reply: Duration::ZERO,
@@ -344,14 +345,7 @@ async fn greeting_then_one_turn_with_latency_and_gated_stt() {
         "sent {sent} of {total_audio_bytes}"
     );
     assert!(outcome.stt_seconds > 0.0);
-    assert!(
-        outcome
-            .tts_chars
-            .get("bulbul:v4-flash")
-            .copied()
-            .unwrap_or(0)
-            > 50
-    );
+    assert!(outcome.tts_chars.get("mira-tts").copied().unwrap_or(0) > 50);
     assert!(outcome.llm_usage.contains_key("sarvam-105b-conversations"));
 }
 
@@ -472,7 +466,7 @@ async fn caller_pausing_mid_sentence_is_merged_into_one_turn() {
 }
 
 #[tokio::test]
-async fn short_phrases_are_learned_and_then_played_from_cache() {
+async fn reply_phrases_are_always_spoken_fresh() {
     let stt = FakeStt::with_script(&["I run a clinic", "We need more patients"]);
     let llm = FakeLlm::with_script(vec![
         FakeReply::Text("Got it. What kind of clinic is it?".into()),
@@ -494,20 +488,16 @@ async fn short_phrases_are_learned_and_then_played_from_cache() {
     }
     let (outcome, h) = h.hangup_and_wait().await;
 
-    // Synthesized once, then served from the cache.
+    // A saved take spliced into a live reply sounds like another speaker:
+    // both "Got it." clauses are synthesized, and nothing is saved.
     let spoken = h.spoken();
     assert_eq!(
-        spoken.iter().filter(|s| s.as_str() == "Got it.").count(),
-        1,
+        spoken.iter().filter(|s| s.starts_with("Got it. ")).count(),
+        2,
         "{spoken:?}"
     );
-    assert!(
-        spoken.iter().any(|s| s.contains("Do you run ads")),
-        "{spoken:?}"
-    );
-    assert!(lines.has("Got it."));
-    assert_eq!(outcome.tts_cached_chars, "Got it.".len() as u64);
-    // The learned clause is still part of what the caller heard.
+    assert!(!lines.has("Got it."));
+    assert_eq!(outcome.tts_cached_chars, 0);
     assert!(outcome
         .turns
         .iter()
@@ -600,6 +590,30 @@ async fn tts_budget_ends_the_call_politely() {
     assert!(!h.spoken().iter().any(|s| s.contains("second sentence")));
     let (outcome, _) = h.finish().await;
     assert_eq!(outcome.end_reason, "tts_budget");
+}
+
+#[tokio::test]
+async fn the_call_closes_politely_when_the_ai_keeps_failing() {
+    // Every attempt fails (primary, hedge and fallback) on two turns in a row,
+    // like during an internet drop: no endless "sorry, a small problem".
+    let stt = FakeStt::with_script(&["what is the price", "hello are you there"]);
+    let llm = FakeLlm::with_script(vec![FakeReply::Status(503); 12]);
+    let h = start(params(), settings(), stt, llm);
+    h.begin().await;
+    for _ in 0..2 {
+        h.audio(false, 2500).await;
+        h.audio(true, 500).await;
+    }
+    assert!(
+        h.silence_until(Duration::from_secs(10), Harness::closed)
+            .await,
+        "{:?}",
+        h.spoken()
+    );
+    let closing = assets().lines("en-IN").budget_closing.clone();
+    assert!(h.spoken().contains(&closing), "{:?}", h.spoken());
+    let (outcome, _) = h.finish().await;
+    assert_eq!(outcome.end_reason, "ai_unavailable");
 }
 
 #[tokio::test]
@@ -722,11 +736,7 @@ async fn hindi_in_english_letters_switches_to_hindi_before_the_reply() {
     let spoken = h.spoken();
     let speakers = h.tts.speakers.lock().unwrap().clone();
     let hindi = spoken.iter().position(|s| s.contains("खाली")).unwrap();
-    assert!(
-        speakers[hindi].starts_with("aparna_hi"),
-        "{}",
-        speakers[hindi]
-    );
+    assert_eq!(speakers[hindi], "neha");
     h.audio(false, 600).await;
     let (outcome, _) = h.hangup_and_wait().await;
     assert_eq!(outcome.detected_language.as_deref(), Some("hi-IN"));
@@ -734,11 +744,11 @@ async fn hindi_in_english_letters_switches_to_hindi_before_the_reply() {
 
 #[tokio::test]
 async fn a_male_voice_says_its_name_once_after_the_switch() {
-    // Tamil's voice is Gokul (voices.toml `name` and `intro`).
-    let stt = FakeStt::with_script(&["can you talk in tamil", "seri"]);
+    // Punjabi's voice is Anand (voices.toml `name` and `intro`).
+    let stt = FakeStt::with_script(&["can you talk in punjabi", "theek hai"]);
     let llm = FakeLlm::with_script(vec![
-        FakeReply::Text("[neutral] சரி, எந்த நாள் வசதி?".into()),
-        FakeReply::Text("[happy] சரி.".into()),
+        FakeReply::Text("[neutral] ਠੀਕ ਹੈ, ਕਿਹੜਾ ਦਿਨ ਠੀਕ ਰਹੇਗਾ?".into()),
+        FakeReply::Text("[happy] ਠੀਕ ਹੈ।".into()),
     ]);
     let h = start(params(), settings(), stt, llm.clone());
     h.begin().await;
@@ -748,7 +758,7 @@ async fn a_male_voice_says_its_name_once_after_the_switch() {
     }
     assert!(
         h.silence_until(Duration::from_secs(5), |h| {
-            h.spoken().iter().filter(|s| s.contains("சரி")).count() >= 2
+            h.spoken().iter().filter(|s| s.contains("ਠੀਕ ਹੈ")).count() >= 2
         })
         .await,
         "{:?}",
@@ -759,15 +769,15 @@ async fn a_male_voice_says_its_name_once_after_the_switch() {
     h.hangup_and_wait().await;
     let intro = spoken
         .iter()
-        .position(|s| s.contains("கோகுல்"))
+        .position(|s| s.contains("ਆਨੰਦ"))
         .expect("intro");
-    let reply = spoken.iter().position(|s| s.contains("எந்த நாள்")).unwrap();
+    let reply = spoken.iter().position(|s| s.contains("ਕਿਹੜਾ ਦਿਨ")).unwrap();
     assert!(intro < reply, "the name comes first: {spoken:?}");
-    assert_eq!(spoken.iter().filter(|s| s.contains("கோகுல்")).count(), 1);
-    // The model knows its new name from the next request on.
+    assert_eq!(spoken.iter().filter(|s| s.contains("ਆਨੰਦ")).count(), 1);
+    // Asked for by name, the switch happens before the reply, so the
+    // model knows its new name from the very first request.
     let systems = llm.systems.lock().unwrap().clone();
-    assert!(!systems[0].contains("YOUR NAME"));
-    assert!(systems[1].contains("you are Gokul"), "{}", systems[1]);
+    assert!(systems[0].contains("you are Anand"), "{}", systems[0]);
 }
 
 #[tokio::test]
@@ -790,7 +800,7 @@ async fn a_reply_in_another_script_switches_the_voice() {
     let spoken = h.spoken();
     let speakers = h.tts.speakers.lock().unwrap().clone();
     let telugu = spoken.iter().position(|s| s.contains("ఏ రోజు")).unwrap();
-    assert_eq!(speakers[telugu], "pooja_te_conversation");
+    assert_eq!(speakers[telugu], "neha");
     h.audio(false, 600).await;
     let (outcome, _) = h.hangup_and_wait().await;
     assert_eq!(outcome.detected_language.as_deref(), Some("te-IN"));
@@ -824,7 +834,8 @@ async fn tone_tags_change_the_voice_and_are_not_spoken() {
             .all(|s| !s.contains('[') && !s.contains("happy")),
         "{spoken:?}"
     );
-    // The English voice has no tone styles in voices.toml: tones set the pace.
+    // The English voice has no tone styles in voices.toml, and every tone
+    // keeps one pace so the voice never seems to change mid-call.
     let paces = h.tts.paces.lock().unwrap().clone();
     let pace_of = |needle: &str| {
         spoken
@@ -833,9 +844,17 @@ async fn tone_tags_change_the_voice_and_are_not_spoken() {
             .find(|(s, _)| s.contains(needle))
             .map(|(_, p)| *p)
     };
-    // [happy] plays as neutral (the upbeat voice sounded over the top).
-    assert!((pace_of("Lovely").unwrap() - 1.0).abs() < 1e-6, "{paces:?}");
-    assert!(pace_of("can't help").unwrap() < 1.0, "{paces:?}");
+    // [happy] plays as neutral (the upbeat voice sounded over the top), and
+    // [serious] keeps the language's pace (whatever voices.toml sets).
+    let base = paces[0];
+    assert!(
+        (pace_of("Lovely").unwrap() - base).abs() < 1e-6,
+        "{paces:?}"
+    );
+    assert!(
+        (pace_of("can't help").unwrap() - base).abs() < 1e-6,
+        "{paces:?}"
+    );
     h.audio(false, 600).await;
     h.hangup_and_wait().await;
 }
