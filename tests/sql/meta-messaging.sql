@@ -91,6 +91,25 @@ select pg_temp.expect((select external_contact from public.conversations
   where id = (select (v ->> 'conversation_id')::uuid from t where k = 'fb1')) = 'Ravi Kumar',
   'a later message without a name keeps the known name');
 
+-- ------------------------------------------------------------------ inbox (telecaller)
+-- An unlinked chat is a fresh enquiry: an active Telecaller in a team of its branch sees it.
+create temp table tc as
+select member_row.user_id as id, '00000000-0000-4000-8000-00000000f502'::uuid as session
+from public.team_members member_row
+join public.teams team_row on team_row.id = member_row.team_id and team_row.active
+where team_row.branch_id = (select branch from ctx) and member_row.active
+  and member_row.member_type = 'TELECALLER_BDC'
+limit 1;
+insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+select session, id, now(), now(), 'aal2'::auth.aal_level from tc;
+grant select on tc to authenticated;
+set local role authenticated;
+select pg_temp.act_as((select id from tc), (select session from tc)) where exists (select 1 from tc);
+select pg_temp.expect(not exists (select 1 from tc)
+    or (public.get_context_inbox_page(null, null, '', 'FACEBOOK_MESSENGER', 1, 25) ->> 'total')::int >= 1,
+  'a Telecaller of the branch sees the unlinked Messenger chat');
+reset role;
+
 -- ------------------------------------------------------------------ inbox (client admin)
 insert into auth.sessions (id, user_id, created_at, updated_at, aal)
 select '00000000-0000-4000-8000-00000000f501'::uuid, admin, now(), now(), 'aal2'::auth.aal_level from ctx;

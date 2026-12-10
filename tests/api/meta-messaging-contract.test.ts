@@ -39,6 +39,12 @@ describe('Messenger and Instagram messaging', () => {
     expect(sql).toContain('customer_id=case when channel in');
   });
 
+  it('an unlinked chat reaches the Telecallers of its branch', () => {
+    const access = migration('202612100051');
+    expect(access).toContain("member_row.member_type = ''TELECALLER_BDC''");
+    expect(access).toContain('conversation_row.lead_id is null');
+  });
+
   it('webhook routes Page and Instagram messages and skips echoes', () => {
     const webhook = source('backend/crates/functions/src/provider_webhooks.rs');
     expect(webhook).toContain('Some("instagram") => (INSTAGRAM, "ig-message")');

@@ -146,7 +146,9 @@ subscribe to `messages`. Outside testers, the app needs Advanced Access for thes
 permissions (App Review) and must be live.
 
 - A customer message lands in the Inbox as a Messenger or Instagram thread named after the
-  sender (looked up once with the Page token; Meta may withhold it). There is no phone, so
+  sender (looked up once with the Page token; Meta may withhold it). Until it is linked to a
+  lead it is a fresh enquiry: the Telecallers of that branch's teams see it (migration
+  `202612100051`), as do managers with branch scope. There is no phone, so
   staff pick the lead with **Work on this lead**: the picker lists the branch's leads,
   searchable by name or phone, and linking also sets the thread's customer.
 - Replies are plain text, sent as a standard response, only within 24 hours of the
