@@ -91,7 +91,7 @@ function MessageStatus({ status }: { status: string | null }) {
     status === 'READ'
       ? { icon: <CheckCheck className="size-3 text-sky-600" />, label: 'Seen', tone: '' }
       : status === 'DELIVERED'
-        ? { icon: <CheckCheck className="size-3" />, label: 'Sent', tone: '' }
+        ? { icon: <CheckCheck className="size-3" />, label: 'Delivered', tone: '' }
         : status === 'SENT'
           ? { icon: <Check className="size-3" />, label: 'Sent', tone: '' }
           : status === 'FAILED'
