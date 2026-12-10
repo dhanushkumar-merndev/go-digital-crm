@@ -313,3 +313,32 @@ export async function fetchInboxMatchableLead(leadId: string, signal?: AbortSign
   if (error) throw error;
   return data ? matchableLeadSchema.parse(data) : null;
 }
+
+const contactRecordsSchema = z.object({
+  customer_id: nullableUuid,
+  customer_name: nullableString,
+  unlinked_leads: z.array(
+    z.object({
+      id: z.uuid(),
+      customer_name: z.string(),
+      interested_model: nullableString,
+      created_at: z.string(),
+      updated_at: z.string(),
+    }),
+  ),
+  other_customer_count: z.coerce.number().int().nonnegative(),
+});
+export type PersonalContactRecords = z.infer<typeof contactRecordsSchema>;
+
+/**
+ * For a My WhatsApp chat refused as ambiguous: the chat's customer and the
+ * older leads on the same number not yet linked to any customer, among the
+ * records the chat owner can already see.
+ */
+export async function fetchPersonalContactRecords(conversationId: string) {
+  const { data, error } = await createClient().rpc('get_personal_whatsapp_contact_records', {
+    target_conversation_id: conversationId,
+  });
+  if (error) throw error;
+  return contactRecordsSchema.parse(data);
+}

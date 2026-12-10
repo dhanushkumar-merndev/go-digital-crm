@@ -29,7 +29,8 @@ import { PersonalWhatsAppDialog } from './personal-whatsapp-dialog';
 import { PersonalWhatsAppTemplatePicker } from './personal-whatsapp-template-picker';
 import { InboxLeadContext, type InboxReviewLinkOptions } from './inbox-lead-context';
 import { InboxMessageScroller } from './inbox-message-scroller';
-import { fetchInboxMatchableLead } from './inbox-api';
+import { fetchInboxMatchableLead, fetchPersonalContactRecords } from './inbox-api';
+import { resolveLeadCustomer } from '@/features/customers/customer-workspace-api';
 import { CustomerMatchDialog } from '@/features/customers/customer-match-dialog';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import {
@@ -570,6 +571,59 @@ export function InboxWorkspace({
   const canLinkCustomer =
     hasWorkspacePermission(session, 'customer.link') ||
     hasWorkspacePermission(session, 'customer.create');
+  // Refused as ambiguous although the working lead has a customer: older leads on
+  // the same number were never linked to that customer. List them with a one-click
+  // link; each link goes through resolve_lead_customer and its own checks and audit.
+  const contactRecords = useQuery({
+    queryKey: ['inbox-contact-records', ...queryScope, activeConversation?.id],
+    queryFn: () => fetchPersonalContactRecords(activeConversation!.id),
+    enabled: Boolean(personalConversation && sendDenied && !leadUnlinked && activeConversation),
+    staleTime: 0,
+  });
+  const linkableLeads =
+    contactRecords.data?.customer_id && hasWorkspacePermission(session, 'customer.link')
+      ? contactRecords.data.unlinked_leads
+      : [];
+  const [linkOutcome, setLinkOutcome] = useState<{ linked: number; failed: number } | null>(null);
+  const linkLeads = useMutation({
+    meta: { toast: false },
+    mutationFn: async (input: {
+      conversationId: string;
+      customerId: string;
+      customerName: string;
+      leads: { id: string; updated_at: string }[];
+    }) => {
+      let linked = 0;
+      let failed = 0;
+      for (const lead of input.leads) {
+        try {
+          await resolveLeadCustomer({
+            leadId: lead.id,
+            expectedLeadUpdatedAt: lead.updated_at,
+            resolution: 'LINK_EXISTING',
+            customerId: input.customerId,
+            reason: `Same WhatsApp number as ${input.customerName}; linked from the WhatsApp chat`,
+            requestId: crypto.randomUUID(),
+          });
+          linked += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      return { ...input, linked, failed };
+    },
+    onSuccess: (result) => {
+      setLinkOutcome({ linked: result.linked, failed: result.failed });
+      void queryClient.invalidateQueries({
+        queryKey: ['inbox-contact-records', ...queryScope],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['personal-whatsapp-status', ...queryScope],
+      });
+      salesConsultantCache.invalidate('inbox.message.sent');
+      if (result.failed === 0) retryFailedInThread(result.conversationId);
+    },
+  });
   const pausedUntil =
     personalConversation && personalReason === 'PERSONAL_WHATSAPP_PAUSED'
       ? (personalStatus.data?.paused_until ?? null)
@@ -1277,10 +1331,52 @@ export function InboxWorkspace({
                         {sendDenied
                           ? leadUnlinked
                             ? 'This number already belongs to a customer, so WhatsApp can’t send until this lead is linked to them. Convert it to a customer, then the message is sent again.'
-                            : 'This number is on more than one customer or lead. Link them to one customer in Customer 360, then retry.'
+                            : linkableLeads.length && contactRecords.data
+                              ? `WhatsApp can’t tell who this is: the number is also on ${linkableLeads.length} older lead${linkableLeads.length === 1 ? '' : 's'} not linked to ${contactRecords.data.customer_name ?? 'this customer'}.${contactRecords.data.other_customer_count ? ' It is on another customer too; resolve that one in Customer 360.' : ''}`
+                              : 'This number is on more than one customer or lead. Link them to one customer in Customer 360, then retry.'
                           : 'This lead isn’t a customer yet. Convert it so its WhatsApp chat stays with one customer.'}
+                        {sendDenied && !leadUnlinked && linkableLeads.length ? (
+                          <span className="mt-1.5 block space-y-0.5">
+                            {linkableLeads.map((lead) => (
+                              <span key={lead.id} className="block text-amber-800">
+                                · {lead.customer_name}
+                                {lead.interested_model ? ` · ${lead.interested_model}` : ''} ·{' '}
+                                {new Date(lead.created_at).toLocaleDateString()}
+                              </span>
+                            ))}
+                          </span>
+                        ) : null}
+                        {linkOutcome && linkOutcome.failed > 0 ? (
+                          <span className="mt-1.5 block text-red-700">
+                            Linked {linkOutcome.linked}; {linkOutcome.failed} could not be linked
+                            (you may not have access to {linkOutcome.failed === 1 ? 'it' : 'them'}).
+                          </span>
+                        ) : null}
                       </p>
                       <div className="flex gap-2">
+                        {sendDenied &&
+                          !leadUnlinked &&
+                          linkableLeads.length > 0 &&
+                          contactRecords.data?.customer_id && (
+                            <Button
+                              size="sm"
+                              disabled={linkLeads.isPending}
+                              onClick={() =>
+                                linkLeads.mutate({
+                                  conversationId: activeConversation.id,
+                                  customerId: contactRecords.data!.customer_id!,
+                                  customerName:
+                                    contactRecords.data!.customer_name ?? 'this customer',
+                                  leads: linkableLeads,
+                                })
+                              }
+                            >
+                              <UserRound className="size-4" />
+                              {linkLeads.isPending
+                                ? 'Linking…'
+                                : `Link ${linkableLeads.length === 1 ? 'it' : `these ${linkableLeads.length}`} to ${contactRecords.data.customer_name ?? 'this customer'}`}
+                            </Button>
+                          )}
                         {sendDenied && !leadUnlinked && (
                           <Button
                             size="sm"
