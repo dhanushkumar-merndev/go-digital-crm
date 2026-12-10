@@ -997,6 +997,61 @@ async fn whatsapp_connect(
     tx.commit().await.map_err(saving(Stage::AuditSave))?;
     *connection_id = Some(id.to_string());
 
+    // Meta delivers a WhatsApp account's customer messages and sent/delivered/read statuses only
+    // to apps subscribed to that account, whatever the webhook URL says. Subscribe the token's app
+    // after the save, as the Page connection does; a failure leaves the connection saved and
+    // marked so the admin can see it.
+    let subscription = whatsapp_subscribe(
+        state,
+        &version,
+        &input.whatsapp_business_account_id,
+        &access_token,
+        app_secret.as_deref(),
+    )
+    .await;
+    let subscribed = subscription.is_ok();
+    let finish = async {
+        let mut tx = service_tx(state).await?;
+        sqlx::query(
+            "update public.connected_accounts set connection_config = \
+             connection_config || jsonb_build_object('webhook_subscription', $3::text), \
+             last_error_code = $4 where id = $1 and organization_id = $2::uuid",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .bind(if subscribed { "SUBSCRIBED" } else { "PENDING" })
+        .bind((!subscribed).then_some("WHATSAPP_WEBHOOK_SUBSCRIPTION_PENDING"))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    };
+    if let Err(error) = finish.await {
+        tracing::warn!(%error, "whatsapp subscription outcome write failed");
+    }
+    if let Err((status, body)) = subscription {
+        let rejection = classify_whatsapp_graph_error(status, &body);
+        error_log(
+            state,
+            organization_id,
+            &request_id.0,
+            "integration-connect-whatsapp",
+            (
+                "WHATSAPP_WEBHOOK_SUBSCRIPTION_PENDING",
+                "Saved, but Meta did not subscribe this WhatsApp account to the app.",
+            ),
+            json!({
+                "stage": "WEBHOOK_SUBSCRIPTION",
+                "http_status": status,
+                "provider_code": json_number(rejection.provider_code),
+                "provider_subcode": json_number(rejection.provider_subcode),
+                "provider_type": rejection.provider_type,
+                "fbtrace_id": rejection.fbtrace_id,
+                "whatsapp_business_account_id": input.whatsapp_business_account_id,
+            }),
+        )
+        .await;
+    }
+
     let label = ["verified_name", "display_phone_number"]
         .iter()
         .find_map(|key| account.get(*key).filter(|v| !v.is_null()).cloned())
@@ -1008,6 +1063,7 @@ async fn whatsapp_connect(
             "webhook_url": webhook_url,
             "webhook_mode": webhook_mode,
             "credential_status": "CONFIGURED",
+            "webhook_subscription": if subscribed { "SUBSCRIBED" } else { "PENDING" },
         }),
         if input.scope.connection_id.is_some() {
             StatusCode::OK
@@ -1016,6 +1072,48 @@ async fn whatsapp_connect(
         },
         request_id,
     ))
+}
+
+/// POST `{waba}/subscribed_apps` with the account's token, so Meta sends that account's
+/// webhooks to the token's app. `Err` carries Graph's status and body (0 and null when no
+/// answer came back).
+async fn whatsapp_subscribe(
+    state: &FnState,
+    version: &str,
+    waba_id: &str,
+    access_token: &str,
+    app_secret: Option<&str>,
+) -> Result<(), (u16, Value)> {
+    let body = app_secret
+        .map(|secret| {
+            format!(
+                "appsecret_proof={}",
+                encode_component(&proof(secret, access_token))
+            )
+        })
+        .unwrap_or_default();
+    let response = state
+        .http
+        .post(format!(
+            "{}/{version}/{}/subscribed_apps",
+            graph_base(),
+            encode_component(waba_id)
+        ))
+        .bearer_auth(access_token)
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .body(body)
+        .timeout(GRAPH_TIMEOUT)
+        .send_observed("meta-graph")
+        .await
+        .map_err(|_| (0, Value::Null))?;
+    let status = response.status().as_u16();
+    if (200..300).contains(&status) {
+        return Ok(());
+    }
+    Err((status, response.json().await.unwrap_or(Value::Null)))
 }
 
 // ----------------------------------------------------------------------- Meta connect

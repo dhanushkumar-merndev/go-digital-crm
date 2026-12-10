@@ -508,6 +508,7 @@ function ProviderConnectionDialog({
   const [whatsappSetup, setWhatsappSetup] = useState<{
     webhook_url: string;
     webhook_mode: WhatsAppWebhookMode;
+    webhook_subscription?: 'SUBSCRIBED' | 'PENDING';
   } | null>(null);
   // App ID and secret are controlled because provisioning a TeleCMI agent needs
   // their current values before the connection form is submitted.
@@ -866,7 +867,11 @@ function ProviderConnectionDialog({
     }: {
       authorizationUrl: string | null;
       websiteSetup?: { connection_id: string; public_key: string; widget: WebsiteWidgetConfig };
-      whatsappSetup?: { webhook_url: string; webhook_mode: WhatsAppWebhookMode } | null;
+      whatsappSetup?: {
+        webhook_url: string;
+        webhook_mode: WhatsAppWebhookMode;
+        webhook_subscription?: 'SUBSCRIBED' | 'PENDING';
+      } | null;
       telecmiSetup?: { webhook_url: string; call_flow_url: string } | null;
       portalSetup?: {
         provider_name: string;
@@ -1552,6 +1557,7 @@ function ProviderConnectionDialog({
                     <WhatsAppWebhookSetup
                       webhookUrl={whatsappSetup.webhook_url}
                       mode={whatsappSetup.webhook_mode}
+                      subscription={whatsappSetup.webhook_subscription}
                     />
                   ) : (
                     <>

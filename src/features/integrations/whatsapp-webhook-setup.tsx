@@ -15,9 +15,12 @@ export type WhatsAppWebhookMode = 'DEALERSHIP_APP' | 'PLATFORM_APP';
 export function WhatsAppWebhookSetup({
   webhookUrl,
   mode,
+  subscription,
 }: {
   webhookUrl: string | undefined;
   mode: WhatsAppWebhookMode | undefined;
+  /** Whether Meta accepted subscribing the WhatsApp account to the app on this save. */
+  subscription?: 'SUBSCRIBED' | 'PENDING';
 }) {
   if (mode !== 'DEALERSHIP_APP' || !webhookUrl)
     return (
@@ -68,6 +71,19 @@ export function WhatsAppWebhookSetup({
           </Button>
         </div>
       </div>
+      {subscription ? (
+        <p
+          className={
+            subscription === 'SUBSCRIBED'
+              ? 'rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800'
+              : 'rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900'
+          }
+        >
+          {subscription === 'SUBSCRIBED'
+            ? 'This WhatsApp account is subscribed to your app, so customer replies and delivery ticks reach the CRM once the webhook below is saved in Meta.'
+            : 'Saved, but Meta did not subscribe this WhatsApp account to your app. Check that the access token is from the same app as the app secret and has whatsapp_business_management, then replace the credential again.'}
+        </p>
+      ) : null}
       <dl className="grid gap-2 text-sm">
         <div>
           <dt className="font-medium">Verify token</dt>

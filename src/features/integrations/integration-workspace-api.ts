@@ -308,6 +308,7 @@ export function connectWhatsApp(input: {
     connection_id: string;
     webhook_url: string;
     webhook_mode: 'DEALERSHIP_APP' | 'PLATFORM_APP';
+    webhook_subscription?: 'SUBSCRIBED' | 'PENDING';
   }>('integration-connect-whatsapp', {
     organization_id: input.organizationId,
     connection_id: input.connectionId,
