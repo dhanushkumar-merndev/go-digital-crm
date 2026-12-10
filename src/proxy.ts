@@ -59,6 +59,8 @@ function isAccessContext(value: unknown): value is AccessContext {
   return destination !== 'CRM' || typeof (value as Record<string, unknown>).role_key === 'string';
 }
 
+const legalPaths = new Set(['/privacy', '/terms', '/data-deletion']);
+
 const publicAuthPaths = new Set([
   '/login',
   '/forgot-password',
@@ -117,6 +119,9 @@ async function gate(
   const passThrough = () => NextResponse.next({ request: { headers: forwarded } });
   // Uptime checks call this without a session.
   if (pathname === '/api/health') return passThrough();
+  // Privacy, terms and data deletion are public for everyone, signed in or not
+  // (Meta App Review links to them). They read no session and no CRM data.
+  if (legalPaths.has(pathname)) return passThrough();
   // The chat iframe is for anonymous visitors. It reads no session and renders no CRM
   // data, so it skips the workspace gates.
   if (isEmbedChat) {

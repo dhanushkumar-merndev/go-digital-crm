@@ -428,6 +428,8 @@ services:
     logging: *logging
     environment:
       NODE_OPTIONS: --max-old-space-size=768
+      # Shown on /privacy, /terms and /data-deletion; read per request, so a restart applies it.
+      LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-}
     ports: ['${PRIVATE_IP:-127.0.0.1}:3000:3000']
     # Never on the data network: the web app has no route to the database on this server.
     networks: [edge]

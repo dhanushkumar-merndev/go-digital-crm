@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -122,6 +123,17 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+      <p className="mt-4 text-center text-[11px] text-muted-foreground">
+        By signing in you agree to our{' '}
+        <Link href="/terms" className="font-medium text-heading-soft hover:underline">
+          Terms of service
+        </Link>{' '}
+        and{' '}
+        <Link href="/privacy" className="font-medium text-heading-soft hover:underline">
+          Privacy policy
+        </Link>
+        .
+      </p>
     </AuthPageShell>
   );
 }
