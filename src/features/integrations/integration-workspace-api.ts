@@ -64,6 +64,7 @@ export type IntegrationRecord = {
     graph_api_version?: string;
     page_id?: string;
     subscription_status?: string;
+    instagram_username?: string | null;
     /** Official WhatsApp: whose Meta app delivers the webhook, and its callback URL. */
     webhook_mode?: 'DEALERSHIP_APP' | 'PLATFORM_APP';
     /** Official WhatsApp: not a secret, shown when the connection is edited. */
@@ -344,6 +345,10 @@ export function connectMetaDirect(input: {
     status: string;
     subscription_status: 'SUBSCRIBED' | 'PENDING';
     webhook_url: string;
+    /** Messenger replies: the token carries pages_messaging. */
+    messenger?: boolean;
+    /** Instagram Direct: the Page's linked Instagram account, when the token allows it. */
+    instagram_account_id?: string | null;
   }>('integration-connect-meta', {
     organization_id: input.organizationId,
     connection_id: input.connectionId,

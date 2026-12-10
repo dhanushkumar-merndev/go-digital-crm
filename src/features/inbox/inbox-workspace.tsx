@@ -451,6 +451,16 @@ export function InboxWorkspace({
   });
   const personalConversation = activeConversation?.channel === 'WHATSAPP_PERSONAL';
   const businessConversation = activeConversation?.channel === 'WHATSAPP_BUSINESS';
+  // Messenger and Instagram: plain text inside the 24 hours after the customer's
+  // last message; Meta refuses a standard reply after that.
+  const socialConversation =
+    activeConversation?.channel === 'FACEBOOK_MESSENGER' ||
+    activeConversation?.channel === 'INSTAGRAM_MESSAGING';
+  const socialWindowExpiresAt = socialConversation
+    ? (activeConversation?.reply_window_expires_at ?? null)
+    : null;
+  const socialWindowOpen =
+    socialWindowExpiresAt !== null && new Date(socialWindowExpiresAt).getTime() > Date.now();
   const canSendBusiness =
     businessConversation &&
     !readOnly &&
@@ -524,6 +534,7 @@ export function InboxWorkspace({
     Boolean(session?.organizationId) &&
     hasWorkspacePermission(session, 'message.send') &&
     (activeConversation?.channel === 'WHATSAPP_BUSINESS' ||
+      (socialConversation && socialWindowOpen) ||
       (personalConversation &&
         personalStatus.isSuccess &&
         personalStatus.data &&
@@ -1202,7 +1213,15 @@ export function InboxWorkspace({
                           setDraft(event.target.value);
                         }}
                         placeholder="Type a WhatsApp message…"
-                        maxLength={personalConversation ? 1500 : 4096}
+                        maxLength={
+                          personalConversation
+                            ? 1500
+                            : activeConversation.channel === 'INSTAGRAM_MESSAGING'
+                              ? 1000
+                              : activeConversation.channel === 'FACEBOOK_MESSENGER'
+                                ? 2000
+                                : 4096
+                        }
                         className="min-h-10 resize-none"
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' && !event.shiftKey) {
@@ -1215,6 +1234,11 @@ export function InboxWorkspace({
                         <Send className="size-4" />
                       </Button>
                     </div>
+                  ) : null}
+                  {canCompose && socialConversation && socialWindowExpiresAt ? (
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      Reply window open until {formatWindowExpiry(socialWindowExpiresAt)}.
+                    </p>
                   ) : null}
                   {canCompose &&
                   !businessWindowClosed &&
@@ -1234,9 +1258,9 @@ export function InboxWorkspace({
                             ? 'Connection status is unavailable. Sending is disabled until it can be verified.'
                             : (personalWhatsAppReason(personalStatus.data?.send_disabled_reason) ??
                               'Checking your connection…')
-                          : activeConversation.channel === 'WHATSAPP_BUSINESS'
-                            ? 'You do not have permission to send from this conversation.'
-                            : `${channelLabel(activeConversation.channel)} replies become available after its server-side provider adapter is connected.`}
+                          : socialConversation && !socialWindowOpen
+                            ? `Meta allows a ${channelLabel(activeConversation.channel)} reply only within 24 hours of the customer's last message. Reply in ${channelLabel(activeConversation.channel)} itself, or wait for the customer to write again.`
+                            : 'You do not have permission to send from this conversation.'}
                     </p>
                   )}
                   {canSendBusiness && session?.organizationId && (

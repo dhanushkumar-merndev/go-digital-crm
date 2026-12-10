@@ -231,7 +231,7 @@ async fn write_mappings(
     scope: &Scope,
     default_branch: &str,
     team: Option<&str>,
-    route: (&str, &str, Option<&str>),
+    routes: &[(&str, &str, Option<&str>)],
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update public.integration_branch_mappings set deleted_at = now() \
@@ -260,21 +260,23 @@ async fn write_mappings(
             .await?;
         }
     }
-    sqlx::query(&format!(
-        "insert into public.integration_branch_mappings (organization_id, \
-         connected_account_id, branch_id, team_id, external_resource_type, \
-         external_resource_id, external_resource_label) values ($1::uuid, $2, $3::uuid, \
-         $4::uuid, $5, $6, $7) {MAPPING_CONFLICT}"
-    ))
-    .bind(organization_id)
-    .bind(connection_id)
-    .bind(default_branch)
-    .bind(team)
-    .bind(route.0)
-    .bind(route.1)
-    .bind(route.2)
-    .execute(&mut **tx)
-    .await?;
+    for route in routes {
+        sqlx::query(&format!(
+            "insert into public.integration_branch_mappings (organization_id, \
+             connected_account_id, branch_id, team_id, external_resource_type, \
+             external_resource_id, external_resource_label) values ($1::uuid, $2, $3::uuid, \
+             $4::uuid, $5, $6, $7) {MAPPING_CONFLICT}"
+        ))
+        .bind(organization_id)
+        .bind(connection_id)
+        .bind(default_branch)
+        .bind(team)
+        .bind(route.0)
+        .bind(route.1)
+        .bind(route.2)
+        .execute(&mut **tx)
+        .await?;
+    }
     Ok(())
 }
 
@@ -967,7 +969,7 @@ async fn whatsapp_connect(
         &input.scope,
         &input.default_inbound_branch_id,
         team,
-        ("WHATSAPP_PHONE_NUMBER", &input.phone_number_id, None),
+        &[("WHATSAPP_PHONE_NUMBER", &input.phone_number_id, None)],
     )
     .await
     .map_err(saving(Stage::MappingSave))?;
@@ -1165,6 +1167,35 @@ async fn page_lookup(
         .append_pair("appsecret_proof", proof);
     let (status, body) = graph_get(state, url, token).await.map_err(|_| Broken)?;
     Ok(((200..300).contains(&status), body))
+}
+
+/// The Instagram professional account linked to the Page (`instagram_business_account`),
+/// with its username. `None` when the Page has none or Meta will not say.
+async fn linked_instagram(
+    state: &FnState,
+    input: &MetaInput,
+    page_token: &str,
+    app_proof: &str,
+) -> Option<(String, Option<String>)> {
+    let (found, page) = page_lookup(
+        state,
+        input,
+        page_token,
+        app_proof,
+        "instagram_business_account{id,username}",
+    )
+    .await
+    .ok()?;
+    let account = page.get("instagram_business_account").filter(|_| found)?;
+    let id = account
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| (3..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()))?;
+    let username = account
+        .get("username")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    Some((id.to_owned(), username))
 }
 
 fn proof(app_secret: &str, token: &str) -> String {
@@ -1379,6 +1410,39 @@ async fn meta_connect(
         ));
     }
 
+    // Messenger and Instagram Direct ride on the same Page token when Meta granted the
+    // messaging permissions; without them the connection stays lead-only.
+    let messenger = scopes.contains(&"pages_messaging");
+    let instagram =
+        if scopes.contains(&"instagram_manage_messages") && scopes.contains(&"instagram_basic") {
+            linked_instagram(state, input, &page_token, &app_proof).await
+        } else {
+            None
+        };
+    if let Some((instagram_id, _)) = &instagram
+        && routed_elsewhere(
+            state,
+            "INSTAGRAM_ACCOUNT",
+            instagram_id,
+            input.scope.connection_id.as_deref(),
+        )
+        .await?
+    {
+        return Ok(fail(
+            "META_INSTAGRAM_ALREADY_MAPPED",
+            "This Instagram account is mapped to another Meta connection. Unmap it there first.",
+            StatusCode::CONFLICT,
+            request_id,
+        ));
+    }
+    let mut capabilities = vec!["LEAD_INGEST"];
+    if messenger {
+        capabilities.push("MESSENGER");
+    }
+    if instagram.is_some() {
+        capabilities.push("INSTAGRAM_DM");
+    }
+
     let label = match page.get("name") {
         Some(Value::Null) | None => json!(format!("Facebook Page {}", input.page_id)),
         Some(name) => name.clone(),
@@ -1387,7 +1451,15 @@ async fn meta_connect(
     let mut config = existing;
     for (key, value) in [
         ("connection_type", json!("META_DIRECT")),
-        ("capabilities", json!(["LEAD_INGEST"])),
+        ("capabilities", json!(capabilities)),
+        (
+            "instagram_account_id",
+            json!(instagram.as_ref().map(|(id, _)| id)),
+        ),
+        (
+            "instagram_username",
+            json!(instagram.as_ref().and_then(|(_, name)| name.as_ref())),
+        ),
         ("app_id", json!(input.app_id)),
         ("graph_api_version", json!(input.graph_api_version)),
         ("page_id", json!(input.page_id)),
@@ -1459,6 +1531,11 @@ async fn meta_connect(
         "external_account_label": label,
         "asset_access_tokens": { input.page_id.clone(): page_token },
     });
+    let mut credential = credential;
+    if let Some((instagram_id, _)) = &instagram {
+        credential["instagram_account_id"] = json!(instagram_id);
+        credential["asset_access_tokens"][instagram_id.as_str()] = json!(page_token);
+    }
     upsert_credential(
         state,
         &mut tx,
@@ -1469,6 +1546,18 @@ async fn meta_connect(
         user.id,
     )
     .await?;
+    let instagram_label = instagram
+        .as_ref()
+        .and_then(|(_, name)| name.as_ref())
+        .map(|name| format!("@{name}"));
+    let mut routes = vec![("META_PAGE", input.page_id.as_str(), label_text.as_deref())];
+    if let Some((instagram_id, _)) = &instagram {
+        routes.push((
+            "INSTAGRAM_ACCOUNT",
+            instagram_id.as_str(),
+            instagram_label.as_deref(),
+        ));
+    }
     write_mappings(
         &mut tx,
         organization_id,
@@ -1476,7 +1565,7 @@ async fn meta_connect(
         &input.scope,
         &input.default_branch_id,
         team,
-        ("META_PAGE", &input.page_id, label_text.as_deref()),
+        &routes,
     )
     .await?;
     tx.commit().await?;
@@ -1496,7 +1585,12 @@ async fn meta_connect(
             "application/x-www-form-urlencoded",
         )
         .body(format!(
-            "subscribed_fields=leadgen&appsecret_proof={}",
+            "subscribed_fields={}&appsecret_proof={}",
+            if messenger {
+                "leadgen,messages"
+            } else {
+                "leadgen"
+            },
             encode_component(&app_proof)
         ))
         .timeout(GRAPH_TIMEOUT)
@@ -1533,6 +1627,7 @@ async fn meta_connect(
                 "provider_key": "meta",
                 "connection_type": "META_DIRECT",
                 "page_id": input.page_id,
+                "capabilities": capabilities,
                 "credential_version": previous_version + 1,
             }),
         )
@@ -1550,6 +1645,8 @@ async fn meta_connect(
             "account_label": label,
             "status": "CONNECTED",
             "subscription_status": subscription_status,
+            "messenger": messenger,
+            "instagram_account_id": instagram.as_ref().map(|(id, _)| id),
             "webhook_url": format!(
                 "{base}/provider-webhook-meta?route_token={}",
                 encode_component(&route_token)

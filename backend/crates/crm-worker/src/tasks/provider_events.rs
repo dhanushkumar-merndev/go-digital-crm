@@ -167,6 +167,8 @@ struct OAuthCredential {
     asset_access_tokens: Option<Map<String, Value>>,
     #[serde(default)]
     graph_api_version: Option<String>,
+    #[serde(default)]
+    page_id: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -611,6 +613,186 @@ impl Dispatcher<'_> {
         })))
     }
 
+    /// A Facebook Messenger or Instagram Direct message: the thread and message are saved
+    /// through `ingest_meta_inbound_message`. The sender's name is looked up once per
+    /// thread with the Page token; Meta may withhold it, and the thread is saved anyway.
+    async fn meta_message(&self, event: &ProviderEvent) -> Dispatched<Outcome> {
+        let invalid = || DispatchError::permanent("INVALID_META_INBOUND_MESSAGE");
+        self.connection_for(event, "meta").await?;
+        let text = |value: Option<&Value>| {
+            value
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let channel = text(event.payload.get("channel")).ok_or_else(invalid)?;
+        let (resource_type, thread_prefix, name_fields) = match channel.as_str() {
+            "FACEBOOK_MESSENGER" => ("META_PAGE", "fb:", "first_name,last_name"),
+            "INSTAGRAM_MESSAGING" => ("INSTAGRAM_ACCOUNT", "ig:", "name,username"),
+            _ => return Err(invalid()),
+        };
+        let account_id = text(event.payload.get("account_id")).ok_or_else(invalid)?;
+        let item = event
+            .payload
+            .get("provider_payload")
+            .filter(|item| item.is_object())
+            .ok_or_else(invalid)?;
+        let sender = text(item.pointer("/sender/id")).ok_or_else(invalid)?;
+        let mid = text(item.pointer("/message/mid")).ok_or_else(invalid)?;
+        let body = text(item.pointer("/message/text"));
+        let attachment = text(item.pointer("/message/attachments/0/type"));
+        let message_type = match (&body, &attachment) {
+            (Some(_), _) => "text".to_owned(),
+            (None, Some(kind)) => kind.chars().take(64).collect(),
+            (None, None) => "unsupported".to_owned(),
+        };
+        let shown_body = body.or_else(|| attachment.map(|kind| format!("[{kind}]")));
+        // Meta stamps messages in epoch milliseconds.
+        let sent_at = item
+            .get("timestamp")
+            .and_then(Value::as_i64)
+            .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis)
+            .filter(|at| *at <= chrono::Utc::now() + chrono::Duration::minutes(10))
+            .unwrap_or_else(chrono::Utc::now);
+        let Some(mapping) = self
+            .mapping(event, resource_type, Some(&account_id))
+            .await?
+        else {
+            return Ok(Outcome::unmapped("META_ACCOUNT_NOT_MAPPED"));
+        };
+        let sender_name = self
+            .meta_sender_name(event, &account_id, &sender, thread_prefix, name_fields)
+            .await;
+        let result = self
+            .ctx
+            .rpc(
+                "ingest_meta_inbound_message",
+                json!({
+                    "target_organization_id": event.organization_id,
+                    "target_connection_id": event.connected_account_id,
+                    "target_branch_id": mapping.branch_id,
+                    "target_channel": channel,
+                    "target_account_id": account_id,
+                    "target_sender_id": sender,
+                    "target_sender_name": sender_name,
+                    "target_provider_message_id": mid,
+                    "target_sent_at": sent_at,
+                    "target_message_type": message_type,
+                    "target_body": shown_body,
+                    "target_provider_payload": item,
+                }),
+            )
+            .await;
+        let data = match result {
+            Ok(data) => data,
+            Err(error) => {
+                let error = DispatchError::from(error);
+                if let DispatchError::Database(text) = &error {
+                    if split_error(text).1.contains("META_ACCOUNT_NOT_MAPPED") {
+                        return Ok(Outcome::unmapped("META_ACCOUNT_NOT_MAPPED"));
+                    }
+                    if permanent_database_error(text) {
+                        return Err(DispatchError::permanent("META_INBOUND_MESSAGE_REJECTED"));
+                    }
+                }
+                return Err(error);
+            }
+        };
+        let field = |key: &str| data.get(key).cloned().unwrap_or(Value::Null);
+        Ok(Outcome::processed(json!({
+            "conversation_id": field("conversation_id"),
+            "message_id": field("message_id"),
+            "duplicate": data.get("duplicate").cloned().unwrap_or(json!(false)),
+        })))
+    }
+
+    /// The sender's display name, once per thread. Any failure gives `None`.
+    async fn meta_sender_name(
+        &self,
+        event: &ProviderEvent,
+        account_id: &str,
+        sender: &str,
+        thread_prefix: &str,
+        fields: &str,
+    ) -> Option<String> {
+        let known: Option<String> = async {
+            let mut tx = self.ctx.service_tx().await.ok()?;
+            let name = sqlx::query_scalar::<_, Option<String>>(
+                "select external_contact from public.conversations \
+                 where organization_id = $1 and connection_id = $2 and external_thread_id = $3",
+            )
+            .bind(event.organization_id)
+            .bind(event.connected_account_id)
+            .bind(format!("{thread_prefix}{sender}"))
+            .fetch_optional(&mut *tx)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+            let _ = tx.commit().await;
+            name
+        }
+        .await
+        .filter(|name| name != "Facebook user" && name != "Instagram user");
+        if known.is_some() {
+            return None;
+        }
+        let credential: OAuthCredential = self.credential(event).await.ok()?;
+        let tokens = credential.asset_access_tokens.as_ref()?;
+        let token = tokens
+            .get(account_id)
+            .or_else(|| {
+                credential
+                    .page_id
+                    .as_ref()
+                    .and_then(|page| tokens.get(page))
+            })
+            .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())?;
+        let version = credential
+            .graph_api_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|version| valid_graph_version(version))?
+            .to_owned();
+        let mut url = reqwest::Url::parse(&format!(
+            "{}/{version}/",
+            self.deps.graph_base_url.trim_end_matches('/')
+        ))
+        .ok()?;
+        url.path_segments_mut().ok()?.pop_if_empty().push(sender);
+        url.query_pairs_mut().append_pair("fields", fields);
+        let response = self
+            .ctx
+            .http
+            .get(url)
+            .bearer_auth(token)
+            .timeout(Duration::from_secs(5))
+            .send_observed("meta-graph")
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let profile = read_bounded_json(response, 16_000).await.ok()?;
+        let part = |key: &str| {
+            profile
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let name = match (part("name"), part("first_name"), part("last_name")) {
+            (Some(name), _, _) => Some(name),
+            (None, Some(first), Some(last)) => Some(format!("{first} {last}")),
+            (None, Some(first), None) => Some(first),
+            _ => part("username").map(|username| format!("@{username}")),
+        }?;
+        Some(name.chars().take(200).collect())
+    }
+
     async fn whatsapp_status(&self, event: &ProviderEvent) -> Dispatched<Outcome> {
         let phone_number_id = self.whatsapp_number(event).await?;
         let status = provider_receipts::read_whatsapp_status_receipt(
@@ -665,6 +847,7 @@ impl Dispatcher<'_> {
             "GOOGLE_LEAD_FORM" => self.google_lead(event).await,
             "WHATSAPP_INBOUND_MESSAGE" => self.whatsapp_inbound(event).await,
             "WHATSAPP_MESSAGE_STATUS" => self.whatsapp_status(event).await,
+            "META_MESSENGER_INBOUND" | "META_INSTAGRAM_INBOUND" => self.meta_message(event).await,
             // TeleCMI is not part of the Rust backend (calls run on the built-in voice
             // server). A receipt left over from hosted is closed, not retried forever.
             "TELECMI_CALL_EVENT" => Ok(Outcome::unmapped("TELECMI_NOT_USED")),

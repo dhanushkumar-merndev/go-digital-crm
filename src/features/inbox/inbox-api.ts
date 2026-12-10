@@ -17,6 +17,8 @@ const conversationSchema = z.object({
   last_message_at: nullableString,
   last_message_body: nullableString,
   last_message_direction: nullableString,
+  // Messenger and Instagram threads: replies are allowed until this time.
+  reply_window_expires_at: nullableString.optional(),
 });
 
 const conversationPageSchema = z.object({

@@ -88,6 +88,8 @@ export function InboxLeadContext({
     },
   });
   const canChange = !disabled && hasWorkspacePermission(session, 'message.send');
+  const social =
+    conversation.channel === 'FACEBOOK_MESSENGER' || conversation.channel === 'INSTAGRAM_MESSAGING';
   return (
     <div className="space-y-1.5 border-t pt-2.5">
       {onViewLeadChange && (
@@ -100,8 +102,14 @@ export function InboxLeadContext({
               { value: 'all', label: 'All enquiries' },
               ...(options.data?.map((lead) => ({
                 value: lead.id,
-                label: `${lead.interested_model ?? 'Enquiry'} · ${lead.id.slice(0, 8)}`,
-                description: `${lead.lifecycle_status} · ${new Date(lead.created_at).toLocaleDateString('en-IN')}`,
+                // A Messenger or Instagram thread has no phone, so its picker lists the
+                // branch's leads: name and phone tell them apart.
+                label: social
+                  ? `${lead.customer_name} · ${lead.interested_model ?? 'Enquiry'}`
+                  : `${lead.interested_model ?? 'Enquiry'} · ${lead.id.slice(0, 8)}`,
+                description: social
+                  ? `${lead.phone} · ${lead.lifecycle_status}`
+                  : `${lead.lifecycle_status} · ${new Date(lead.created_at).toLocaleDateString('en-IN')}`,
               })) ?? []),
             ]}
             search={search}
@@ -112,7 +120,11 @@ export function InboxLeadContext({
             isFetching={options.isFetching}
             isError={options.isError}
             placeholder={leadId ? `Lead ${leadId.slice(0, 8)}` : 'Select an enquiry'}
-            emptyMessage="No accessible enquiries linked to this customer."
+            emptyMessage={
+              social
+                ? 'No lead in this branch matches. Search by name or phone.'
+                : 'No accessible enquiries linked to this customer.'
+            }
           />
           <p className="text-[11px] leading-snug text-muted-foreground">
             {leadId
@@ -131,7 +143,9 @@ export function InboxLeadContext({
       <p className="text-[11px] leading-snug text-muted-foreground">
         {conversation.lead_id
           ? `New messages and activities: ${selected?.interested_model ?? 'Enquiry'} · ${conversation.lead_id.slice(0, 8)}`
-          : 'Choose an enquiry and select “Work on this lead” to assign new messages.'}
+          : social
+            ? 'Search the lead by name or phone, then select “Work on this lead” to link this chat.'
+            : 'Choose an enquiry and select “Work on this lead” to assign new messages.'}
       </p>
       {leadId && leadId !== conversation.lead_id && (
         <Button

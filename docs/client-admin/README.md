@@ -129,6 +129,33 @@ compared with the period before, plus a "needs your attention" list and one tabl
   scheduled period goes out once; temporary Brevo failures retry up to 3 times.
 - People without a working address (and demo `.invalid` addresses) are skipped.
 
+### Facebook Messenger and Instagram Direct (Integrations → Meta, 2026-12-10)
+
+The Facebook Page connection (the dealership's own Meta app) also carries the Page's
+Messenger chats and the Instagram professional account linked to that Page. Saving the
+connection checks which permissions the Page token has:
+
+| Permission on the token                                                                      | What turns on                                                  |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `pages_messaging`                                                                            | Messenger. The Page is subscribed to `leadgen,messages`.       |
+| `instagram_basic` + `instagram_manage_messages`, and an Instagram account linked to the Page | Instagram Direct. Its account id is mapped to the same branch. |
+
+Instagram webhooks cannot be subscribed through the API (Meta docs, subscribed_apps):
+in the Meta app, Webhooks → Instagram, add the same callback URL and verify token and
+subscribe to `messages`. Outside testers, the app needs Advanced Access for these
+permissions (App Review) and must be live.
+
+- A customer message lands in the Inbox as a Messenger or Instagram thread named after the
+  sender (looked up once with the Page token; Meta may withhold it). There is no phone, so
+  staff pick the lead with **Work on this lead**: the picker lists the branch's leads,
+  searchable by name or phone, and linking also sets the thread's customer.
+- Replies are plain text, sent as a standard response, only within 24 hours of the
+  customer's last message (Instagram up to 1,000 bytes, Messenger 2,000 characters). After
+  that the composer explains why; the CRM sends no message tags.
+- Code: `provider_webhooks.rs` (routing), `crm-worker` `provider_events.rs` (`meta_message`),
+  `send_message.rs` (`meta_reply`), migration `202612100050`. Checks:
+  `tests/sql/meta-messaging.sql`, `tests/api/meta-messaging-contract.test.ts`.
+
 ### Reports (`/client-admin/reports`, also System Administrator)
 
 Client Admin and System Administrator request the administration reports, not the sales

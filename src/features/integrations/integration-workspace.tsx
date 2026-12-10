@@ -610,10 +610,17 @@ function ProviderConnectionDialog({
             provider_name: 'Meta Lead Ads',
             account_label: result.account_label,
             webhook_url: result.webhook_url,
-            instructions:
+            instructions: [
               result.subscription_status === 'SUBSCRIBED'
-                ? 'Use this callback URL and the verify token you entered in Meta Webhooks. The Page is subscribed to leadgen.'
-                : 'First add this callback URL and the verify token you entered under Meta Webhooks. Then replace this credential once more so the CRM can finish subscribing the Page to leadgen.',
+                ? `Use this callback URL and the verify token you entered in Meta Webhooks. The Page is subscribed to ${result.messenger ? 'leadgen and messages' : 'leadgen'}.`
+                : 'First add this callback URL and the verify token you entered under Meta Webhooks. Then replace this credential once more so the CRM can finish subscribing the Page.',
+              result.messenger
+                ? 'Messenger is on: customer messages to the Page reach the Inbox.'
+                : 'Messenger is off: add pages_messaging to the token to receive and answer Page messages in the Inbox.',
+              result.instagram_account_id
+                ? 'Instagram Direct is on. In your Meta app, under Webhooks → Instagram, add this same callback URL and verify token and subscribe to "messages".'
+                : 'Instagram Direct is off: link an Instagram professional account to the Page and add instagram_basic and instagram_manage_messages to the token.',
+            ].join(' '),
             ready: result.subscription_status === 'SUBSCRIBED',
           },
         };
@@ -1355,7 +1362,7 @@ function ProviderConnectionDialog({
                       <span className="text-xs font-normal text-muted-foreground">
                         {existingSecretStored
                           ? 'Leave blank to keep the encrypted token. Enter a new token only to rotate it.'
-                          : 'For development/testing, an authorized User or System User token is accepted and the Page token is derived server-side. Required permissions: leads_retrieval, pages_manage_ads, pages_manage_metadata, pages_read_engagement and pages_show_list.'}
+                          : 'For development/testing, an authorized User or System User token is accepted and the Page token is derived server-side. Required permissions: leads_retrieval, pages_manage_ads, pages_manage_metadata, pages_read_engagement and pages_show_list. For Messenger add pages_messaging; for Instagram Direct add instagram_basic and instagram_manage_messages.'}
                       </span>
                     </label>
                     <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">

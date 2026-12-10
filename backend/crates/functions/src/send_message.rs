@@ -311,6 +311,7 @@ struct Conversation {
     branch_id: Option<String>,
     connection_id: Option<String>,
     external_contact: Option<String>,
+    external_thread_id: Option<String>,
     service_window_expires_at: Option<DateTime<Utc>>,
     channel: Option<String>,
     status: Option<String>,
@@ -343,7 +344,7 @@ async fn conversation(state: &FnState, request: &FnRequest, input: &Input) -> Op
         .ok()?;
     let row = sqlx::query(
         "select id::text, branch_id::text, connection_id::text, external_contact, \
-                service_window_expires_at, channel::text, status::text \
+                service_window_expires_at, channel::text, status::text, external_thread_id \
          from public.conversations where id = $1::uuid and organization_id = $2::uuid",
     )
     .bind(&input.conversation_id)
@@ -360,6 +361,7 @@ async fn conversation(state: &FnState, request: &FnRequest, input: &Input) -> Op
         service_window_expires_at: row.get(4),
         channel: row.get(5),
         status: row.get(6),
+        external_thread_id: row.get(7),
     })
 }
 
@@ -793,6 +795,13 @@ async fn run(
             StatusCode::FORBIDDEN,
             request_id,
         ));
+    }
+    if matches!(
+        conversation.channel.as_deref(),
+        Some("FACEBOOK_MESSENGER" | "INSTAGRAM_MESSAGING")
+    ) && conversation.status.as_deref() == Some("OPEN")
+    {
+        return meta_reply(state, request, &input, &conversation, user.id).await;
     }
     if conversation.channel.as_deref() != Some("WHATSAPP_BUSINESS")
         || conversation.status.as_deref() != Some("OPEN")
@@ -1242,6 +1251,323 @@ async fn run(
     };
     let _: Result<(), sqlx::Error> = side_effects.await;
     *active = None;
+    Ok(ok(
+        json!({
+            "message_id": message_id,
+            "provider_message_id": provider_message_id,
+            "status": "SENT",
+            "duplicate": false,
+        }),
+        ACCEPTED,
+        request_id,
+    ))
+}
+
+/// A reply in a Facebook Messenger or Instagram Direct thread, through the Page's Send API
+/// (`POST /{page-id}/messages`, `messaging_type: RESPONSE`). Text only, and only inside
+/// the 24-hour window the customer's last message opened: Meta allows a standard
+/// response nowhere else, and the CRM sends no message tags.
+async fn meta_reply(
+    state: &FnState,
+    request: &FnRequest,
+    input: &Input,
+    conversation: &Conversation,
+    user_id: uuid::Uuid,
+) -> Result<Response, Broken> {
+    let request_id = &request.request_id;
+    let instagram = conversation.channel.as_deref() == Some("INSTAGRAM_MESSAGING");
+    let channel_name = if instagram { "Instagram" } else { "Messenger" };
+    let Content::Text { body } = &input.content else {
+        return Ok(fail(
+            "META_TEXT_ONLY",
+            &format!("{channel_name} replies are plain text."),
+            UNPROCESSABLE,
+            request_id,
+        ));
+    };
+    if conversation
+        .service_window_expires_at
+        .is_none_or(|expires| expires <= Utc::now())
+    {
+        return Ok(fail(
+            "META_REPLY_WINDOW_CLOSED",
+            &format!(
+                "Meta allows a {channel_name} reply only within 24 hours of the customer's last message."
+            ),
+            CONFLICT,
+            request_id,
+        ));
+    }
+    // Instagram: 1,000 bytes of UTF-8; Messenger: 2,000 characters.
+    if (instagram && body.len() > 1000) || (!instagram && body.chars().count() > 2000) {
+        return Ok(fail(
+            "MESSAGE_TOO_LONG",
+            if instagram {
+                "An Instagram message can be up to 1,000 bytes. Shorten it."
+            } else {
+                "A Messenger message can be up to 2,000 characters. Shorten it."
+            },
+            UNPROCESSABLE,
+            request_id,
+        ));
+    }
+    let prefix = if instagram { "ig:" } else { "fb:" };
+    let recipient = conversation
+        .external_thread_id
+        .as_deref()
+        .and_then(|thread| thread.strip_prefix(prefix))
+        .filter(|id| (3..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()));
+    let Some(recipient) = recipient else {
+        return Ok(fail(
+            "RECIPIENT_NOT_CONFIGURED",
+            "The conversation recipient is invalid.",
+            CONFLICT,
+            request_id,
+        ));
+    };
+
+    let mut tx = service_tx(state).await?;
+    let secret: Option<Vec<u8>> = match &conversation.connection_id {
+        Some(id) => sqlx::query_scalar(
+            "select credential.encrypted_payload from public.integration_credentials credential \
+             join public.connected_accounts connection on connection.id = credential.connected_account_id \
+             where connection.id = $1::uuid and connection.organization_id = $2::uuid \
+               and connection.provider_key = 'meta' and connection.status = 'CONNECTED' \
+               and connection.deleted_at is null",
+        )
+        .bind(id)
+        .bind(&input.organization_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .ok()
+        .flatten(),
+        None => None,
+    };
+    let existing = sqlx::query(
+        "select id::text, provider_message_id, delivery_status, body \
+         from public.conversation_messages \
+         where organization_id = $1::uuid and application_message_id = $2::uuid",
+    )
+    .bind(&input.organization_id)
+    .bind(&input.application_message_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .ok()
+    .flatten();
+    tx.commit().await?;
+    if let Some(existing) = existing {
+        let stored: Option<String> = existing.get(3);
+        if stored.as_deref() != Some(body.as_str()) {
+            return Ok(fail(
+                "IDEMPOTENCY_PAYLOAD_MISMATCH",
+                "This message key was already used for different content.",
+                CONFLICT,
+                request_id,
+            ));
+        }
+        let id: String = existing.get(0);
+        let provider: Option<String> = existing.get(1);
+        let status: Option<String> = existing.get(2);
+        return Ok(ok(
+            json!({ "message_id": id, "provider_message_id": provider, "status": status, "duplicate": true }),
+            ACCEPTED,
+            request_id,
+        ));
+    }
+    let unavailable = || {
+        fail(
+            "META_CONNECTION_UNAVAILABLE",
+            &format!("The {channel_name} connection is unavailable. Reconnect the Facebook Page."),
+            CONFLICT,
+            request_id,
+        )
+    };
+    let (Some(secret), Some(cipher)) = (secret, state.cipher.as_ref()) else {
+        return Ok(unavailable());
+    };
+    let Ok(credential) = cipher.decrypt_json::<Map<String, Value>>(&secret) else {
+        return Ok(unavailable());
+    };
+    let text = |key: &str| {
+        credential
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let (Some(page_id), Some(token), Some(version)) = (
+        text("page_id"),
+        text("page_access_token"),
+        text("graph_api_version"),
+    ) else {
+        return Ok(unavailable());
+    };
+
+    let sent_at = Utc::now();
+    let mut metadata = Map::new();
+    metadata.insert("message_type".into(), json!("text"));
+    if let Some(lead) = &input.expected_lead_id {
+        metadata.insert("expected_lead_id".into(), json!(lead));
+    }
+    let mut tx = service_tx(state).await?;
+    let inserted = sqlx::query_scalar::<_, String>(
+        "insert into public.conversation_messages (organization_id, conversation_id, application_message_id, \
+           direction, body, delivery_status, sent_by, sent_at, attempt_count, last_attempt_at, metadata) \
+         values ($1::uuid, $2::uuid, $3::uuid, 'OUTBOUND', $4, 'PENDING', $5, $6, 1, $6, $7) \
+         returning id::text",
+    )
+    .bind(&input.organization_id)
+    .bind(&conversation.id)
+    .bind(&input.application_message_id)
+    .bind(body)
+    .bind(user_id)
+    .bind(sent_at)
+    .bind(Value::Object(metadata))
+    .fetch_one(&mut *tx)
+    .await;
+    let message_id = match inserted {
+        Ok(id) => {
+            tx.commit().await?;
+            id
+        }
+        Err(error) => {
+            let database = error.as_database_error();
+            if database.is_some_and(|db| db.message() == "LEAD_CONTEXT_CHANGED") {
+                return Ok(fail(
+                    "LEAD_CONTEXT_CHANGED",
+                    "The working lead changed. Review it before sending.",
+                    CONFLICT,
+                    request_id,
+                ));
+            }
+            if database.and_then(|db| db.code()).as_deref() == Some("23505") {
+                return Ok(ok(
+                    json!({ "duplicate": true, "status": "PENDING" }),
+                    ACCEPTED,
+                    request_id,
+                ));
+            }
+            return Err(Broken);
+        }
+    };
+
+    let base = std::env::var("META_GRAPH_BASE_URL")
+        .ok()
+        .filter(|url| !url.trim().is_empty())
+        .unwrap_or_else(|| "https://graph.facebook.com".into());
+    let app_proof = text("app_secret")
+        .map(|secret| platform::crypto::hmac_sha256_hex(secret.as_bytes(), token.as_bytes()));
+    let mut url = format!(
+        "{}/{}/{}/messages",
+        base.trim().trim_end_matches('/'),
+        version,
+        page_id
+    );
+    if let Some(proof) = &app_proof {
+        url.push_str("?appsecret_proof=");
+        url.push_str(proof);
+    }
+    let answer = state
+        .http
+        .post(url)
+        .bearer_auth(&token)
+        .json(&json!({
+            "recipient": { "id": recipient },
+            "messaging_type": "RESPONSE",
+            "message": { "text": body },
+        }))
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await;
+    let (status, reply) = match answer {
+        Ok(response) => {
+            let status = response.status().as_u16();
+            (
+                status,
+                response.json::<Value>().await.unwrap_or(Value::Null),
+            )
+        }
+        // No answer: Meta may or may not have delivered it, so say exactly that.
+        Err(_) => (0, Value::Null),
+    };
+    let provider_message_id = reply
+        .get("message_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && (200..300).contains(&status))
+        .map(str::to_owned);
+    let mut tx = service_tx(state).await?;
+    let Some(provider_message_id) = provider_message_id else {
+        let error = reply.get("error");
+        let code = error
+            .and_then(|e| e.get("code"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let title: String = error
+            .and_then(|e| e.get("message"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .chars()
+            .take(200)
+            .collect();
+        let safe = if status == 0 {
+            "META_SEND_RESULT_UNKNOWN"
+        } else {
+            "META_PROVIDER_REJECTED"
+        };
+        sqlx::query(
+            "update public.conversation_messages set delivery_status = 'FAILED', safe_error_code = $2, \
+               metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('provider_error', $3::jsonb) \
+             where id = $1::uuid",
+        )
+        .bind(&message_id)
+        .bind(safe)
+        .bind(json!({ "code": code, "title": title, "http_status": status }))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(ok(
+            json!({
+                "message_id": message_id,
+                "provider_message_id": null,
+                "status": "FAILED",
+                "duplicate": false,
+                "provider_error_code": code,
+                "provider_error": if status == 0 {
+                    Some(format!("{channel_name} did not answer. Check the chat in {channel_name} before sending again."))
+                } else if title.is_empty() { None } else { Some(title) },
+            }),
+            UNPROCESSABLE,
+            request_id,
+        ));
+    };
+    sqlx::query(
+        "update public.conversation_messages set provider_message_id = $2, delivery_status = 'SENT' \
+         where id = $1::uuid",
+    )
+    .bind(&message_id)
+    .bind(&provider_message_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("update public.conversations set last_message_at = $2 where id = $1::uuid")
+        .bind(&conversation.id)
+        .bind(sent_at)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "insert into public.audit_logs (organization_id, actor_id, action, resource_type, resource_id, \
+           branch_id, request_id, metadata) \
+         values ($1::uuid, $2, 'message.sent', 'conversation_message', $3, $4::uuid, $5::uuid, $6)",
+    )
+    .bind(&input.organization_id)
+    .bind(user_id)
+    .bind(&message_id)
+    .bind(&conversation.branch_id)
+    .bind(&request_id.0)
+    .bind(json!({ "channel": conversation.channel, "content_type": "text" }))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
     Ok(ok(
         json!({
             "message_id": message_id,

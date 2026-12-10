@@ -347,11 +347,105 @@ fn extract_meta_lead_events(payload: &Value) -> Vec<MetaLeadEvent> {
     events
 }
 
+/// One Messenger or Instagram Direct message from a `page` or `instagram` callback.
+#[derive(Debug, Clone, PartialEq)]
+struct MetaMessageEvent {
+    /// `fb-message:<mid>` or `ig-message:<mid>`: the receipt's idempotency key.
+    event_id: String,
+    channel: &'static str,
+    /// The Page ID (Messenger) or the Instagram professional account ID.
+    account_id: String,
+    provider_payload: Value,
+}
+
+impl MetaMessageEvent {
+    fn resource_type(&self) -> &'static str {
+        if self.channel == MESSENGER {
+            "META_PAGE"
+        } else {
+            "INSTAGRAM_ACCOUNT"
+        }
+    }
+
+    fn event_type(&self) -> &'static str {
+        if self.channel == MESSENGER {
+            "META_MESSENGER_INBOUND"
+        } else {
+            "META_INSTAGRAM_INBOUND"
+        }
+    }
+}
+
+const MESSENGER: &str = "FACEBOOK_MESSENGER";
+const INSTAGRAM: &str = "INSTAGRAM_MESSAGING";
+
+/// The customer's messages in `entry[].messaging[]`. Echoes of our own sends, deleted
+/// messages, reads, deliveries and postbacks are skipped: only a message a customer wrote
+/// opens or extends the reply window.
+fn extract_meta_messages(payload: &Value) -> Vec<MetaMessageEvent> {
+    let mut events = Vec::new();
+    let Some(root) = payload.as_object() else {
+        return events;
+    };
+    let (channel, prefix) = match root.get("object").and_then(Value::as_str) {
+        Some("page") => (MESSENGER, "fb-message"),
+        Some("instagram") => (INSTAGRAM, "ig-message"),
+        _ => return events,
+    };
+    let Some(entries) = root.get("entry").and_then(Value::as_array) else {
+        return events;
+    };
+    let numeric = |value: Option<&Value>| {
+        js::text(value).filter(|id| id.len() <= 40 && id.bytes().all(|b| b.is_ascii_digit()))
+    };
+    for entry in entries {
+        let Some(entry) = entry.as_object() else {
+            continue;
+        };
+        let Some(items) = entry.get("messaging").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in items {
+            let Some(item) = item.as_object() else {
+                continue;
+            };
+            let Some(message) = item.get("message").and_then(Value::as_object) else {
+                continue;
+            };
+            let flag = |key: &str| message.get(key).and_then(Value::as_bool) == Some(true);
+            if flag("is_echo") || flag("is_deleted") {
+                continue;
+            }
+            // The entry is the Page or Instagram account; a message it sent (an echo) has
+            // it as the sender.
+            let account = numeric(entry.get("id"))
+                .or_else(|| numeric(item.get("recipient").and_then(|r| r.get("id"))));
+            let sender = numeric(item.get("sender").and_then(|s| s.get("id")));
+            let mid = js::text(message.get("mid")).filter(|mid| mid.len() <= 400);
+            let (Some(account), Some(sender), Some(mid)) = (account, sender, mid) else {
+                continue;
+            };
+            if sender == account {
+                continue;
+            }
+            events.push(MetaMessageEvent {
+                event_id: format!("{prefix}:{mid}"),
+                channel,
+                account_id: account,
+                provider_payload: Value::Object(item.clone()),
+            });
+        }
+    }
+    events
+}
+
 struct MetaDirect {
     connection_id: String,
     organization_id: String,
     app_secret: String,
     page_id: String,
+    /// The Page's linked Instagram professional account, when Instagram DMs are on.
+    instagram_account_id: Option<String>,
     verify_token: String,
 }
 
@@ -394,6 +488,7 @@ async fn meta_direct_route(
         organization_id,
         app_secret,
         page_id,
+        instagram_account_id: credential_text(&stored, "instagram_account_id"),
         verify_token,
     }))
 }
@@ -583,44 +678,80 @@ async fn meta_accept(
 ) -> Result<Response, Broken> {
     let payload = parse_text_body(raw.as_bytes(), usize::MAX).map_err(|_| Broken)?;
     let events = extract_meta_lead_events(&payload);
-    if events.len() > MAX_EVENTS {
+    let messages = extract_meta_messages(&payload);
+    let event_count = events.len() + messages.len();
+    if event_count > MAX_EVENTS {
         return Ok(too_many_events(request_id));
     }
-    if events.is_empty() {
+    if event_count == 0 {
         return Ok(accepted(
             json!({ "accepted": true, "queued": 0 }),
             request_id,
         ));
     }
-    if let Some(direct) = direct
-        && events.iter().any(|event| event.page_id != direct.page_id)
-    {
-        log_meta_rejection(
-            state,
-            Some(direct),
-            "WEBHOOK_ROUTE_MISMATCH",
-            json!({ "event_count": events.len() }),
-        )
-        .await;
-        return Ok(fail(
-            "WEBHOOK_ROUTE_MISMATCH",
-            "Webhook route does not match this Page.",
-            StatusCode::FORBIDDEN,
-            request_id,
-        ));
+    // A dealership callback is signed with that dealership's app secret, so it may only
+    // carry its own Page and its own Instagram account.
+    if let Some(direct) = direct {
+        let foreign_lead = events.iter().any(|event| event.page_id != direct.page_id);
+        let foreign_message = messages.iter().any(|message| {
+            if message.channel == MESSENGER {
+                message.account_id != direct.page_id
+            } else {
+                direct.instagram_account_id.as_deref() != Some(message.account_id.as_str())
+            }
+        });
+        if foreign_lead || foreign_message {
+            log_meta_rejection(
+                state,
+                Some(direct),
+                "WEBHOOK_ROUTE_MISMATCH",
+                json!({ "event_count": event_count }),
+            )
+            .await;
+            return Ok(fail(
+                "WEBHOOK_ROUTE_MISMATCH",
+                "Webhook route does not match this Page.",
+                StatusCode::FORBIDDEN,
+                request_id,
+            ));
+        }
     }
-    let page_ids: Vec<String> = events.iter().map(|event| event.page_id.clone()).collect();
-    let routes = asset_routes(state, "meta", "META_PAGE", &page_ids).await?;
+    let page_ids: Vec<String> = events
+        .iter()
+        .map(|event| event.page_id.clone())
+        .chain(
+            messages
+                .iter()
+                .filter(|message| message.channel == MESSENGER)
+                .map(|message| message.account_id.clone()),
+        )
+        .collect();
+    let instagram_ids: Vec<String> = messages
+        .iter()
+        .filter(|message| message.channel == INSTAGRAM)
+        .map(|message| message.account_id.clone())
+        .collect();
+    let page_routes = if page_ids.is_empty() {
+        HashMap::new()
+    } else {
+        asset_routes(state, "meta", "META_PAGE", &page_ids).await?
+    };
+    let instagram_routes = if instagram_ids.is_empty() {
+        HashMap::new()
+    } else {
+        asset_routes(state, "meta", "INSTAGRAM_ACCOUNT", &instagram_ids).await?
+    };
     if let Some(direct) = direct
-        && routes
+        && page_routes
             .values()
+            .chain(instagram_routes.values())
             .any(|route| route.connection_id != direct.connection_id)
     {
         log_meta_rejection(
             state,
             Some(direct),
             "WEBHOOK_CONNECTION_MISMATCH",
-            json!({ "event_count": events.len() }),
+            json!({ "event_count": event_count }),
         )
         .await;
         return Ok(fail(
@@ -630,10 +761,10 @@ async fn meta_accept(
             request_id,
         ));
     }
-    let receipts: Vec<Receipt> = events
+    let mut receipts: Vec<Receipt> = events
         .iter()
         .filter_map(|event| {
-            routes.get(&event.page_id).map(|route| Receipt {
+            page_routes.get(&event.page_id).map(|route| Receipt {
                 organization_id: route.organization_id.clone(),
                 connection_id: route.connection_id.clone(),
                 provider_event_id: event.event_id.clone(),
@@ -642,25 +773,68 @@ async fn meta_accept(
             })
         })
         .collect();
-    let unmapped: Vec<String> = events
+    let lead_receipts = receipts.len();
+    let mut unmapped_pages: Vec<String> = events
         .iter()
-        .filter(|event| !routes.contains_key(&event.page_id))
+        .filter(|event| !page_routes.contains_key(&event.page_id))
         .map(|event| event.page_id.clone())
         .collect();
-    record_unmapped(state, "provider-webhook-meta", "META_PAGE", &unmapped).await?;
+    let mut unmapped_instagram = Vec::new();
+    for message in &messages {
+        let routes = if message.channel == MESSENGER {
+            &page_routes
+        } else {
+            &instagram_routes
+        };
+        match routes.get(&message.account_id) {
+            Some(route) => receipts.push(Receipt {
+                organization_id: route.organization_id.clone(),
+                connection_id: route.connection_id.clone(),
+                provider_event_id: message.event_id.clone(),
+                event_type: message.event_type(),
+                payload: json!({
+                    "channel": message.channel,
+                    "account_id": message.account_id,
+                    "resource_type": message.resource_type(),
+                    "provider_payload": message.provider_payload,
+                }),
+            }),
+            None if message.channel == MESSENGER => {
+                unmapped_pages.push(message.account_id.clone());
+            }
+            None => unmapped_instagram.push(message.account_id.clone()),
+        }
+    }
+    record_unmapped(state, "provider-webhook-meta", "META_PAGE", &unmapped_pages).await?;
+    record_unmapped(
+        state,
+        "provider-webhook-meta",
+        "INSTAGRAM_ACCOUNT",
+        &unmapped_instagram,
+    )
+    .await?;
+    let unmapped = unmapped_pages.len() + unmapped_instagram.len();
     if receipts.is_empty() {
         return Ok(accepted(
-            json!({ "accepted": true, "queued": 0, "unmapped": events.len() }),
+            json!({ "accepted": true, "queued": 0, "unmapped": event_count }),
             request_id,
         ));
     }
     let inserted = store_receipts(state, &receipts, &sha256_base64url(raw)).await?;
+    // Messages wake the dispatcher at once, as WhatsApp does; leads wait for the pass.
+    let message_ids: HashSet<&str> = receipts[lead_receipts..]
+        .iter()
+        .map(|receipt| receipt.provider_event_id.as_str())
+        .collect();
+    if !message_ids.is_empty() && !inserted.is_empty() {
+        dispatch_now(state, &inserted).await;
+    }
     Ok(accepted(
         json!({
             "accepted": true,
             "queued": inserted.len(),
             "duplicates": receipts.len() - inserted.len(),
-            "unmapped": unmapped.len(),
+            "unmapped": unmapped,
         }),
         request_id,
     ))
@@ -1034,6 +1208,52 @@ async fn dispatch_now(state: &FnState, event_ids: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_messenger_and_instagram_messages() {
+        let page = json!({
+            "object": "page",
+            "entry": [{ "id": "111", "time": 1, "messaging": [
+                { "sender": { "id": "900" }, "recipient": { "id": "111" }, "timestamp": 1_765_000_000_000_i64,
+                  "message": { "mid": "m1", "text": "Is Elevate available?" } },
+                { "sender": { "id": "111" }, "recipient": { "id": "900" }, "timestamp": 1,
+                  "message": { "mid": "m2", "text": "echo from page" } },
+                { "sender": { "id": "901" }, "recipient": { "id": "111" }, "timestamp": 1,
+                  "read": { "watermark": 1 } },
+                { "sender": { "id": "902" }, "recipient": { "id": "111" }, "timestamp": 1,
+                  "message": { "mid": "m3", "is_deleted": true } }
+            ]}]
+        });
+        let events = extract_meta_messages(&page);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_id, "fb-message:m1");
+        assert_eq!(events[0].channel, MESSENGER);
+        assert_eq!(events[0].account_id, "111");
+        assert_eq!(events[0].event_type(), "META_MESSENGER_INBOUND");
+        assert_eq!(events[0].resource_type(), "META_PAGE");
+
+        let instagram = json!({
+            "object": "instagram",
+            "entry": [{ "id": "1784", "messaging": [
+                { "sender": { "id": "555" }, "recipient": { "id": "1784" }, "timestamp": 1,
+                  "message": { "mid": "ig1", "attachments": [{ "type": "image" }] } },
+                { "sender": { "id": "1784" }, "recipient": { "id": "555" }, "timestamp": 1,
+                  "message": { "mid": "ig2", "text": "our reply", "is_echo": true } }
+            ]}]
+        });
+        let events = extract_meta_messages(&instagram);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_id, "ig-message:ig1");
+        assert_eq!(events[0].resource_type(), "INSTAGRAM_ACCOUNT");
+        assert_eq!(events[0].event_type(), "META_INSTAGRAM_INBOUND");
+
+        // Lead Ads callbacks carry no messages, and other objects are ignored.
+        assert!(extract_meta_messages(&json!({ "object": "user", "entry": [] })).is_empty());
+        let bad = json!({ "object": "page", "entry": [{ "id": "111", "messaging": [
+            { "sender": { "id": "abc" }, "message": { "mid": "x", "text": "t" } }
+        ]}]});
+        assert!(extract_meta_messages(&bad).is_empty());
+    }
 
     #[test]
     fn meta_events_follow_the_adapter() {
