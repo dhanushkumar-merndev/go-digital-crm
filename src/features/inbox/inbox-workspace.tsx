@@ -29,6 +29,8 @@ import { PersonalWhatsAppDialog } from './personal-whatsapp-dialog';
 import { PersonalWhatsAppTemplatePicker } from './personal-whatsapp-template-picker';
 import { InboxLeadContext, type InboxReviewLinkOptions } from './inbox-lead-context';
 import { InboxMessageScroller } from './inbox-message-scroller';
+import { fetchInboxMatchableLead } from './inbox-api';
+import { CustomerMatchDialog } from '@/features/customers/customer-match-dialog';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import {
   formatWindowExpiry,
@@ -289,6 +291,12 @@ export function InboxWorkspace({
     () => true,
   );
   const [dispatchWake, setDispatchWake] = useState(0);
+  // The last send this thread could not deliver, shown above the composer
+  // (not as a toast) so the fix sits next to it.
+  const [sendNotice, setSendNotice] = useState<{ conversationId: string; code: string } | null>(
+    null,
+  );
+  const [linkingCustomer, setLinkingCustomer] = useState(false);
   const queryClient = useQueryClient();
   const refreshes = useRef<number[]>([]);
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -543,6 +551,29 @@ export function InboxWorkspace({
   // Personal replies may still be typed while the previous one settles or the
   // short send gap runs; they wait in the outbox. Other reasons block the composer.
   const personalReason = personalStatus.data?.send_disabled_reason ?? null;
+  // My WhatsApp sends only when the number resolves to one customer or lead; a
+  // lead not yet linked to the customer who owns the number is refused. Offer
+  // the link here so the chat can be unblocked without leaving the Inbox.
+  const workingLeadId = personalConversation ? (activeConversation?.lead_id ?? null) : null;
+  const matchableLead = useQuery({
+    queryKey: ['inbox-matchable-lead', ...queryScope, workingLeadId],
+    queryFn: ({ signal }) => fetchInboxMatchableLead(workingLeadId!, signal),
+    enabled: Boolean(workingLeadId),
+    staleTime: 30_000,
+  });
+  const threadNotice =
+    sendNotice && activeConversation && sendNotice.conversationId === activeConversation.id
+      ? sendNotice.code
+      : null;
+  const sendDenied = threadNotice === 'PERSONAL_WHATSAPP_SEND_DENIED';
+  const leadUnlinked = Boolean(matchableLead.data && !matchableLead.data.customer_id);
+  const canLinkCustomer =
+    hasWorkspacePermission(session, 'customer.link') ||
+    hasWorkspacePermission(session, 'customer.create');
+  const pausedUntil =
+    personalConversation && personalReason === 'PERSONAL_WHATSAPP_PAUSED'
+      ? (personalStatus.data?.paused_until ?? null)
+      : null;
   const canCompose =
     canSend ||
     (!readOnly &&
@@ -552,7 +583,9 @@ export function InboxWorkspace({
       personalConversation &&
       Boolean(personalStatus.data) &&
       (personalReason === 'PERSONAL_WHATSAPP_SEND_UNRESOLVED' ||
-        personalReason === 'PERSONAL_WHATSAPP_DISCONNECTED') &&
+        personalReason === 'PERSONAL_WHATSAPP_DISCONNECTED' ||
+        // Paused: replies wait in the outbox and go once the pause ends.
+        personalReason === 'PERSONAL_WHATSAPP_PAUSED') &&
       activeConversation.status === 'OPEN');
   const send = useMutation({
     // The outbox retries a send several times and toasts only the final
@@ -615,6 +648,12 @@ export function InboxWorkspace({
           settle({ retryAt: Date.now() + 2000 }, false);
           return;
         }
+        // The pause started after the last status read: keep the reply queued
+        // (same id, nothing was stored) until the status shows it has ended.
+        if (code === 'PERSONAL_WHATSAPP_PAUSED') {
+          settle({ retryAt: Date.now() + 5000 }, true);
+          return;
+        }
         if (REJECTED_BEFORE_SEND.includes(code) && next.attempts < 6) {
           settle(
             { id: crypto.randomUUID(), attempts: next.attempts + 1, retryAt: Date.now() + 2000 },
@@ -627,11 +666,7 @@ export function InboxWorkspace({
           return;
         }
         settle({ state: 'failed' }, false);
-        toast.add({
-          type: 'error',
-          title: 'Message was not sent',
-          description: sendFailureReason(code),
-        });
+        setSendNotice({ conversationId: next.conversationId, code });
       });
   }, [
     outbox,
@@ -693,6 +728,22 @@ export function InboxWorkspace({
           },
         }
       : undefined;
+  function retryFailedInThread(conversationId: string) {
+    setSendNotice(null);
+    setOutbox((items) =>
+      items.map((item) =>
+        item.conversationId === conversationId && item.state === 'failed'
+          ? {
+              ...item,
+              id: crypto.randomUUID(),
+              state: 'queued',
+              attempts: 0,
+              createdAt: Date.now(),
+            }
+          : item,
+      ),
+    );
+  }
   function retryOutbox(id: string) {
     // An explicit retry is a new send attempt, so it gets a new idempotency key.
     setOutbox((items) =>
@@ -795,6 +846,23 @@ export function InboxWorkspace({
             hasWorkspacePermission(session, 'message.send') && (
               <PersonalWhatsAppDialog scope={queryScope} />
             )}
+          <CustomerMatchDialog
+            key={`inbox-customer-match-${matchableLead.data?.id ?? 'none'}`}
+            lead={matchableLead.data ?? null}
+            open={linkingCustomer && Boolean(matchableLead.data)}
+            canCreate={hasWorkspacePermission(session, 'customer.create')}
+            onOpenChange={setLinkingCustomer}
+            onResolved={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ['inbox-matchable-lead', ...queryScope],
+              });
+              void queryClient.invalidateQueries({ queryKey: ['shared-inbox', ...queryScope] });
+              void queryClient.invalidateQueries({
+                queryKey: ['personal-whatsapp-status', ...queryScope],
+              });
+              if (activeConversation) retryFailedInThread(activeConversation.id);
+            }}
+          />
           <Button
             variant="outline"
             className="h-9 bg-white"
@@ -1188,6 +1256,66 @@ export function InboxWorkspace({
                           ? `Reconnecting to WhatsApp…${queuedHere ? ` ${queuedHere} message${queuedHere === 1 ? '' : 's'} will send automatically.` : ''}`
                           : `Syncing ${queuedHere} message${queuedHere === 1 ? '' : 's'}…`}
                     </p>
+                  )}
+                  {pausedUntil && (
+                    <div className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                      <Clock3 className="mt-0.5 size-3.5 shrink-0" />
+                      <p>
+                        Sending is paused until{' '}
+                        {new Date(pausedUntil).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        after repeated WhatsApp failures. Messages you type wait and send
+                        automatically after that.
+                      </p>
+                    </div>
+                  )}
+                  {personalConversation && (sendDenied || leadUnlinked) && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                      <p className="min-w-0 flex-1 text-xs text-amber-900">
+                        {sendDenied
+                          ? leadUnlinked
+                            ? 'This number already belongs to a customer, so WhatsApp can’t send until this lead is linked to them. Convert it to a customer, then the message is sent again.'
+                            : 'This number is on more than one customer or lead. Link them to one customer in Customer 360, then retry.'
+                          : 'This lead isn’t a customer yet. Convert it so its WhatsApp chat stays with one customer.'}
+                      </p>
+                      <div className="flex gap-2">
+                        {sendDenied && !leadUnlinked && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => retryFailedInThread(activeConversation.id)}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        {leadUnlinked && canLinkCustomer && (
+                          <Button size="sm" onClick={() => setLinkingCustomer(true)}>
+                            <UserRound className="size-4" /> Convert to customer
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {threadNotice && !sendDenied && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
+                      <p className="min-w-0 flex-1 text-xs text-red-900">
+                        Message was not sent. {sendFailureReason(threadNotice)}
+                      </p>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setSendNotice(null)}>
+                          Dismiss
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => retryFailedInThread(activeConversation.id)}
+                        >
+                          Retry
+                        </Button>
+                      </div>
+                    </div>
                   )}
                   {businessWindowClosed ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">

@@ -288,3 +288,28 @@ export async function resolveInboxReviewTemplate(conversationId: string, reviewL
   if (error) throw new Error(error.message || 'REVIEW_TEMPLATE_UNAVAILABLE');
   return reviewTemplateSchema.parse(data);
 }
+
+const matchableLeadSchema = z.object({
+  id: z.uuid(),
+  customer_id: nullableUuid,
+  customer_name: z.string(),
+  phone: z.string(),
+  email: nullableString,
+  updated_at: z.string(),
+});
+
+/**
+ * The working lead's contact details, for linking it to a customer from the
+ * Inbox. A plain read under the lead's own access policy; null when the
+ * caller cannot see it.
+ */
+export async function fetchInboxMatchableLead(leadId: string, signal?: AbortSignal) {
+  let query = createClient()
+    .from('leads')
+    .select('id, customer_id, customer_name, phone, email, updated_at')
+    .eq('id', leadId);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  return data ? matchableLeadSchema.parse(data) : null;
+}

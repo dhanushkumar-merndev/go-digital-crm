@@ -488,13 +488,21 @@ async fn personal(
     };
     let code = personal_error(&error);
     let rejected = REJECTED_BEFORE_SEND.contains(&code);
+    tracing::warn!(
+        code,
+        rejected,
+        connection = ?prepared.get("connection_id"),
+        "send-message: personal WhatsApp gateway did not confirm the send"
+    );
+    // REJECTED: nothing reached WhatsApp, so it is stored as failed without counting
+    // toward the 30-minute anti-ban pause (migration 202612100052).
     let _ = service_rpc(
         state,
         "personal_whatsapp_send_result",
         json!({
             "target_connection_id": prepared.get("connection_id"),
             "target_message_id": prepared.get("message_id"),
-            "target_status": if rejected { "FAILED" } else { "UNKNOWN" },
+            "target_status": if rejected { "REJECTED" } else { "UNKNOWN" },
         }),
     )
     .await;

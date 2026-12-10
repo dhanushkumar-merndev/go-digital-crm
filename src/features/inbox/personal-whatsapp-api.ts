@@ -114,7 +114,7 @@ export function personalWhatsAppReason(code: string | null | undefined) {
       'Your message limit has been reached. Wait until the next available send time.',
     PERSONAL_WHATSAPP_PAUSED: 'Sending is paused for 30 minutes after repeated failures.',
     PERSONAL_WHATSAPP_SEND_DENIED:
-      'This chat cannot be sent to. If this number is on more than one customer or lead, link them to one customer, or check that sending is not paused.',
+      'This number is on more than one customer or lead. Link them to one customer, then retry.',
     PERSONAL_WHATSAPP_SESSION_REVOKED:
       'Your WhatsApp link has ended. Open My WhatsApp to reconnect.',
     PERSONAL_WHATSAPP_SEND_UNRESOLVED:
