@@ -356,6 +356,8 @@ struct MetaMessageEvent {
     /// The Page ID (Messenger) or the Instagram professional account ID.
     account_id: String,
     provider_payload: Value,
+    /// A delivery or read receipt for the Page's own messages, not a customer message.
+    status: bool,
 }
 
 impl MetaMessageEvent {
@@ -368,10 +370,11 @@ impl MetaMessageEvent {
     }
 
     fn event_type(&self) -> &'static str {
-        if self.channel == MESSENGER {
-            "META_MESSENGER_INBOUND"
-        } else {
-            "META_INSTAGRAM_INBOUND"
+        match (self.channel == MESSENGER, self.status) {
+            (true, false) => "META_MESSENGER_INBOUND",
+            (false, false) => "META_INSTAGRAM_INBOUND",
+            (true, true) => "META_MESSENGER_STATUS",
+            (false, true) => "META_INSTAGRAM_STATUS",
         }
     }
 }
@@ -379,9 +382,10 @@ impl MetaMessageEvent {
 const MESSENGER: &str = "FACEBOOK_MESSENGER";
 const INSTAGRAM: &str = "INSTAGRAM_MESSAGING";
 
-/// The customer's messages in `entry[].messaging[]`. Echoes of our own sends, deleted
-/// messages, reads, deliveries and postbacks are skipped: only a message a customer wrote
-/// opens or extends the reply window.
+/// The customer's messages in `entry[].messaging[]`, plus the delivery and read receipts
+/// for the Page's own messages (Messenger `delivery` / `read` with a watermark, Instagram
+/// `read` with a message id). Echoes of our own sends, deleted messages and postbacks are
+/// skipped: only a message a customer wrote opens or extends the reply window.
 fn extract_meta_messages(payload: &Value) -> Vec<MetaMessageEvent> {
     let mut events = Vec::new();
     let Some(root) = payload.as_object() else {
@@ -409,6 +413,33 @@ fn extract_meta_messages(payload: &Value) -> Vec<MetaMessageEvent> {
             let Some(item) = item.as_object() else {
                 continue;
             };
+            let receipt = item
+                .get("delivery")
+                .map(|body| ("delivery", body))
+                .or_else(|| item.get("read").map(|body| ("read", body)));
+            if let Some((kind, body)) = receipt {
+                let account = numeric(entry.get("id"))
+                    .or_else(|| numeric(item.get("recipient").and_then(|r| r.get("id"))));
+                let sender = numeric(item.get("sender").and_then(|s| s.get("id")));
+                let mark = body
+                    .get("watermark")
+                    .and_then(Value::as_i64)
+                    .map(|watermark| watermark.to_string())
+                    .or_else(|| js::text(body.get("mid")).filter(|mid| mid.len() <= 400));
+                if let (Some(account), Some(sender), Some(mark)) = (account, sender, mark)
+                    && sender != account
+                {
+                    let short = if channel == MESSENGER { "fb" } else { "ig" };
+                    events.push(MetaMessageEvent {
+                        event_id: format!("{short}-{kind}:{sender}:{mark}"),
+                        channel,
+                        account_id: account,
+                        provider_payload: Value::Object(item.clone()),
+                        status: true,
+                    });
+                }
+                continue;
+            }
             let Some(message) = item.get("message").and_then(Value::as_object) else {
                 continue;
             };
@@ -433,6 +464,7 @@ fn extract_meta_messages(payload: &Value) -> Vec<MetaMessageEvent> {
                 channel,
                 account_id: account,
                 provider_payload: Value::Object(item.clone()),
+                status: false,
             });
         }
     }
@@ -1224,7 +1256,8 @@ mod tests {
                   "message": { "mid": "m3", "is_deleted": true } }
             ]}]
         });
-        let events = extract_meta_messages(&page);
+        let all = extract_meta_messages(&page);
+        let events: Vec<_> = all.iter().filter(|event| !event.status).collect();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].event_id, "fb-message:m1");
         assert_eq!(events[0].channel, MESSENGER);
@@ -1247,12 +1280,57 @@ mod tests {
         assert_eq!(events[0].resource_type(), "INSTAGRAM_ACCOUNT");
         assert_eq!(events[0].event_type(), "META_INSTAGRAM_INBOUND");
 
+        // The read receipt from 901 is a status for the Page's own messages.
+        let receipts: Vec<_> = all.iter().filter(|event| event.status).collect();
+        assert_eq!(receipts.len(), 1);
+        assert_eq!(receipts[0].event_id, "fb-read:901:1");
+        assert_eq!(receipts[0].event_type(), "META_MESSENGER_STATUS");
+
         // Lead Ads callbacks carry no messages, and other objects are ignored.
         assert!(extract_meta_messages(&json!({ "object": "user", "entry": [] })).is_empty());
         let bad = json!({ "object": "page", "entry": [{ "id": "111", "messaging": [
             { "sender": { "id": "abc" }, "message": { "mid": "x", "text": "t" } }
         ]}]});
         assert!(extract_meta_messages(&bad).is_empty());
+    }
+
+    #[test]
+    fn reads_messenger_and_instagram_receipts() {
+        let page = json!({
+            "object": "page",
+            "entry": [{ "id": "111", "messaging": [
+                { "sender": { "id": "900" }, "recipient": { "id": "111" },
+                  "delivery": { "mids": ["m9"], "watermark": 1_765_000_000_500_i64 } },
+                { "sender": { "id": "900" }, "recipient": { "id": "111" },
+                  "read": { "watermark": 1_765_000_000_900_i64 } },
+                // The Page's own receipt (sender is the Page) is ignored.
+                { "sender": { "id": "111" }, "recipient": { "id": "900" },
+                  "read": { "watermark": 5 } }
+            ]}]
+        });
+        let events = extract_meta_messages(&page);
+        let ids: Vec<_> = events.iter().map(|event| event.event_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["fb-delivery:900:1765000000500", "fb-read:900:1765000000900"]
+        );
+        assert!(
+            events
+                .iter()
+                .all(|event| event.status && event.account_id == "111")
+        );
+
+        let instagram = json!({
+            "object": "instagram",
+            "entry": [{ "id": "1784", "messaging": [
+                { "sender": { "id": "555" }, "recipient": { "id": "1784" },
+                  "read": { "mid": "ig9" } }
+            ]}]
+        });
+        let events = extract_meta_messages(&instagram);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_id, "ig-read:555:ig9");
+        assert_eq!(events[0].event_type(), "META_INSTAGRAM_STATUS");
     }
 
     #[test]

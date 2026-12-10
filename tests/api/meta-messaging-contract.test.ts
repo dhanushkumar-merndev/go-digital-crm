@@ -65,6 +65,6 @@ describe('Messenger and Instagram messaging', () => {
     expect(connect).toContain('scopes.contains(&"pages_messaging")');
     expect(connect).toContain('scopes.contains(&"instagram_manage_messages")');
     expect(connect).toContain('"instagram_business_account{id,username}"');
-    expect(connect).toContain('"leadgen,messages"');
+    expect(connect).toContain('"leadgen,messages,message_deliveries,message_reads"');
   });
 });

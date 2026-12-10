@@ -793,6 +793,91 @@ impl Dispatcher<'_> {
         Some(name.chars().take(200).collect())
     }
 
+    /// A Messenger `delivery` / `read` receipt (watermark, plus message ids on delivery) or an
+    /// Instagram `read` for one message id: moves the Page's own replies in that thread to
+    /// DELIVERED or READ, never backwards.
+    async fn meta_status(&self, event: &ProviderEvent) -> Dispatched<Outcome> {
+        let invalid = || DispatchError::permanent("INVALID_META_MESSAGE_STATUS");
+        self.connection_for(event, "meta").await?;
+        let channel = event
+            .payload
+            .get("channel")
+            .and_then(Value::as_str)
+            .filter(|channel| matches!(*channel, "FACEBOOK_MESSENGER" | "INSTAGRAM_MESSAGING"))
+            .ok_or_else(invalid)?;
+        let item = event
+            .payload
+            .get("provider_payload")
+            .filter(|item| item.is_object())
+            .ok_or_else(invalid)?;
+        let sender = item
+            .pointer("/sender/id")
+            .and_then(Value::as_str)
+            .filter(|id| (3..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or_else(invalid)?;
+        let (status, body) = match (item.get("delivery"), item.get("read")) {
+            (Some(body), _) => ("DELIVERED", body),
+            (None, Some(body)) => ("READ", body),
+            (None, None) => return Err(invalid()),
+        };
+        let mut mids: Vec<String> = body
+            .get("mids")
+            .and_then(Value::as_array)
+            .map(|mids| {
+                mids.iter()
+                    .filter_map(Value::as_str)
+                    .filter(|mid| !mid.is_empty() && mid.len() <= 400)
+                    .take(100)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(mid) = body
+            .get("mid")
+            .and_then(Value::as_str)
+            .filter(|mid| !mid.is_empty() && mid.len() <= 400)
+        {
+            mids.push(mid.to_owned());
+        }
+        // Meta's watermark is epoch milliseconds.
+        let watermark = body
+            .get("watermark")
+            .and_then(Value::as_i64)
+            .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis);
+        if watermark.is_none() && mids.is_empty() {
+            return Err(invalid());
+        }
+        let data = self
+            .ctx
+            .rpc(
+                "apply_meta_message_status",
+                json!({
+                    "target_organization_id": event.organization_id,
+                    "target_connection_id": event.connected_account_id,
+                    "target_channel": channel,
+                    "target_sender_id": sender,
+                    "target_status": status,
+                    "target_provider_message_ids": mids,
+                    "target_watermark": watermark,
+                }),
+            )
+            .await
+            .map_err(|error| {
+                let error = DispatchError::from(error);
+                match &error {
+                    DispatchError::Database(text) if permanent_database_error(text) => {
+                        DispatchError::permanent("META_MESSAGE_STATUS_REJECTED")
+                    }
+                    _ => error,
+                }
+            })?;
+        Ok(Outcome::processed(json!({
+            "status": status,
+            "updated": data.get("updated").cloned().unwrap_or(Value::Null),
+            "thread_found": data.get("thread_found").cloned().unwrap_or(Value::Null),
+        })))
+    }
+
     async fn whatsapp_status(&self, event: &ProviderEvent) -> Dispatched<Outcome> {
         let phone_number_id = self.whatsapp_number(event).await?;
         let status = provider_receipts::read_whatsapp_status_receipt(
@@ -848,6 +933,7 @@ impl Dispatcher<'_> {
             "WHATSAPP_INBOUND_MESSAGE" => self.whatsapp_inbound(event).await,
             "WHATSAPP_MESSAGE_STATUS" => self.whatsapp_status(event).await,
             "META_MESSENGER_INBOUND" | "META_INSTAGRAM_INBOUND" => self.meta_message(event).await,
+            "META_MESSENGER_STATUS" | "META_INSTAGRAM_STATUS" => self.meta_status(event).await,
             // TeleCMI is not part of the Rust backend (calls run on the built-in voice
             // server). A receipt left over from hosted is closed, not retried forever.
             "TELECMI_CALL_EVENT" => Ok(Outcome::unmapped("TELECMI_NOT_USED")),

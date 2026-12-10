@@ -1684,8 +1684,9 @@ async fn meta_connect(
         )
         .body(format!(
             "subscribed_fields={}&appsecret_proof={}",
+            // Deliveries and reads drive the ✓✓ and blue ticks on the Page's replies.
             if messenger {
-                "leadgen,messages"
+                "leadgen,messages,message_deliveries,message_reads"
             } else {
                 "leadgen"
             },

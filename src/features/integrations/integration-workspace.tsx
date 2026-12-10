@@ -613,7 +613,7 @@ function ProviderConnectionDialog({
             webhook_url: result.webhook_url,
             instructions: [
               result.subscription_status === 'SUBSCRIBED'
-                ? `Use this callback URL and the verify token you entered in Meta Webhooks. The Page is subscribed to ${result.messenger ? 'leadgen and messages' : 'leadgen'}.`
+                ? `Use this callback URL and the verify token you entered in Meta Webhooks. The Page is subscribed to ${result.messenger ? 'leadgen, messages, deliveries and reads' : 'leadgen'}.`
                 : 'First add this callback URL and the verify token you entered under Meta Webhooks. Then replace this credential once more so the CRM can finish subscribing the Page.',
               result.messenger
                 ? 'Messenger is on: customer messages to the Page reach the Inbox.'
