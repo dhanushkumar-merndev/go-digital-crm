@@ -7,6 +7,7 @@ import { CarFront, ClipboardCheck, FileText, Target, Trophy, Users } from 'lucid
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -227,13 +228,7 @@ export function TeamManagerPerformance({
             title="Conversion funnel"
             description="From leads created in the period to bookings"
           >
-            <EChart
-              kind="funnel"
-              data={funnel}
-              funnelMode="staged"
-              funnelStages={funnel.length}
-              funnelLabels="side"
-            />
+            <PipelineFunnel stages={funnel} valueLabel="Leads" />
           </SectionCard>
         ) : (
           <SectionCard

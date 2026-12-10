@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -206,13 +207,7 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
           actionLabel="Sales overview"
         >
           {totals.leads ? (
-            <EChart
-              kind="funnel"
-              funnelMode="staged"
-              funnelStages={funnel.length}
-              data={funnel}
-              className="h-[300px]"
-            />
+            <PipelineFunnel stages={funnel} valueLabel="Count" chartClassName="h-[300px]" />
           ) : (
             <EmptyState bare title="No leads in the last 30 days" />
           )}

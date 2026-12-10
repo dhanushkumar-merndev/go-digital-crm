@@ -9,6 +9,7 @@ import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/page-skeleton';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { fetchPageData } from '@/lib/demo-page-repository';
@@ -63,7 +64,11 @@ export function WorkspacePage({ spec, role }: { spec: PageSpec; role: string }) 
                   <CardDescription>{spec.chart.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <EChart kind={spec.chart.kind} data={result.data.chart} className="h-[280px]" />
+                  {spec.chart.kind === 'funnel' ? (
+                    <PipelineFunnel stages={result.data.chart} chartClassName="h-[280px]" />
+                  ) : (
+                    <EChart kind={spec.chart.kind} data={result.data.chart} className="h-[280px]" />
+                  )}
                 </CardContent>
               </Card>
             )}

@@ -111,7 +111,11 @@ function optionFor(
     const funnelData =
       funnelMode === 'staged'
         ? data.slice(0, funnelStages).map((item, index, items) => ({
-            name: side ? item.name : `${item.name}   ${item.value}`,
+            // A long name puts its count on a second line, so a narrow band never
+            // splits the number itself ("10," / "433").
+            name: side
+              ? item.name
+              : `${item.name}${item.name.length > 12 ? '\n' : '   '}${Number(item.value).toLocaleString('en-IN')}`,
             value: items.length - index,
             count: item.value,
             ...bandStyle(index),

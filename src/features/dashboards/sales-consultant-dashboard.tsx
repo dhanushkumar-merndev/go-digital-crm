@@ -27,7 +27,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import {
   useWorkspaceSession,
@@ -765,29 +765,27 @@ function RecentLeads({
   );
 }
 
-type FunnelStage = { name: string; value: number; color: string };
+type FunnelStage = { name: string; value: number };
 
 /**
  * The consultant's leads counted at every sales stage they have reached, so a
  * stage never holds more than the one before it. The dashboard's own pipeline
  * counts records created this month (a lead can carry several quotations), which
- * drew 81 quotations under 53 test drives. The bands are one cool-to-warm ramp
- * ending in green for Booked (product decision 2026-10-28), not the stage badges,
- * drawn flat like the Telecaller's Lead pipeline (2026-11-26) so both read alike.
+ * drew 81 quotations under 53 test drives. Drawn by the shared PipelineFunnel
+ * (gradient bands, green for the last stage), like every funnel in the CRM.
  */
 function salesFunnel(kpis: LeadWorkspaceResult['kpis']): FunnelStage[] {
   const quotationOrLater = kpis.quotation + kpis.booking;
   const testDriveOrLater = kpis.test_drive + quotationOrLater;
   return [
-    { name: 'Assigned', value: kpis.total, color: '#2563eb' },
+    { name: 'Assigned', value: kpis.total },
     {
       name: 'Followed up',
       value: kpis.follow_up + testDriveOrLater,
-      color: '#0891b2',
     },
-    { name: 'Test drive', value: testDriveOrLater, color: '#7c3aed' },
-    { name: 'Quotation', value: quotationOrLater, color: '#e11d48' },
-    { name: 'Booked', value: kpis.booking, color: '#059669' },
+    { name: 'Test drive', value: testDriveOrLater },
+    { name: 'Quotation', value: quotationOrLater },
+    { name: 'Booked', value: kpis.booking },
   ];
 }
 
@@ -1059,50 +1057,11 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
               <CardContent className="flex flex-1 flex-col p-3">
                 {/* Every stage is a share of the consultant's assigned leads. */}
                 {funnel ? (
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <EChart
-                      kind="funnel"
-                      funnelMode="staged"
-                      funnelStages={funnel.length}
-                      data={funnel}
-                      colors={funnel.map((stage) => stage.color)}
-                      className="h-[235px] min-w-0 flex-1"
-                    />
-                    <div className="flex w-full shrink-0 flex-col justify-center text-[11px] sm:w-52">
-                      <div className="flex items-center justify-between border-b pb-1.5 text-[10px] font-medium text-muted-foreground">
-                        <span>Stage</span>
-                        <span>Leads · of assigned</span>
-                      </div>
-                      {funnel.map((stage) => (
-                        <div
-                          key={stage.name}
-                          className="flex items-center justify-between gap-2 border-b border-slate-100 py-2 last:border-0"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: stage.color }}
-                            />
-                            <span className="truncate font-medium text-heading-soft">
-                              {stage.name}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-right">
-                            <span className="font-semibold text-heading">{stage.value}</span>
-                            <span className="ml-1 text-[10px] text-muted-foreground">
-                              {funnel[0]!.value
-                                ? Math.round((stage.value / funnel[0]!.value) * 100)
-                                : 0}
-                              %
-                            </span>
-                          </span>
-                        </div>
-                      ))}
-                      <p className="pt-2 text-[10px] text-muted-foreground">
-                        {leadMetrics.data?.lost_count ?? 0} lost along the way
-                      </p>
-                    </div>
-                  </div>
+                  <PipelineFunnel
+                    stages={funnel}
+                    valueLabel="Leads"
+                    footer={`${leadMetrics.data?.lost_count ?? 0} lost along the way`}
+                  />
                 ) : (
                   <Skeleton className="h-[235px] w-full" />
                 )}

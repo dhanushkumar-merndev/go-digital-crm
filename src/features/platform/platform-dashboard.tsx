@@ -28,6 +28,7 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { Meter, ScoreRing, healthTone, type MeterTone } from '@/components/shared/meter';
 import { PageHeader } from '@/components/shared/page-header';
@@ -513,25 +514,21 @@ function Lifecycle({
     {
       label: 'Created',
       value: life.created,
-      color: '#64748b',
       href: '/super-admin/dealerships',
     },
     {
       label: 'Onboarding',
       value: life.onboarding,
-      color: '#2563eb',
       href: '/super-admin/dealerships?status=onboarding',
     },
     {
       label: 'Under review',
       value: life.under_review,
-      color: '#f59e0b',
       href: '/super-admin/onboarding-reviews',
     },
     {
       label: 'Active',
       value: life.active,
-      color: '#10b981',
       href: '/super-admin/dealerships?status=active',
     },
   ];
@@ -564,44 +561,17 @@ function Lifecycle({
       className="xl:col-span-7"
     >
       <div className="flex h-full flex-col gap-4">
-        <div className="flex flex-1 flex-col items-center gap-4 sm:flex-row sm:items-stretch">
-          <EChart
-            kind="funnel"
-            funnelMode="staged"
-            funnelStages={stages.length}
-            data={stages.map((stage) => ({ name: stage.label, value: stage.value }))}
-            colors={stages.map((stage) => stage.color)}
-            className="h-[260px] w-full min-w-0 flex-1 sm:h-auto sm:min-h-[260px]"
-          />
-          <div className="flex w-full shrink-0 flex-col justify-center text-xs sm:w-56">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <span>Stage</span>
-              <span>Count · Share</span>
-            </div>
-            {stages.map((stage) => {
-              const share = life.created ? Math.round((stage.value / life.created) * 100) : 0;
-              return (
-                <Link
-                  key={stage.label}
-                  href={stage.href}
-                  className="-mx-2 flex items-center justify-between gap-2 rounded-md border-b border-slate-100 px-2 py-2 transition-colors last:border-0 hover:bg-slate-50"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: stage.color }}
-                    />
-                    <span className="truncate font-medium text-heading-soft">{stage.label}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    <span className="font-semibold text-heading">{formatNumber(stage.value)}</span>
-                    <span className="ml-1.5 text-[11px] text-muted-foreground">{share}%</span>
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
+        <PipelineFunnel
+          className="flex-1"
+          stages={stages.map((stage) => ({
+            name: stage.label,
+            value: stage.value,
+            href: stage.href,
+          }))}
+          valueLabel="Dealerships"
+          shareLabel="share"
+          chartClassName="h-[260px]"
+        />
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3.5 text-xs">
           <span className="text-[11px] font-medium text-muted-foreground">Exited pipeline:</span>
           {exits.map((exit) => (

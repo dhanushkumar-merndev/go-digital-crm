@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { AppIcon } from '@/components/shared/icon';
 import { MetricCard } from '@/components/shared/metric-card';
 import { SectionCard } from '@/components/shared/section-card';
@@ -519,44 +520,6 @@ function reachedPipeline(stages: TenantDashboardResult['pipeline']) {
     .filter((stage) => stage.name !== 'Appointment');
 }
 
-/** Stage names and counts beside the funnel, each as a share of open leads. */
-function PipelineStages({ stages }: { stages: TenantDashboardResult['pipeline'] }) {
-  const shown = stages.slice(0, 6);
-  const total = shown[0]?.value ?? 0;
-  return (
-    <div
-      className="grid h-auto w-full shrink-0 text-[10px] sm:h-[260px] sm:w-44"
-      style={{ gridTemplateRows: `25px repeat(${shown.length}, minmax(0, 1fr))` }}
-    >
-      <div className="flex items-center justify-between border-b font-medium text-muted-foreground">
-        <span>Stage</span>
-        <span>Count</span>
-      </div>
-      {shown.map((stage, index) => {
-        const share = total > 0 ? Math.round((stage.value / total) * 100) : 0;
-        return (
-          <div
-            key={stage.name}
-            className="flex items-center justify-between gap-2 border-b border-slate-100 last:border-0"
-          >
-            <span className="min-w-0">
-              <span className="block truncate font-medium text-heading-soft" title={stage.name}>
-                {stage.name}
-              </span>
-              <span className="block text-[10px] text-muted-foreground">
-                {index === 0 ? 'Not lost' : `${share}% of open leads`}
-              </span>
-            </span>
-            <span className="shrink-0 rounded bg-slate-50 px-1.5 py-0.5 font-semibold text-heading-soft">
-              {stage.value}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 const shortcutTones: Tone[] = ['blue', 'violet', 'emerald', 'orange', 'cyan', 'amber'];
 
 /** Pages this role owns, so a shortcut can never lead somewhere it has no access. */
@@ -719,15 +682,11 @@ export function TenantDashboard({
             actionHref={leadsHref ?? undefined}
             actionLabel="View leads"
           >
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <EChart
-                kind="funnel"
-                funnelMode="staged"
-                data={pipeline}
-                className="h-[260px] min-w-0 flex-1"
-              />
-              <PipelineStages stages={pipeline} />
-            </div>
+            <PipelineFunnel
+              stages={pipeline.slice(0, 6)}
+              valueLabel="Leads"
+              chartClassName="h-[260px]"
+            />
           </SectionCard>
         ) : null}
       </div>

@@ -12,6 +12,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { PageHeader } from '@/components/shared/page-header';
 import { TenantDashboardSkeleton } from '@/components/skeletons/dashboard-skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -627,13 +628,7 @@ export function BusinessShowroomPerformance({ spec }: { spec: PageSpec }) {
             description={`${focusLabel}: from enquiry to delivered car.`}
             empty={zero(charts.funnel)}
           >
-            <EChart
-              kind="funnel"
-              data={charts.funnel}
-              funnelMode="staged"
-              funnelStages={7}
-              funnelLabels="side"
-            />
+            <PipelineFunnel stages={charts.funnel.slice(0, 7)} valueLabel="Count" />
           </ChartCard>
           <ChartCard
             title="Daily leads and bookings"

@@ -79,10 +79,13 @@ describe('telecaller workspace parity', () => {
     // The pipeline RPC reports where each lead is now, so dividing one stage by
     // the previous read 233% when Contacted outnumbered New. The funnel matches
     // the Sales Consultant dashboard; its key shows each stage's share.
-    expect(telecallerDashboard).toContain('kind="funnel"');
+    // Every funnel is the shared PipelineFunnel (product decision 2026-12-10).
+    expect(telecallerDashboard).toContain('<PipelineFunnel');
     // Cumulative stages, each a share of the leads assigned.
     expect(telecallerDashboard).toContain('function pipelineFunnel(');
-    expect(telecallerDashboard).toContain('(stage.value / funnel[0]!.value) * 100');
+    expect(readFileSync('src/components/charts/pipeline-funnel.tsx', 'utf8')).toContain(
+      'Math.round((stage.value / first) * 100)',
+    );
     expect(telecallerDashboard).not.toContain('% conversion');
     expect(telecallerDashboard).toContain('title="AI calling summary"');
   });

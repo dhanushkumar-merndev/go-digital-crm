@@ -18,6 +18,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
@@ -720,7 +721,7 @@ export function MarketingWorkspace({ spec, slug }: { spec: PageSpec; slug: strin
             description="Lead to booking in your scope"
             className="xl:col-span-5"
           >
-            <EChart kind="funnel" data={data.funnel_chart} />
+            <PipelineFunnel stages={data.funnel_chart} valueLabel="Leads" />
           </SectionCard>
         </div>
       )}

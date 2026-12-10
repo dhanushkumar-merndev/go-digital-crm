@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { BarChart3, CarFront, FileText, PhoneCall, Trophy, UsersRound } from 'lucide-react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -230,14 +231,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
           description="From leads created in the period to bookings"
           className="xl:col-span-5"
         >
-          <EChart
-            kind="funnel"
-            data={funnel}
-            funnelMode="staged"
-            funnelStages={funnel.length}
-            funnelLabels="side"
-            className="h-[320px]"
-          />
+          <PipelineFunnel stages={funnel} valueLabel="Leads" chartClassName="h-[320px]" />
         </SectionCard>
       ) : (
         <SectionCard

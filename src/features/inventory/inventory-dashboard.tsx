@@ -18,6 +18,7 @@ import {
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
@@ -74,7 +75,6 @@ const ageingBandColor: Record<string, string> = {
   '90+': '#e11d48',
 };
 type DashTab = 'requests' | 'waiting' | 'ageing' | 'pipeline' | 'fleet';
-const stageFunnelColors = ['#10b981', '#2563eb', '#06b6d4', '#8b5cf6', '#f59e0b', '#ef4444'];
 
 const daysAgo = (value: string, now: number) =>
   Math.max(0, Math.floor((now - new Date(value).getTime()) / 86_400_000));
@@ -422,13 +422,10 @@ export function InventoryDashboardView({
               <div className="rounded-lg border border-slate-100 bg-slate-50/40 p-3">
                 <p className="mb-2 text-xs font-semibold text-heading">Stock stages</p>
                 {data.kpis.total_stock > 0 ? (
-                  <EChart
-                    kind="funnel"
-                    funnelMode="staged"
-                    funnelStages={6}
-                    data={pipelineFunnelData}
-                    colors={stageFunnelColors}
-                    className="h-[270px]"
+                  <PipelineFunnel
+                    stages={pipelineFunnelData.slice(0, 6)}
+                    valueLabel="Vehicles"
+                    chartClassName="h-[270px]"
                   />
                 ) : (
                   <EmptyState bare title="No vehicles in stock" />

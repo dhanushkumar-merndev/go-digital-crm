@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
+import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -306,13 +307,7 @@ export function SalesConsultantPerformance({
           // drives; bars show the counts as they are.
           (funnelNarrows(funnel) ? (
             <Chart title="Lead conversion funnel" description="Leads at each step in the period">
-              <EChart
-                kind="funnel"
-                data={funnel}
-                funnelMode="staged"
-                funnelStages={funnel.length}
-                funnelLabels="side"
-              />
+              <PipelineFunnel stages={funnel} valueLabel="Leads" />
             </Chart>
           ) : (
             <Chart
