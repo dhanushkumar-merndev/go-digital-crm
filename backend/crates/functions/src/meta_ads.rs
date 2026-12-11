@@ -317,8 +317,10 @@ async fn whatsapp_credentials(
     tx.commit().await?;
     let mut found = Vec::new();
     for id in ids {
-        if let Some(Some(credential)) =
-            existing_credential(state, organization_id, &id, "whatsapp_cloud").await?
+        // A credential that cannot be read (an old test connection saved under another key)
+        // is skipped, so it cannot stop the working connection from being tried.
+        if let Ok(Some(Some(credential))) =
+            existing_credential(state, organization_id, &id, "whatsapp_cloud").await
             && stored_text(Some(&credential), "access_token").is_some()
         {
             found.push(credential);
