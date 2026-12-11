@@ -151,38 +151,6 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
             Some(credential) => stored = credential,
         }
     }
-    let mut whatsapp = None;
-    if input.reuse_whatsapp_token && input.access_token.is_none() {
-        match whatsapp_credential(state, &input.organization_id).await? {
-            Some(credential) => whatsapp = Some(credential),
-            None => {
-                return Ok(fail(
-                    "META_ADS_NO_WHATSAPP_TOKEN",
-                    "No connected WhatsApp Business connection with a saved token was found. \
-                     Paste a system user token instead.",
-                    UNPROCESSABLE,
-                    request_id,
-                ));
-            }
-        }
-    }
-    let Some(access_token) = resolve_secret(
-        input.access_token.as_deref(),
-        stored_text(whatsapp.as_ref(), "access_token")
-            .or_else(|| stored_text(stored.as_ref(), "access_token")),
-    ) else {
-        return Ok(fail(
-            "META_ADS_TOKEN_REQUIRED",
-            "Enter a system user access token with ads_read.",
-            UNPROCESSABLE,
-            request_id,
-        ));
-    };
-    let app_secret = resolve_secret(
-        input.app_secret.as_deref(),
-        stored_text(whatsapp.as_ref(), "app_secret")
-            .or_else(|| stored_text(stored.as_ref(), "app_secret")),
-    );
     let graph = match graph() {
         Ok(graph) => graph,
         Err(code) => {
@@ -194,35 +162,88 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
             ));
         }
     };
-    let credential = MetaAdsCredential {
-        ad_account_id: input.ad_account_id.clone(),
-        access_token: access_token.clone(),
-        app_secret: app_secret.clone(),
-    };
-    // The account read proves access to it; the insights read proves ads_read on its reports.
-    let account = match meta_ads::account(&state.http, &graph, &credential).await {
-        Ok(account) => account,
-        Err(error) => {
+    // Tokens to try, in order. Reusing WhatsApp offers each connected WhatsApp Business
+    // connection's token, so a stale test connection cannot shadow the working one.
+    let mut candidates: Vec<(String, Option<String>)> = Vec::new();
+    if input.reuse_whatsapp_token && input.access_token.is_none() {
+        for credential in whatsapp_credentials(state, &input.organization_id).await? {
+            if let Some(token) = stored_text(Some(&credential), "access_token") {
+                candidates.push((
+                    token.to_owned(),
+                    resolve_secret(
+                        input.app_secret.as_deref(),
+                        stored_text(Some(&credential), "app_secret"),
+                    ),
+                ));
+            }
+        }
+        if candidates.is_empty() {
             return Ok(fail(
-                error.safe_code(),
-                error.message(),
+                "META_ADS_NO_WHATSAPP_TOKEN",
+                "No connected WhatsApp Business connection with a saved token was found. \
+                 Paste a system user token instead.",
                 UNPROCESSABLE,
                 request_id,
             ));
         }
-    };
+    } else {
+        let Some(access_token) = resolve_secret(
+            input.access_token.as_deref(),
+            stored_text(stored.as_ref(), "access_token"),
+        ) else {
+            return Ok(fail(
+                "META_ADS_TOKEN_REQUIRED",
+                "Enter a system user access token with ads_read.",
+                UNPROCESSABLE,
+                request_id,
+            ));
+        };
+        let app_secret = resolve_secret(
+            input.app_secret.as_deref(),
+            stored_text(stored.as_ref(), "app_secret"),
+        );
+        candidates.push((access_token, app_secret));
+    }
     let today = Utc::now().date_naive();
     let yesterday = (today - chrono::Duration::days(1)).to_string();
-    if let Err(error) =
-        meta_ads::account_reach(&state.http, &graph, &credential, &yesterday, &yesterday).await
-    {
+    let mut found = None;
+    let mut last_error = None;
+    for (access_token, app_secret) in candidates {
+        let credential = MetaAdsCredential {
+            ad_account_id: input.ad_account_id.clone(),
+            access_token: access_token.clone(),
+            app_secret: app_secret.clone(),
+        };
+        // The account read proves access to it; the insights read proves ads_read on its reports.
+        let checked = match meta_ads::account(&state.http, &graph, &credential).await {
+            Ok(account) => {
+                meta_ads::account_reach(&state.http, &graph, &credential, &yesterday, &yesterday)
+                    .await
+                    .map(|_| account)
+            }
+            Err(error) => Err(error),
+        };
+        match checked {
+            Ok(account) => {
+                found = Some((account, access_token, app_secret));
+                break;
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+    let Some((account, access_token, app_secret)) = found else {
+        let error = last_error.unwrap_or(meta_ads::MetaAdsError {
+            http_status: 0,
+            code: None,
+            subcode: None,
+        });
         return Ok(fail(
             error.safe_code(),
             error.message(),
             UNPROCESSABLE,
             request_id,
         ));
-    }
+    };
     let mut secret = json!({
         "ad_account_id": input.ad_account_id,
         "access_token": access_token,
@@ -278,12 +299,12 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
     ))
 }
 
-/// The credential of the organization's most recently updated, connected WhatsApp Business
-/// connection that holds a token.
-async fn whatsapp_credential(
+/// Credentials of the organization's connected WhatsApp Business connections that hold a
+/// token, most recently updated first.
+async fn whatsapp_credentials(
     state: &FnState,
     organization_id: &str,
-) -> Result<Option<Map<String, Value>>, Broken> {
+) -> Result<Vec<Map<String, Value>>, Broken> {
     let mut tx = crate::core::service_tx(state).await?;
     let ids: Vec<String> = sqlx::query_scalar(
         "select id::text from public.connected_accounts where organization_id = $1::uuid \
@@ -294,15 +315,16 @@ async fn whatsapp_credential(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    let mut found = Vec::new();
     for id in ids {
         if let Some(Some(credential)) =
             existing_credential(state, organization_id, &id, "whatsapp_cloud").await?
             && stored_text(Some(&credential), "access_token").is_some()
         {
-            return Ok(Some(credential));
+            found.push(credential);
         }
     }
-    Ok(None)
+    Ok(found)
 }
 
 #[cfg(test)]
