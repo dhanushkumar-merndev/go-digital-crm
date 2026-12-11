@@ -32,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { useWorkspaceSession } from '@/components/providers/workspace-session-provider';
 import { formatCurrency } from '@/lib/format';
 import {
   BookingPaymentError,
@@ -41,6 +42,11 @@ import {
   voidBookingPayment,
   type BookingPaymentMode,
 } from './booking-payments-api';
+import {
+  PaymentReferenceLink,
+  PaymentReferencePicker,
+  uploadPaymentReference,
+} from './booking-payment-reference';
 
 const modeLabel: Record<BookingPaymentMode, string> = {
   CASH: 'Cash',
@@ -59,6 +65,9 @@ const errorText: Record<string, string> = {
   BOOKING_MANAGE_PERMISSION_REQUIRED: 'You do not have permission to record payments.',
   BOOKING_SCOPE_DENIED: 'This booking is outside your scope.',
   IDEMPOTENCY_KEY_REUSED: 'This payment changed while saving. Try again.',
+  PAYMENT_REFERENCE_FILE_INVALID: 'The reference photo could not be attached. Pick it again.',
+  PAYMENT_REFERENCE_UPLOAD_FAILED:
+    'The reference photo could not be uploaded. Check your connection, or remove it and save without it.',
 };
 
 function message(error: unknown) {
@@ -100,6 +109,10 @@ export function BookingPaymentsSheet({
   const [reference, setReference] = useState('');
   const [receivedAt, setReceivedAt] = useState(localNow);
   const [notes, setNotes] = useState('');
+  const session = useWorkspaceSession();
+  const [referenceFile, setReferenceFile] = useState<File | null>(null);
+  // The uploaded copy of referenceFile, so a retried save does not upload it twice.
+  const uploadedReference = useRef<{ file: File; id: string } | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const requestId = useRef<string | null>(null);
@@ -109,8 +122,24 @@ export function BookingPaymentsSheet({
     onChanged?.();
   };
   const record = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       requestId.current ??= globalThis.crypto.randomUUID();
+      let referenceFileId: string | null = null;
+      if (referenceFile) {
+        if (uploadedReference.current?.file !== referenceFile) {
+          if (!session?.organizationId)
+            throw new BookingPaymentError('PAYMENT_REFERENCE_UPLOAD_FAILED');
+          const id = await uploadPaymentReference({
+            organizationId: session.organizationId,
+            bookingId,
+            file: referenceFile,
+          }).catch(() => {
+            throw new BookingPaymentError('PAYMENT_REFERENCE_UPLOAD_FAILED');
+          });
+          uploadedReference.current = { file: referenceFile, id };
+        }
+        referenceFileId = uploadedReference.current.id;
+      }
       return recordBookingPayment({
         bookingId,
         amount: Number(amount),
@@ -119,12 +148,15 @@ export function BookingPaymentsSheet({
         receivedAt: new Date(receivedAt).toISOString(),
         notes: notes.trim(),
         requestId: requestId.current,
+        referenceFileId,
       });
     },
     onSuccess: () => {
       requestId.current = null;
       setAmount('');
       setReference('');
+      setReferenceFile(null);
+      uploadedReference.current = null;
       setNotes('');
       setReceivedAt(localNow());
       refresh();
@@ -248,6 +280,13 @@ export function BookingPaymentsSheet({
                     }}
                   />
                 </div>
+                <PaymentReferencePicker
+                  file={referenceFile}
+                  onChange={(file) => {
+                    edit();
+                    setReferenceFile(file);
+                  }}
+                />
                 <div className="grid gap-2">
                   <Label htmlFor="payment-received">Received at</Label>
                   <Input
@@ -315,6 +354,9 @@ export function BookingPaymentsSheet({
                       <div className="text-xs text-muted-foreground">
                         {payment.received_by_name}
                         {payment.reference ? ` · ${payment.reference}` : ''}
+                        {payment.reference_file_id ? (
+                          <PaymentReferenceLink fileId={payment.reference_file_id} />
+                        ) : null}
                       </div>
                       {payment.voided && (
                         <div className="text-xs text-destructive">

@@ -25,6 +25,7 @@ const paymentSchema = z.object({
   amount: z.coerce.number(),
   payment_mode: z.enum(bookingPaymentModes),
   reference: z.string().nullable(),
+  reference_file_id: z.uuid().nullable().optional(),
   notes: z.string().nullable(),
   received_at: z.string(),
   received_by_name: z.string(),
@@ -68,6 +69,8 @@ export async function recordBookingPayment(input: {
   receivedAt: string;
   notes: string;
   requestId: string;
+  /** A receipt or screenshot already uploaded to this booking. */
+  referenceFileId?: string | null;
 }) {
   const { data, error } = await createClient().rpc('record_booking_payment', {
     target_booking_id: input.bookingId,
@@ -77,6 +80,7 @@ export async function recordBookingPayment(input: {
     target_received_at: input.receivedAt,
     target_notes: input.notes || null,
     target_request_id: input.requestId,
+    target_reference_file_id: input.referenceFileId ?? null,
   });
   if (error) fail(error);
   return summarySchema.parse(data);

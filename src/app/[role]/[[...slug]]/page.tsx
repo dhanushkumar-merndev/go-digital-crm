@@ -69,6 +69,7 @@ import {
 } from '@/features/dashboards/team-manager-performance';
 import { ClientAdminBranchPerformance } from '@/features/dashboards/client-admin-branch-performance';
 import { TeamCallMonitor } from '@/features/dashboards/team-call-monitor';
+import { StaffTargetsSection } from '@/features/dashboards/staff-target-workspace';
 import { ShowroomTargetWorkspace } from '@/features/dashboards/showroom-target-workspace';
 import {
   ShowroomSalesTeamWorkspace,
@@ -309,6 +310,7 @@ export default async function RolePage({ params }: Props) {
     return (
       <div className="mx-auto w-full space-y-5">
         <TenantTargetConfigurationWorkspace spec={spec} />
+        <StaffTargetsSection />
         <ApprovalRulesCard />
       </div>
     );
@@ -458,7 +460,12 @@ export default async function RolePage({ params }: Props) {
   if (role === 'gm-sales' && slug[0] === 'lead-source-performance' && !isLocalPreviewMode())
     return <MarketingWorkspace spec={spec} slug={slug[0]} />;
   if (role === 'gm-sales' && slug[0] === 'targets' && !isLocalPreviewMode())
-    return <GmTargetWorkspace spec={spec} />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <GmTargetWorkspace spec={spec} />
+        <StaffTargetsSection />
+      </div>
+    );
   // GM Sales holds booking.view, so this reads the same bookings the Business
   // Owner sees rather than a dashboard of its own.
   if (role === 'gm-sales' && slug[0] === 'bookings-overview' && !isLocalPreviewMode())
@@ -508,9 +515,19 @@ export default async function RolePage({ params }: Props) {
   )
     return <ReviewRequestsWorkspace spec={spec} />;
   if ((role === 'sales-consultant' || role === 'telecaller') && slug[0] === 'performance')
-    return <SalesConsultantPerformance spec={spec} role={role} />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <SalesConsultantPerformance spec={spec} role={role} />
+        <StaffTargetsSection />
+      </div>
+    );
   if (role === 'team-manager' && slug[0] === 'team-performance' && !isLocalPreviewMode())
-    return <TeamManagerPerformance spec={spec} showHandoffs />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <TeamManagerPerformance spec={spec} showHandoffs />
+        <StaffTargetsSection />
+      </div>
+    );
   // The dashboard is today's queue; Team Performance is the period analysis.
   // They used to be the same component, so both pages showed one screen.
   if (role === 'gm-sales' && slug[0] === 'dashboard' && !isLocalPreviewMode())
@@ -564,7 +581,12 @@ export default async function RolePage({ params }: Props) {
   if (role === 'team-manager' && slug[0] === 'team-activity' && !isLocalPreviewMode())
     return <TeamManagerActivityTimeline spec={spec} />;
   if (role === 'showroom-manager' && slug[0] === 'showroom-targets' && !isLocalPreviewMode())
-    return <ShowroomTargetWorkspace spec={spec} />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <ShowroomTargetWorkspace spec={spec} />
+        <StaffTargetsSection />
+      </div>
+    );
   if (role === 'showroom-manager' && slug[0] === 'sales-teams' && !isLocalPreviewMode())
     return <ShowroomSalesTeamWorkspace spec={spec} />;
   // PRD 54.4 §49-52: every showroom member compared, a funnel, then the
@@ -599,7 +621,12 @@ export default async function RolePage({ params }: Props) {
   // These three were one shared TenantDashboard behind three navigation entries,
   // so every page rendered the same screen.
   if (role === 'business-owner' && slug[0] === 'showroom-performance' && !isLocalPreviewMode())
-    return <BusinessShowroomPerformance spec={spec} />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <BusinessShowroomPerformance spec={spec} />
+        <StaffTargetsSection />
+      </div>
+    );
   if (role === 'business-owner' && slug[0] === 'operations-overview' && !isLocalPreviewMode())
     return <BusinessOperationsOverview spec={spec} />;
   if (

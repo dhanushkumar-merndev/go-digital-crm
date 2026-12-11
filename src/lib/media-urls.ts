@@ -46,13 +46,15 @@ async function sha256Base64(buffer: ArrayBuffer) {
 export async function uploadPrivateImage(input: {
   organizationId: string;
   branchId?: string | null;
-  resourceType: 'organization' | 'stock_unit';
+  resourceType: 'organization' | 'stock_unit' | 'booking';
   resourceId: string;
   file: File;
   maxBytes?: number;
+  /** Accepted types; JPG, PNG and WebP when omitted. */
+  mimeTypes?: readonly string[];
 }) {
   const max = input.maxBytes ?? defaultMaxBytes;
-  if (!(imageMimeTypes as readonly string[]).includes(input.file.type)) {
+  if (!(input.mimeTypes ?? imageMimeTypes).includes(input.file.type)) {
     throw new Error('IMAGE_TYPE_INVALID');
   }
   if (input.file.size < 1 || input.file.size > max) {

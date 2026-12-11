@@ -344,7 +344,7 @@ export function SalesConsultantPerformance({
           description={
             targeted.length
               ? 'Your targets for this period'
-              : 'Targets set by your manager appear here'
+              : 'Monthly targets are in My targets below'
           }
         >
           {targeted.length ? (
@@ -379,10 +379,10 @@ export function SalesConsultantPerformance({
               <span className="grid size-11 place-items-center rounded-full bg-blue-50 text-blue-600">
                 <Target className="size-5" />
               </span>
-              <p className="text-sm font-semibold text-heading">No targets for this period</p>
+              <p className="text-sm font-semibold text-heading">Monthly targets are below</p>
               <p className="max-w-64 text-xs leading-relaxed text-muted-foreground">
-                When your manager sets targets for these dates, your progress against each one shows
-                here.
+                Your Team Manager or Sales Manager sets them for each month; see My targets at the
+                bottom of this page.
               </p>
             </div>
           )}
