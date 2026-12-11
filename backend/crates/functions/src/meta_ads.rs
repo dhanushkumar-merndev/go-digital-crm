@@ -38,6 +38,9 @@ struct Input {
     ad_account_id: String,
     access_token: Option<String>,
     app_secret: Option<String>,
+    /// Use the system user token already saved in the dealership's WhatsApp Business
+    /// connection; it never reaches the browser.
+    reuse_whatsapp_token: bool,
 }
 
 fn input(body: &Value) -> Result<Input, Invalid> {
@@ -60,8 +63,14 @@ fn input(body: &Value) -> Result<Input, Invalid> {
         ad_account_id,
         access_token: optional_secret(object, "access_token", 20, 4000)?,
         app_secret: optional_secret(object, "app_secret", 16, 200)?,
+        reuse_whatsapp_token: match object.get("reuse_whatsapp_token") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(flag)) => *flag,
+            Some(_) => return Err(Invalid),
+        },
     };
-    let complete = input.connection_id.is_some() || input.access_token.is_some();
+    let complete =
+        input.connection_id.is_some() || input.access_token.is_some() || input.reuse_whatsapp_token;
     (complete && scope_shaped(&input.scope_mode, &input.branch_ids))
         .then_some(input)
         .ok_or(Invalid)
@@ -142,9 +151,25 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
             Some(credential) => stored = credential,
         }
     }
+    let mut whatsapp = None;
+    if input.reuse_whatsapp_token && input.access_token.is_none() {
+        match whatsapp_credential(state, &input.organization_id).await? {
+            Some(credential) => whatsapp = Some(credential),
+            None => {
+                return Ok(fail(
+                    "META_ADS_NO_WHATSAPP_TOKEN",
+                    "No connected WhatsApp Business connection with a saved token was found. \
+                     Paste a system user token instead.",
+                    UNPROCESSABLE,
+                    request_id,
+                ));
+            }
+        }
+    }
     let Some(access_token) = resolve_secret(
         input.access_token.as_deref(),
-        stored_text(stored.as_ref(), "access_token"),
+        stored_text(whatsapp.as_ref(), "access_token")
+            .or_else(|| stored_text(stored.as_ref(), "access_token")),
     ) else {
         return Ok(fail(
             "META_ADS_TOKEN_REQUIRED",
@@ -155,7 +180,8 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
     };
     let app_secret = resolve_secret(
         input.app_secret.as_deref(),
-        stored_text(stored.as_ref(), "app_secret"),
+        stored_text(whatsapp.as_ref(), "app_secret")
+            .or_else(|| stored_text(stored.as_ref(), "app_secret")),
     );
     let graph = match graph() {
         Ok(graph) => graph,
@@ -252,6 +278,33 @@ async fn run(state: &FnState, request: &FnRequest) -> Result<Response, Broken> {
     ))
 }
 
+/// The credential of the organization's most recently updated, connected WhatsApp Business
+/// connection that holds a token.
+async fn whatsapp_credential(
+    state: &FnState,
+    organization_id: &str,
+) -> Result<Option<Map<String, Value>>, Broken> {
+    let mut tx = crate::core::service_tx(state).await?;
+    let ids: Vec<String> = sqlx::query_scalar(
+        "select id::text from public.connected_accounts where organization_id = $1::uuid \
+         and provider_key = 'whatsapp_cloud' and status = 'CONNECTED' and deleted_at is null \
+         order by updated_at desc limit 5",
+    )
+    .bind(organization_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    for id in ids {
+        if let Some(Some(credential)) =
+            existing_credential(state, organization_id, &id, "whatsapp_cloud").await?
+            && stored_text(Some(&credential), "access_token").is_some()
+        {
+            return Ok(Some(credential));
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +320,14 @@ mod tests {
         .unwrap();
         assert_eq!(ok.ad_account_id, "1234567890");
         assert_eq!(ok.display_name, "Meta Ads");
+        // Reusing the WhatsApp token stands in for a pasted one.
+        assert!(
+            input(&json!({
+                "organization_id": org, "scope_mode": "ALL_BRANCHES", "branch_ids": [],
+                "ad_account_id": "act_1234567890", "reuse_whatsapp_token": true
+            }))
+            .is_ok()
+        );
         // A new connection needs a token; a bad account ID is refused.
         assert!(
             input(&json!({

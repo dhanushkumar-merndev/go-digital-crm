@@ -530,6 +530,8 @@ export function connectMetaAds(input: {
   adAccountId: string;
   accessToken: string;
   appSecret: string;
+  /** Use the system user token saved in the WhatsApp Business connection. */
+  reuseWhatsappToken: boolean;
 }) {
   return invokeIntegrationFunction<{
     connection_id: string;
@@ -545,6 +547,7 @@ export function connectMetaAds(input: {
     ad_account_id: input.adAccountId,
     access_token: input.accessToken || undefined,
     app_secret: input.appSecret || undefined,
+    reuse_whatsapp_token: input.reuseWhatsappToken && !input.accessToken,
   });
 }
 

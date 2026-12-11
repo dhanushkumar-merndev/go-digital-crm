@@ -55,4 +55,13 @@ describe('Meta ad account KPIs', () => {
       "{ value: 'meta_ads', label: 'Meta Ads (ad account KPIs & funds)' }",
     );
   });
+
+  it('can reuse the WhatsApp system user token without sending it to the browser', () => {
+    const handler = read('backend/crates/functions/src/meta_ads.rs');
+    expect(handler).toContain("provider_key = 'whatsapp_cloud' and status = 'CONNECTED'");
+    expect(handler).toContain('"META_ADS_NO_WHATSAPP_TOKEN"');
+    expect(read('src/features/integrations/integration-workspace-api.ts')).toContain(
+      'reuse_whatsapp_token: input.reuseWhatsappToken && !input.accessToken,',
+    );
+  });
 });

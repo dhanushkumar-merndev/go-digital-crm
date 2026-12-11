@@ -397,6 +397,7 @@ type ConnectRequest =
       adAccountId: string;
       accessToken: string;
       appSecret: string;
+      reuseWhatsappToken: boolean;
     }
   | { kind: 'website'; displayName: string; widget: WebsiteWidgetConfig }
   | {
@@ -473,6 +474,8 @@ function ProviderConnectionDialog({
       ? (existing?.provider_key as AdminIntegrationProviderKey)
       : 'meta',
   );
+  // Meta Ads: reuse the WhatsApp Business connection's system user token (new connections only).
+  const [reuseWhatsappToken, setReuseWhatsappToken] = useState(!existing);
   const [displayName, setDisplayName] = useState(
     existing?.display_name ?? (existing ? '' : providerLabel(providerKey)),
   );
@@ -712,6 +715,7 @@ function ProviderConnectionDialog({
           adAccountId: request.adAccountId,
           accessToken: request.accessToken,
           appSecret: request.appSecret,
+          reuseWhatsappToken: request.reuseWhatsappToken,
         });
         return { authorizationUrl: null };
       }
@@ -1058,8 +1062,13 @@ function ProviderConnectionDialog({
                   kind: 'meta-ads',
                   displayName,
                   adAccountId: String(form.get('metaAdAccountId') ?? '').trim(),
-                  accessToken: String(form.get('metaAdsAccessToken') ?? '').trim(),
-                  appSecret: String(form.get('metaAdsAppSecret') ?? '').trim(),
+                  accessToken: reuseWhatsappToken
+                    ? ''
+                    : String(form.get('metaAdsAccessToken') ?? '').trim(),
+                  appSecret: reuseWhatsappToken
+                    ? ''
+                    : String(form.get('metaAdsAppSecret') ?? '').trim(),
+                  reuseWhatsappToken,
                 });
                 return;
               }
@@ -1751,33 +1760,53 @@ function ProviderConnectionDialog({
                     Meta Business Suite → Settings → Ad accounts → the account&apos;s ID.
                   </span>
                 </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  System user access token
-                  <Input
-                    name="metaAdsAccessToken"
-                    type="password"
-                    required={!existingSecretStored}
-                    autoComplete="new-password"
-                    maxLength={4000}
-                    placeholder={storedSecretPlaceholder ?? 'Paste a token with ads_read'}
-                  />
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {existingSecretStored
-                      ? 'Leave blank to keep the stored token.'
-                      : 'Business settings → System users → Generate token, with ads_read. Give that system user access to this ad account first.'}
+                <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+                  <span className="grid gap-0.5 text-sm font-medium">
+                    Use the token saved in the WhatsApp Business connection
+                    <span className="text-xs font-normal text-muted-foreground">
+                      The same system user token, if it has ads_read and the system user has View
+                      performance on this ad account. Nothing to paste; it stays on the server.
+                    </span>
                   </span>
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Meta app secret{' '}
-                  <span className="font-normal text-muted-foreground">(optional)</span>
-                  <Input
-                    name="metaAdsAppSecret"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={200}
-                    placeholder={storedSecretPlaceholder ?? 'Adds appsecret_proof to every request'}
+                  <Switch
+                    checked={reuseWhatsappToken}
+                    onCheckedChange={setReuseWhatsappToken}
+                    aria-label="Use the token saved in the WhatsApp Business connection"
                   />
-                </label>
+                </div>
+                {reuseWhatsappToken ? null : (
+                  <>
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      System user access token
+                      <Input
+                        name="metaAdsAccessToken"
+                        type="password"
+                        required={!existingSecretStored}
+                        autoComplete="new-password"
+                        maxLength={4000}
+                        placeholder={storedSecretPlaceholder ?? 'Paste a token with ads_read'}
+                      />
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {existingSecretStored
+                          ? 'Leave blank to keep the stored token.'
+                          : 'Business settings → System users → Generate token, with ads_read. Give that system user access to this ad account first.'}
+                      </span>
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      Meta app secret{' '}
+                      <span className="font-normal text-muted-foreground">(optional)</span>
+                      <Input
+                        name="metaAdsAppSecret"
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={200}
+                        placeholder={
+                          storedSecretPlaceholder ?? 'Adds appsecret_proof to every request'
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             )}
             {providerKey === 'brevo' && (
