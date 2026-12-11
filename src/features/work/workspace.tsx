@@ -1,5 +1,6 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { FilterDialogButton } from '@/components/shared/filter-bar';
 import { ErrorState } from '@/components/shared/page-states';
@@ -351,6 +352,7 @@ function WorkTable({
         {
           id: 'due',
           header: 'Time',
+          meta: { sort: { desc: 'scheduled:desc', asc: 'scheduled:asc' } },
           cell: ({ row }) => {
             const followup = row.original as FollowupRecord;
             return (
@@ -644,6 +646,7 @@ function WorkTable({
       {
         id: 'scheduled',
         header: 'Scheduled',
+        meta: { sort: { desc: 'scheduled:desc', asc: 'scheduled:asc' } },
         cell: ({ row }) => (
           <span className="whitespace-nowrap font-medium">
             {formatDateTime((row.original as AppointmentRecord).scheduled_at)}
@@ -1135,7 +1138,9 @@ function WorkTable({
                           >
                             {header.isPlaceholder
                               ? null
-                              : flexRender(header.column.columnDef.header, header.getContext())}
+                              : renderSortableHeader(header, query.sort, (sort) =>
+                                  onQueryChange({ sort, page: 1 }),
+                                )}
                           </TableHead>
                         ))}
                       </TableRow>

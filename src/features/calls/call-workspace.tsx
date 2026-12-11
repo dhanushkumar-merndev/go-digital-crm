@@ -1,5 +1,6 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { EChart } from '@/components/charts/e-chart';
@@ -1383,6 +1384,7 @@ function CallTable({
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
+        meta: { sort: { desc: 'started:desc', asc: 'started:asc' } },
     data: data.records,
     columns,
     getCoreRowModel: getCoreRowModel(),
@@ -1519,7 +1521,9 @@ function CallTable({
                       <TableHead key={header.id} className="whitespace-nowrap">
                         {header.isPlaceholder
                           ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                          : renderSortableHeader(header, query.sort, (sort) =>
+                              onQueryChange({ sort, page: 1 }),
+                            )}
                       </TableHead>
                     ))}
                   </TableRow>

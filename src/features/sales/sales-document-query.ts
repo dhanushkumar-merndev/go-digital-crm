@@ -37,6 +37,9 @@ export const salesSorts = [
   'customer:desc',
   'delivery:asc',
   'delivery:desc',
+  // Booking date; bookings only (the quotation list has no created sort).
+  'created:desc',
+  'created:asc',
 ] as const;
 export type SalesSort = (typeof salesSorts)[number];
 
@@ -90,7 +93,9 @@ export function parseSalesDocumentQuery(
   const parsedToDate = kind === 'bookings' ? boundedDate(params.get('to')) : '';
   const sortOptions =
     kind === 'quotations'
-      ? salesSorts.filter((value) => !value.startsWith('delivery:'))
+      ? salesSorts.filter(
+          (value) => !value.startsWith('delivery:') && !value.startsWith('created:'),
+        )
       : salesSorts;
   return {
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,

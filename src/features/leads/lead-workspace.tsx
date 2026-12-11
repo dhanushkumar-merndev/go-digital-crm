@@ -174,11 +174,13 @@ import {
   toLeadQueryString,
   type LeadBuyerTypeFilter,
   type LeadQuery,
+  type LeadSort,
   type LeadStageFilter,
   type LeadStatusFilter,
   type LeadTemperatureFilter,
 } from './lead-workspace-query';
 import { leadStageVariant } from './lead-stage-variant';
+import { SortHeader } from '@/components/shared/sort-header';
 import { assignmentModeDescription, isAutomaticAssignmentMode } from './assignment-mode';
 import { customerDetailHref, leadDetailHref } from '@/lib/navigation/record-links';
 import {
@@ -3619,6 +3621,13 @@ function LeadTable({
                               />
                             )}
                           </button>
+                        ) : header.column.id in dateSortKeys ? (
+                          <SortHeader
+                            label={String(header.column.columnDef.header)}
+                            sort={query.sort}
+                            keys={dateSortKeys[header.column.id as keyof typeof dateSortKeys]}
+                            onSort={(sort) => onQueryChange({ sort, page: 1 })}
+                          />
                         ) : (
                           flexRender(header.column.columnDef.header, header.getContext())
                         )}
@@ -4923,3 +4932,9 @@ export function LeadWorkspace({
     </PageShell>
   );
 }
+
+/** Newest first on the first click, then oldest first, for a date column. */
+const dateSortKeys = {
+  created_at: { desc: 'created:desc', asc: 'created:asc' },
+  updated_at: { desc: 'activity:desc', asc: 'updated:asc' },
+} as const satisfies Record<string, { desc: LeadSort; asc: LeadSort }>;

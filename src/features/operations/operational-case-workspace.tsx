@@ -1,5 +1,6 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { useCallback, useMemo, useState } from 'react';
@@ -366,7 +367,9 @@ function OperationalCaseTable({
                     <TableHead key={header.id} className="whitespace-nowrap">
                       {header.isPlaceholder
                         ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
+                        : renderSortableHeader(header, query.sort, (sort) =>
+                            onQueryChange({ sort, page: 1 }),
+                          )}
                     </TableHead>
                   ))}
                 </TableRow>

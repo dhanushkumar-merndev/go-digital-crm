@@ -1,16 +1,11 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type Cell,
-  type ColumnDef,
-} from '@tanstack/react-table';
+import { getCoreRowModel, useReactTable, type Cell, type ColumnDef } from '@tanstack/react-table';
 import {
   CalendarClock,
   CheckCircle2,
@@ -306,6 +301,7 @@ function TestDriveTable({
       {
         id: 'schedule',
         header: 'Schedule',
+        meta: { sort: { desc: 'scheduled:desc', asc: 'scheduled:asc' } },
         cell: ({ row }) => (
           <div className="min-w-44">
             <p className="font-medium">{dateTime(row.original.scheduled_at)}</p>
@@ -560,7 +556,9 @@ function TestDriveTable({
                       <TableHead key={header.id} className="whitespace-nowrap">
                         {header.isPlaceholder
                           ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                          : renderSortableHeader(header, query.sort, (sort) =>
+                              onQueryChange({ sort, page: 1 }),
+                            )}
                       </TableHead>
                     ))}
                   </TableRow>

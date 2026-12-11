@@ -57,6 +57,10 @@ export const leadBuyerTypeLabels: Record<Exclude<LeadBuyerTypeFilter, 'all'>, st
 export const leadSortOptions = {
   'updated:desc': { column: 'updated_at', ascending: false },
   'updated:asc': { column: 'updated_at', ascending: true },
+  // Latest activity first with no overdue block: the Last activity header. The
+  // server's updated:desc is this plain order; the default updated:desc above is
+  // turned into the overdue-first sort by resolveLeadSort.
+  'activity:desc': { column: 'updated_at', ascending: false },
   'created:desc': { column: 'created_at', ascending: false },
   'created:asc': { column: 'created_at', ascending: true },
   'customer:asc': { column: 'customer_name', ascending: true },
@@ -226,6 +230,7 @@ export function leadOverdueDirection(sort: LeadSort): 'asc' | 'desc' | null {
  * A sort that is not about follow-ups (name, created) is passed through.
  */
 export function resolveLeadSort(query: Pick<LeadQuery, 'status' | 'sort'>): LeadSort {
+  if (query.sort === 'activity:desc') return 'updated:desc';
   const direction = leadOverdueDirection(query.sort);
   if (!direction) return query.sort;
   return query.status === 'follow-up' ? `followup:${direction}` : `overdue:${direction}`;

@@ -1,5 +1,6 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { FilterDialogButton } from '@/components/shared/filter-bar';
 import { ErrorState } from '@/components/shared/page-states';
@@ -396,6 +397,8 @@ function TableFrame<T>({
                     <SelectContent>
                       <SelectItem value="delivery:asc">Earliest delivery</SelectItem>
                       <SelectItem value="delivery:desc">Latest delivery</SelectItem>
+                      <SelectItem value="created:desc">Newest booking</SelectItem>
+                      <SelectItem value="created:asc">Oldest booking</SelectItem>
                       <SelectItem value="updated:desc">Recently booked</SelectItem>
                       <SelectItem value="amount:desc">Highest value</SelectItem>
                       <SelectItem value="customer:asc">Customer A–Z</SelectItem>
@@ -486,7 +489,9 @@ function TableFrame<T>({
                       <TableHead key={header.id} className="whitespace-nowrap">
                         {header.isPlaceholder
                           ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                          : renderSortableHeader(header, query.sort, (sort) =>
+                              onQueryChange({ sort, page: 1 }),
+                            )}
                       </TableHead>
                     ))}
                   </TableRow>
@@ -753,6 +758,7 @@ export function SalesDocumentWorkspace({
       {
         accessorKey: 'updated_at',
         header: 'Updated',
+        meta: { sort: { desc: 'updated:desc', asc: 'updated:asc' } },
         cell: ({ getValue }) => (
           <span className="whitespace-nowrap text-sm">{dateTime(getValue<string>())}</span>
         ),
@@ -931,6 +937,7 @@ export function SalesDocumentWorkspace({
       {
         accessorKey: 'created_at',
         header: 'Booking date',
+        meta: { sort: { desc: 'created:desc', asc: 'created:asc' } },
         cell: ({ getValue }) => (
           <span className="whitespace-nowrap">{dateTime(getValue<string>())}</span>
         ),
@@ -938,6 +945,7 @@ export function SalesDocumentWorkspace({
       {
         accessorKey: 'expected_delivery_date',
         header: 'Expected delivery',
+        meta: { sort: { desc: 'delivery:desc', asc: 'delivery:asc' } },
         cell: ({ getValue }) => (
           <span className="whitespace-nowrap">{dateOnly(getValue<string | null>())}</span>
         ),

@@ -1,5 +1,6 @@
 'use client';
 
+import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { kpiGridColumns } from '@/components/shared/kpi-grid';
@@ -346,6 +347,7 @@ function TaskTable({
       {
         accessorKey: 'due_at',
         header: 'Due',
+        meta: { sort: { desc: 'due:desc', asc: 'due:asc' } },
         cell: ({ row }) => {
           const overdue = isOverdueTask(row.original);
           return (
@@ -537,7 +539,9 @@ function TaskTable({
                       >
                         {header.isPlaceholder
                           ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                          : renderSortableHeader(header, query.sort, (sort) =>
+                              onQueryChange({ sort, page: 1 }),
+                            )}
                       </TableHead>
                     ))}
                   </TableRow>
