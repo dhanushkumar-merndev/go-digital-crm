@@ -111,7 +111,7 @@ pub(crate) async fn scope_denied(
 
 /// The live connection of this provider and its decrypted credential, if one is stored.
 /// `Ok(None)` is a connection that no longer exists.
-async fn existing_credential(
+pub(crate) async fn existing_credential(
     state: &FnState,
     organization_id: &str,
     connection_id: &str,
@@ -150,7 +150,7 @@ async fn existing_credential(
     Ok(Some(Some(stored)))
 }
 
-fn encrypt(state: &FnState, credential: &Value) -> Result<String, Broken> {
+pub(crate) fn encrypt(state: &FnState, credential: &Value) -> Result<String, Broken> {
     state
         .cipher
         .as_ref()
@@ -159,7 +159,10 @@ fn encrypt(state: &FnState, credential: &Value) -> Result<String, Broken> {
         .map_err(|_| Broken)
 }
 
-fn stored_text<'a>(stored: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
+pub(crate) fn stored_text<'a>(
+    stored: Option<&'a Map<String, Value>>,
+    key: &str,
+) -> Option<&'a str> {
     stored
         .and_then(|stored| stored.get(key))
         .and_then(Value::as_str)

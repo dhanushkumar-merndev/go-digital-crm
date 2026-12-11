@@ -13,6 +13,7 @@ pub mod ai_call;
 pub mod ai_image;
 pub mod email_account;
 pub mod marketing;
+pub mod meta_ads;
 pub mod minute;
 pub mod outbox;
 pub mod portal_inbox;
@@ -78,6 +79,13 @@ pub fn registry(deps: Arc<Deps>) -> Registry {
         registry.register("portal-inbox-sync", move |ctx, job| {
             let deps = Arc::clone(&deps);
             async move { portal_inbox::run(&ctx, &deps, &job).await }
+        });
+    }
+    {
+        let deps = Arc::clone(&deps);
+        registry.register("meta-ads-sync", move |ctx, job| {
+            let deps = Arc::clone(&deps);
+            async move { meta_ads::run(&ctx, &deps, &job).await }
         });
     }
     registry.register("lead-bulk-import", |ctx, job| async move {

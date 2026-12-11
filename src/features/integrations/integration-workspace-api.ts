@@ -27,6 +27,7 @@ export type IntegrationProviderKey =
   | 'msg91'
   | 'digitaladd'
   | 'brevo'
+  | 'meta_ads'
   | 'website';
 export type IntegrationScopeMode = 'ONE_BRANCH' | 'SELECTED_BRANCHES' | 'ALL_BRANCHES';
 
@@ -48,6 +49,8 @@ export type IntegrationRecord = {
   default_team_id: string | null;
   connection_config: {
     connection_type?: string;
+    /** Meta Ads: the ad account's digits, without act_. */
+    ad_account_id?: string;
     capabilities?: string[];
     default_user_id?: string;
     caller_id_label?: string | null;
@@ -511,6 +514,37 @@ export function connectBrevo(input: {
     branch_ids: input.branchIds,
     api_key: input.apiKey || undefined,
     test_connection: true,
+  });
+}
+
+/**
+ * A Meta ad account for campaign KPIs and funds. The server reads the account and its insights
+ * with Meta before saving, so a token without ads_read on it is refused here.
+ */
+export function connectMetaAds(input: {
+  organizationId: string;
+  connectionId?: string;
+  displayName: string;
+  scopeMode: IntegrationScopeMode;
+  branchIds: string[];
+  adAccountId: string;
+  accessToken: string;
+  appSecret: string;
+}) {
+  return invokeIntegrationFunction<{
+    connection_id: string;
+    account_name: string | null;
+    currency: string;
+    account_status: number | null;
+  }>('integration-connect-meta-ads', {
+    organization_id: input.organizationId,
+    connection_id: input.connectionId,
+    display_name: input.displayName,
+    scope_mode: input.scopeMode,
+    branch_ids: input.branchIds,
+    ad_account_id: input.adAccountId,
+    access_token: input.accessToken || undefined,
+    app_secret: input.appSecret || undefined,
   });
 }
 

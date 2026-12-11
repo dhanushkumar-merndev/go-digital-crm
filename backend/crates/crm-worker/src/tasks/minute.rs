@@ -39,6 +39,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("voice_calls", tasks::voice_call_sync(ctx).boxed()),
         ("marketing", marketing::dispatch(ctx, deps).boxed()),
         ("portal_inbox", super::portal_inbox::due(ctx).boxed()),
+        ("meta_ads", super::meta_ads::due(ctx).boxed()),
         (
             "comparison_expiry",
             if minute % 5 == 1 {

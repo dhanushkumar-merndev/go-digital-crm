@@ -34,6 +34,7 @@ pub mod files;
 pub mod images;
 pub mod kit;
 pub mod leads;
+pub mod meta_ads;
 pub mod meta_connect;
 pub mod oauth_flow;
 pub mod personal_whatsapp;
@@ -177,6 +178,7 @@ impl Registry {
         voice_bridge::register(&mut registry);
         provider_webhooks::register(&mut registry);
         meta_connect::register(&mut registry);
+        meta_ads::register(&mut registry);
         connections::register(&mut registry);
         oauth_flow::register(&mut registry);
         leads::register(&mut registry);
@@ -223,6 +225,7 @@ const CALLER_LIMITS: &[(&str, i64, i32)] = &[
     ("catalog-image-urls", 120, 60),
     ("call-recording-result", 120, 60),
     ("integration-connect-digitaladd", 10, 60),
+    ("integration-connect-meta-ads", 10, 60),
     ("integration-connect-msg91", 10, 60),
     ("integration-test", 10, 60),
     ("mobile-link-create", 10, 60),

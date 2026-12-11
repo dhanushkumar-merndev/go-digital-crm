@@ -9,6 +9,7 @@ pub mod fcm;
 pub mod groq;
 pub mod js;
 pub mod lead_forms;
+pub mod meta_ads;
 pub mod msg91;
 pub mod oauth;
 pub mod personal_whatsapp;

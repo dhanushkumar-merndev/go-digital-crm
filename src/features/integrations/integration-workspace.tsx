@@ -107,6 +107,7 @@ import {
   connectMsg91,
   connectDigitalAdd,
   connectBrevo,
+  connectMetaAds,
   connectIndiaMart,
   connectJustdial,
   connectMetaDirect,
@@ -166,6 +167,7 @@ const providerOptions: Array<{ value: AdminIntegrationProviderKey; label: string
   { value: 'msg91', label: 'MSG91 SMS (DLT templates)' },
   { value: 'digitaladd', label: 'DigitalAdd SMS (DLT templates)' },
   { value: 'brevo', label: 'Brevo Email' },
+  { value: 'meta_ads', label: 'Meta Ads (ad account KPIs & funds)' },
 ];
 
 const statusLabels: Record<IntegrationStatusFilter, string> = {
@@ -318,6 +320,7 @@ type ConnectRequest =
         | 'msg91'
         | 'digitaladd'
         | 'brevo'
+        | 'meta_ads'
         | 'website'
       >;
       displayName: string;
@@ -388,6 +391,13 @@ type ConnectRequest =
       entityId: string;
     }
   | { kind: 'brevo'; displayName: string; apiKey: string }
+  | {
+      kind: 'meta-ads';
+      displayName: string;
+      adAccountId: string;
+      accessToken: string;
+      appSecret: string;
+    }
   | { kind: 'website'; displayName: string; widget: WebsiteWidgetConfig }
   | {
       kind: 'portal-inbox';
@@ -457,6 +467,7 @@ function ProviderConnectionDialog({
       'msg91',
       'digitaladd',
       'brevo',
+      'meta_ads',
       'website',
     ].includes(existing?.provider_key ?? '')
       ? (existing?.provider_key as AdminIntegrationProviderKey)
@@ -690,6 +701,19 @@ function ProviderConnectionDialog({
             widget: request.widget,
           },
         };
+      }
+      if (request.kind === 'meta-ads') {
+        await connectMetaAds({
+          organizationId,
+          connectionId: existing?.id,
+          displayName: request.displayName,
+          scopeMode,
+          branchIds: effectiveBranchIds,
+          adAccountId: request.adAccountId,
+          accessToken: request.accessToken,
+          appSecret: request.appSecret,
+        });
+        return { authorizationUrl: null };
       }
       if (request.kind === 'brevo') {
         await connectBrevo({
@@ -1027,6 +1051,16 @@ function ProviderConnectionDialog({
                 setWebsiteFormError(parsed.ok ? null : parsed.error);
                 if (!parsed.ok) return;
                 mutation.mutate({ kind: 'website', displayName, widget: parsed.value });
+                return;
+              }
+              if (providerKey === 'meta_ads') {
+                mutation.mutate({
+                  kind: 'meta-ads',
+                  displayName,
+                  adAccountId: String(form.get('metaAdAccountId') ?? '').trim(),
+                  accessToken: String(form.get('metaAdsAccessToken') ?? '').trim(),
+                  appSecret: String(form.get('metaAdsAppSecret') ?? '').trim(),
+                });
                 return;
               }
               if (providerKey === 'brevo') {
@@ -1689,6 +1723,60 @@ function ProviderConnectionDialog({
                     Incoming IndiaMART leads are automatically round-robined among active
                     telecallers in this team.
                   </span>
+                </label>
+              </div>
+            )}
+            {providerKey === 'meta_ads' && (
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Reads campaign spend, impressions, clicks, leads and the ad account&apos;s funds
+                  every 3 hours. Read-only: the CRM never changes your ads. Digital Marketing sees
+                  it in Campaigns; GM, Sales Manager and Business Owner see it read-only.
+                </p>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Ad account ID
+                  <Input
+                    name="metaAdAccountId"
+                    required
+                    inputMode="numeric"
+                    maxLength={40}
+                    defaultValue={
+                      typeof existing?.connection_config.ad_account_id === 'string'
+                        ? existing.connection_config.ad_account_id
+                        : ''
+                    }
+                    placeholder="act_1234567890 or 1234567890"
+                  />
+                  <span className="text-xs font-normal text-muted-foreground">
+                    Meta Business Suite → Settings → Ad accounts → the account&apos;s ID.
+                  </span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  System user access token
+                  <Input
+                    name="metaAdsAccessToken"
+                    type="password"
+                    required={!existingSecretStored}
+                    autoComplete="new-password"
+                    maxLength={4000}
+                    placeholder={storedSecretPlaceholder ?? 'Paste a token with ads_read'}
+                  />
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {existingSecretStored
+                      ? 'Leave blank to keep the stored token.'
+                      : 'Business settings → System users → Generate token, with ads_read. Give that system user access to this ad account first.'}
+                  </span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Meta app secret{' '}
+                  <span className="font-normal text-muted-foreground">(optional)</span>
+                  <Input
+                    name="metaAdsAppSecret"
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={200}
+                    placeholder={storedSecretPlaceholder ?? 'Adds appsecret_proof to every request'}
+                  />
                 </label>
               </div>
             )}
@@ -2974,6 +3062,7 @@ function ConnectionDetailSheet({
               'msg91',
               'digitaladd',
               'brevo',
+              'meta_ads',
               'openrouter',
               'groq',
               'indiamart',

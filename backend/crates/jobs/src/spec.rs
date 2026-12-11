@@ -110,6 +110,13 @@ pub const TASKS: &[TaskSpec] = &[
         timeout: Duration::from_secs(600),
         ..spec("portal-inbox-sync")
     },
+    TaskSpec {
+        // One account at a time per worker slot; Meta's limited tier allows 60 calls / 5 min.
+        concurrency: 2,
+        max_attempts: 1,
+        timeout: Duration::from_secs(600),
+        ..spec("meta-ads-sync")
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static TaskSpec> {

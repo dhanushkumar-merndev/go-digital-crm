@@ -48,6 +48,7 @@ import {
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
 import { AdminDashboard } from '@/features/administration/admin-dashboard';
 import { ExecutiveDashboard } from '@/features/dashboards/executive-dashboard';
+import { AdPerformanceCard } from '@/features/marketing/ad-performance-card';
 import { TenantDashboard } from '@/features/dashboards/tenant-dashboard';
 import { ReviewApprovalWorkspace } from '@/features/customer-care/review-approval-workspace';
 import { ReviewRequestsWorkspace } from '@/features/reviews/review-requests-workspace';
@@ -426,7 +427,15 @@ export default async function RolePage({ params }: Props) {
     ['dashboard', 'lead-sources', 'campaigns', 'social-posts', 'performance'].includes(slug[0]) &&
     !isLocalPreviewMode()
   )
-    return <MarketingWorkspace spec={spec} slug={slug[0]} />;
+    return slug[0] === 'campaigns' || slug[0] === 'performance' ? (
+      // Meta ad spend, results and the ad account's funds under the campaign workspace.
+      <div className="space-y-5">
+        <MarketingWorkspace spec={spec} slug={slug[0]} />
+        <AdPerformanceCard />
+      </div>
+    ) : (
+      <MarketingWorkspace spec={spec} slug={slug[0]} />
+    );
   if (
     role === 'digital-marketing' &&
     ['drip-campaigns', 'reviews'].includes(slug[0]) &&
@@ -508,12 +517,14 @@ export default async function RolePage({ params }: Props) {
     return (
       <TenantDashboard spec={spec} role={role}>
         <GmShowroomTargetsCard />
+        <AdPerformanceCard />
       </TenantDashboard>
     );
   if (role === 'showroom-manager' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return (
       <TenantDashboard spec={spec} role={role}>
         <ShowroomTeamOverviewCard />
+        <AdPerformanceCard />
       </TenantDashboard>
     );
   if (role === 'team-manager' && slug[0] === 'dashboard' && !isLocalPreviewMode())
@@ -577,7 +588,12 @@ export default async function RolePage({ params }: Props) {
   if (role === 'business-owner' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return <ExecutiveDashboard spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'sales-overview' && !isLocalPreviewMode())
-    return <BusinessSalesOverview spec={spec} />;
+    return (
+      <div className="space-y-5">
+        <BusinessSalesOverview spec={spec} />
+        <AdPerformanceCard />
+      </div>
+    );
   if (role === 'business-owner' && slug[0] === 'bookings-delivery' && !isLocalPreviewMode())
     return <SalesDocumentWorkspace kind="bookings" spec={spec} role={role} />;
   // These three were one shared TenantDashboard behind three navigation entries,
