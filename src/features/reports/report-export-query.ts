@@ -60,10 +60,23 @@ export const inventoryReportKinds = [
   'INVENTORY_ACCESSORIES',
   'INVENTORY_TEAM',
 ] as const;
+/** Finance desk reports; Payout is for the Finance Manager only (refused for executives). */
+export const financeReportKinds = [
+  'FINANCE_CASE_REGISTER',
+  'FINANCE_LENDERS',
+  'FINANCE_DISBURSEMENTS',
+  'FINANCE_PENDING_DOCUMENTS',
+  'FINANCE_TEAM',
+  'FINANCE_PAYOUT',
+] as const;
+export const financeExecutiveReportKinds = financeReportKinds.filter(
+  (kind) => kind !== 'FINANCE_PAYOUT',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
-  | (typeof inventoryReportKinds)[number];
+  | (typeof inventoryReportKinds)[number]
+  | (typeof financeReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -77,6 +90,12 @@ const reportNames: Partial<Record<string, string>> = {
   INVENTORY_FLEET: 'Test-drive fleet',
   INVENTORY_ACCESSORIES: 'Accessory stock',
   INVENTORY_TEAM: 'Team work',
+  FINANCE_CASE_REGISTER: 'Finance case register',
+  FINANCE_LENDERS: 'Lender performance',
+  FINANCE_DISBURSEMENTS: 'Disbursements',
+  FINANCE_PENDING_DOCUMENTS: 'Pending documents',
+  FINANCE_TEAM: 'Finance team work',
+  FINANCE_PAYOUT: 'Lender payout',
 };
 
 export function reportLabel(value: string) {
@@ -115,4 +134,10 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   INVENTORY_FLEET: 'Demo cars with registration, insurance, PUC, condition and drives',
   INVENTORY_ACCESSORIES: 'Accessory stock per branch with reserved units and reorder level',
   INVENTORY_TEAM: 'Each inventory person’s requests over the last 30 days',
+  FINANCE_CASE_REGISTER: 'Every finance case opened in the period: loan, lenders, documents, stage',
+  FINANCE_LENDERS: 'Per lender: applications, approvals, rejections, rate and days to decide',
+  FINANCE_DISBURSEMENTS: 'Loans paid out with DO, UTR and the payment posted to the booking',
+  FINANCE_PENDING_DOCUMENTS: 'Open cases still missing documents, oldest first',
+  FINANCE_TEAM: 'Each Finance person’s applications, approvals and disbursals',
+  FINANCE_PAYOUT: 'Payout expected and received from lenders, per case',
 };

@@ -76,6 +76,15 @@ pub fn registry(deps: Arc<Deps>) -> Registry {
     }
     {
         let deps = Arc::clone(&deps);
+        // `request_report_export` queues this so the file is ready in seconds, not on the next
+        // minute pass (which still sweeps up anything left queued).
+        registry.register("report-export-now", move |ctx, _job| {
+            let deps = Arc::clone(&deps);
+            async move { report::run(&ctx, &deps).await.map_err(JobError::retry) }
+        });
+    }
+    {
+        let deps = Arc::clone(&deps);
         registry.register("portal-inbox-sync", move |ctx, job| {
             let deps = Arc::clone(&deps);
             async move { portal_inbox::run(&ctx, &deps, &job).await }

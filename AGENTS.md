@@ -1952,19 +1952,23 @@ Primary owner of physical stock, VIN/chassis, allocation and movement.
 
 ### Finance
 
-Sidebar:
+Sidebar (product decision 2026-12-14; Pending Documents, Applications and Disbursement are now
+tabs of Finance Cases and their old slugs redirect):
 
 - Dashboard
 - Finance Cases
-- Pending Documents
-- Applications
-- Disbursement
+- Lenders
 - Reports
 - My Performance
+- Activity Log (Finance Manager only)
 
 Workflow:
 
-`Finance Required -> Documents -> Application Submitted -> Approval/Query/Rejected -> Disbursement -> Completed`.
+`Finance Required -> Documents -> Application Submitted -> Under Review / Query Raised -> Approved -> DO Received (cleared for delivery) -> Disbursed`, or Rejected / Cancelled with a reason.
+
+The Finance Executive works only cases they took or were given, within their branches; only the
+Finance Manager assigns and sees payout. The booking's Sales Consultant can upload loan documents.
+What each page does: `docs/finance/README.md`.
 
 ### Insurance
 

@@ -21,6 +21,7 @@ import {
 import { formatDateTime, humanizeEnum } from '@/lib/format';
 import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
+import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 
 const departmentSchema = z.enum(['FINANCE', 'INSURANCE', 'RTO', 'EXCHANGE', 'DELIVERY']);
 const operationalCasesSchema = z.object({
@@ -73,6 +74,23 @@ const departmentLabels: Record<CustomerOperationalCases['departments'][number], 
 };
 
 export function CustomerOperationsPanel({
+  customerId,
+  query,
+}: {
+  customerId: string;
+  query: ReturnType<typeof useCustomerOperationalCases>;
+}) {
+  return (
+    <div className="space-y-4">
+      {/* Finance has its own reader: the booking's Sales Consultant sees the loan status and can
+          upload missing papers even without access to the Finance desk. */}
+      <FinanceStatusCard customerId={customerId} />
+      <OperationalCasesTable query={query} />
+    </div>
+  );
+}
+
+function OperationalCasesTable({
   query,
 }: {
   query: ReturnType<typeof useCustomerOperationalCases>;

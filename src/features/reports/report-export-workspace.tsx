@@ -8,11 +8,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
   Activity,
+  BadgeIndianRupee,
   Bot,
   Building2,
   Cable,
   CalendarDays,
   Download,
+  FileCheck2,
   FileDown,
   History,
   Inbox,
@@ -26,6 +28,7 @@ import {
   ShieldAlert,
   ShoppingCart,
   UsersRound,
+  WalletCards,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
@@ -136,6 +139,12 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   INVENTORY_FLEET: [CalendarDays, 'bg-emerald-50 text-emerald-600'],
   INVENTORY_ACCESSORIES: [Layers, 'bg-indigo-50 text-indigo-600'],
   INVENTORY_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
+  FINANCE_CASE_REGISTER: [Inbox, 'bg-blue-50 text-blue-600'],
+  FINANCE_LENDERS: [Building2, 'bg-violet-50 text-violet-600'],
+  FINANCE_DISBURSEMENTS: [BadgeIndianRupee, 'bg-emerald-50 text-emerald-600'],
+  FINANCE_PENDING_DOCUMENTS: [FileCheck2, 'bg-amber-50 text-amber-600'],
+  FINANCE_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
+  FINANCE_PAYOUT: [WalletCards, 'bg-indigo-50 text-indigo-600'],
 };
 
 export function ReportExportWorkspace({
@@ -187,7 +196,7 @@ export function ReportExportWorkspace({
       state.state.data?.records.some((row) =>
         ['QUEUED', 'PROCESSING', 'RETRY'].includes(row.status),
       )
-        ? 15_000
+        ? 3_000
         : false,
   });
   const legacyPermissions = useQuery({

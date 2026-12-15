@@ -3,8 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
+import { istToday } from '@/components/ui/day-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -75,10 +78,11 @@ function message(error: unknown) {
   return errorText[code] ?? 'The payment could not be saved. Try again.';
 }
 
-function localNow() {
+function localDateTimeNow() {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 16);
+  const iso = now.toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
 }
 
 export function BookingPaymentsSheet({
@@ -107,7 +111,8 @@ export function BookingPaymentsSheet({
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<BookingPaymentMode>('UPI');
   const [reference, setReference] = useState('');
-  const [receivedAt, setReceivedAt] = useState(localNow);
+  const [receivedDate, setReceivedDate] = useState(() => localDateTimeNow().date);
+  const [receivedTime, setReceivedTime] = useState(() => localDateTimeNow().time);
   const [notes, setNotes] = useState('');
   const session = useWorkspaceSession();
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
@@ -145,7 +150,7 @@ export function BookingPaymentsSheet({
         amount: Number(amount),
         mode,
         reference: reference.trim(),
-        receivedAt: new Date(receivedAt).toISOString(),
+        receivedAt: new Date(`${receivedDate}T${receivedTime || '00:00'}`).toISOString(),
         notes: notes.trim(),
         requestId: requestId.current,
         referenceFileId,
@@ -153,12 +158,14 @@ export function BookingPaymentsSheet({
     },
     onSuccess: () => {
       requestId.current = null;
+      const now = localDateTimeNow();
       setAmount('');
       setReference('');
       setReferenceFile(null);
       uploadedReference.current = null;
       setNotes('');
-      setReceivedAt(localNow());
+      setReceivedDate(now.date);
+      setReceivedTime(now.time);
       refresh();
     },
   });
@@ -177,20 +184,26 @@ export function BookingPaymentsSheet({
   const data = ledger.data;
   const amountValue = Number(amount);
   const amountValid = amountValue > 0 && (!data || amountValue <= data.balance);
+  const receivedTimestampValid = Boolean(
+    receivedDate && !Number.isNaN(Date.parse(`${receivedDate}T${receivedTime || '00:00'}`)),
+  );
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle>Payments · {bookingNumber}</SheetTitle>
-          <SheetDescription>
+      <SheetContent className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="shrink-0 border-b border-slate-100 px-6 py-4 pr-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <SheetTitle className="text-base text-heading">Payments · {bookingNumber}</SheetTitle>
+            {data ? <StatusBadge value={data.status} /> : null}
+          </div>
+          <SheetDescription className="text-xs leading-relaxed">
             Money received against this booking. Payments are never edited; a mistake is voided with
             a reason.
           </SheetDescription>
         </SheetHeader>
 
-        <div className="mt-5 space-y-5">
-          {ledger.isPending && <Skeleton className="h-20 w-full" />}
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {ledger.isPending && <Skeleton className="h-20 w-full rounded-xl" />}
           {ledger.isError && (
             <Alert variant="destructive">
               <AlertDescription className="flex items-center justify-between gap-3">
@@ -202,36 +215,44 @@ export function BookingPaymentsSheet({
             </Alert>
           )}
           {data && (
-            <div className="grid grid-cols-3 gap-3 rounded-lg border p-3 text-sm">
-              <div>
-                <p className="text-muted-foreground">Payable</p>
-                <p className="font-semibold">{formatCurrency(data.payable)}</p>
+            <div className="grid grid-cols-3 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm">
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Payable</p>
+                <p className="mt-1 truncate font-semibold tabular-nums text-slate-900">
+                  {formatCurrency(data.payable)}
+                </p>
               </div>
-              <div>
-                <p className="text-muted-foreground">Paid</p>
-                <p className="font-semibold">{formatCurrency(data.paid)}</p>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Paid</p>
+                <p className="mt-1 truncate font-semibold tabular-nums text-emerald-700">
+                  {formatCurrency(data.paid)}
+                </p>
               </div>
-              <div>
-                <p className="text-muted-foreground">Balance</p>
-                <p className="font-semibold">{formatCurrency(data.balance)}</p>
-              </div>
-              <div className="col-span-3">
-                <StatusBadge value={data.status} />
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Balance</p>
+                <p className="mt-1 truncate font-semibold tabular-nums text-slate-900">
+                  {formatCurrency(data.balance)}
+                </p>
               </div>
             </div>
           )}
 
+          <FinanceStatusCard bookingId={bookingId} />
+
           {canManage && data && data.balance > 0 && (
             <form
-              className="space-y-3"
+              className="space-y-4 rounded-xl border border-slate-200 bg-white p-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 record.mutate();
               }}
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label htmlFor="payment-amount">Amount</Label>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Record payment
+              </p>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="payment-amount">Amount (₹)</Label>
                   <Input
                     id="payment-amount"
                     type="number"
@@ -239,6 +260,7 @@ export function BookingPaymentsSheet({
                     min="1"
                     step="0.01"
                     max={data.balance}
+                    placeholder="e.g. 50000"
                     required
                     value={amount}
                     onChange={(event) => {
@@ -247,7 +269,7 @@ export function BookingPaymentsSheet({
                     }}
                   />
                 </div>
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <Label htmlFor="payment-mode">Mode</Label>
                   <Select
                     value={mode}
@@ -256,7 +278,7 @@ export function BookingPaymentsSheet({
                       setMode(value as BookingPaymentMode);
                     }}
                   >
-                    <SelectTrigger id="payment-mode" className="w-full">
+                    <SelectTrigger id="payment-mode" className="w-full bg-white">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -268,11 +290,12 @@ export function BookingPaymentsSheet({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-2">
+                <div className="grid gap-1.5 sm:col-span-2">
                   <Label htmlFor="payment-reference">Reference (UTR, cheque no.)</Label>
                   <Input
                     id="payment-reference"
                     maxLength={120}
+                    placeholder="Optional"
                     value={reference}
                     onChange={(event) => {
                       edit();
@@ -287,27 +310,40 @@ export function BookingPaymentsSheet({
                     setReferenceFile(file);
                   }}
                 />
-                <div className="grid gap-2">
-                  <Label htmlFor="payment-received">Received at</Label>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="payment-received-date">Received date</Label>
+                  <DatePickerInput
+                    id="payment-received-date"
+                    aria-label="Received date"
+                    value={receivedDate}
+                    max={istToday()}
+                    clearable={false}
+                    onChange={(next) => {
+                      edit();
+                      setReceivedDate(next);
+                    }}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="payment-received-time">Received time</Label>
                   <Input
-                    id="payment-received"
-                    type="datetime-local"
-                    required
-                    max={localNow()}
-                    value={receivedAt}
+                    id="payment-received-time"
+                    type="time"
+                    value={receivedTime}
                     onChange={(event) => {
                       edit();
-                      setReceivedAt(event.target.value);
+                      setReceivedTime(event.target.value);
                     }}
                   />
                 </div>
               </div>
-              <div className="grid gap-2">
+              <div className="grid gap-1.5">
                 <Label htmlFor="payment-notes">Notes (optional)</Label>
                 <Textarea
                   id="payment-notes"
                   rows={2}
                   maxLength={500}
+                  placeholder="Remarks about this payment"
                   value={notes}
                   onChange={(event) => {
                     edit();
@@ -320,81 +356,105 @@ export function BookingPaymentsSheet({
                   <AlertDescription>{message(record.error)}</AlertDescription>
                 </Alert>
               )}
-              <Button type="submit" disabled={record.isPending || !amountValid || !receivedAt}>
-                {record.isPending ? 'Saving…' : 'Record payment'}
-              </Button>
+              <div className="flex justify-end pt-1">
+                <Button
+                  type="submit"
+                  className="w-full sm:w-auto"
+                  disabled={record.isPending || !amountValid || !receivedTimestampValid}
+                >
+                  {record.isPending ? 'Saving…' : 'Record payment'}
+                </Button>
+              </div>
             </form>
           )}
 
           <Separator />
 
-          {data && data.payments.length === 0 && (
-            <p className="text-sm text-muted-foreground">No payments recorded yet.</p>
-          )}
-          {data && data.payments.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Received</TableHead>
-                  <TableHead>Mode</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  {canManage && <TableHead />}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.payments.map((payment) => (
-                  <TableRow key={payment.id} className={payment.voided ? 'opacity-60' : ''}>
-                    <TableCell>
-                      <div>
-                        {new Intl.DateTimeFormat('en-IN', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        }).format(new Date(payment.received_at))}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {payment.received_by_name}
-                        {payment.reference ? ` · ${payment.reference}` : ''}
-                        {payment.reference_file_id ? (
-                          <PaymentReferenceLink fileId={payment.reference_file_id} />
-                        ) : null}
-                      </div>
-                      {payment.voided && (
-                        <div className="text-xs text-destructive">
-                          Voided: {payment.deletion_reason}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>{modeLabel[payment.payment_mode]}</TableCell>
-                    <TableCell
-                      className={`text-right ${payment.voided ? 'line-through' : 'font-medium'}`}
-                    >
-                      {formatCurrency(payment.amount)}
-                    </TableCell>
-                    {canManage && (
-                      <TableCell className="text-right">
-                        {!payment.voided && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setVoiding(payment.id);
-                              setVoidReason('');
-                            }}
-                          >
-                            Void
-                          </Button>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Payment history
+              </p>
+              {data ? (
+                <span className="text-xs text-muted-foreground">
+                  {data.payments.length} {data.payments.length === 1 ? 'entry' : 'entries'}
+                </span>
+              ) : null}
+            </div>
+
+            {data && data.payments.length === 0 && (
+              <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center">
+                <p className="text-sm text-muted-foreground">No payments recorded yet.</p>
+              </div>
+            )}
+
+            {data && data.payments.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Received</TableHead>
+                      <TableHead>Mode</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      {canManage && <TableHead />}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.payments.map((payment) => (
+                      <TableRow key={payment.id} className={payment.voided ? 'opacity-60' : ''}>
+                        <TableCell>
+                          <div className="text-sm">
+                            {new Intl.DateTimeFormat('en-IN', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            }).format(new Date(payment.received_at))}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {payment.received_by_name}
+                            {payment.reference ? ` · ${payment.reference}` : ''}
+                            {payment.reference_file_id ? (
+                              <PaymentReferenceLink fileId={payment.reference_file_id} />
+                            ) : null}
+                          </div>
+                          {payment.voided && (
+                            <div className="text-xs text-destructive">
+                              Voided: {payment.deletion_reason}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm">{modeLabel[payment.payment_mode]}</TableCell>
+                        <TableCell
+                          className={`text-right tabular-nums ${payment.voided ? 'line-through' : 'font-medium'}`}
+                        >
+                          {formatCurrency(payment.amount)}
+                        </TableCell>
+                        {canManage && (
+                          <TableCell className="text-right">
+                            {!payment.voided && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setVoiding(payment.id);
+                                  setVoidReason('');
+                                }}
+                              >
+                                Void
+                              </Button>
+                            )}
+                          </TableCell>
                         )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
 
           {voiding && (
             <form
-              className="space-y-3 rounded-lg border p-3"
+              className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/40 p-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 voidPayment.mutate(voiding);
@@ -406,6 +466,7 @@ export function BookingPaymentsSheet({
                 rows={2}
                 maxLength={500}
                 required
+                placeholder="Reason for voiding this payment"
                 value={voidReason}
                 onChange={(event) => setVoidReason(event.target.value)}
               />
@@ -418,11 +479,12 @@ export function BookingPaymentsSheet({
                 <Button
                   type="submit"
                   variant="destructive"
+                  size="sm"
                   disabled={voidPayment.isPending || !voidReason.trim()}
                 >
                   {voidPayment.isPending ? 'Voiding…' : 'Void payment'}
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setVoiding(null)}>
+                <Button type="button" size="sm" variant="outline" onClick={() => setVoiding(null)}>
                   Cancel
                 </Button>
               </div>

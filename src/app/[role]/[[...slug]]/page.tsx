@@ -43,6 +43,8 @@ import { ReportEmailSettingsCard } from '@/features/reports/report-email-setting
 import {
   adminReportKinds,
   inventoryReportKinds,
+  financeExecutiveReportKinds,
+  financeReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
@@ -87,6 +89,7 @@ import { InventoryWorkspace } from '@/features/inventory/inventory-workspace';
 import { AccessoriesWorkspace } from '@/features/inventory/accessories-workspace';
 import { TestDriveFleetWorkspace } from '@/features/inventory/inventory-fleet-workspace';
 import { InventoryActivityLog } from '@/features/inventory/inventory-activity-log';
+import { FinanceDesk, financeDeskSlugs } from '@/features/finance/finance-desk';
 import { InboxWorkspace } from '@/features/inbox/inbox-workspace';
 import { LeadAssignmentWorkspace } from '@/features/leads/lead-assignment-workspace';
 import { DuplicateLeadDeletionWorkspace } from '@/features/leads/duplicate-lead-deletion-workspace';
@@ -403,6 +406,12 @@ export default async function RolePage({ params }: Props) {
     return <AccessoriesWorkspace spec={spec} />;
   if (role === 'accessories-executive' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return <AccessoriesWorkspace spec={spec} />;
+  if (
+    (role === 'finance' || role === 'finance-executive') &&
+    financeDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <FinanceDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
   // promoter because only low ratings create a case.
@@ -487,7 +496,11 @@ export default async function RolePage({ params }: Props) {
             ? adminReportKinds
             : role === 'inventory' || role === 'inventory-executive'
               ? inventoryReportKinds
-              : reportKinds
+              : role === 'finance'
+                ? financeReportKinds
+                : role === 'finance-executive'
+                  ? financeExecutiveReportKinds
+                  : reportKinds
         }
       />
     );

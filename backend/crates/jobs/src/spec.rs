@@ -96,6 +96,16 @@ pub const TASKS: &[TaskSpec] = &[
         ..spec("provider-event-dispatch-now")
     },
     TaskSpec {
+        // A report someone just asked for, built at once instead of on the next minute pass.
+        // The minute pass still claims anything left queued, so a failed run is not lost.
+        concurrency: 2,
+        max_attempts: 2,
+        backoff: Backoff::new(2_000, 10_000, 2.0),
+        timeout: Duration::from_secs(300),
+        ttl: Some(Duration::from_secs(300)),
+        ..spec("report-export-now")
+    },
+    TaskSpec {
         concurrency: 5,
         // Same as the Trigger task: 7 attempts, 1 s doubling to at most 60 s.
         max_attempts: 7,

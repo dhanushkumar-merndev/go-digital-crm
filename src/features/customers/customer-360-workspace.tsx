@@ -1019,7 +1019,7 @@ function Customer360Content({
           )}
           {canViewOperations && (
             <TabsContent value="operations">
-              <CustomerOperationsPanel query={operations} />
+              <CustomerOperationsPanel customerId={data.customer.id} query={operations} />
             </TabsContent>
           )}
           {canViewDrip && (

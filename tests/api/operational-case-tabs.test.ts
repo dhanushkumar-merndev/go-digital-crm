@@ -6,15 +6,25 @@ import {
   operationalCaseTabs,
 } from '../../src/features/operations/operational-case-query';
 
+// Tabs of the Finance Cases list (src/features/finance/finance-api.ts `caseViews`).
+const financeViews = [
+  'MINE',
+  'UNASSIGNED',
+  'ATTENTION',
+  'DOCUMENTS',
+  'WITH_LENDER',
+  'APPROVED',
+  'DISBURSED',
+  'CLOSED',
+  'ALL',
+];
+
 const retired: Array<[string, string, string]> = [
-  ['finance', 'pending-documents', '/finance/finance-cases?status=DOCUMENTS'],
-  ['finance', 'applications', '/finance/finance-cases?status=APPLICATION_SUBMITTED'],
-  ['finance', 'disbursement', '/finance/finance-cases?status=APPROVED'],
-  [
-    'finance-executive',
-    'applications',
-    '/finance-executive/finance-cases?status=APPLICATION_SUBMITTED',
-  ],
+  // The Finance desk (2026-12-14) has its own case list, whose tabs are `?view=`.
+  ['finance', 'pending-documents', '/finance/finance-cases?view=DOCUMENTS'],
+  ['finance', 'applications', '/finance/finance-cases?view=WITH_LENDER'],
+  ['finance', 'disbursement', '/finance/finance-cases?view=APPROVED'],
+  ['finance-executive', 'applications', '/finance-executive/finance-cases?view=WITH_LENDER'],
   ['exchange', 'evaluations', '/exchange/exchange-requests?status=INSPECTION_SCHEDULED'],
   ['exchange', 'accepted-exchanges', '/exchange/exchange-requests?status=ACCEPTED'],
   [
@@ -61,6 +71,10 @@ describe('operational desk queues are tabs of one case list', () => {
         const [path, search] = href.split('?');
         const target = path.split('/')[2];
         expect(roleHasNavigationSlug(role, target)).toBe(true);
+        if (role === 'finance' || role === 'finance-executive') {
+          expect(financeViews).toContain(new URLSearchParams(search).get('view'));
+          continue;
+        }
         const route = operationalCaseRoute(role, target);
         const status = new URLSearchParams(search).get('status');
         expect(operationalCaseTabs[route!.department].map((tab) => tab.status)).toContain(status);

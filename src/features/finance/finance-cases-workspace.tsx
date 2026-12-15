@@ -1,0 +1,808 @@
+'use client';
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  BadgeIndianRupee,
+  CircleAlert,
+  Download,
+  FileWarning,
+  Hand,
+  Inbox,
+  Landmark,
+  Loader2,
+  MoreHorizontal,
+  Search,
+  UserRoundPlus,
+  X,
+} from 'lucide-react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import {
+  useWorkspaceSession,
+  workspaceQueryScope,
+} from '@/components/providers/workspace-session-provider';
+import { DateRangeField } from '@/components/shared/date-range-dialog';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
+import { KpiGrid } from '@/components/shared/kpi-grid';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
+import { TablePagination } from '@/components/shared/table-pagination';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import type { PageSpec } from '@/lib/domain';
+import { replaceQueryString } from '@/lib/navigation/replace-query-string';
+import { retryRpcRead } from '@/lib/supabase/read-rpc';
+import { cn } from '@/lib/utils';
+import { requestReportExport } from '@/features/reports/report-export-api';
+import {
+  caseSorts,
+  caseStatusLabels,
+  caseStatusVariant,
+  caseViewLabels,
+  caseViews,
+  fetchFinanceAssignees,
+  fetchFinanceCases,
+  fetchFinanceLenders,
+  financeErrorText,
+  rupees,
+  updateFinanceCaseWork,
+  type FinanceCaseQuery,
+  type FinanceCaseRow,
+  type FinanceCaseSort,
+  type FinanceCaseView,
+} from './finance-api';
+import { AssignCasesDialog } from './finance-assign-dialog';
+import { FinanceCaseSheet } from './finance-case-sheet';
+
+// Finance Cases (owner plan 2026-12-14): one list for both Finance roles. Executives open on
+// My cases, take unassigned cases and work only their own; the Finance Manager assigns,
+// reassigns and works any case. Clicking a row opens the case on the right.
+
+const sortLabels: Record<FinanceCaseSort, string> = {
+  'action:asc': 'Needs action first',
+  'updated:desc': 'Recently changed',
+  'created:desc': 'Newest first',
+  'created:asc': 'Oldest first',
+  'delivery:asc': 'Delivery date',
+  'loan:desc': 'Biggest loan',
+};
+
+const legacyStatusViews: Record<string, FinanceCaseView> = {
+  DOCUMENTS: 'DOCUMENTS',
+  APPLICATION_SUBMITTED: 'WITH_LENDER',
+  APPROVED: 'APPROVED',
+  OPEN: 'MINE',
+};
+
+function isDate(value: string | null): value is string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? '');
+}
+
+function parseQuery(params: URLSearchParams, defaultView: FinanceCaseView): FinanceCaseQuery {
+  const view = params.get('view') ?? legacyStatusViews[params.get('status') ?? ''] ?? '';
+  const sort = params.get('sort') ?? '';
+  const size = Number(params.get('size'));
+  return {
+    view: (caseViews as readonly string[]).includes(view) ? (view as FinanceCaseView) : defaultView,
+    branchId: params.get('branch') ?? '',
+    lenderId: params.get('lender') ?? '',
+    assignee: params.get('person') ?? '',
+    search: params.get('q') ?? '',
+    from: isDate(params.get('from')) ? (params.get('from') as string) : '',
+    to: isDate(params.get('to')) ? (params.get('to') as string) : '',
+    sort: (caseSorts as readonly string[]).includes(sort)
+      ? (sort as FinanceCaseSort)
+      : 'action:asc',
+    page: Math.max(1, Number(params.get('page')) || 1),
+    pageSize: size === 50 || size === 100 ? size : 25,
+  };
+}
+
+function toQueryString(query: FinanceCaseQuery, caseId: string | null) {
+  const params = new URLSearchParams();
+  params.set('view', query.view);
+  if (query.branchId) params.set('branch', query.branchId);
+  if (query.lenderId) params.set('lender', query.lenderId);
+  if (query.assignee) params.set('person', query.assignee);
+  if (query.search) params.set('q', query.search);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.sort !== 'action:asc') params.set('sort', query.sort);
+  if (query.page > 1) params.set('page', String(query.page));
+  if (query.pageSize !== 25) params.set('size', String(query.pageSize));
+  if (caseId) params.set('case', caseId);
+  return params.toString();
+}
+
+function shortDate(value: string | null) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+export function FinanceCasesWorkspace({ spec }: { spec: PageSpec }) {
+  const session = useWorkspaceSession();
+  const scope = workspaceQueryScope(session);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const [query, setQuery] = useState(() => parseQuery(new URLSearchParams(searchParams), 'MINE'));
+  const [openCaseId, setOpenCaseId] = useState<string | null>(searchParams.get('case'));
+  const [searchText, setSearchText] = useState(query.search);
+  const search = useDebouncedValue(searchText, 300);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [assignFor, setAssignFor] = useState<FinanceCaseRow[] | null>(null);
+  const [noteFor, setNoteFor] = useState<FinanceCaseRow | null>(null);
+  const effective = { ...query, search, page: search === query.search ? query.page : 1 };
+
+  const page = useQuery({
+    queryKey: ['finance-cases', ...scope, effective],
+    queryFn: ({ signal }) => fetchFinanceCases(effective, signal),
+    placeholderData: keepPreviousData,
+    retry: retryRpcRead,
+  });
+  const lenders = useQuery({
+    queryKey: ['finance-lenders', ...scope, false],
+    queryFn: ({ signal }) => fetchFinanceLenders(false, signal),
+    staleTime: 5 * 60_000,
+  });
+  const people = useQuery({
+    queryKey: ['finance-assignees', ...scope, query.branchId],
+    queryFn: ({ signal }) => fetchFinanceAssignees(query.branchId || null, signal),
+    staleTime: 5 * 60_000,
+  });
+
+  const sync = (next: FinanceCaseQuery, caseId: string | null) =>
+    replaceQueryString(pathname, toQueryString(next, caseId));
+  const change = (next: Partial<FinanceCaseQuery>) => {
+    const updated = { ...effective, page: 1, ...next };
+    setQuery(updated);
+    setSelected([]);
+    sync(updated, openCaseId);
+  };
+  const openCase = (caseId: string | null) => {
+    setOpenCaseId(caseId);
+    sync(effective, caseId);
+  };
+  const refresh = () => {
+    for (const key of ['finance-cases', 'finance-case', 'finance-dashboard', 'finance-performance'])
+      void queryClient.invalidateQueries({ queryKey: [key] });
+  };
+
+  const work = useMutation({
+    meta: { toast: false },
+    mutationFn: updateFinanceCaseWork,
+    onSuccess: (_result, input) => {
+      const titles: Record<string, string> = {
+        TAKE: 'The case is yours',
+        RELEASE: 'Back in the queue',
+        NOTE: 'Note added',
+      };
+      toast.add({ type: 'success', title: titles[input.action] ?? 'Saved' });
+      setNoteFor(null);
+      refresh();
+    },
+    onError: (error) => {
+      toast.add({ type: 'error', title: 'Not saved', description: financeErrorText(error) });
+      refresh();
+    },
+  });
+  const exportList = useMutation({
+    meta: { toast: false },
+    mutationFn: () =>
+      requestReportExport('FINANCE_CASE_REGISTER', 'XLSX', {
+        branchId: query.branchId,
+        from: query.from,
+        to: query.to,
+      }),
+    onSuccess: () =>
+      toast.add({
+        type: 'success',
+        title: 'Export started',
+        description: 'The case register is being built. Download it from Reports in a minute.',
+      }),
+    onError: (error) =>
+      toast.add({
+        type: 'error',
+        title: 'Export not started',
+        description: financeErrorText(error),
+      }),
+  });
+
+  const header = <PageHeader spec={{ ...spec, primaryAction: undefined }} />;
+  if (page.isPending)
+    return (
+      <PageShell>
+        {header}
+        <Skeleton className="h-10 rounded-lg" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-96 rounded-xl" />
+      </PageShell>
+    );
+  if (page.isError || !page.data)
+    return (
+      <PageShell>
+        {header}
+        <ErrorState
+          title="Finance cases could not be loaded"
+          description="Try again. If it keeps failing, your Finance permission or branch may have changed."
+          reference="GDM-FINANCE-CASES"
+          onRetry={() => void page.refetch()}
+        />
+      </PageShell>
+    );
+
+  const data = page.data;
+  const rows = data.rows;
+  const filtersOn = Boolean(
+    query.branchId || query.lenderId || query.assignee || searchText || query.from || query.to,
+  );
+  const selectable = data.is_lead
+    ? rows.filter((row) => !['DISBURSED', 'REJECTED', 'CANCELLED'].includes(row.status))
+    : [];
+  const allSelected = selectable.length > 0 && selectable.every((row) => selected.includes(row.id));
+
+  return (
+    <PageShell>
+      {header}
+      <UnderlineTabs
+        ariaLabel="Finance case lists"
+        value={query.view}
+        onValueChange={(view) => change({ view })}
+        tabs={caseViews.map((view) => ({
+          value: view,
+          label: caseViewLabels[view],
+          count: data.view_counts[view] ?? 0,
+        }))}
+        rightSlot={
+          <>
+            {filtersOn ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearchText('');
+                  change({
+                    branchId: '',
+                    lenderId: '',
+                    assignee: '',
+                    search: '',
+                    from: '',
+                    to: '',
+                  });
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={exportList.isPending}
+              onClick={() => exportList.mutate()}
+            >
+              {exportList.isPending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Download className="size-3.5" />
+              )}
+              Export
+            </Button>
+          </>
+        }
+      />
+      <KpiGrid
+        metrics={[
+          {
+            label: 'Open cases',
+            value: String(data.kpis.open),
+            helper: 'Not yet disbursed or closed',
+            icon: Inbox,
+            tone: 'bg-blue-50 text-blue-700',
+          },
+          {
+            label: 'Documents pending',
+            value: String(data.kpis.documents_pending),
+            helper: 'Still collecting papers',
+            icon: FileWarning,
+            tone: 'bg-amber-50 text-amber-700',
+          },
+          {
+            label: 'With lenders',
+            value: String(data.kpis.with_lender),
+            helper: 'Sent, under review or queried',
+            icon: Landmark,
+            tone: 'bg-indigo-50 text-indigo-700',
+          },
+          {
+            label: 'Lender queries open',
+            value: String(data.kpis.queries),
+            helper: 'A bank is waiting on us',
+            icon: CircleAlert,
+            tone: 'bg-rose-50 text-rose-700',
+          },
+          {
+            label: 'Awaiting disbursal',
+            value: String(data.kpis.awaiting_disbursement),
+            helper: 'Approved or DO received',
+            icon: Hand,
+            tone: 'bg-violet-50 text-violet-700',
+          },
+          {
+            label: 'Disbursed this month',
+            value: rupees(data.kpis.disbursed_month_amount),
+            helper: `${data.kpis.disbursed_month} loans paid out`,
+            icon: BadgeIndianRupee,
+            tone: 'bg-emerald-50 text-emerald-700',
+          },
+        ]}
+      />
+
+      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
+        <CardContent className="p-4">
+          <div
+            className={cn(
+              'grid grid-cols-1 items-end gap-3',
+              data.branches.length > 1
+                ? 'sm:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr]'
+                : 'sm:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]',
+            )}
+          >
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+              Search
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-9 bg-white pr-8 pl-8 text-xs"
+                  placeholder="Booking no., customer, phone, application or DO"
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                />
+                {searchText ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchText('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+            </label>
+            {data.branches.length > 1 ? (
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+                Branch
+                <Select
+                  value={query.branchId || 'all'}
+                  onValueChange={(value) => change({ branchId: value === 'all' ? '' : value })}
+                >
+                  <SelectTrigger className="h-9 w-full bg-white text-xs" aria-label="Branch">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All my branches</SelectItem>
+                    {data.branches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            ) : null}
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+              Lender
+              <Select
+                value={query.lenderId || 'all'}
+                onValueChange={(value) => change({ lenderId: value === 'all' ? '' : value })}
+              >
+                <SelectTrigger className="h-9 w-full bg-white text-xs" aria-label="Lender">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any lender</SelectItem>
+                  {(lenders.data?.rows ?? []).map((lender) => (
+                    <SelectItem key={lender.id} value={lender.id}>
+                      {lender.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+              Assigned to
+              <Select
+                value={query.assignee || 'all'}
+                onValueChange={(value) => change({ assignee: value === 'all' ? '' : value })}
+              >
+                <SelectTrigger className="h-9 w-full bg-white text-xs" aria-label="Assigned to">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Anyone</SelectItem>
+                  {(people.data ?? []).map((person) => (
+                    <SelectItem key={person.id} value={person.id}>
+                      {person.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <div className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+              Opened
+              <DateRangeField
+                value={{ from: query.from, to: query.to }}
+                pastOnly
+                title="Opened between"
+                description="Show cases opened in this period (IST)."
+                placeholder="Any date"
+                className="h-9 px-3 text-xs"
+                aria-label="Opened date range"
+                onApply={(range) => change({ from: range.from, to: range.to })}
+              />
+            </div>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-label">
+              Sort
+              <Select
+                value={query.sort}
+                onValueChange={(value) => change({ sort: value as FinanceCaseSort })}
+              >
+                <SelectTrigger className="h-9 w-full bg-white text-xs" aria-label="Sort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {caseSorts.map((sort) => (
+                    <SelectItem key={sort} value={sort}>
+                      {sortLabels[sort]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+          </div>
+          {selected.length > 0 ? (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
+              <span>
+                {selected.length} {selected.length === 1 ? 'case' : 'cases'} selected
+              </span>
+              <span className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setSelected([])}>
+                  Clear
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setAssignFor(rows.filter((row) => selected.includes(row.id)))}
+                >
+                  <UserRoundPlus className="size-3.5" />
+                  Assign to…
+                </Button>
+              </span>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
+          {rows.length === 0 ? (
+            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
+              {query.view === 'MINE'
+                ? 'You have no open cases. Take one from “Not taken”.'
+                : query.view === 'UNASSIGNED'
+                  ? 'Every open case has someone on it.'
+                  : query.view === 'ATTENTION'
+                    ? 'Nothing needs action right now.'
+                    : 'No cases match these filters.'}
+            </div>
+          ) : (
+            <div className={cn('overflow-x-auto', page.isFetching && 'opacity-70')}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {data.is_lead ? (
+                      <TableHead className="w-8">
+                        <Checkbox
+                          aria-label="Select all open cases on this page"
+                          checked={allSelected}
+                          disabled={selectable.length === 0}
+                          onCheckedChange={(checked) =>
+                            setSelected(checked ? selectable.map((row) => row.id) : [])
+                          }
+                        />
+                      </TableHead>
+                    ) : null}
+                    <TableHead>Case</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Loan</TableHead>
+                    <TableHead>Lender</TableHead>
+                    <TableHead>Docs</TableHead>
+                    <TableHead>Stage</TableHead>
+                    <TableHead>Assigned</TableHead>
+                    <TableHead>Delivery</TableHead>
+                    <TableHead className="w-10" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => {
+                    const open = !['DISBURSED', 'REJECTED', 'CANCELLED'].includes(row.status);
+                    const mine = row.assigned_user_id === data.viewer_id;
+                    return (
+                      <TableRow
+                        key={row.id}
+                        className="cursor-pointer"
+                        onClick={() => openCase(row.id)}
+                      >
+                        {data.is_lead ? (
+                          <TableCell onClick={(event) => event.stopPropagation()}>
+                            <Checkbox
+                              aria-label={`Select ${row.case_number}`}
+                              disabled={!open}
+                              checked={selected.includes(row.id)}
+                              onCheckedChange={(checked) =>
+                                setSelected((current) =>
+                                  checked
+                                    ? [...current, row.id]
+                                    : current.filter((id) => id !== row.id),
+                                )
+                              }
+                            />
+                          </TableCell>
+                        ) : null}
+                        <TableCell>
+                          <span className="block font-medium text-heading">{row.case_number}</span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {row.vehicle ?? 'Car'}
+                            {data.branches.length > 1 && row.branch_name
+                              ? ` · ${row.branch_name}`
+                              : ''}
+                          </span>
+                        </TableCell>
+                        <TableCell className="max-w-44">
+                          <span className="block truncate text-heading" title={row.customer_name}>
+                            {row.customer_name}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {row.customer_phone ?? '—'}
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="block tabular-nums text-heading">
+                            {rupees(row.disbursed_amount ?? row.loan_amount)}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            of {rupees(row.on_road_price)}
+                          </span>
+                        </TableCell>
+                        <TableCell
+                          className="max-w-40 truncate text-xs"
+                          title={row.lender_names ?? undefined}
+                        >
+                          {row.chosen_lender ?? row.lender_names ?? (
+                            <span className="text-muted-foreground">Not applied</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {row.docs_total > 0 ? (
+                            <span
+                              className={cn(
+                                'tabular-nums',
+                                row.docs_done === row.docs_total
+                                  ? 'text-emerald-700'
+                                  : 'text-heading-soft',
+                              )}
+                            >
+                              {row.docs_done}/{row.docs_total}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                          {row.docs_rejected > 0 ? (
+                            <span className="block text-[11px] text-rose-700">
+                              {row.docs_rejected} rejected
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={caseStatusVariant[row.status]}
+                            className="rounded px-2 py-0 text-[11px]"
+                          >
+                            {caseStatusLabels[row.status]}
+                          </Badge>
+                          {row.attention ? (
+                            <span
+                              className="mt-1 block max-w-48 truncate text-[11px] text-rose-700"
+                              title={row.attention}
+                            >
+                              {row.attention}
+                            </span>
+                          ) : row.close_reason ? (
+                            <span
+                              className="mt-1 block max-w-48 truncate text-[11px] text-muted-foreground"
+                              title={row.close_reason}
+                            >
+                              {row.close_reason}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {row.assigned_user_name ?? (
+                            <span className="text-amber-700">Not taken</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {shortDate(row.expected_delivery_date)}
+                          {row.finance_cleared ? (
+                            <span className="block text-[11px] text-emerald-700">Cleared</span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell onClick={(event) => event.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7"
+                                aria-label={`Actions for ${row.case_number}`}
+                              >
+                                <MoreHorizontal className="size-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openCase(row.id)}>
+                                Open case
+                              </DropdownMenuItem>
+                              {open && data.can_manage && !row.assigned_user_id ? (
+                                <DropdownMenuItem
+                                  disabled={work.isPending}
+                                  onClick={() =>
+                                    work.mutate({
+                                      caseId: row.id,
+                                      version: row.version,
+                                      action: 'TAKE',
+                                    })
+                                  }
+                                >
+                                  Take this case
+                                </DropdownMenuItem>
+                              ) : null}
+                              {open && data.is_lead ? (
+                                <DropdownMenuItem onClick={() => setAssignFor([row])}>
+                                  {row.assigned_user_id ? 'Reassign…' : 'Assign…'}
+                                </DropdownMenuItem>
+                              ) : null}
+                              {open && (mine || data.is_lead) && row.assigned_user_id ? (
+                                <DropdownMenuItem
+                                  disabled={work.isPending}
+                                  onClick={() =>
+                                    work.mutate({
+                                      caseId: row.id,
+                                      version: row.version,
+                                      action: 'RELEASE',
+                                    })
+                                  }
+                                >
+                                  Put back in the queue
+                                </DropdownMenuItem>
+                              ) : null}
+                              {mine || data.is_lead ? (
+                                <DropdownMenuItem onClick={() => setNoteFor(row)}>
+                                  Add note
+                                </DropdownMenuItem>
+                              ) : null}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <TablePagination
+            page={effective.page}
+            pageSize={effective.pageSize}
+            total={data.total}
+            onPageChange={(next) => change({ page: next })}
+            onPageSizeChange={(size) => change({ pageSize: size as 25 | 50 | 100 })}
+          />
+        </CardContent>
+      </Card>
+
+      {assignFor ? (
+        <AssignCasesDialog
+          cases={assignFor}
+          branchId={assignFor.length === 1 ? assignFor[0].branch_id : query.branchId || null}
+          onClose={() => setAssignFor(null)}
+          onDone={() => {
+            setAssignFor(null);
+            setSelected([]);
+            refresh();
+          }}
+        />
+      ) : null}
+      {noteFor ? (
+        <NoteDialog
+          row={noteFor}
+          busy={work.isPending}
+          onClose={() => setNoteFor(null)}
+          onSubmit={(note) =>
+            work.mutate({ caseId: noteFor.id, version: noteFor.version, action: 'NOTE', note })
+          }
+        />
+      ) : null}
+      <FinanceCaseSheet caseId={openCaseId} onClose={() => openCase(null)} onChanged={refresh} />
+    </PageShell>
+  );
+}
+
+function NoteDialog({
+  row,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  row: FinanceCaseRow;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (note: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Note on ${row.case_number}`}
+      description="Notes are on the case timeline for the Finance team."
+      size="md"
+      submitLabel="Add note"
+      pending={busy}
+      submitDisabled={note.trim().length < 2}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(note.trim());
+      }}
+    >
+      <FormDialogSection title="Note" columns={1}>
+        <FormDialogField label="What happened" required>
+          <Textarea
+            value={note}
+            maxLength={2000}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </FormDialogField>
+      </FormDialogSection>
+    </FormDialog>
+  );
+}

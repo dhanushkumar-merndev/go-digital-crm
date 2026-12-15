@@ -342,8 +342,10 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Finance Cases', 'finance-cases', 'Landmark'],
+      ['Lenders', 'lenders', 'Building2'],
       ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
+      ['Activity Log', 'activity-log', 'ScrollText'],
     ]),
   },
   insurance: {
@@ -402,7 +404,9 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Operations',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ['Finance Cases', 'finance-cases', 'Banknote'],
+      ['Finance Cases', 'finance-cases', 'Landmark'],
+      ['Lenders', 'lenders', 'Building2'],
+      ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },
