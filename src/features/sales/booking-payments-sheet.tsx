@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
+import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -238,6 +239,7 @@ export function BookingPaymentsSheet({
           )}
 
           <FinanceStatusCard bookingId={bookingId} />
+          <InsuranceStatusCard bookingId={bookingId} />
 
           {canManage && data && data.balance > 0 && (
             <form

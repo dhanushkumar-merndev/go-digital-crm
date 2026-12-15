@@ -115,7 +115,7 @@ function optionFor(
             // splits the number itself ("10," / "433").
             name: side
               ? item.name
-              : `${item.name}${item.name.length > 12 ? '\n' : '   '}${Number(item.value).toLocaleString('en-IN')}`,
+              : `${item.name}${item.name.length > 10 ? '\n' : ' '}${Number(item.value).toLocaleString('en-IN')}`,
             value: items.length - index,
             count: item.value,
             ...bandStyle(index),
@@ -144,7 +144,7 @@ function optionFor(
           width: side ? '66%' : '96%',
           min: funnelMode === 'staged' ? 1 : undefined,
           max: funnelMode === 'staged' ? Math.max(funnelData.length, 1) : undefined,
-          minSize: funnelMode === 'staged' ? '40%' : '25%',
+          minSize: funnelMode === 'staged' ? '46%' : '28%',
           maxSize: '100%',
           sort: funnelMode === 'staged' ? 'none' : 'descending',
           funnelAlign: 'center',
@@ -185,7 +185,7 @@ function optionFor(
             : // A band is a trapezoid: its box is as wide as its top edge, the label
               // sits half way down, so keep it inside the narrower middle.
               ({ rect }: { rect: { width: number; height: number } }) => ({
-                width: Math.max(rect.width * 0.84 - px(8), 0),
+                width: Math.max(rect.width * 0.68 - px(8), 0),
                 height: Math.max(rect.height - px(4), 0),
               }),
           labelLine: { show: false },
@@ -200,7 +200,12 @@ function optionFor(
   // otherwise drops every other one that would overlap. Long date axes keep its thinning.
   const categoryLabels =
     kind === 'bar' && data.length > 1 && data.length <= 6
-      ? { label: { interval: 0, width: px(120), overflow: 'break' as const }, bottom: 44 }
+      ? data.length >= 4 && data.some((item) => item.name.length > 9)
+        ? {
+            label: { interval: 0, rotate: 28, width: px(92), overflow: 'truncate' as const },
+            bottom: 68,
+          }
+        : { label: { interval: 0, width: px(120), overflow: 'break' as const }, bottom: 44 }
       : kind === 'bar' && data.length > 6 && data.length <= 12
         ? {
             label: { interval: 0, rotate: 35, width: px(125), overflow: 'truncate' as const },

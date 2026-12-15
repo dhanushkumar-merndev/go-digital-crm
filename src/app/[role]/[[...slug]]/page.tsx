@@ -45,6 +45,8 @@ import {
   inventoryReportKinds,
   financeExecutiveReportKinds,
   financeReportKinds,
+  insuranceReportKinds,
+  insuranceExecutiveReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
@@ -90,6 +92,7 @@ import { AccessoriesWorkspace } from '@/features/inventory/accessories-workspace
 import { TestDriveFleetWorkspace } from '@/features/inventory/inventory-fleet-workspace';
 import { InventoryActivityLog } from '@/features/inventory/inventory-activity-log';
 import { FinanceDesk, financeDeskSlugs } from '@/features/finance/finance-desk';
+import { InsuranceDesk, insuranceDeskSlugs } from '@/features/insurance/insurance-desk';
 import { InboxWorkspace } from '@/features/inbox/inbox-workspace';
 import { LeadAssignmentWorkspace } from '@/features/leads/lead-assignment-workspace';
 import { DuplicateLeadDeletionWorkspace } from '@/features/leads/duplicate-lead-deletion-workspace';
@@ -412,6 +415,12 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <FinanceDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
+  if (
+    (role === 'insurance' || role === 'insurance-executive') &&
+    insuranceDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <InsuranceDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
   // promoter because only low ratings create a case.
@@ -500,7 +509,11 @@ export default async function RolePage({ params }: Props) {
                 ? financeReportKinds
                 : role === 'finance-executive'
                   ? financeExecutiveReportKinds
-                  : reportKinds
+                  : role === 'insurance'
+                    ? insuranceReportKinds
+                    : role === 'insurance-executive'
+                      ? insuranceExecutiveReportKinds
+                      : reportKinds
         }
       />
     );

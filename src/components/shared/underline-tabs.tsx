@@ -33,7 +33,7 @@ export function UnderlineTabs<Value extends string>({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex h-full min-w-0 flex-1 gap-2 overflow-x-auto"
+        className="flex h-full min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => {
           const active = value === tab.value;

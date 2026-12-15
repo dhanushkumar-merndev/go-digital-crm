@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
 import { createDemoSessionProvider, demoJson } from './demo-api.mjs';
 import { isLeadFlowReadRpc } from '../../scripts/lead-flow-read-rpcs.mjs';
+import { financeBooking, insureBooking } from '../../scripts/desk-flows.mjs';
 
 // `next dev` compiles each route and its client chunks on first visit, which
 // can take several seconds per page. Assertions wait long enough for that
@@ -50,10 +51,25 @@ function readLocalEnv() {
   }
 }
 
+/** The local stack's anon key (infra/compose/local.env), the one `npm run dev:local` uses. */
+function localAnonKey() {
+  try {
+    const line = readFileSync(new URL('../../infra/compose/local.env', import.meta.url), 'utf8')
+      .split(/\r?\n/)
+      .findLast((row) => row.startsWith('ANON_KEY='));
+    return line?.slice('ANON_KEY='.length).replace(/^"(.*)"$/, '$1') || null;
+  } catch {
+    return null;
+  }
+}
+
 const localEnv = readLocalEnv();
-const demoProjectUrl = (process.env.SUPABASE_URL ?? localEnv.SUPABASE_URL)?.replace(/\/$/, '');
+// The local crm-api by default (this branch is self-hosted); .env still names the old hosted
+// project, which no longer has the CRM's functions. Override with SUPABASE_URL / ..._ANON_KEY.
+const demoProjectUrl = (process.env.SUPABASE_URL ?? 'http://localhost:56080').replace(/\/$/, '');
 const demoAnonKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? localEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+  (process.env.SUPABASE_URL ? localEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY : localAnonKey());
 const demoPassword = process.env.DEMO_TEST_PASSWORD ?? localEnv.DEMO_TEST_PASSWORD;
 
 const demoSessionFor = createDemoSessionProvider({
@@ -82,6 +98,36 @@ async function demoRpc(accessToken, name, body) {
       body: JSON.stringify(body),
     }),
   );
+}
+
+async function demoEdge(accessToken, name, body) {
+  const envelope = await demoJson(
+    await fetch(`${demoProjectUrl}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: {
+        apikey: demoAnonKey,
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  if (!envelope?.ok) throw new Error(`${name}: ${JSON.stringify(envelope?.error)}`);
+  return envelope.data;
+}
+
+/** The newest booking of the flow's Sales lead. */
+async function salesFlowBookingId(page) {
+  const leadId = await salesLeadId(page, salesFlowLeadName);
+  const [booking] = await demoRows(await demoSessionFor('sales_consultant'), 'bookings', {
+    select: 'id',
+    lead_id: `eq.${leadId}`,
+    deleted_at: 'is.null',
+    order: 'created_at.desc',
+    limit: '1',
+  });
+  expect(booking?.id, 'The Sales lead must have a booking.').toBeTruthy();
+  return booking.id;
 }
 
 async function prepareIsolatedTestDrive(page) {
@@ -1800,64 +1846,39 @@ test.describe('manual lead: Telecaller to Sales', () => {
     });
   });
 
-  test('Finance Manager completes the finance case with the required proof', async ({ page }) => {
+  // Finance (2026-12-14) and Insurance (2026-12-15) work on their own desks: the booking opened
+  // their cases, and the desk steps run through the same functions the desk screens call
+  // (scripts/desk-flows.mjs). The desk screens have their own specs (finance-flow, insurance-flow).
+  test('Finance desk takes the loan to disbursement', async ({ page }) => {
     test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
-    let finance = await createOperationalCase(page, 'finance', 'finance-cases', 'Finance');
-    let status = await caseStatus(finance);
-    if (status === 'Documents Pending') {
-      // Upload through the case UI before advancing, so the resulting record
-      // and document audit trail are the same as an ordinary operator workflow.
-      await uploadCaseProof(page, finance);
-      await progressCase(finance, 'APPLICATION_SUBMITTED', {
-        lender: 'Browser QA Finance',
-        application_reference: `QA-${Date.now()}`,
-      });
-      status = 'Application Submitted';
-      finance = await openOperationalCase(page, 'Finance');
-    }
-    if (status === 'Application Submitted') {
-      await progressCase(finance, 'UNDER_REVIEW');
-      status = 'Under Review';
-      finance = await openOperationalCase(page, 'Finance');
-    }
-    if (status === 'Under Review') {
-      await progressCase(finance, 'APPROVED', { approved_amount: '1350000' });
-      status = 'Approved';
-      finance = await openOperationalCase(page, 'Finance');
-    }
-    if (status === 'Approved') {
-      await progressCase(finance, 'DISBURSED', {
-        approved_amount: '1350000',
-        disbursed_at: futureDateTimeInput(2),
-      });
-    }
-    await expectCaseRowStatus(page, 'DISBURSED');
+    const bookingId = await salesFlowBookingId(page);
+    await financeBooking({
+      rpc: demoRpc,
+      token: await demoSessionFor('finance_manager'),
+      bookingId,
+    });
+    await signInAs(page, 'finance');
+    await page.goto(
+      `${baseURL}/finance/finance-cases?view=DISBURSED&q=${encodeURIComponent(salesFlowLeadName)}`,
+    );
+    await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
   });
 
-  test('Insurance Manager completes the policy case with the required proof', async ({ page }) => {
+  test('Insurance desk issues the policy', async ({ page }) => {
     test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
-    let insurance = await createOperationalCase(page, 'insurance', 'insurance-cases', 'Insurance');
-    let status = await caseStatus(insurance);
-    if (status === 'Quote Pending') {
-      await progressCase(insurance, 'QUOTE_SHARED', { insurer: 'Browser QA Insurance' });
-      status = 'Quote Shared';
-      insurance = await openOperationalCase(page, 'Insurance');
-    }
-    if (status === 'Quote Shared') {
-      await progressCase(insurance, 'CUSTOMER_ACCEPTED', { insurer: 'Browser QA Insurance' });
-      status = 'Customer Accepted';
-      insurance = await openOperationalCase(page, 'Insurance');
-    }
-    if (status === 'Customer Accepted') {
-      await uploadCaseProof(page, insurance);
-      await progressCase(insurance, 'POLICY_ISSUED', {
-        insurer: 'Browser QA Insurance',
-        policy_number: `QA-POL-${Date.now()}`,
-        policy_start: new Date().toISOString().slice(0, 10),
-        policy_end: new Date(Date.now() + 365 * 24 * 60 * 60_000).toISOString().slice(0, 10),
-      });
-    }
-    await expectCaseRowStatus(page, 'POLICY_ISSUED');
+    const bookingId = await salesFlowBookingId(page);
+    await insureBooking({
+      rpc: demoRpc,
+      edge: demoEdge,
+      token: await demoSessionFor('insurance_manager'),
+      bookingId,
+      marker: 'lead-flow e2e',
+    });
+    await signInAs(page, 'insurance');
+    await page.goto(
+      `${baseURL}/insurance/insurance-cases?view=ISSUED&q=${encodeURIComponent(salesFlowLeadName)}`,
+    );
+    await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
   });
 
   test('RTO Manager completes registration with the required proof', async ({ page }) => {

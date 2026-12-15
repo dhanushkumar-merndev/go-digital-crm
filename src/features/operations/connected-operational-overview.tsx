@@ -87,6 +87,7 @@ export function ConnectedOperationalOverview({
           'DELIVERED',
           'DISBURSED',
           'POLICY_ISSUED',
+          'OWN_POLICY',
           'REGISTERED',
         ].includes(record.status),
     )

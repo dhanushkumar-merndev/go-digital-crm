@@ -174,6 +174,10 @@ test.describe('Inventory: the car journey', () => {
       'booking_status', booking_row.status, 'variant', booking_row.variant_id,
       'variant_label', model_row.name || ' ' || variant_row.name,
       'delivery', delivery_row.id,
+      -- The insurance case as it was: Delivery needs the car insured, so S5 insures it and the
+      -- clean-up puts it back.
+      'insurance', (select to_jsonb(insurance_row) from public.insurance_cases insurance_row
+                    where insurance_row.booking_id = booking_row.id and insurance_row.deleted_at is null),
       'lead', (select lead_row.id from public.leads lead_row
                where lead_row.organization_id = organization_row.id and lead_row.branch_id = branch_row.id
                  and lead_row.assigned_user_id = (select id from public.profiles where email = 'sales-consultant@demo.go-digital.invalid')
@@ -213,6 +217,11 @@ test.describe('Inventory: the car journey', () => {
         signature_file_id = null, version = version + 1, updated_at = now()
       where id = '${fixture.delivery}';
       delete from public.delivery_checklist_items where delivery_id = '${fixture.delivery}' and item like 'QA %';
+      update public.insurance_cases case_row set status = saved.status, policy_number = saved.policy_number,
+        policy_start = saved.policy_start, od_end = saved.od_end, tp_end = saved.tp_end,
+        policy_end = saved.policy_end, issued_at = saved.issued_at, version = case_row.version + 1, updated_at = now()
+      from jsonb_populate_record(null::public.insurance_cases, $fixture$${JSON.stringify(fixture.insurance ?? null)}$fixture$::jsonb) saved
+      where case_row.id = saved.id;
       update public.object_files set deleted_at = now() where resource_id = '${fixture.delivery}'
         and object_key like 'qa-inventory-flow/%';
       update public.stock_units set deleted_at = now(), deleted_by = (select id from public.profiles
@@ -365,8 +374,14 @@ test.describe('Inventory: the car journey', () => {
   test('S5 the Delivery Manager hands it over: ready, then delivered, and it leaves In stock', async ({
     page,
   }) => {
-    // The delivery desk's checklist and signature (another department's screens).
+    // The car is insured (the Insurance desk's work), then the delivery desk's checklist and
+    // signature (another department's screens).
     sql(`
+      update public.insurance_cases set status = 'POLICY_ISSUED', policy_number = 'QA-INV-POL-${run}',
+        policy_start = current_date, od_end = (current_date + interval '1 year')::date - 1,
+        tp_end = (current_date + interval '3 years')::date - 1, issued_at = now(),
+        version = version + 1, updated_at = now()
+      where booking_id = '${fixture.booking}' and status not in ('POLICY_ISSUED', 'OWN_POLICY');
       insert into public.delivery_checklist_items (organization_id, delivery_id, category, item, completed, completed_at)
       values ('${fixture.org}', '${fixture.delivery}', 'DOCUMENTS', 'QA invoice and papers', true, now()),
              ('${fixture.org}', '${fixture.delivery}', 'VEHICLE', 'QA cleaned and fuelled', true, now());

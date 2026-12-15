@@ -72,11 +72,25 @@ export const financeReportKinds = [
 export const financeExecutiveReportKinds = financeReportKinds.filter(
   (kind) => kind !== 'FINANCE_PAYOUT',
 );
+/** Insurance desk reports; Payout is for the Insurance Manager only (refused for executives). */
+export const insuranceReportKinds = [
+  'INSURANCE_REGISTER',
+  'INSURANCE_INSURERS',
+  'INSURANCE_POLICIES',
+  'INSURANCE_PENDING_DELIVERY',
+  'INSURANCE_RENEWALS',
+  'INSURANCE_TEAM',
+  'INSURANCE_PAYOUT',
+] as const;
+export const insuranceExecutiveReportKinds = insuranceReportKinds.filter(
+  (kind) => kind !== 'INSURANCE_PAYOUT',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
   | (typeof inventoryReportKinds)[number]
-  | (typeof financeReportKinds)[number];
+  | (typeof financeReportKinds)[number]
+  | (typeof insuranceReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -96,6 +110,13 @@ const reportNames: Partial<Record<string, string>> = {
   FINANCE_PENDING_DOCUMENTS: 'Pending documents',
   FINANCE_TEAM: 'Finance team work',
   FINANCE_PAYOUT: 'Lender payout',
+  INSURANCE_REGISTER: 'Insurance case register',
+  INSURANCE_INSURERS: 'Insurer performance',
+  INSURANCE_POLICIES: 'Policies issued',
+  INSURANCE_PENDING_DELIVERY: 'Not insured before delivery',
+  INSURANCE_RENEWALS: 'Renewals',
+  INSURANCE_TEAM: 'Insurance team work',
+  INSURANCE_PAYOUT: 'Insurer payout',
 };
 
 export function reportLabel(value: string) {
@@ -140,4 +161,11 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   FINANCE_PENDING_DOCUMENTS: 'Open cases still missing documents, oldest first',
   FINANCE_TEAM: 'Each Finance person’s applications, approvals and disbursals',
   FINANCE_PAYOUT: 'Payout expected and received from lenders, per case',
+  INSURANCE_REGISTER: 'Every insurance case opened in the period: insurer, premium, KYC, stage',
+  INSURANCE_INSURERS: 'Per insurer: quotes, times chosen, policies, premium and days to issue',
+  INSURANCE_POLICIES: 'Policies issued with IDV, premium split, add-ons and loan bank',
+  INSURANCE_PENDING_DELIVERY: 'Cars delivering within 7 days (or late) that are not insured yet',
+  INSURANCE_RENEWALS: 'Own-damage renewals due or decided in the period',
+  INSURANCE_TEAM: 'Each Insurance person’s quotes, proposals, policies and renewals',
+  INSURANCE_PAYOUT: 'Payout expected and received from insurers, per policy',
 };

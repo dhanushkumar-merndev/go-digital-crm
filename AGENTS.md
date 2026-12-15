@@ -1972,18 +1972,24 @@ What each page does: `docs/finance/README.md`.
 
 ### Insurance
 
-Default simple sidebar:
+Sidebar (product decision 2026-12-15, both Insurance Manager and Insurance Executive):
 
 - Dashboard
 - Insurance Cases
+- Insurers
+- Renewals
 - Reports
 - My Performance
 
-Optional modules:
+Every booking opens a case. Workflow:
 
-- Renewals
-- Claims
-- Insurer Directory
+`Quotes to get -> Quotes shared -> Customer accepted (covers, Customer Option Form + CIS) -> KYC -> Proposal sent (premium paid, chassis/engine) -> Policy issued`, or the customer's `Own policy checked`, or Cancelled with a reason.
+
+Third-party cover (Section I of the IRDAI four-layer policy) is mandatory. An issued or own policy counts as
+insured; Sales, RTO and Delivery see the flag, and RTO cannot submit/register nor Delivery mark
+ready/schedule/deliver until the car is insured. Same people rules as
+Finance; payout is Insurance Manager only; the booking's Sales Consultant can upload KYC documents. Claims
+and an Insurance Activity Log are not built. What each page does: `docs/insurance/README.md`.
 
 ### RTO
 

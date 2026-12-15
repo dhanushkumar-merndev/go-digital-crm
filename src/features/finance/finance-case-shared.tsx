@@ -89,7 +89,7 @@ export function InfoItem({
   return (
     <div className={cn('min-w-0', className)}>
       <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
-      <div className="mt-0.5 truncate text-sm text-heading">{children}</div>
+      <div className="mt-0.5 break-words text-sm leading-snug text-heading">{children}</div>
     </div>
   );
 }

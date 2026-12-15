@@ -70,6 +70,12 @@ export function notificationDetailHref(
       return `/${role}/finance-cases?view=ALL&case=${encodeURIComponent(resourceId)}`;
     return null;
   }
+  if (resourceType === 'insurance_case') {
+    // Insurance desk notifications open the case on the right of the Insurance Cases list.
+    if (role === 'insurance' || role === 'insurance-executive')
+      return `/${role}/insurance-cases?view=ALL&case=${encodeURIComponent(resourceId)}`;
+    return null;
+  }
   if (resourceType === 'master_data_request') {
     // Approvers land on their Requests tab; the person who asked lands on the page they work in.
     if (role === 'client-admin') return `/${role}/crm-configuration?view=requests`;
@@ -81,7 +87,7 @@ export function notificationDetailHref(
 }
 
 const PUSH_OPEN_PATTERN =
-  /^(lead|customer|followup|stock_order|finance_case):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^(lead|customer|followup|stock_order|finance_case|insurance_case):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** A browser push opens `/?open=lead:<uuid>` (crm-worker tasks/push.rs); this is where it lands. */
 export function pushOpenHref(role: string, open: string | null) {

@@ -21,7 +21,15 @@ export const operationalCaseStatuses: Record<OperationalCaseDepartment, readonly
     'REJECTED',
     'CANCELLED',
   ],
-  INSURANCE: ['QUOTE_PENDING', 'QUOTE_SHARED', 'CUSTOMER_ACCEPTED', 'POLICY_ISSUED', 'CANCELLED'],
+  INSURANCE: [
+    'QUOTE_PENDING',
+    'QUOTE_SHARED',
+    'CUSTOMER_ACCEPTED',
+    'PROPOSAL_SUBMITTED',
+    'POLICY_ISSUED',
+    'OWN_POLICY',
+    'CANCELLED',
+  ],
   RTO: ['NEW', 'DOCUMENTS_PENDING', 'SUBMITTED', 'IN_PROCESS', 'REGISTERED', 'CANCELLED'],
   EXCHANGE: [
     'DRAFT',

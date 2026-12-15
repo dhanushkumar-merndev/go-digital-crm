@@ -253,7 +253,7 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
   return (
     <PageShell>
       {header}
-      <KpiGrid metrics={metrics} />
+      <KpiGrid metrics={metrics} className={metrics.length === 8 ? 'xl:grid-cols-4' : undefined} />
 
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
@@ -315,10 +315,47 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
             </div>
           )}
         </SectionCard>
+        <div className="flex flex-col gap-4 xl:col-span-5">
+          <SectionCard title="Opened and disbursed by day" description={label} className="flex-1">
+            {dailyQuiet ? (
+              <EmptyState bare title="No cases opened or disbursed in this period" />
+            ) : (
+              <EChart
+                kind="line"
+                data={data.daily.map((row) => ({
+                  name: formatDayMonth(row.day),
+                  value: row.opened,
+                  secondary: row.disbursed,
+                }))}
+                seriesNames={['Opened', 'Disbursed']}
+                className="h-[195px]"
+              />
+            )}
+          </SectionCard>
+          <SectionCard
+            title="Where cases are"
+            description="All cases in your branches"
+            className="flex-1"
+          >
+            {statusData.length === 0 ? (
+              <EmptyState bare title="No finance cases yet" />
+            ) : (
+              <EChart
+                kind="donut"
+                data={statusData}
+                colors={statusRows.map((row) => row.color)}
+                className="h-[195px]"
+              />
+            )}
+          </SectionCard>
+        </div>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
           title="Finance funnel"
           description={`Cases opened ${label}`}
-          className="xl:col-span-5"
+          className="xl:col-span-6"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No finance cases opened in this period" />
@@ -326,55 +363,14 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
             <PipelineFunnel
               stages={data.funnel.map((stage) => ({ name: stage.stage, value: stage.value }))}
               valueLabel="Cases"
+              chartClassName="h-[260px]"
             />
           )}
         </SectionCard>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard
-          title="Opened and disbursed by day"
-          description={label}
-          className="xl:col-span-7"
-        >
-          {dailyQuiet ? (
-            <EmptyState bare title="No cases opened or disbursed in this period" />
-          ) : (
-            <EChart
-              kind="line"
-              data={data.daily.map((row) => ({
-                name: formatDayMonth(row.day),
-                value: row.opened,
-                secondary: row.disbursed,
-              }))}
-              seriesNames={['Opened', 'Disbursed']}
-              className="h-[280px]"
-            />
-          )}
-        </SectionCard>
-        <SectionCard
-          title="Where cases are"
-          description="All cases in your branches"
-          className="xl:col-span-5"
-        >
-          {statusData.length === 0 ? (
-            <EmptyState bare title="No finance cases yet" />
-          ) : (
-            <EChart
-              kind="donut"
-              data={statusData}
-              colors={statusRows.map((row) => row.color)}
-              className="h-[280px]"
-            />
-          )}
-        </SectionCard>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
           title="Lenders"
           description={`Applications sent ${label}, with their result so far`}
-          className={data.team ? 'xl:col-span-7' : 'xl:col-span-12'}
+          className="xl:col-span-6"
           actionHref={`/${role}/lenders`}
           actionLabel="All lenders"
         >
@@ -390,58 +386,54 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
                 { name: 'Rejected', values: lenders.map((row) => row.rejected) },
               ]}
               colors={['#2563eb', '#22c55e', '#ef4444']}
-              className="h-[280px]"
+              className="h-[260px]"
             />
           )}
         </SectionCard>
-        {data.team ? (
-          <SectionCard
-            title="Team load"
-            description="Open cases per Finance person"
-            className="xl:col-span-5"
-            flush
-          >
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Person</TableHead>
-                    <TableHead className="text-right">Open</TableHead>
-                    <TableHead className="text-right">Need action</TableHead>
-                    <TableHead className="text-right">Queries</TableHead>
-                    <TableHead className="text-right">Disbursed</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.team.map((person) => (
-                    <TableRow key={person.user_id} className="hover:bg-slate-50/80">
-                      <TableCell className="font-medium text-heading">
-                        <Link
-                          href={`${cases}?view=ALL&person=${person.user_id}`}
-                          className="hover:underline"
-                        >
-                          {person.name ?? 'Unknown'}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{person.open}</TableCell>
-                      <TableCell
-                        className={cn(
-                          'text-right tabular-nums',
-                          person.needs_action > 0 && 'text-rose-700',
-                        )}
-                      >
-                        {person.needs_action}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{person.queries}</TableCell>
-                      <TableCell className="text-right tabular-nums">{person.disbursed}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </SectionCard>
-        ) : null}
       </div>
+
+      {data.team ? (
+        <SectionCard title="Team load" description="Open cases per Finance person" flush>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Person</TableHead>
+                  <TableHead className="text-right">Open</TableHead>
+                  <TableHead className="text-right">Need action</TableHead>
+                  <TableHead className="text-right">Queries</TableHead>
+                  <TableHead className="text-right">Disbursed</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.team.map((person) => (
+                  <TableRow key={person.user_id} className="hover:bg-slate-50/80">
+                    <TableCell className="font-medium text-heading">
+                      <Link
+                        href={`${cases}?view=ALL&person=${person.user_id}`}
+                        className="hover:underline"
+                      >
+                        {person.name ?? 'Unknown'}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{person.open}</TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-right tabular-nums',
+                        person.needs_action > 0 && 'text-rose-700',
+                      )}
+                    >
+                      {person.needs_action}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{person.queries}</TableCell>
+                    <TableCell className="text-right tabular-nums">{person.disbursed}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </SectionCard>
+      ) : null}
       <FinanceCaseSheet
         caseId={openCase}
         onClose={() => setOpenCase(null)}

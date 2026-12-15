@@ -4,6 +4,7 @@ import { renderSortableHeader } from '@/components/shared/sort-header';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ErrorState } from '@/components/shared/page-states';
 import { useCallback, useMemo, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { formatCurrency, sortLabel } from '@/lib/format';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
@@ -89,6 +90,10 @@ const actionMessages: Record<string, string> = {
   DELIVERY_CHECKLIST_REQUIRED: 'Add the delivery checklist first.',
   DELIVERY_SCHEDULE_REQUIRED: 'Set the delivery date and time first.',
   DELIVERY_EVIDENCE_REQUIRED: 'Add the handover time and the customer signature first.',
+  RTO_NEEDS_INSURANCE:
+    'The car is not insured yet. Registration needs the policy: ask the Insurance desk to issue it (or check the customer’s own policy).',
+  DELIVERY_NEEDS_INSURANCE:
+    'The car is not insured yet. It cannot be handed over until the Insurance desk issues the policy (or checks the customer’s own policy).',
 };
 
 function safeActionMessage(error: unknown) {
@@ -170,6 +175,21 @@ function detailColumn(
   return { id, header, cell: ({ row }) => read(row.original) };
 }
 
+/** RTO and Delivery see whether the car is insured (Insurance desk, plan 2026-12-15). */
+const insuredColumn: ColumnDef<OperationalCaseRecord> = {
+  id: 'insured',
+  header: 'Insured',
+  cell: ({ row }) => {
+    const insured = row.original.details.insured;
+    if (typeof insured !== 'boolean') return '—';
+    return (
+      <Badge variant={insured ? 'success' : 'warning'} className="rounded px-2 py-0 text-[11px]">
+        {insured ? 'Insured' : 'Not insured'}
+      </Badge>
+    );
+  },
+};
+
 /**
  * The columns each desk works from (AGENTS.md 52.7 CaseWorkspace presets): the
  * shared case, owner and status columns stay, and these say what the desk is
@@ -197,6 +217,7 @@ const departmentColumns: Record<
       detailText(record, 'registration_number'),
     ),
     detailColumn('submitted_at', 'Submitted', (record) => detailDate(record, 'submitted_at')),
+    insuredColumn,
   ],
   EXCHANGE: [
     detailColumn('estimated_value', 'Expected', (record) =>
@@ -218,6 +239,7 @@ const departmentColumns: Record<
       const done = Number(record.details.checklist_completed ?? 0);
       return total ? `${done} of ${total}` : '—';
     }),
+    insuredColumn,
   ],
 };
 

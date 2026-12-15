@@ -13,9 +13,9 @@ import type { RoleKey } from '../../src/config/navigation/types';
  * entries has to resolve to that manager's department.
  */
 
-// Finance has its own desk since 2026-12-14 (src/features/finance/finance-desk.tsx), checked below.
+// Finance (2026-12-14) and Insurance (2026-12-15) have their own desks
+// (src/features/finance/finance-desk.tsx, src/features/insurance/insurance-desk.tsx), checked below.
 const executiveDesks: Array<[RoleKey, RoleKey]> = [
-  ['insurance-executive', 'insurance'],
   ['rto-executive', 'rto'],
   ['exchange-executive', 'exchange'],
   ['delivery-executive', 'delivery'],
@@ -48,6 +48,19 @@ describe('operations executive routing', () => {
       // Reports is the shared export page, which lists the Finance report kinds.
       if (item.slug === 'reports') expect(route).toContain('financeReportKinds');
       else expect(desk, `finance-executive/${item.slug}`).toContain(`'${item.slug}'`);
+    }
+  });
+
+  it('the Insurance Executive reaches every page its menu offers through the Insurance desk', () => {
+    const desk = readFileSync(
+      join(process.cwd(), 'src/features/insurance/insurance-desk.tsx'),
+      'utf8',
+    );
+    const route = readFileSync(join(process.cwd(), 'src/app/[role]/[[...slug]]/page.tsx'), 'utf8');
+    for (const item of roleNavigation['insurance-executive'].items) {
+      // Reports is the shared export page, which lists the Insurance report kinds.
+      if (item.slug === 'reports') expect(route).toContain('insuranceExecutiveReportKinds');
+      else expect(desk, `insurance-executive/${item.slug}`).toContain(`'${item.slug}'`);
     }
   });
 

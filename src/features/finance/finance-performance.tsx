@@ -23,6 +23,7 @@ import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { SectionCard } from '@/components/shared/section-card';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -87,7 +88,10 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
                 }
               }}
             >
-              <SelectTrigger className="h-9 w-48 bg-white" aria-label="Finance person">
+              <SelectTrigger
+                className="h-9 w-56 gap-2 bg-white [&>span]:truncate"
+                aria-label="Finance person"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -195,6 +199,38 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
   const quiet = data.daily.every(
     (row) => row.sent === 0 && row.approved === 0 && row.disbursed === 0,
   );
+  const lenders = data.lenders.slice(0, 8);
+  const lenderDecisions = k.approved + k.rejected;
+  const rateBars = [
+    {
+      label: 'Lender approval rate',
+      percent: k.approval_rate ?? 0,
+      hasData: k.approval_rate !== null,
+      detail: `${k.approved} / ${lenderDecisions}`,
+    },
+    {
+      label: 'Approved to DO',
+      percent: k.approved > 0 ? Math.min(Math.round((k.do_received / k.approved) * 100), 100) : 0,
+      hasData: k.approved > 0,
+      detail: `${k.do_received} / ${k.approved}`,
+    },
+    {
+      label: 'DO to disbursed',
+      percent:
+        k.do_received > 0 ? Math.min(Math.round((k.disbursed / k.do_received) * 100), 100) : 0,
+      hasData: k.do_received > 0,
+      detail: `${k.disbursed} / ${k.do_received}`,
+    },
+    {
+      label: 'Applications to disbursed',
+      percent:
+        k.applications_sent > 0
+          ? Math.min(Math.round((k.disbursed / k.applications_sent) * 100), 100)
+          : 0,
+      hasData: k.applications_sent > 0,
+      detail: `${k.disbursed} / ${k.applications_sent}`,
+    },
+  ];
 
   return (
     <PageShell>
@@ -209,9 +245,9 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
           </Button>
         </div>
       ) : null}
-      <KpiGrid metrics={metrics} />
+      <KpiGrid metrics={metrics} className="xl:grid-cols-4" />
       <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard title="Work by day" description={label} className="xl:col-span-8">
+        <SectionCard title="Work by day" description={label} className="xl:col-span-7">
           {quiet ? (
             <EmptyState bare title="Nothing sent, approved or disbursed in this period" />
           ) : (
@@ -223,11 +259,50 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
                 { name: 'Approved', values: data.daily.map((row) => row.approved) },
                 { name: 'Disbursed', values: data.daily.map((row) => row.disbursed) },
               ]}
-              className="h-[300px]"
+              className="h-[280px]"
             />
           )}
         </SectionCard>
-        <SectionCard title="By lender" description={label} className="xl:col-span-4" flush>
+        <SectionCard title="Conversion & delivery" description={label} className="xl:col-span-5">
+          <div className="flex h-full flex-col justify-center space-y-5 py-1">
+            {rateBars.map((rate) => (
+              <div key={rate.label} className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-xs">
+                  <span className="font-medium text-heading-soft">{rate.label}</span>
+                  <span className="shrink-0 tabular-nums">
+                    <span className="font-semibold text-heading">
+                      {rate.hasData ? `${rate.percent}%` : '—'}
+                    </span>
+                    <span className="ml-1.5 text-[11px] text-muted-foreground">
+                      ({rate.detail})
+                    </span>
+                  </span>
+                </div>
+                <Progress className="h-2 bg-slate-100" value={rate.hasData ? rate.percent : 0} />
+              </div>
+            ))}
+          </div>
+        </SectionCard>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-12">
+        <SectionCard title="Applications by lender" description={label} className="xl:col-span-7">
+          {lenders.length === 0 ? (
+            <EmptyState bare title="No applications in this period" />
+          ) : (
+            <EChart
+              kind="bar"
+              data={lenders.map((row) => ({ name: row.lender, value: row.sent }))}
+              series={[
+                { name: 'Sent', values: lenders.map((row) => row.sent) },
+                { name: 'Approved', values: lenders.map((row) => row.approved) },
+                { name: 'Rejected', values: lenders.map((row) => row.rejected) },
+              ]}
+              colors={['#2563eb', '#22c55e', '#ef4444']}
+              className="h-[280px]"
+            />
+          )}
+        </SectionCard>
+        <SectionCard title="By lender" description={label} className="xl:col-span-5" flush>
           {data.lenders.length === 0 ? (
             <EmptyState bare title="No applications in this period" />
           ) : (
@@ -243,8 +318,10 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
                 </TableHeader>
                 <TableBody>
                   {data.lenders.map((row) => (
-                    <TableRow key={row.lender}>
-                      <TableCell className="font-medium text-heading">{row.lender}</TableCell>
+                    <TableRow key={row.lender} className="hover:bg-slate-50/80">
+                      <TableCell className="max-w-44 truncate font-medium text-heading">
+                        {row.lender}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{row.sent}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.approved}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.rejected}</TableCell>
@@ -272,35 +349,47 @@ export function FinancePerformance({ spec }: { spec: PageSpec }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.people.map((row) => (
-                  <TableRow
-                    key={row.user_id}
-                    className={cn(person?.id === row.user_id && 'bg-blue-50/50')}
-                  >
-                    <TableCell className="font-medium text-heading">
-                      {row.name ?? 'Unknown'}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{row.open_now}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.applications_sent}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{row.approved}</TableCell>
-                    <TableCell className="text-right tabular-nums">{row.disbursed}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {rupees(row.disbursed_amount)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7"
-                        onClick={() => setPerson({ id: row.user_id, name: row.name ?? 'Unknown' })}
-                      >
-                        View
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {data.people.map((row) => {
+                  const active = person?.id === row.user_id;
+                  return (
+                    <TableRow
+                      key={row.user_id}
+                      className={cn(
+                        'cursor-pointer hover:bg-slate-50/80',
+                        active && 'bg-blue-50/50',
+                      )}
+                      onClick={() => setPerson({ id: row.user_id, name: row.name ?? 'Unknown' })}
+                    >
+                      <TableCell className="font-medium text-heading">
+                        {row.name ?? 'Unknown'}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{row.open_now}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.applications_sent}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{row.approved}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.disbursed}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {rupees(row.disbursed_amount)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant={active ? 'secondary' : 'ghost'}
+                          size="sm"
+                          className="h-7"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setPerson(
+                              active ? null : { id: row.user_id, name: row.name ?? 'Unknown' },
+                            );
+                          }}
+                        >
+                          {active ? 'Viewing' : 'View'}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

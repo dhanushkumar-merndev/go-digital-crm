@@ -1137,7 +1137,8 @@ insert into public.insurance_cases (
   policy_number, policy_start, policy_end, priority, due_at, created_by, created_at, updated_at
 )
 select
-  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, stock.stock_id, insurance.user_id,
+  -- vehicle_id is the customer's own vehicle, never the stock unit (see 202612150003).
+  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, null::uuid, insurance.user_id,
   insurance_state.status,
   (array['ICICI Lombard', 'HDFC ERGO', 'Bajaj Allianz', 'Tata AIG', 'New India Assurance'])[1 + booking.i % 5],
   case when insurance_state.status = 'POLICY_ISSUED' then 'POL-' || booking.code_letter || '-' || booking.i end,
@@ -1161,7 +1162,7 @@ insert into public.rto_cases (
   registration_number, submitted_at, completed_at, priority, due_at, created_by, created_at, updated_at
 )
 select
-  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, stock.stock_id, rto.user_id,
+  booking.org_id, booking.branch_id, booking.booking_id, booking.customer_id, null::uuid, rto.user_id,
   rto_state.status,
   case when rto_state.status = 'REGISTERED'
     then 'KA' || lpad((booking.i % 60 + 1)::text, 2, '0') || 'N' || chr(65 + booking.i % 26) || lpad((booking.i % 9000 + 1000)::text, 4, '0') end,

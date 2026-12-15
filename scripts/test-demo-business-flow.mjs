@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { financeBooking, insureBooking } from './desk-flows.mjs';
 
 const DEMO_DOMAIN = 'demo.go-digital.invalid';
 const MARKER = 'Automated isolated-demo workflow verification';
@@ -22,10 +23,27 @@ function readEnv() {
   return values;
 }
 
+/** The local stack's anon key (infra/compose/local.env), the one `npm run dev:local` uses. */
+function localAnonKey() {
+  try {
+    const line = fs
+      .readFileSync(path.resolve('infra/compose/local.env'), 'utf8')
+      .split(/\r?\n/)
+      .findLast((row) => row.startsWith('ANON_KEY='));
+    return line?.slice('ANON_KEY='.length).replace(/^"(.*)"$/, '$1') || null;
+  } catch {
+    return null;
+  }
+}
+
 const env = readEnv();
-const projectUrl = env.get('SUPABASE_URL')?.replace(/\/$/, '');
-const anonKey = env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-const demoPassword = env.get('DEMO_TEST_PASSWORD');
+// The local crm-api by default (this branch is self-hosted); .env still names the old hosted
+// project, which no longer has the CRM's functions. Override with SUPABASE_URL / ..._ANON_KEY.
+const projectUrl = (process.env.SUPABASE_URL ?? 'http://localhost:56080').replace(/\/$/, '');
+const anonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+  (process.env.SUPABASE_URL ? env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY') : localAnonKey());
+const demoPassword = process.env.DEMO_TEST_PASSWORD ?? env.get('DEMO_TEST_PASSWORD');
 if (!projectUrl || !anonKey || !demoPassword) {
   throw new Error(
     'SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and DEMO_TEST_PASSWORD are required.',
@@ -348,9 +366,23 @@ async function main() {
     });
   });
 
+  // Finance (2026-12-14) and Insurance (2026-12-15) have their own desks: the booking opens their
+  // cases by itself, and the old operations desk refuses them.
+  await stage('finance and insurance cases opened by the booking', async () => {
+    const finance = await rpc(salesToken, 'get_booking_finance', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    const insurance = await rpc(salesToken, 'get_booking_insurance', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    if (finance.length !== 1) throw new Error('finance case was not opened by the booking');
+    if (insurance.length !== 1) throw new Error('insurance case was not opened by the booking');
+    if (insurance[0].insured) throw new Error('a new booking cannot be insured yet');
+  });
+
   const departmentActors = [
-    ['FINANCE', financeToken],
-    ['INSURANCE', insuranceToken],
     ['RTO', rtoToken],
     ['EXCHANGE', exchangeToken],
     ['DELIVERY', deliveryToken],
@@ -467,6 +499,32 @@ async function main() {
     });
     if (certified.inspection.status !== 'PASSED')
       throw new Error(`PDI not certified: ${certified.inspection.status}`);
+  });
+
+  // The car must be insured before it is handed over: quote, customer's choice, Option Form, KYC,
+  // proposal and the policy, through the Insurance desk.
+  await stage('finance loan disbursed', async () => {
+    await financeBooking({ rpc, token: financeToken, bookingId: booking.id });
+    const [after] = await rpc(salesToken, 'get_booking_finance', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    if (!after.finance_cleared) throw new Error('finance is not cleared after disbursement');
+  });
+
+  await stage('insurance policy issued', async () => {
+    await insureBooking({
+      rpc,
+      edge,
+      token: insuranceToken,
+      bookingId: booking.id,
+      marker: MARKER,
+    });
+    const [after] = await rpc(salesToken, 'get_booking_insurance', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    if (!after.insured) throw new Error('the booking is not insured after the policy');
   });
 
   await stage('delivery handover', async () => {

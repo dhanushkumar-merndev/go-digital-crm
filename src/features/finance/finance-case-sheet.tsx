@@ -246,14 +246,16 @@ function CaseBody({
           {detail.customer.name} · {detail.booking.vehicle ?? 'Car'} · {detail.branch_name} ·{' '}
           {detail.assigned_user_name ? `with ${detail.assigned_user_name}` : 'not taken yet'}
         </SheetDescription>
-        <button
-          type="button"
-          onClick={() => setTab(next.tab)}
-          className="mt-2 flex w-full items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs text-blue-900 hover:bg-blue-50"
-        >
-          <ArrowRight className="size-3.5 shrink-0" />
-          <span className="font-medium">Next:</span> {next.text}
-        </button>
+        {open ? (
+          <button
+            type="button"
+            onClick={() => setTab(next.tab)}
+            className="mt-2 flex w-full items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-left text-xs text-blue-900 hover:bg-blue-50"
+          >
+            <ArrowRight className="size-3.5 shrink-0" />
+            <span className="font-medium">Next:</span> {next.text}
+          </button>
+        ) : null}
       </SheetHeader>
 
       <div className="border-b px-6">
