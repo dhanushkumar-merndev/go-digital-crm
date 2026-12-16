@@ -246,13 +246,7 @@ const caseListSlugs: Record<OperationalCaseDepartment, string> = {
   EXCHANGE: 'exchange-requests',
   DELIVERY: 'upcoming-deliveries',
 };
-const mergedCaseSlugs = new Set([
-  'pending-documents',
-  'applications',
-  'disbursement',
-  'evaluations',
-  'accepted-exchanges',
-]);
+const mergedCaseSlugs = new Set(['pending-documents', 'applications', 'disbursement']);
 
 export function operationalCaseCasesHref(role: RoleKey, department: OperationalCaseDepartment) {
   return `/${role}/${caseListSlugs[department]}`;

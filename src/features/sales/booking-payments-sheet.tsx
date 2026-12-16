@@ -6,6 +6,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
 import { DeliveryStatusCard } from '@/features/delivery/delivery-status-card';
+import { ExchangeStatusCard } from '@/features/exchange/exchange-status-card';
 import { RtoStatusCard } from '@/features/rto/rto-status-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -62,6 +63,7 @@ const modeLabel: Record<BookingPaymentMode, string> = {
   CHEQUE: 'Cheque',
   FINANCE_DISBURSEMENT: 'Finance disbursement',
   OTHER: 'Other',
+  EXCHANGE: 'Old car (exchange)',
 };
 
 const errorText: Record<string, string> = {
@@ -72,6 +74,8 @@ const errorText: Record<string, string> = {
   BOOKING_SCOPE_DENIED: 'This booking is outside your scope.',
   IDEMPOTENCY_KEY_REUSED: 'This payment changed while saving. Try again.',
   PAYMENT_REFERENCE_FILE_INVALID: 'The reference photo could not be attached. Pick it again.',
+  EXCHANGE_CREDIT_FROM_EXCHANGE_DESK:
+    'The old car’s credit is posted and reversed only by the Exchange desk.',
   PAYMENT_REFERENCE_UPLOAD_FAILED:
     'The reference photo could not be uploaded. Check your connection, or remove it and save without it.',
 };
@@ -243,6 +247,7 @@ export function BookingPaymentsSheet({
           <FinanceStatusCard bookingId={bookingId} />
           <InsuranceStatusCard bookingId={bookingId} />
           <RtoStatusCard bookingId={bookingId} />
+          <ExchangeStatusCard bookingId={bookingId} />
           <DeliveryStatusCard bookingId={bookingId} />
 
           {canManage && data && data.balance > 0 && (
@@ -436,7 +441,7 @@ export function BookingPaymentsSheet({
                         </TableCell>
                         {canManage && (
                           <TableCell className="text-right">
-                            {!payment.voided && (
+                            {!payment.voided && payment.payment_mode !== 'EXCHANGE' && (
                               <Button
                                 size="sm"
                                 variant="ghost"

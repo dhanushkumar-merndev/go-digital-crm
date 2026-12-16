@@ -165,6 +165,12 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   DELIVERY_BAYS: [Building2, 'bg-teal-50 text-teal-600'],
   DELIVERY_FEEDBACK: [UsersRound, 'bg-violet-50 text-violet-600'],
   DELIVERY_OVERRIDES: [WalletCards, 'bg-indigo-50 text-indigo-600'],
+  EXCHANGE_REGISTER: [Inbox, 'bg-blue-50 text-blue-600'],
+  EXCHANGE_PENDING: [CalendarDays, 'bg-amber-50 text-amber-600'],
+  EXCHANGE_OFFERS: [BadgeIndianRupee, 'bg-violet-50 text-violet-600'],
+  EXCHANGE_TRANSFERS: [FileCheck2, 'bg-teal-50 text-teal-600'],
+  EXCHANGE_PAYOFFS: [WalletCards, 'bg-indigo-50 text-indigo-600'],
+  EXCHANGE_APPROVALS: [ShieldAlert, 'bg-rose-50 text-rose-600'],
 };
 
 export function ReportExportWorkspace({

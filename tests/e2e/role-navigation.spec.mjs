@@ -92,10 +92,6 @@ const retiredPages = {
     applications: '/finance/finance-cases?view=WITH_LENDER',
     disbursement: '/finance/finance-cases?view=APPROVED',
   },
-  exchange: {
-    evaluations: '/exchange/exchange-requests?status=INSPECTION_SCHEDULED',
-    'accepted-exchanges': '/exchange/exchange-requests?status=ACCEPTED',
-  },
   delivery: {
     'pending-checklist': '/delivery/upcoming-deliveries?view=PREPARING',
     'ready-for-delivery': '/delivery/upcoming-deliveries?view=READY',
@@ -108,7 +104,7 @@ const retiredPages = {
 const tabbedPages = {
   'gm-sales': [['/gm-sales/sales-performance', 'view']],
   finance: [['/finance/finance-cases', 'view']],
-  exchange: [['/exchange/exchange-requests', 'status']],
+  exchange: [['/exchange/exchange-requests', 'view']],
   delivery: [['/delivery/upcoming-deliveries', 'view']],
 };
 

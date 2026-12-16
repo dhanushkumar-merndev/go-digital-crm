@@ -14,7 +14,10 @@ import {
   RotateCcw,
   Sparkles,
   TriangleAlert,
+  Repeat2,
 } from 'lucide-react';
+import { roleHasNavigationSlug } from '@/config/navigation';
+import { ExchangeRequestDialog } from '@/features/exchange/exchange-request-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { leadDetailHref } from '@/lib/navigation/record-links';
@@ -1098,6 +1101,7 @@ export function Customer360Workspace({ role, customerId }: { role: string; custo
   const returnToPreviousPage = useReturnToList(`/${role}/customers`);
   const [activeTab, setActiveTab] = useState<Customer360Tab>('overview');
   const [editOpen, setEditOpen] = useState(false);
+  const [valuationOpen, setValuationOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const [documentUploadOpen, setDocumentUploadOpen] = useState(false);
   const [sectionPage, setSectionPage] = useState(1);
@@ -1428,6 +1432,18 @@ export function Customer360Workspace({ role, customerId }: { role: string; custo
                   <FileText className="size-3.5 text-violet-600" /> Quotation
                 </Button>
               ) : null}
+              {roleHasNavigationSlug(role, 'exchange') &&
+              data.current_opportunity &&
+              data.current_opportunity.lifecycle_status !== 'Lost' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setValuationOpen(true)}
+                >
+                  <Repeat2 className="size-3.5 text-teal-600" /> Old-car valuation
+                </Button>
+              ) : null}
               {data.section_access.bookings ? (
                 <Button
                   type="button"
@@ -1464,6 +1480,16 @@ export function Customer360Workspace({ role, customerId }: { role: string; custo
         }}
         filterRecordsByLead={!useSalesHotPath}
       />
+      {valuationOpen && data.current_opportunity ? (
+        <ExchangeRequestDialog
+          leadId={data.current_opportunity.id}
+          customerLabel={data.customer.full_name}
+          onClose={() => setValuationOpen(false)}
+          onDone={() =>
+            void queryClient.invalidateQueries({ queryKey: ['customer-operational-cases'] })
+          }
+        />
+      ) : null}
       {permissions.canUpdate && editOpen ? (
         <CustomerEditDialog
           open={editOpen}

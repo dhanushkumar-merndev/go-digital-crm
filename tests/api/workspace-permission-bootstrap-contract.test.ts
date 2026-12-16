@@ -37,7 +37,6 @@ describe('workspace bootstrap permission reuse', () => {
 
   it.each([
     ['src/features/sales/sales-document-workspace.tsx', 'workspaceSession'],
-    ['src/features/operations/sales-exchange-workspace.tsx', 'workspaceSession'],
     ['src/features/marketing/marketing-automation-workspace.tsx', 'session'],
     ['src/features/sales/sales-escalation-workspace.tsx', 'session'],
     ['src/features/reports/report-export-workspace.tsx', 'session'],

@@ -61,7 +61,7 @@ describe('sales consultant surfaces', () => {
     'src/features/tasks/task-workspace.tsx',
     'src/features/test-drives/test-drive-workspace.tsx',
     'src/features/sales/sales-document-workspace.tsx',
-    'src/features/operations/sales-exchange-workspace.tsx',
+    'src/features/exchange/sales-exchange-workspace.tsx',
     'src/features/inbox/inbox-workspace.tsx',
   ];
 

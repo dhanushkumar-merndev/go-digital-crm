@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { roleNavigation } from '../../src/config/navigation';
 import { operationalCaseRoute } from '../../src/features/operations/operational-case-query';
-import type { RoleKey } from '../../src/config/navigation/types';
 
 /*
  * 202609060016 created six operations executives and gave each a navigation
@@ -13,31 +12,11 @@ import type { RoleKey } from '../../src/config/navigation/types';
  * entries has to resolve to that manager's department.
  */
 
-// Finance (2026-12-14), Insurance (2026-12-15), RTO (2026-12-16) and Delivery (2026-12-17) have
-// their own desks (src/features/finance/finance-desk.tsx, src/features/insurance/insurance-desk.tsx,
-// src/features/rto/rto-desk.tsx, src/features/delivery/delivery-desk.tsx), checked below.
-const executiveDesks: Array<[RoleKey, RoleKey]> = [['exchange-executive', 'exchange']];
+// Every operations executive works its own desk (Finance 2026-12-14, Insurance 2026-12-15, RTO
+// 2026-12-16, Delivery 2026-12-17, Exchange 2026-12-18): src/features/<desk>/<desk>-desk.tsx,
+// checked below. The generic operational case pages no longer serve any of them.
 
 describe('operations executive routing', () => {
-  it.each(executiveDesks)('%s reaches every page its menu offers', (executive) => {
-    const items = roleNavigation[executive].items;
-    expect(items.length).toBeGreaterThan(0);
-    for (const item of items) {
-      expect(
-        operationalCaseRoute(executive, item.slug),
-        `${executive}/${item.slug}`,
-      ).not.toBeNull();
-    }
-  });
-
-  it.each(executiveDesks)('%s resolves the same desk as its manager', (executive, manager) => {
-    for (const item of roleNavigation[executive].items) {
-      expect(operationalCaseRoute(executive, item.slug)).toEqual(
-        operationalCaseRoute(manager, item.slug),
-      );
-    }
-  });
-
   it('the Finance Executive reaches every page its menu offers through the Finance desk', () => {
     const desk = readFileSync(join(process.cwd(), 'src/features/finance/finance-desk.tsx'), 'utf8');
     const route = readFileSync(join(process.cwd(), 'src/app/[role]/[[...slug]]/page.tsx'), 'utf8');
@@ -81,6 +60,19 @@ describe('operations executive routing', () => {
       // Reports is the shared export page, which lists the Delivery report kinds.
       if (item.slug === 'reports') expect(route).toContain('deliveryExecutiveReportKinds');
       else expect(desk, `delivery-executive/${item.slug}`).toContain(`'${item.slug}'`);
+    }
+  });
+
+  it('the Exchange Executive reaches every page its menu offers through the Exchange desk', () => {
+    const desk = readFileSync(
+      join(process.cwd(), 'src/features/exchange/exchange-desk.tsx'),
+      'utf8',
+    );
+    const route = readFileSync(join(process.cwd(), 'src/app/[role]/[[...slug]]/page.tsx'), 'utf8');
+    for (const item of roleNavigation['exchange-executive'].items) {
+      // Reports is the shared export page, which lists the Exchange report kinds.
+      if (item.slug === 'reports') expect(route).toContain('exchangeExecutiveReportKinds');
+      else expect(desk, `exchange-executive/${item.slug}`).toContain(`'${item.slug}'`);
     }
   });
 

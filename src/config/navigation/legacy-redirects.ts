@@ -32,6 +32,8 @@ export function legacyTabbedPageHref(role: RoleKey, slug: string) {
     const view = deliveryLegacyViews[slug];
     return view ? `/${role}/upcoming-deliveries?view=${view}` : null;
   }
+  // The Exchange desk (2026-12-18) made Evaluations and Accepted Exchanges pages again.
+  if (role === 'exchange' || role === 'exchange-executive') return null;
   if (role === 'gm-sales' && gmAnalyticsViews.has(slug))
     return `/gm-sales/sales-performance?view=${slug}`;
   if ((role === 'finance' || role === 'finance-executive') && financeLegacyViews[slug])

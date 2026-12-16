@@ -32,6 +32,7 @@ import { InventoryPerformance } from '@/features/inventory/inventory-performance
 import { CustomerCarePerformance } from '@/features/customer-care/customer-care-performance';
 import { CustomerCareWorkspace } from '@/features/customer-care/customer-care-workspace';
 import { DeliveryDesk, deliveryDeskSlugs } from '@/features/delivery/delivery-desk';
+import { ExchangeDesk, exchangeDeskSlugs } from '@/features/exchange/exchange-desk';
 import { MarketingWorkspace } from '@/features/marketing/marketing-workspace';
 import { MarketingAutomationWorkspace } from '@/features/marketing/marketing-automation-workspace';
 import { MarketingRulesWorkspace } from '@/features/marketing/marketing-rules-workspace';
@@ -50,6 +51,8 @@ import {
   rtoReportKinds,
   rtoExecutiveReportKinds,
   deliveryReportKinds,
+  exchangeReportKinds,
+  exchangeExecutiveReportKinds,
   deliveryExecutiveReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
@@ -104,7 +107,7 @@ import { DuplicateLeadDeletionWorkspace } from '@/features/leads/duplicate-lead-
 import { LeadWorkspace } from '@/features/leads/lead-workspace';
 import { OperationalCaseWorkspace } from '@/features/operations/operational-case-workspace';
 import { OperationalCasePerformance } from '@/features/operations/operational-case-performance';
-import { SalesExchangeWorkspace } from '@/features/operations/sales-exchange-workspace';
+import { SalesExchangeWorkspace } from '@/features/exchange/sales-exchange-workspace';
 import { operationalCaseRoute } from '@/features/operations/operational-case-query';
 import { OperationalDeskDashboard } from '@/features/operations/operational-desk-dashboard';
 import { ProductionDataUnavailable } from '@/components/shared/production-data-unavailable';
@@ -438,6 +441,12 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <DeliveryDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
+  if (
+    (role === 'exchange' || role === 'exchange-executive') &&
+    exchangeDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <ExchangeDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
   // promoter because only low ratings create a case.
@@ -538,7 +547,11 @@ export default async function RolePage({ params }: Props) {
                             ? deliveryReportKinds
                             : role === 'delivery-executive'
                               ? deliveryExecutiveReportKinds
-                              : reportKinds
+                              : role === 'exchange'
+                                ? exchangeReportKinds
+                                : role === 'exchange-executive'
+                                  ? exchangeExecutiveReportKinds
+                                  : reportKinds
         }
       />
     );

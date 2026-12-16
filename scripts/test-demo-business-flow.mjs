@@ -382,10 +382,28 @@ async function main() {
     if (insurance[0].insured) throw new Error('a new booking cannot be insured yet');
   });
 
-  const departmentActors = [
-    ['RTO', rtoToken],
-    ['EXCHANGE', exchangeToken],
-  ];
+  // Exchange (2026-12-18) has its own desk: a booking marked exchange-required opens the case by
+  // itself, and the old operations desk refuses it (USE_EXCHANGE_DESK).
+  await stage('exchange case opened by the booking', async () => {
+    const exchange = await rpc(salesToken, 'get_booking_exchange', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    if (exchange.length !== 1) throw new Error('exchange case was not opened by the booking');
+    const refused = await rpcError(exchangeToken, 'create_operational_case', {
+      target_department: 'EXCHANGE',
+      target_booking_id: booking.id,
+      target_vehicle_id: null,
+      target_assigned_user_id: null,
+      target_priority: 'NORMAL',
+      target_due_at: dateAfter(7).toISOString(),
+      target_notes: MARKER,
+      target_request_id: requestId(),
+    });
+    if (!refused.includes('USE_EXCHANGE_DESK')) throw new Error(refused);
+  });
+
+  const departmentActors = [['RTO', rtoToken]];
   const createdCases = {};
   for (const [department, accessToken] of departmentActors) {
     await stage(`${department.toLowerCase()} case creation`, async () => {

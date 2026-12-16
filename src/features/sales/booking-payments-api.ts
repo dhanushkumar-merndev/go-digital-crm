@@ -10,7 +10,9 @@ export const bookingPaymentModes = [
   'FINANCE_DISBURSEMENT',
   'OTHER',
 ] as const;
-export type BookingPaymentMode = (typeof bookingPaymentModes)[number];
+/** Modes a person may record. EXCHANGE (the old car's credit) is posted only by the Exchange desk. */
+export const bookingPaymentModesAll = [...bookingPaymentModes, 'EXCHANGE'] as const;
+export type BookingPaymentMode = (typeof bookingPaymentModesAll)[number];
 
 const summarySchema = z.object({
   booking_id: z.uuid(),
@@ -23,7 +25,7 @@ const summarySchema = z.object({
 const paymentSchema = z.object({
   id: z.uuid(),
   amount: z.coerce.number(),
-  payment_mode: z.enum(bookingPaymentModes),
+  payment_mode: z.enum(bookingPaymentModesAll),
   reference: z.string().nullable(),
   reference_file_id: z.uuid().nullable().optional(),
   notes: z.string().nullable(),

@@ -49,6 +49,7 @@ import {
   type QuotationLeadOption,
   type QuotationRecord,
 } from './sales-document-api';
+import { fetchLeadExchangeValue } from '@/features/exchange/exchange-api';
 import { isSalesDocumentVersionConflict } from './sales-document-query';
 
 type PriceKey =
@@ -167,7 +168,8 @@ export function QuotationCreateView({
   const [variant, setVariant] = useState(vehicle.variant);
   const [colour, setColour] = useState(vehicle.colour);
   const [validUntil, setValidUntil] = useState(() => initialValidity(record));
-  const [prices, setPrices] = useState<PriceState>(() => initialPricing(record));
+  const [enteredPrices, setPrices] = useState<PriceState>(() => initialPricing(record));
+  const [exchangeEdited, setExchangeEdited] = useState(false);
   const requestId = useRef<string | null>(null);
   const debounced = useDebouncedValue(search, 300);
   const leads = useInfiniteQuery(
@@ -240,6 +242,27 @@ export function QuotationCreateView({
           : current.registration,
     }));
   }, [record, branchId, model, variant, pricing.data]);
+
+  // The old car's value from the Exchange desk (owner decision 2026-12-16): the agreed price
+  // once the customer accepted, else the current offer. It fills an empty Exchange Value until the
+  // consultant types in it, so a figure they typed is never replaced.
+  const exchangeLeadId = record?.lead_id ?? leadId;
+  const exchangeValue = useQuery(
+    optionQueryOptions({
+      queryKey: ['lead-exchange-value', ...queryScope, exchangeLeadId],
+      queryFn: ({ signal }) => fetchLeadExchangeValue(exchangeLeadId, signal),
+      enabled: Boolean(exchangeLeadId),
+    }),
+  );
+  const exchangePrefill =
+    !record && exchangeValue.data?.value != null ? String(exchangeValue.data.value) : '';
+  const prices: PriceState = useMemo(
+    () =>
+      exchangeEdited || enteredPrices.exchange.trim() || !exchangePrefill
+        ? enteredPrices
+        : { ...enteredPrices, exchange: exchangePrefill },
+    [enteredPrices, exchangeEdited, exchangePrefill],
+  );
 
   const mutation = useMutation({ mutationFn: saveQuotation, onSuccess: onSaved });
   const salesConsultantCache = useSalesConsultantCache();
@@ -551,9 +574,21 @@ export function QuotationCreateView({
                         placeholder="0"
                         onChange={(event) => {
                           requestId.current = null;
+                          if (row.key === 'exchange') setExchangeEdited(true);
                           setPrices((current) => ({ ...current, [row.key]: event.target.value }));
                         }}
                       />
+                      {row.key === 'exchange' && exchangeValue.data ? (
+                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
+                          {exchangeValue.data.agreed ? 'Agreed' : 'Offered'} by the Exchange desk:{' '}
+                          {money(exchangeValue.data.value ?? 0)}
+                          {exchangeValue.data.agreed || !exchangeValue.data.offer_valid_until
+                            ? ''
+                            : `, valid till ${new Date(
+                                `${exchangeValue.data.offer_valid_until}T00:00:00`,
+                              ).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 );

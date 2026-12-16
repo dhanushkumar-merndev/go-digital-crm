@@ -464,7 +464,8 @@ function Overview({
   const readyDone = readiness.lines.filter((line) => line.ok).length;
   const readyTotal = readiness.lines.length;
   const readyPct = readyTotal > 0 ? Math.round((readyDone / readyTotal) * 100) : 0;
-  const coveredAmount = (payment.paid ?? 0) + (payment.do_pending ?? 0);
+  const coveredAmount =
+    (payment.paid ?? 0) + (payment.do_pending ?? 0) + (payment.exchange_pending ?? 0);
   const paymentPct =
     payment.payable && payment.payable > 0
       ? Math.min(Math.round((coveredAmount / payment.payable) * 100), 100)
@@ -572,6 +573,9 @@ function Overview({
           <InfoItem label="Payable">{rupees(payment.payable)}</InfoItem>
           <InfoItem label="Received">{rupees(payment.paid)}</InfoItem>
           <InfoItem label="Loan DO to come">{rupees(payment.do_pending)}</InfoItem>
+          {payment.exchange_pending ? (
+            <InfoItem label="Exchange car to come">{rupees(payment.exchange_pending)}</InfoItem>
+          ) : null}
           <InfoItem label="Still due">
             <span
               className={cn(
@@ -587,7 +591,9 @@ function Overview({
         {payment.payable && payment.payable > 0 ? (
           <div className="mt-3 space-y-1 border-t border-slate-100 pt-2.5">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>Covered (received + loan DO)</span>
+              <span>
+                Covered (received + loan DO{payment.exchange_pending ? ' + exchange car' : ''})
+              </span>
               <span className="font-medium tabular-nums text-heading">{paymentPct}%</span>
             </div>
             <Progress className="h-2 bg-slate-100" value={paymentPct} />

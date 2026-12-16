@@ -1879,7 +1879,9 @@ A closed section that holds the current page shows a dot.
   (`?status=`), and the KPI row renders once:
   - Finance Cases: Open · Pending documents · Applications · Disbursement ·
     Completed · All.
-  - Exchange Requests: Open · Evaluations · Accepted · Completed · All.
+  - Exchange Requests (`?view=`): My cases · Not taken · Needs action · To inspect · To price ·
+    Approval · Offered · Accepted · Taken in · Completed · Closed · All. Evaluations and Accepted
+    Exchanges are their own pages (product decision 2026-12-16).
   - Deliveries (`upcoming-deliveries`, `?view=`): My cases · Not taken · Needs action ·
     Waiting · Preparing · Ready · Slot booked · Today · Delivered · Closed · All. Planner
     is its own page; Pending checklist, Ready for delivery, Delivered and Delivery Photos
@@ -2016,12 +2018,26 @@ the booking's Sales Consultant can upload RTO papers. The checklist and fee rate
 
 ### Used Car / Exchange
 
+Sidebar (product decision 2026-12-16, both Exchange Manager and Exchange Executive):
+
 - Dashboard
 - Exchange Requests
 - Evaluations
 - Accepted Exchanges
 - Reports
 - My Performance
+
+Sales can ask for a valuation from the enquiry before booking; the booking takes the case over, and a
+booking with exchange required opens one. Workflow:
+
+`Requested -> Inspection scheduled (30 points, RC, insurance, loan, challans) -> Evaluated (price) -> (Manager approves above the limit) -> Offered (valid till) -> Accepted -> Taken in (papers, loan payoff) -> RC transferred -> Completed`, or Rejected / Cancelled with a reason.
+
+When the old car is taken in, the agreed price less the loan payoff is credited to the booking as a
+payment of mode `EXCHANGE`, written only by the desk. Until then Delivery counts the accepted exchange
+as expected, and Delivered is refused until the old car is in (`DELIVERY_NEEDS_EXCHANGE_CAR`). The
+quotation's Exchange Value is filled from the agreed or offered price. Same people rules as Finance;
+only the Exchange Manager approves prices above the limit, cancels after pickup and edits settings.
+What each page does: `docs/exchange/README.md`.
 
 ### Delivery
 

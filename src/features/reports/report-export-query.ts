@@ -110,6 +110,18 @@ export const deliveryReportKinds = [
 export const deliveryExecutiveReportKinds = deliveryReportKinds.filter(
   (kind) => kind !== 'DELIVERY_OVERRIDES',
 );
+/** Exchange desk reports; Approvals is for the Exchange Manager only (refused for executives). */
+export const exchangeReportKinds = [
+  'EXCHANGE_REGISTER',
+  'EXCHANGE_PENDING',
+  'EXCHANGE_OFFERS',
+  'EXCHANGE_TRANSFERS',
+  'EXCHANGE_PAYOFFS',
+  'EXCHANGE_APPROVALS',
+] as const;
+export const exchangeExecutiveReportKinds = exchangeReportKinds.filter(
+  (kind) => kind !== 'EXCHANGE_APPROVALS',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
@@ -117,7 +129,8 @@ export type ReportKind =
   | (typeof financeReportKinds)[number]
   | (typeof insuranceReportKinds)[number]
   | (typeof rtoReportKinds)[number]
-  | (typeof deliveryReportKinds)[number];
+  | (typeof deliveryReportKinds)[number]
+  | (typeof exchangeReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -157,6 +170,12 @@ const reportNames: Partial<Record<string, string>> = {
   DELIVERY_BAYS: 'Bay use',
   DELIVERY_FEEDBACK: 'Delivery feedback',
   DELIVERY_OVERRIDES: 'Payment overrides',
+  EXCHANGE_REGISTER: 'Exchange register',
+  EXCHANGE_PENDING: 'Open exchanges',
+  EXCHANGE_OFFERS: 'Offers and conversion',
+  EXCHANGE_TRANSFERS: 'Papers and RC transfers',
+  EXCHANGE_PAYOFFS: 'Loan payoffs',
+  EXCHANGE_APPROVALS: 'Price approvals',
 };
 
 export function reportLabel(value: string) {
@@ -221,4 +240,13 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   DELIVERY_BAYS: 'Each delivery bay: slots booked, used, moved and cancelled',
   DELIVERY_FEEDBACK: 'Delivered cars with the customer’s rating and comments',
   DELIVERY_OVERRIDES: 'Cars allowed out before payment was covered, with the reason',
+  EXCHANGE_REGISTER:
+    'Every old car asked about in the period: expected, offered and agreed price, credit, outcome',
+  EXCHANGE_PENDING: 'Open exchanges with their stage, what is next and the papers still missing',
+  EXCHANGE_OFFERS:
+    'Offers made: expected vs offered vs agreed, the gap, and why customers declined',
+  EXCHANGE_TRANSFERS:
+    'Cars taken in: papers missing, RC transfer filed and done, days since pickup',
+  EXCHANGE_PAYOFFS: 'Loans paid off for customers, the credit to the booking and any shortfall',
+  EXCHANGE_APPROVALS: 'Prices sent above the limit for approval and what was decided',
 };

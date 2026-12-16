@@ -40,13 +40,6 @@ const retired: Array<[string, string, string]> = [
   ['finance', 'applications', '/finance/finance-cases?view=WITH_LENDER'],
   ['finance', 'disbursement', '/finance/finance-cases?view=APPROVED'],
   ['finance-executive', 'applications', '/finance-executive/finance-cases?view=WITH_LENDER'],
-  ['exchange', 'evaluations', '/exchange/exchange-requests?status=INSPECTION_SCHEDULED'],
-  ['exchange', 'accepted-exchanges', '/exchange/exchange-requests?status=ACCEPTED'],
-  [
-    'exchange-executive',
-    'evaluations',
-    '/exchange-executive/exchange-requests?status=INSPECTION_SCHEDULED',
-  ],
   // The Delivery desk (2026-12-17): Deliveries tabs are `?view=`; the planner is a page again.
   ['delivery', 'pending-checklist', '/delivery/upcoming-deliveries?view=PREPARING'],
   ['delivery', 'ready-for-delivery', '/delivery/upcoming-deliveries?view=READY'],
@@ -76,8 +69,26 @@ describe('operational desk queues are tabs of one case list', () => {
       ['delivery-executive', 'delivery-planner'],
       ['sales-consultant', 'exchange'],
       ['delivery', 'feedback'],
+      // The Exchange desk (2026-12-18) made Evaluations and Accepted Exchanges pages again.
+      ['exchange', 'evaluations'],
+      ['exchange', 'accepted-exchanges'],
+      ['exchange-executive', 'evaluations'],
+      ['exchange-executive', 'accepted-exchanges'],
     ])
       expect(legacyTabbedPageHref(role as never, slug)).toBeNull();
+  });
+
+  it('keeps the Exchange desk pages in both Exchange sidebars', () => {
+    for (const role of ['exchange', 'exchange-executive'])
+      for (const slug of [
+        'dashboard',
+        'exchange-requests',
+        'evaluations',
+        'accepted-exchanges',
+        'reports',
+        'my-performance',
+      ])
+        expect(roleHasNavigationSlug(role, slug), `${role}/${slug}`).toBe(true);
   });
 
   it('redirects only to a page that is still in the sidebar, with a status the desk has a tab for', () => {

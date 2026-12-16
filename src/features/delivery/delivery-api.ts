@@ -189,6 +189,8 @@ const paymentSchema = z.object({
   paid: money,
   balance: money,
   do_pending: money,
+  /** An accepted exchange whose old car is not in yet: its net credit, counted like a DO. */
+  exchange_pending: money.optional().default(0),
   due_now: money,
   covered: z.boolean(),
   overridden: z.boolean(),
@@ -1048,6 +1050,8 @@ const deliveryErrors: Record<string, string> = {
   DELIVERY_PREPARATION_INCOMPLETE: 'Finish the preparation checklist first.',
   DELIVERY_DOCUMENTS_INCOMPLETE: 'Some documents are not ready yet.',
   DELIVERY_NOT_READY: 'Mark the car Ready before handing it over.',
+  DELIVERY_NEEDS_EXCHANGE_CAR:
+    'The customer’s old car is not taken in yet. The Exchange desk takes it in first; it credits the booking.',
   INVALID_DELIVERY_PDI: 'Check the PDI entries.',
   PDI_DEFECT_NOTE_REQUIRED: 'Write what the defect is (and how it was fixed).',
   PDI_CHECKLIST_INCOMPLETE: 'Check every PDI point before passing it.',

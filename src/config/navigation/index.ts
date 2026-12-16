@@ -384,6 +384,8 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Exchange Requests', 'exchange-requests', 'Repeat2'],
+      ['Evaluations', 'evaluations', 'ClipboardCheck'],
+      ['Accepted Exchanges', 'accepted-exchanges', 'CarFront'],
       ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
@@ -450,7 +452,10 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Operations',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ['Exchange Requests', 'exchange-requests', 'ArrowLeftRight'],
+      ['Exchange Requests', 'exchange-requests', 'Repeat2'],
+      ['Evaluations', 'evaluations', 'ClipboardCheck'],
+      ['Accepted Exchanges', 'accepted-exchanges', 'CarFront'],
+      ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },

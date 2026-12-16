@@ -85,7 +85,7 @@ describe('record navigation', () => {
   it('never hardcodes a role into a detail link', () => {
     for (const path of [
       ...leadScopedWorkspaces,
-      'src/features/operations/sales-exchange-workspace.tsx',
+      'src/features/exchange/sales-exchange-workspace.tsx',
     ]) {
       expect(source(path), path).not.toContain('/sales-consultant/customers/');
     }

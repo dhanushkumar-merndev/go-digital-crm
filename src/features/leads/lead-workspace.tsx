@@ -39,6 +39,7 @@ import {
   UserRoundPlus,
   Users,
   X,
+  Repeat2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -204,6 +205,7 @@ import {
   SendReviewRequestDialog,
   type ReviewTarget,
 } from '@/features/reviews/send-review-request-dialog';
+import { ExchangeRequestDialog } from '@/features/exchange/exchange-request-dialog';
 import { leadTemperatureVariant } from '@/features/leads/lead-temperature-variant';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 
@@ -2016,6 +2018,8 @@ function LeadTable({
   onRequestDuplicateDeletion,
   canAskReview,
   onAskReview,
+  canAskValuation,
+  onAskValuation,
   onPendingFollowup,
 }: {
   role: string;
@@ -2064,6 +2068,8 @@ function LeadTable({
   onRequestDuplicateDeletion: (lead: LeadRecord) => void;
   canAskReview: boolean;
   onAskReview: (lead: LeadRecord) => void;
+  canAskValuation: boolean;
+  onAskValuation: (lead: LeadRecord) => void;
   onPendingFollowup: (request: PendingFollowupRequest) => void;
 }) {
   const isManagerView = [
@@ -3109,6 +3115,14 @@ function LeadTable({
                       </DropdownMenuItem>
                     </>
                   )}
+                  {canAskValuation &&
+                    !historyLeadIds.has(row.original.id) &&
+                    row.original.lifecycle_status !== 'Lost' &&
+                    row.original.customer_id && (
+                      <DropdownMenuItem onSelect={() => onAskValuation(row.original)}>
+                        <Repeat2 className="size-4" /> Ask for old-car valuation
+                      </DropdownMenuItem>
+                    )}
                   {canRequestDuplicateDeletion &&
                     !historyLeadIds.has(row.original.id) &&
                     row.original.phone_lead_count > 1 &&
@@ -3168,6 +3182,8 @@ function LeadTable({
       onRequestDuplicateDeletion,
       canAskReview,
       onAskReview,
+      canAskValuation,
+      onAskValuation,
       onPersonalFlagChange,
       personalFlagsPending,
       role,
@@ -4064,6 +4080,7 @@ export function LeadWorkspace({
   const [callAfterCustomerMatch, setCallAfterCustomerMatch] = useState(false);
   const [duplicateDeletionLead, setDuplicateDeletionLead] = useState<LeadRecord | null>(null);
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+  const [valuationLead, setValuationLead] = useState<LeadRecord | null>(null);
   const [pendingFollowup, setPendingFollowup] = useState<PendingFollowupRequest | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const requestQuery = useMemo(
@@ -4727,6 +4744,8 @@ export function LeadWorkspace({
             phone: lead.phone,
           })
         }
+        canAskValuation={!spec.readOnly && roleHasNavigationSlug(role, 'exchange')}
+        onAskValuation={setValuationLead}
         onPendingFollowup={setPendingFollowup}
       />
       {workspaceSession?.organizationId && providerCallLead?.customer_id ? (
@@ -4927,6 +4946,14 @@ export function LeadWorkspace({
           open
           target={reviewTarget}
           onOpenChange={(open) => !open && setReviewTarget(null)}
+        />
+      ) : null}
+      {valuationLead ? (
+        <ExchangeRequestDialog
+          key={valuationLead.id}
+          leadId={valuationLead.id}
+          customerLabel={valuationLead.customer_name}
+          onClose={() => setValuationLead(null)}
         />
       ) : null}
     </PageShell>
