@@ -26,6 +26,7 @@ import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card'
 import { DeliveryStatusCard } from '@/features/delivery/delivery-status-card';
 import { ExchangeStatusCard } from '@/features/exchange/exchange-status-card';
 import { RtoStatusCard } from '@/features/rto/rto-status-card';
+import { CareStatusCard } from '@/features/customer-relationship/care-status-card';
 
 const departmentSchema = z.enum(['FINANCE', 'INSURANCE', 'RTO', 'EXCHANGE', 'DELIVERY']);
 const operationalCasesSchema = z.object({
@@ -93,6 +94,7 @@ export function CustomerOperationsPanel({
       <RtoStatusCard customerId={customerId} />
       <ExchangeStatusCard customerId={customerId} />
       <DeliveryStatusCard customerId={customerId} />
+      <CareStatusCard customerId={customerId} />
       <OperationalCasesTable query={query} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import {
   EMPTY_NAVIGATION_ACCESS,
   NAVIGATION_CAPABILITIES,
@@ -16,6 +17,7 @@ import { VoiceDeskBar } from '@/features/calling/voice-desk-bar';
 import { VoiceDeskProvider } from '@/features/calling/voice-desk-provider';
 import { SupportSessionBanner } from '@/features/platform/support/support-session-banner';
 import { cn } from '@/lib/utils';
+import { ComplaintReplyHost } from '@/features/customer-relationship/complaint-reply-host';
 import { AppHeader } from './app-header';
 import { AppSidebar } from './app-sidebar';
 
@@ -61,6 +63,12 @@ export function CrmShell({
         <main className={cn('px-4 py-5 md:px-6 lg:ml-[252px] lg:px-8', desk && 'pb-20')}>
           <div className="mx-auto w-full max-w-[1604px]">{children}</div>
         </main>
+        {/* A complaint the Customer Relationship desk sent to this user's department. */}
+        {previewMode ? null : (
+          <Suspense fallback={null}>
+            <ComplaintReplyHost />
+          </Suspense>
+        )}
       </div>
     </WorkspaceSessionProvider>
   );

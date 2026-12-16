@@ -236,6 +236,23 @@ test.describe('Delivery: a car from booking to gate pass', () => {
         or dedupe_key like any (select 'delivery:' || id || ':%' from run_cases);
       delete from public.activities where metadata ->> 'booking_id' in (select id::text from run_bookings)
         or metadata ->> 'delivery_case_id' in (select id::text from run_cases);
+      -- Delivered cars get Customer Relationship follow-up calls; a call may have opened a case.
+      create temp table run_care_calls as
+        select id from public.care_calls where delivery_case_id in (select id from run_cases);
+      create temp table run_care_cases as
+        select id from public.customer_care_cases where source_call_id in (select id from run_care_calls);
+      delete from public.notifications where resource_id in (select id from run_care_calls)
+        or resource_id in (select id from run_care_cases);
+      update public.care_calls set case_id = null, feedback_request_id = null
+      where id in (select id from run_care_calls);
+      update public.customer_care_cases set escalation_id = null, source_call_id = null
+      where id in (select id from run_care_cases);
+      delete from public.escalations where customer_case_id in (select id from run_care_cases);
+      delete from public.customer_care_events where call_id in (select id from run_care_calls)
+        or case_id in (select id from run_care_cases);
+      delete from public.complaints where customer_case_id in (select id from run_care_cases);
+      delete from public.customer_care_cases where id in (select id from run_care_cases);
+      delete from public.care_calls where id in (select id from run_care_calls);
       delete from public.feedback_requests where delivery_case_id in (select id from run_cases);
       delete from public.delivery_case_events where delivery_case_id in (select id from run_cases);
       delete from public.delivery_slots where delivery_case_id in (select id from run_cases);

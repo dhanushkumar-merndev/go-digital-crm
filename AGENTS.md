@@ -1886,6 +1886,12 @@ A closed section that holds the current page shows a dot.
     Waiting · Preparing · Ready · Slot booked · Today · Delivered · Closed · All. Planner
     is its own page; Pending checklist, Ready for delivery, Delivered and Delivery Photos
     open their tab.
+  - Follow-up Calls (`follow-ups`, `?view=`): My calls · Not taken · Today · Overdue · Day 1 ·
+    Day 7 · Day 30 · Birthdays & anniversaries · Service due · Insurance renewal · Done · All.
+  - Customer Cases (`?view=`): My cases · Not taken · Needs action · Past deadline · With
+    department · Open · Resolved · Closed · All; Complaints & Escalations opens Past deadline.
+  - Feedback & Reviews (`feedback`, `?view=`): Received · Awaiting reply · Low ratings · Sent to
+    Google · All; Reviews opens Sent to Google.
 
   **My Performance** is the user's own numbers from
   `get_operational_case_performance`, not the case list again.
@@ -2065,14 +2071,29 @@ bays. The booking's Sales Consultant sees the Delivery card. What each page does
 
 ### Customer Relationship
 
+Sidebar (product decision 2026-12-16, both Customer Relationship Manager and Executive; Complaints &
+Escalations and Reviews are now tabs and their old slugs redirect):
+
 - Dashboard
+- Follow-up Calls (`follow-ups`)
 - Customer Cases
-- Follow-ups
-- Feedback
-- Reviews
-- Complaints & Escalations
+- Feedback & Reviews (`feedback`)
 - Reports
 - My Performance
+
+A delivered car gets follow-up calls on day 1, 7 and 30 with questions and a 1–10 score; a score of 6
+or less or "not satisfied" opens a complaint. Complaints go to the department they are about, whose
+manager replies and marks it done from their side (`?complaint=<id>` opens the reply sheet anywhere);
+the desk resolves only with the customer's confirmation, then closes. Workflow:
+
+`New -> In progress -> With department -> Resolved (customer confirmed) -> Closed`, and Reopen.
+
+Past the deadline (by priority) the Customer Relationship Manager is told; past twice the deadline an
+`escalations` row goes to the branch Sales Manager. Customer Relationship owns the feedback link and
+the Google review (no review gating); Delivery's Feedback page is view-only. Life-of-car calls:
+birthday, wedding anniversary, car anniversary, first free service and insurance renewal. Same people
+rules as Finance; only the Manager assigns, closes without confirmation and edits settings. What each
+page does: `docs/customer-relationship/README.md`.
 
 ### Digital Marketing
 

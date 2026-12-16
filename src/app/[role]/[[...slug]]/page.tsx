@@ -29,10 +29,12 @@ import { AiCallFieldReviewWorkspace } from '@/features/calls/ai-call-field-revie
 import { AutoCallResultWorkspace } from '@/features/auto-call/auto-call-result-workspace';
 import { AutoIvrFlowBuilder } from '@/features/auto-call/auto-ivr-flow-builder';
 import { InventoryPerformance } from '@/features/inventory/inventory-performance';
-import { CustomerCarePerformance } from '@/features/customer-care/customer-care-performance';
-import { CustomerCareWorkspace } from '@/features/customer-care/customer-care-workspace';
 import { DeliveryDesk, deliveryDeskSlugs } from '@/features/delivery/delivery-desk';
 import { ExchangeDesk, exchangeDeskSlugs } from '@/features/exchange/exchange-desk';
+import {
+  CustomerRelationshipDesk,
+  customerRelationshipDeskSlugs,
+} from '@/features/customer-relationship/customer-relationship-desk';
 import { MarketingWorkspace } from '@/features/marketing/marketing-workspace';
 import { MarketingAutomationWorkspace } from '@/features/marketing/marketing-automation-workspace';
 import { MarketingRulesWorkspace } from '@/features/marketing/marketing-rules-workspace';
@@ -53,6 +55,8 @@ import {
   deliveryReportKinds,
   exchangeReportKinds,
   exchangeExecutiveReportKinds,
+  customerRelationshipReportKinds,
+  customerRelationshipExecutiveReportKinds,
   deliveryExecutiveReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
@@ -61,7 +65,6 @@ import { AdminDashboard } from '@/features/administration/admin-dashboard';
 import { ExecutiveDashboard } from '@/features/dashboards/executive-dashboard';
 import { AdPerformanceCard } from '@/features/marketing/ad-performance-card';
 import { TenantDashboard } from '@/features/dashboards/tenant-dashboard';
-import { ReviewApprovalWorkspace } from '@/features/customer-care/review-approval-workspace';
 import { ReviewRequestsWorkspace } from '@/features/reviews/review-requests-workspace';
 import {
   BusinessOperationsOverview,
@@ -447,27 +450,14 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <ExchangeDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
-  // Reviews is its own queue: submitted feedback awaiting a Google review
-  // invitation. It shared the generic case list before, which could never show a
-  // promoter because only low ratings create a case.
   if (
     (role === 'customer-care' || role === 'customer-relationship-executive') &&
-    slug[0] === 'reviews' &&
+    customerRelationshipDeskSlugs.includes(slug[0]) &&
     !isLocalPreviewMode()
   )
-    return <ReviewApprovalWorkspace spec={spec} />;
-  if (
-    (role === 'customer-care' || role === 'customer-relationship-executive') &&
-    slug[0] === 'my-performance' &&
-    !isLocalPreviewMode()
-  )
-    return <CustomerCarePerformance spec={spec} role={role} />;
-  if (
-    (role === 'customer-care' || role === 'customer-relationship-executive') &&
-    ['dashboard', 'customer-cases', 'feedback', 'complaints-escalations'].includes(slug[0]) &&
-    !isLocalPreviewMode()
-  )
-    return <CustomerCareWorkspace spec={spec} role={role} slug={slug[0]} />;
+    return (
+      <CustomerRelationshipDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />
+    );
   if (
     role === 'digital-marketing' &&
     ['dashboard', 'lead-sources', 'campaigns', 'social-posts', 'performance'].includes(slug[0]) &&
@@ -551,7 +541,11 @@ export default async function RolePage({ params }: Props) {
                                 ? exchangeReportKinds
                                 : role === 'exchange-executive'
                                   ? exchangeExecutiveReportKinds
-                                  : reportKinds
+                                  : role === 'customer-care'
+                                    ? customerRelationshipReportKinds
+                                    : role === 'customer-relationship-executive'
+                                      ? customerRelationshipExecutiveReportKinds
+                                      : reportKinds
         }
       />
     );

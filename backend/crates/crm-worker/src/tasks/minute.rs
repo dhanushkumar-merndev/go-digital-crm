@@ -71,6 +71,22 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
                 idle()
             },
         ),
+        (
+            "care_calls",
+            if minute % 30 == 17 {
+                tasks::care_calls(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
+            "care_deadlines",
+            if minute % 15 == 4 {
+                tasks::care_deadlines(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
     ];
     let (names, futures): (Vec<&str>, Vec<_>) = steps.into_iter().unzip();
     let outcomes = futures::future::join_all(futures).await;

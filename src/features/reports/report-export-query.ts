@@ -122,6 +122,18 @@ export const exchangeReportKinds = [
 export const exchangeExecutiveReportKinds = exchangeReportKinds.filter(
   (kind) => kind !== 'EXCHANGE_APPROVALS',
 );
+/** Customer Relationship desk reports; Team is for the Customer Relationship Manager only. */
+export const customerRelationshipReportKinds = [
+  'CARE_CSI',
+  'CARE_CALLS',
+  'CARE_COMPLAINTS',
+  'CARE_FEEDBACK',
+  'CARE_LIFE_CALLS',
+  'CARE_TEAM',
+] as const;
+export const customerRelationshipExecutiveReportKinds = customerRelationshipReportKinds.filter(
+  (kind) => kind !== 'CARE_TEAM',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
@@ -130,7 +142,8 @@ export type ReportKind =
   | (typeof insuranceReportKinds)[number]
   | (typeof rtoReportKinds)[number]
   | (typeof deliveryReportKinds)[number]
-  | (typeof exchangeReportKinds)[number];
+  | (typeof exchangeReportKinds)[number]
+  | (typeof customerRelationshipReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -176,6 +189,12 @@ const reportNames: Partial<Record<string, string>> = {
   EXCHANGE_TRANSFERS: 'Papers and RC transfers',
   EXCHANGE_PAYOFFS: 'Loan payoffs',
   EXCHANGE_APPROVALS: 'Price approvals',
+  CARE_CSI: 'Customer satisfaction (CSI)',
+  CARE_CALLS: 'Follow-up calls',
+  CARE_COMPLAINTS: 'Complaints & queries',
+  CARE_FEEDBACK: 'Feedback & reviews',
+  CARE_LIFE_CALLS: 'Birthday, service & renewal calls',
+  CARE_TEAM: 'Team',
 };
 
 export function reportLabel(value: string) {
@@ -249,4 +268,12 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
     'Cars taken in: papers missing, RC transfer filed and done, days since pickup',
   EXCHANGE_PAYOFFS: 'Loans paid off for customers, the credit to the booking and any shortfall',
   EXCHANGE_APPROVALS: 'Prices sent above the limit for approval and what was decided',
+  CARE_CSI:
+    'Average score of the calls after delivery by showroom, Sales Consultant and car, with how many were not satisfied',
+  CARE_CALLS: 'Day 1, 7 and 30 calls: outcome, tries, score and any complaint they opened',
+  CARE_COMPLAINTS:
+    'Complaints and queries opened: department, deadline, hours to resolve and whether the customer was satisfied',
+  CARE_FEEDBACK: 'Feedback forms sent and filled, ratings, and Google reviews opened',
+  CARE_LIFE_CALLS: 'Birthday, anniversary, first service and insurance renewal calls',
+  CARE_TEAM: 'Each person: calls made and done, average score, open cases and resolved on time',
 };

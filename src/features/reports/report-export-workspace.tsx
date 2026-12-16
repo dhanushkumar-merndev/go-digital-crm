@@ -171,6 +171,12 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   EXCHANGE_TRANSFERS: [FileCheck2, 'bg-teal-50 text-teal-600'],
   EXCHANGE_PAYOFFS: [WalletCards, 'bg-indigo-50 text-indigo-600'],
   EXCHANGE_APPROVALS: [ShieldAlert, 'bg-rose-50 text-rose-600'],
+  CARE_CSI: [BadgeIndianRupee, 'bg-violet-50 text-violet-600'],
+  CARE_CALLS: [CalendarDays, 'bg-blue-50 text-blue-600'],
+  CARE_COMPLAINTS: [ShieldAlert, 'bg-rose-50 text-rose-600'],
+  CARE_FEEDBACK: [FileCheck2, 'bg-emerald-50 text-emerald-600'],
+  CARE_LIFE_CALLS: [History, 'bg-amber-50 text-amber-600'],
+  CARE_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
 };
 
 export function ReportExportWorkspace({

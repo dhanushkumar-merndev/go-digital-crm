@@ -508,21 +508,19 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
     }
   }
 
-  // 15. Customer Relationship Manager
-  if (role === 'customer-care') {
+  // 15. Customer Relationship Manager and Executive
+  if (role === 'customer-care' || role === 'customer-relationship-executive') {
     switch (slug) {
-      case 'dashboard':
-        return <CustomerRelationshipDashboardSkeleton />;
+      case 'follow-ups':
       case 'customer-cases':
       case 'feedback':
-      case 'reviews':
       case 'complaints-escalations':
-      case 'my-performance':
+      case 'reviews':
         return <CustomerCareWorkspaceSkeleton />;
-      case 'follow-ups':
-        return <FollowupsSkeleton />;
       case 'reports':
         return <ReportExportWorkspaceSkeleton />;
+      case 'my-performance':
+        return <OperationalCaseWorkspaceSkeleton />;
       default:
         return <CustomerRelationshipDashboardSkeleton />;
     }

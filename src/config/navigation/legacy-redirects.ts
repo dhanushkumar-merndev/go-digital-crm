@@ -34,6 +34,13 @@ export function legacyTabbedPageHref(role: RoleKey, slug: string) {
   }
   // The Exchange desk (2026-12-18) made Evaluations and Accepted Exchanges pages again.
   if (role === 'exchange' || role === 'exchange-executive') return null;
+  // The Customer Relationship desk (2026-12-19): Complaints & Escalations is the Past deadline tab
+  // of Customer Cases, and Reviews is a tab of Feedback & Reviews.
+  if (role === 'customer-care' || role === 'customer-relationship-executive') {
+    if (slug === 'complaints-escalations') return `/${role}/customer-cases?view=PAST_DEADLINE`;
+    if (slug === 'reviews') return `/${role}/feedback?view=REVIEWS`;
+    return null;
+  }
   if (role === 'gm-sales' && gmAnalyticsViews.has(slug))
     return `/gm-sales/sales-performance?view=${slug}`;
   if ((role === 'finance' || role === 'finance-executive') && financeLegacyViews[slug])

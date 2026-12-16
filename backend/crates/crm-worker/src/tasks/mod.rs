@@ -210,6 +210,20 @@ pub async fn stock_order_reminders(ctx: &JobCtx) -> StepResult {
     Ok(json!({ "queued": queued }))
 }
 
+/// Customer Relationship: birthday, anniversary, first service and insurance renewal calls.
+pub async fn care_calls(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("run_customer_relationship_calls", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Customer Relationship: cases past their deadline go to the Manager, then the Sales Manager.
+pub async fn care_deadlines(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("run_customer_care_deadlines", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 pub async fn comparison_expiry(ctx: &JobCtx) -> StepResult {
     let data = ctx
         .rpc("expire_vehicle_comparison_ai", json!({}))

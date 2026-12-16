@@ -1,22 +1,12 @@
 'use client';
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Clock3,
-  Link as LinkIcon,
-  MessageSquareMore,
-  MessageSquarePlus,
-  PackageCheck,
-  Search,
-  Star,
-  X,
-} from 'lucide-react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Clock3, MessageSquareMore, PackageCheck, Search, Star, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   workspaceQueryScope,
   useWorkspaceSession,
 } from '@/components/providers/workspace-session-provider';
-import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
@@ -44,21 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
-import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { DeliveryCaseSheet } from './delivery-case-sheet';
 import {
-  captureDeliveryFeedback,
   deliveryFeedbackPageSizes,
   deliveryFeedbackStatuses,
   fetchDeliveryFeedbackWorkspace,
-  requestDeliveryFeedback,
-  issueFeedbackFormLink,
-  getFeedbackLinkErrorMessage,
   type DeliveryFeedbackPageSize,
-  type DeliveryFeedbackRecord,
   type DeliveryFeedbackStatus,
 } from './delivery-feedback-workspace-api';
 
@@ -74,29 +57,14 @@ function ratingLabel(value: number | null) {
   return value === null ? '—' : `${value.toFixed(1)} / 5`;
 }
 
-function requestError(error: unknown) {
-  const message = error instanceof Error ? error.message : '';
-  if (message.includes('DELIVERY_FEEDBACK_ALREADY_COMPLETED'))
-    return 'Feedback has already been captured for this delivery.';
-  if (message.includes('DELIVERY_FEEDBACK_VERSION_CONFLICT'))
-    return 'This feedback record changed in another session. Refresh before capturing it.';
-  if (message.includes('DELIVERY_FEEDBACK_REQUEST_REQUIRED'))
-    return 'Create the feedback follow-up first, then capture the response.';
-  return 'The delivery or feedback record may have changed, or is outside your authorized branch scope.';
-}
-
 export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
-  const queryClient = useQueryClient();
   const queryScope = workspaceQueryScope(session);
   const [status, setStatus] = useState<DeliveryFeedbackStatus>('PENDING');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<DeliveryFeedbackPageSize>(25);
-  const [captureTarget, setCaptureTarget] = useState<DeliveryFeedbackRecord | null>(null);
   const [openCaseId, setOpenCaseId] = useState<string | null>(null);
-  const [rating, setRating] = useState('5');
-  const [comments, setComments] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const query = useQuery({
     queryKey: ['delivery-feedback', ...queryScope, status, debouncedSearch, page, pageSize],
@@ -104,93 +72,6 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
       fetchDeliveryFeedbackWorkspace({ status, search: debouncedSearch, page, pageSize }, signal),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
-  });
-  const invalidate = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['delivery-feedback'] }),
-      queryClient.invalidateQueries({ queryKey: ['delivery-dashboard'] }),
-      queryClient.invalidateQueries({ queryKey: ['delivery-performance'] }),
-    ]);
-  };
-  const requestMutation = useMutation({
-    meta: { toast: false },
-    mutationFn: (record: DeliveryFeedbackRecord) =>
-      requestDeliveryFeedback({
-        deliveryCaseId: record.delivery_case_id,
-        channel: 'MANUAL',
-        requestId: crypto.randomUUID(),
-      }),
-    onSuccess: async () => {
-      await invalidate();
-      toast.add({
-        type: 'success',
-        title: 'Feedback follow-up created',
-        description: 'No provider message was sent. Record the customer response after contact.',
-      });
-    },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Feedback follow-up was not created',
-        description: requestError(error),
-      }),
-  });
-  const linkMutation = useMutation({
-    meta: { toast: false },
-    mutationFn: issueFeedbackFormLink,
-    onSuccess: async (result) => {
-      // Copying is best-effort: clipboard access is denied in some browsers and
-      // over plain HTTP, so the link is always shown as well.
-      let copied = false;
-      try {
-        await globalThis.navigator?.clipboard?.writeText(result.url);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-      toast.add({
-        type: 'success',
-        title: copied ? 'Form link copied' : 'Form link ready',
-        description: copied
-          ? 'Send it to the customer. It works once and expires in 30 days.'
-          : result.url,
-      });
-    },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Form link was not created',
-        description: getFeedbackLinkErrorMessage(error),
-      }),
-  });
-  const captureMutation = useMutation({
-    meta: { toast: false },
-    mutationFn: () => {
-      if (!captureTarget) throw new Error('DELIVERY_FEEDBACK_REQUEST_REQUIRED');
-      return captureDeliveryFeedback({
-        deliveryCaseId: captureTarget.delivery_case_id,
-        expectedVersion: captureTarget.version,
-        rating: Number(rating),
-        comments,
-        requestId: crypto.randomUUID(),
-      });
-    },
-    onSuccess: async () => {
-      setCaptureTarget(null);
-      setComments('');
-      await invalidate();
-      toast.add({
-        type: 'success',
-        title: 'Feedback captured',
-        description: 'The delivery feedback record and audit trail were updated.',
-      });
-    },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Feedback was not captured',
-        description: requestError(error),
-      }),
   });
   const statusLabels: Record<DeliveryFeedbackStatus, string> = {
     PENDING: 'Pending response',
@@ -394,7 +275,7 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                   <TableHead>Follow-up</TableHead>
                   <TableHead>Rating</TableHead>
                   <TableHead>Completed</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -443,51 +324,12 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                         </p>
                       ) : null}
                     </TableCell>
-                    <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
-                      {record.status === 'NOT_REQUESTED' ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={requestMutation.isPending}
-                          onClick={() => requestMutation.mutate(record)}
-                        >
-                          <MessageSquarePlus className="size-4" /> Create follow-up
-                        </Button>
-                      ) : null}
-                      {record.status === 'PENDING' ? (
-                        <div className="flex justify-end gap-2">
-                          {/* The customer fills this in themselves; capturing it
-                              by phone stays available for those who will not. */}
-                          {record.feedback_request_id ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={linkMutation.isPending}
-                              onClick={() =>
-                                linkMutation.mutate({
-                                  feedbackRequestId: record.feedback_request_id as string,
-                                })
-                              }
-                            >
-                              <LinkIcon className="size-4" /> Get form link
-                            </Button>
-                          ) : null}
-                          <Button
-                            size="sm"
-                            disabled={captureMutation.isPending}
-                            onClick={() => {
-                              setCaptureTarget(record);
-                              setRating('5');
-                              setComments('');
-                            }}
-                          >
-                            Capture feedback
-                          </Button>
-                        </div>
-                      ) : null}
-                      {record.status === 'COMPLETED' ? (
-                        <span className="text-xs text-muted-foreground">Recorded</span>
-                      ) : null}
+                    <TableCell className="text-right text-xs text-muted-foreground">
+                      {record.status === 'COMPLETED'
+                        ? 'Recorded'
+                        : record.status === 'PENDING'
+                          ? 'Awaiting the customer'
+                          : 'Customer Relationship sends it'}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -516,48 +358,6 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
           />
         </CardContent>
       </Card>
-      {captureTarget ? (
-        <FormDialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !captureMutation.isPending) setCaptureTarget(null);
-          }}
-          title="Capture delivery feedback"
-          description="Record the customer response after a real contact. This does not send any message."
-          size="md"
-          submitLabel="Save feedback"
-          pending={captureMutation.isPending}
-          onSubmit={(event) => {
-            event.preventDefault();
-            captureMutation.mutate();
-          }}
-        >
-          <FormDialogSection title="Response" columns={1}>
-            <FormDialogField label="Rating" required>
-              <Select value={rating} onValueChange={setRating}>
-                <SelectTrigger className="w-full [&>span]:truncate" aria-label="Rating">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {[5, 4, 3, 2, 1].map((value) => (
-                    <SelectItem key={value} value={String(value)}>
-                      {value} / 5
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormDialogField>
-            <FormDialogField label="Customer comments" optional>
-              <Textarea
-                value={comments}
-                maxLength={4000}
-                onChange={(event) => setComments(event.target.value)}
-                placeholder="What did the customer say?"
-              />
-            </FormDialogField>
-          </FormDialogSection>
-        </FormDialog>
-      ) : null}
       <DeliveryCaseSheet caseId={openCaseId} onClose={() => setOpenCaseId(null)} />
     </PageShell>
   );

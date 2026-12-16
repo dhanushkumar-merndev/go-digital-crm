@@ -8,7 +8,6 @@ const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 describe('workspace bootstrap permission reuse', () => {
   it.each([
     'src/features/operations/operational-case-workspace.tsx',
-    'src/features/customer-care/customer-care-workspace.tsx',
     'src/features/integrations/integration-workspace.tsx',
   ])('avoids redundant permission RPCs when the verified workspace session exists: %s', (file) => {
     const source = read(file);

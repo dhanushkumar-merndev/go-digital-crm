@@ -134,7 +134,14 @@ function InviteDialog({ record, onClose }: { record: ReviewApprovalRecord; onClo
   );
 }
 
-export function ReviewApprovalWorkspace({ spec }: { spec: PageSpec }) {
+/** `embedded`: shown as a tab of Feedback & Reviews, under that page's own header. */
+export function ReviewApprovalWorkspace({
+  spec,
+  embedded = false,
+}: {
+  spec: PageSpec;
+  embedded?: boolean;
+}) {
   const [view, setView] = useState<ReviewQueueView>('AWAITING');
   const [page, setPage] = useState(1);
   const [inviting, setInviting] = useState<ReviewApprovalRecord | null>(null);
@@ -148,7 +155,7 @@ export function ReviewApprovalWorkspace({ spec }: { spec: PageSpec }) {
   if (queue.isError && !queue.data)
     return (
       <PageShell>
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        {embedded ? null : <PageHeader spec={{ ...spec, primaryAction: undefined }} />}
         <ErrorState
           title="Reviews are unavailable"
           description="Confirm customer-care access, then try again."
@@ -163,10 +170,12 @@ export function ReviewApprovalWorkspace({ spec }: { spec: PageSpec }) {
   const counts = queue.data?.counts;
   return (
     <div className="mx-auto w-full space-y-5">
-      <PageHeader
-        spec={{ ...spec, primaryAction: undefined }}
-        description="Ratings customers left on the feedback form, and who has been invited to review on Google."
-      />
+      {embedded ? null : (
+        <PageHeader
+          spec={{ ...spec, primaryAction: undefined }}
+          description="Ratings customers left on the feedback form, and who has been invited to review on Google."
+        />
+      )}
       <Card className="shadow-none">
         <CardHeader className="border-b p-4">
           <Tabs
