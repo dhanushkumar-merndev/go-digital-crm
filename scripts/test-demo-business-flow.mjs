@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { financeBooking, insureBooking } from './desk-flows.mjs';
+import { financeBooking, insureBooking, registerBooking } from './desk-flows.mjs';
 
 const DEMO_DOMAIN = 'demo.go-digital.invalid';
 const MARKER = 'Automated isolated-demo workflow verification';
@@ -525,6 +525,15 @@ async function main() {
       target_customer_id: null,
     });
     if (!after.insured) throw new Error('the booking is not insured after the policy');
+  });
+
+  await stage('RTO number allotted', async () => {
+    await registerBooking({ rpc, token: rtoToken, bookingId: booking.id });
+    const [after] = await rpc(salesToken, 'get_booking_rto', {
+      target_booking_id: booking.id,
+      target_customer_id: null,
+    });
+    if (!after?.cleared) throw new Error('the booking is not cleared by RTO after the number');
   });
 
   await stage('delivery handover', async () => {

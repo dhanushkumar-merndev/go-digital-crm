@@ -1993,23 +1993,24 @@ and an Insurance Activity Log are not built. What each page does: `docs/insuranc
 
 ### RTO
 
-Sidebar:
+Sidebar (product decision 2026-12-16, both RTO Manager and RTO Executive):
 
 - Dashboard
 - RTO Cases
+- Plates & RC
+- RTO Offices
 - Reports
 - My Performance
 
-RTO Cases tabs:
+Every booking opens a case. Workflow:
 
-- New
-- Documents Pending
-- Submitted
-- Registration Pending
-- Number Allocation
-- Completed
+`Documents (papers, road tax, office) -> On Vahan (application no.) ⇄ Query raised -> (Temporary registration) -> Registered (number) -> plate fitted + fitment uploaded, RC handed -> Completed`, or Cancelled with a reason.
 
-Exact legal/document requirements are configuration, not hard-coded assumptions.
+Applying on Vahan needs the car allocated and insured, the papers in, road tax paid and an office.
+Delivery cannot deliver until the car has a number or a valid temporary registration
+(`DELIVERY_NEEDS_REGISTRATION`). Collected vs paid is RTO Manager only. Same people rules as Finance;
+the booking's Sales Consultant can upload RTO papers. The checklist and fee rates are configuration
+(RTO Offices), not hard-coded. What each page does: `docs/rto/README.md`.
 
 ### Used Car / Exchange
 

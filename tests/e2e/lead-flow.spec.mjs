@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
 import { createDemoSessionProvider, demoJson } from './demo-api.mjs';
 import { isLeadFlowReadRpc } from '../../scripts/lead-flow-read-rpcs.mjs';
-import { financeBooking, insureBooking } from '../../scripts/desk-flows.mjs';
+import { financeBooking, insureBooking, registerBooking } from '../../scripts/desk-flows.mjs';
 
 // `next dev` compiles each route and its client chunks on first visit, which
 // can take several seconds per page. Assertions wait long enough for that
@@ -1881,36 +1881,6 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
   });
 
-  test('RTO Manager completes registration with the required proof', async ({ page }) => {
-    test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
-    let rto = await createOperationalCase(page, 'rto', 'rto-cases', 'RTO');
-    let status = await caseStatus(rto);
-    if (status === 'New') {
-      await progressCase(rto, 'DOCUMENTS_PENDING');
-      status = 'Documents Pending';
-      rto = await openOperationalCase(page, 'RTO');
-    }
-    if (status === 'Documents Pending') {
-      await uploadCaseProof(page, rto);
-      await progressCase(rto, 'SUBMITTED', { submitted_at: futureDateTimeInput(1) });
-      status = 'Submitted';
-      rto = await openOperationalCase(page, 'RTO');
-    }
-    if (status === 'Submitted') {
-      await progressCase(rto, 'IN_PROCESS', { submitted_at: futureDateTimeInput(1) });
-      status = 'In Process';
-      rto = await openOperationalCase(page, 'RTO');
-    }
-    if (status === 'In Process') {
-      await progressCase(rto, 'REGISTERED', {
-        registration_number: 'KA01QA2026',
-        submitted_at: futureDateTimeInput(1),
-        completed_at: futureDateTimeInput(2),
-      });
-    }
-    await expectCaseRowStatus(page, 'REGISTERED');
-  });
-
   test('Sales and Inventory allocate a VIN to the confirmed booking', async ({ page }) => {
     test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
     await signInAs(page, 'sales-consultant');
@@ -2020,6 +1990,21 @@ test.describe('manual lead: Telecaller to Sales', () => {
     const allocated = page.getByRole('dialog', { name: 'Allocated' });
     await allocated.getByRole('button', { name: 'Confirm Allocated' }).click();
     await expect(allocated).toBeHidden({ timeout: 25_000 });
+  });
+
+  test('RTO desk registers the allocated, insured car', async ({ page }) => {
+    test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
+    const bookingId = await salesFlowBookingId(page);
+    await registerBooking({
+      rpc: demoRpc,
+      token: await demoSessionFor('rto_manager'),
+      bookingId,
+    });
+    await signInAs(page, 'rto');
+    await page.goto(
+      `${baseURL}/rto/rto-cases?view=REGISTERED&q=${encodeURIComponent(salesFlowLeadName)}`,
+    );
+    await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
   });
 
   test('Delivery Manager completes PDI, checklist, signed delivery, and booking completion', async ({

@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
+import { RtoStatusCard } from '@/features/rto/rto-status-card';
 
 const departmentSchema = z.enum(['FINANCE', 'INSURANCE', 'RTO', 'EXCHANGE', 'DELIVERY']);
 const operationalCasesSchema = z.object({
@@ -87,6 +88,7 @@ export function CustomerOperationsPanel({
           loan and insurance status and can upload missing papers without access to either desk. */}
       <FinanceStatusCard customerId={customerId} />
       <InsuranceStatusCard customerId={customerId} />
+      <RtoStatusCard customerId={customerId} />
       <OperationalCasesTable query={query} />
     </div>
   );

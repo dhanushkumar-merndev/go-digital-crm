@@ -47,6 +47,8 @@ import {
   financeReportKinds,
   insuranceReportKinds,
   insuranceExecutiveReportKinds,
+  rtoReportKinds,
+  rtoExecutiveReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
@@ -93,6 +95,7 @@ import { TestDriveFleetWorkspace } from '@/features/inventory/inventory-fleet-wo
 import { InventoryActivityLog } from '@/features/inventory/inventory-activity-log';
 import { FinanceDesk, financeDeskSlugs } from '@/features/finance/finance-desk';
 import { InsuranceDesk, insuranceDeskSlugs } from '@/features/insurance/insurance-desk';
+import { RtoDesk, rtoDeskSlugs } from '@/features/rto/rto-desk';
 import { InboxWorkspace } from '@/features/inbox/inbox-workspace';
 import { LeadAssignmentWorkspace } from '@/features/leads/lead-assignment-workspace';
 import { DuplicateLeadDeletionWorkspace } from '@/features/leads/duplicate-lead-deletion-workspace';
@@ -421,6 +424,12 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <InsuranceDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
+  if (
+    (role === 'rto' || role === 'rto-executive') &&
+    rtoDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <RtoDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
   // promoter because only low ratings create a case.
@@ -513,7 +522,11 @@ export default async function RolePage({ params }: Props) {
                     ? insuranceReportKinds
                     : role === 'insurance-executive'
                       ? insuranceExecutiveReportKinds
-                      : reportKinds
+                      : role === 'rto'
+                        ? rtoReportKinds
+                        : role === 'rto-executive'
+                          ? rtoExecutiveReportKinds
+                          : reportKinds
         }
       />
     );

@@ -94,6 +94,9 @@ const actionMessages: Record<string, string> = {
     'The car is not insured yet. Registration needs the policy: ask the Insurance desk to issue it (or check the customer’s own policy).',
   DELIVERY_NEEDS_INSURANCE:
     'The car is not insured yet. It cannot be handed over until the Insurance desk issues the policy (or checks the customer’s own policy).',
+  DELIVERY_NEEDS_REGISTRATION:
+    'The car has no registration number or valid temporary registration yet. It cannot be handed over until the RTO desk records one.',
+  USE_RTO_DESK: 'RTO cases are worked on the RTO desk now.',
 };
 
 function safeActionMessage(error: unknown) {
@@ -190,6 +193,22 @@ const insuredColumn: ColumnDef<OperationalCaseRecord> = {
   },
 };
 
+/** Delivery sees whether the car can legally leave: a number, or a valid temporary registration. */
+const registeredColumn: ColumnDef<OperationalCaseRecord> = {
+  id: 'registered',
+  header: 'Registered',
+  cell: ({ row }) => {
+    const registered = row.original.details.registered;
+    if (typeof registered !== 'boolean') return '—';
+    const number = row.original.details.registration_number;
+    return (
+      <Badge variant={registered ? 'success' : 'warning'} className="rounded px-2 py-0 text-[11px]">
+        {registered ? (typeof number === 'string' && number ? number : 'Temporary') : 'Not yet'}
+      </Badge>
+    );
+  },
+};
+
 /**
  * The columns each desk works from (AGENTS.md 52.7 CaseWorkspace presets): the
  * shared case, owner and status columns stay, and these say what the desk is
@@ -240,6 +259,7 @@ const departmentColumns: Record<
       return total ? `${done} of ${total}` : '—';
     }),
     insuredColumn,
+    registeredColumn,
   ],
 };
 

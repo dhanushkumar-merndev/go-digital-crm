@@ -452,12 +452,14 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
     }
   }
 
-  // 12. RTO Manager
-  if (role === 'rto') {
+  // 12. RTO Manager & RTO Executive
+  if (role === 'rto' || role === 'rto-executive') {
     switch (slug) {
       case 'dashboard':
         return <TenantDashboardSkeleton role="rto" />;
       case 'rto-cases':
+      case 'plates-rc':
+      case 'rto-offices':
       case 'my-performance':
         return <OperationalCaseWorkspaceSkeleton />;
       case 'reports':

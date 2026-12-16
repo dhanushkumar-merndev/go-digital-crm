@@ -370,6 +370,8 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['RTO Cases', 'rto-cases', 'Stamp'],
+      ['Plates & RC', 'plates-rc', 'IdCard'],
+      ['RTO Offices', 'rto-offices', 'Building2'],
       ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
@@ -433,7 +435,10 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Operations',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ['RTO Cases', 'rto-cases', 'FileBadge'],
+      ['RTO Cases', 'rto-cases', 'Stamp'],
+      ['Plates & RC', 'plates-rc', 'IdCard'],
+      ['RTO Offices', 'rto-offices', 'Building2'],
+      ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },

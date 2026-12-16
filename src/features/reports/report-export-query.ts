@@ -85,12 +85,26 @@ export const insuranceReportKinds = [
 export const insuranceExecutiveReportKinds = insuranceReportKinds.filter(
   (kind) => kind !== 'INSURANCE_PAYOUT',
 );
+/** RTO desk reports; Collected vs paid is for the RTO Manager only (refused for executives). */
+export const rtoReportKinds = [
+  'RTO_REGISTER',
+  'RTO_PENDING',
+  'RTO_FEES',
+  'RTO_PLATES_RC',
+  'RTO_TEMPORARY',
+  'RTO_TEAM',
+  'RTO_COLLECTED_VS_PAID',
+] as const;
+export const rtoExecutiveReportKinds = rtoReportKinds.filter(
+  (kind) => kind !== 'RTO_COLLECTED_VS_PAID',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
   | (typeof inventoryReportKinds)[number]
   | (typeof financeReportKinds)[number]
-  | (typeof insuranceReportKinds)[number];
+  | (typeof insuranceReportKinds)[number]
+  | (typeof rtoReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -117,6 +131,13 @@ const reportNames: Partial<Record<string, string>> = {
   INSURANCE_RENEWALS: 'Renewals',
   INSURANCE_TEAM: 'Insurance team work',
   INSURANCE_PAYOUT: 'Insurer payout',
+  RTO_REGISTER: 'RTO case register',
+  RTO_PENDING: 'Pending registrations',
+  RTO_FEES: 'Tax and fees paid',
+  RTO_PLATES_RC: 'Plates and RC pending',
+  RTO_TEMPORARY: 'Temporary registrations',
+  RTO_TEAM: 'RTO team work',
+  RTO_COLLECTED_VS_PAID: 'Collected vs paid',
 };
 
 export function reportLabel(value: string) {
@@ -168,4 +189,11 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   INSURANCE_RENEWALS: 'Own-damage renewals due or decided in the period',
   INSURANCE_TEAM: 'Each Insurance person’s quotes, proposals, policies and renewals',
   INSURANCE_PAYOUT: 'Payout expected and received from insurers, per policy',
+  RTO_REGISTER: 'Every RTO case opened in the period: office, type, application, number, stage',
+  RTO_PENDING: 'Cars not yet registered, with days waiting and the delivery date',
+  RTO_FEES: 'Road tax and fees paid, per line, with receipt numbers',
+  RTO_PLATES_RC: 'Registered cars with the number plate or RC card still pending',
+  RTO_TEMPORARY: 'Temporary registrations with their validity, expiring first',
+  RTO_TEAM: 'Each RTO person’s cases taken, submitted, registered and completed',
+  RTO_COLLECTED_VS_PAID: 'RTO amount on the quotation against tax and fees actually paid',
 };

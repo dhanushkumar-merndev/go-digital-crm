@@ -17,6 +17,7 @@
     "test:inventory:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/inventory-flows.sql",
     "test:finance:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/finance-flows.sql",
     "test:insurance:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/insurance-flows.sql",
+    "test:rto:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/rto-flows.sql",
     "test:e2e:lead-flow": "playwright test tests/e2e/lead-flow.spec.mjs",
     "test:e2e:website-chat": "playwright test tests/e2e/website-chat.spec.mjs",
     "test:e2e:google-review": "playwright test tests/e2e/google-review-link.spec.mjs",
@@ -43,7 +44,8 @@
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:mobile && pnpm mobile:doctor && pnpm test:api && pnpm build:webpack",
     "mobile:doctor": "pnpm dlx expo-doctor@1.20.2 mobile",
     "mobile:build:preview": "node scripts/run-eas.mjs build --profile preview --platform all",
-    "mobile:build:production": "node scripts/run-eas.mjs build --profile production --platform all"
+    "mobile:build:production": "node scripts/run-eas.mjs build --profile production --platform all",
+    "test:e2e:rto": "playwright test tests/e2e/rto-flow.spec.mjs --workers=1"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1110.0",

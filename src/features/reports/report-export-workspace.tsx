@@ -152,6 +152,13 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   INSURANCE_RENEWALS: [History, 'bg-amber-50 text-amber-600'],
   INSURANCE_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
   INSURANCE_PAYOUT: [WalletCards, 'bg-indigo-50 text-indigo-600'],
+  RTO_REGISTER: [Inbox, 'bg-blue-50 text-blue-600'],
+  RTO_PENDING: [CalendarDays, 'bg-rose-50 text-rose-600'],
+  RTO_FEES: [WalletCards, 'bg-emerald-50 text-emerald-600'],
+  RTO_PLATES_RC: [FileCheck2, 'bg-violet-50 text-violet-600'],
+  RTO_TEMPORARY: [History, 'bg-amber-50 text-amber-600'],
+  RTO_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
+  RTO_COLLECTED_VS_PAID: [Building2, 'bg-indigo-50 text-indigo-600'],
 };
 
 export function ReportExportWorkspace({

@@ -115,15 +115,14 @@ select pg_temp.expect_error(format('select public.get_insurance_case_detail(%L)'
   'INSURANCE_PERMISSION_REQUIRED', 'another desk cannot read insurance cases');
 
 -- ------------------------------------------------------------------ RTO and Delivery wait for the policy
-insert into public.rto_cases (organization_id, branch_id, booking_id, customer_id, status, created_by)
-select b.organization_id, b.branch_id, b.id, b.customer_id, 'DOCUMENTS_PENDING', :'rto'
-from public.bookings b where b.id = :'booking_id' returning id as rto_case \gset
+-- The booking opened its RTO case too (RTO desk, 2026-12-16).
+select id as rto_case from public.rto_cases where booking_id = :'booking_id' \gset
 insert into public.delivery_cases (organization_id, branch_id, booking_id, customer_id, status, created_by)
 select b.organization_id, b.branch_id, b.id, b.customer_id, 'CHECKLIST_PENDING', :'dlv'
 from public.bookings b where b.id = :'booking_id' returning id as delivery_case \gset
 select pg_temp.act_as(:'rto', '00000000-0000-4000-8000-00000000e005');
-select pg_temp.expect_error(format('select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',
-  'RTO', :'rto_case', 'SUBMITTED', '{}', 'Sent to RTO'), 'RTO_NEEDS_INSURANCE', 'RTO cannot submit an uninsured car');
+select pg_temp.expect('Car not insured yet (Insurance)' = any(app_private.rto_submit_blockers(
+  (select r from public.rto_cases r where r.id = :'rto_case'))), 'RTO cannot submit an uninsured car');
 select pg_temp.act_as(:'dlv', '00000000-0000-4000-8000-00000000e006');
 select pg_temp.expect_error(format('select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',
   'DELIVERY', :'delivery_case', 'READY', '{}', 'Ready to hand over'), 'DELIVERY_NEEDS_INSURANCE',
@@ -231,9 +230,11 @@ select pg_temp.expect((select od_end = (current_date + interval '1 year')::date 
 select pg_temp.expect(app_private.booking_insured(:'booking_id'), 'the booking now counts as insured');
 -- Insured: RTO and Delivery move past the insurance check (their own checks come next).
 select pg_temp.act_as(:'rto', '00000000-0000-4000-8000-00000000e005');
-select pg_temp.expect_error(format('select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',
-  'RTO', :'rto_case', 'SUBMITTED', '{}', 'Sent to RTO'), 'INVALID_RTO_CASE_DETAILS',
-  'once insured, RTO is held only by its own details');
+select pg_temp.expect(not 'Car not insured yet (Insurance)' = any(app_private.rto_submit_blockers(
+  (select r from public.rto_cases r where r.id = :'rto_case'))), 'once insured, RTO is held only by its own checks');
+select pg_temp.expect((select status = 'VERIFIED' and auto_source = 'INSURANCE' from public.rto_case_documents
+  where rto_case_id = :'rto_case' and superseded_at is null and auto_source = 'INSURANCE'),
+  'the RTO checklist ticks the insurance policy by itself');
 select pg_temp.act_as(:'dlv', '00000000-0000-4000-8000-00000000e006');
 select pg_temp.expect((select sqlerrm_text <> 'DELIVERY_NEEDS_INSURANCE' from (select pg_temp.try_error(format(
   'select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',

@@ -158,6 +158,119 @@ export async function insureBooking({ rpc, edge, token, bookingId, marker }) {
 }
 
 /**
+ * Registers a booking's car on the RTO desk: take the case, an office if none, every needed paper
+ * seen in person, road tax paid, applied on Vahan, number allotted. Delivery needs this (or a
+ * valid temporary registration) before the car is handed over. The car must be allocated and
+ * insured first. Returns the case id.
+ */
+export async function registerBooking({ rpc, token, bookingId }) {
+  const [summary] = await rpc(token, 'get_booking_rto', {
+    target_booking_id: bookingId,
+    target_customer_id: null,
+  });
+  if (!summary) throw new Error('the booking has no RTO case');
+  if (summary.cleared) return summary.id;
+  const caseId = summary.id;
+  const detail = () => rpc(token, 'get_rto_case_detail', { target_case_id: caseId });
+  let current = await detail();
+  if (!current.assigned_user_id) {
+    await rpc(token, 'update_rto_case_work', {
+      target_case_id: caseId,
+      expected_version: current.version,
+      target_action: 'TAKE',
+    });
+    current = await detail();
+  }
+  if (current.status === 'DOCUMENTS' || current.status === 'QUERY_RAISED') {
+    if (!current.office) {
+      let office = current.offices[0];
+      if (!office) {
+        const stamp = String(Date.now()).slice(-2);
+        await rpc(token, 'save_rto_office', {
+          target_office_id: null,
+          expected_version: null,
+          target_office: {
+            state_code: 'KA',
+            code: `KA-${stamp}`,
+            name: `QA flow office ${stamp}`,
+            branch_ids: [current.branch_id],
+          },
+        });
+        current = await detail();
+        office = current.offices[0];
+      }
+      await rpc(token, 'update_rto_case_details', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_details: { rto_office_id: office.id },
+      });
+      current = await detail();
+    }
+    for (const document of current.documents.filter(
+      (row) => row.required && (row.status === 'MISSING' || row.status === 'REJECTED'),
+    )) {
+      await rpc(token, 'set_rto_document', {
+        target_document_id: document.id,
+        expected_version: document.version,
+        target_action: 'SEEN_OFFLINE',
+        target_object_file_id: null,
+        target_reason: null,
+      });
+    }
+    current = await detail();
+    for (const document of current.documents.filter((row) => row.status === 'RECEIVED')) {
+      await rpc(token, 'set_rto_document', {
+        target_document_id: document.id,
+        expected_version: document.version,
+        target_action: 'VERIFY',
+        target_object_file_id: null,
+        target_reason: null,
+      });
+    }
+    current = await detail();
+    if (!current.money.tax_paid_at) {
+      await rpc(token, 'save_rto_payment', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_action: 'ADD',
+        target_payment: {
+          lines: [{ fee_code: 'ROAD_TAX', name: 'Road tax', amount: 150000 }],
+          paid_on: new Date().toISOString().slice(0, 10),
+          payment_mode: 'ONLINE',
+          reference: `QA-CHALLAN-${Date.now()}`,
+          receipt_file_id: '',
+        },
+      });
+      current = await detail();
+    }
+    await rpc(token, 'rto_vahan_step', {
+      target_case_id: caseId,
+      expected_version: current.version,
+      target_action: current.status === 'QUERY_RAISED' ? 'RESUBMIT' : 'SUBMIT',
+      target_data: {
+        application_number: `KA01${String(Date.now()).slice(-9)}`,
+        submitted_on: new Date().toISOString().slice(0, 10),
+      },
+    });
+    current = await detail();
+  }
+  if (current.status === 'SUBMITTED' || current.status === 'TEMPORARY') {
+    const digits = String(Date.now());
+    const letters = String.fromCharCode(65 + (Number(digits.slice(-6, -4)) % 26), 81);
+    await rpc(token, 'rto_vahan_step', {
+      target_case_id: caseId,
+      expected_version: current.version,
+      target_action: 'REGISTER',
+      target_data: {
+        registration_number: `KA01${letters}${digits.slice(-4)}`,
+        registered_on: new Date().toISOString().slice(0, 10),
+      },
+    });
+  }
+  return caseId;
+}
+
+/**
  * Takes a booking's loan to disbursement: loan figures, documents seen in person, one lender,
  * approved and chosen, DO received, disbursed. Returns the case id.
  */
