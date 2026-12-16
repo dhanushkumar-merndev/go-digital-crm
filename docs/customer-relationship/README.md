@@ -21,6 +21,14 @@ Relationship Manager) and `customer-relationship-executive`.
   comes back to the desk, which calls the customer.
 - **Resolved needs the resolution and whether the customer is satisfied.** Close follows. Only the
   Manager closes without the customer's confirmation, with a reason. A closed case can be reopened.
+- **Root cause on every complaint** (owner, 2026-12-16): resolving a complaint, or the Manager closing
+  one without the customer, needs its root cause (process not followed, communication gap, delay by a
+  department, vehicle defect, documentation error, staff behaviour, pricing or billing, customer
+  expectation, other) and optionally what changes so it does not happen again. The dashboard charts
+  "Why complaints happen" and the complaints report carries both. Reopening clears them.
+- **NPS** (owner, 2026-12-16): from the 1–10 score on the calls after delivery, % scoring 9–10 less %
+  scoring 0–6. On the dashboard (this month vs last, promoters / passives / detractors, by showroom and
+  Sales Consultant), each person's performance and the CSI report.
 - **Deadlines by priority** (Urgent 4 h, High 24 h, Normal 48 h, Low 72 h; Settings). Past the
   deadline the Customer Relationship Manager is told. Past **twice** the deadline an `escalations` row
   goes to the branch Sales Manager (once); their answer lands on the case timeline. Cases already
