@@ -88,29 +88,28 @@ const retiredPages = {
     'model-performance': '/gm-sales/sales-performance?view=model-performance',
   },
   finance: {
-    'pending-documents': '/finance/finance-cases?status=DOCUMENTS',
-    applications: '/finance/finance-cases?status=APPLICATION_SUBMITTED',
-    disbursement: '/finance/finance-cases?status=APPROVED',
+    'pending-documents': '/finance/finance-cases?view=DOCUMENTS',
+    applications: '/finance/finance-cases?view=WITH_LENDER',
+    disbursement: '/finance/finance-cases?view=APPROVED',
   },
   exchange: {
     evaluations: '/exchange/exchange-requests?status=INSPECTION_SCHEDULED',
     'accepted-exchanges': '/exchange/exchange-requests?status=ACCEPTED',
   },
   delivery: {
-    'delivery-planner': '/delivery/upcoming-deliveries?status=SCHEDULED',
-    'pending-checklist': '/delivery/upcoming-deliveries?status=CHECKLIST_PENDING',
-    'ready-for-delivery': '/delivery/upcoming-deliveries?status=READY',
-    delivered: '/delivery/upcoming-deliveries?status=DELIVERED',
-    'delivery-photos': '/delivery/upcoming-deliveries?status=DELIVERED',
+    'pending-checklist': '/delivery/upcoming-deliveries?view=PREPARING',
+    'ready-for-delivery': '/delivery/upcoming-deliveries?view=READY',
+    delivered: '/delivery/upcoming-deliveries?view=DELIVERED',
+    'delivery-photos': '/delivery/upcoming-deliveries?view=DELIVERED',
   },
 };
 
 // Tabbed pages: [path, query parameter the tabs write].
 const tabbedPages = {
   'gm-sales': [['/gm-sales/sales-performance', 'view']],
-  finance: [['/finance/finance-cases', 'status']],
+  finance: [['/finance/finance-cases', 'view']],
   exchange: [['/exchange/exchange-requests', 'status']],
-  delivery: [['/delivery/upcoming-deliveries', 'status']],
+  delivery: [['/delivery/upcoming-deliveries', 'view']],
 };
 
 const brokenStates = [
@@ -262,7 +261,8 @@ for (const role of roles) {
         calls.reset();
         const startedAt = Date.now();
         await tabs.nth(index).click();
-        await expect(tabs.nth(index)).toHaveAttribute('data-state', 'active');
+        // aria-selected is set by both the Radix tabs and UnderlineTabs (which has no data-state).
+        await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
         if (auditDir) {
           await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
           await auditPage(page, role, auditName(page.url()), calls, startedAt, manifest);

@@ -960,16 +960,14 @@ export function SalesDocumentWorkspace({
         header: 'Actions',
         cell: ({ row }) => {
           const record = row.original;
+          // Ready for delivery and Delivered follow the Delivery desk; there is nothing to
+          // press here once the car is allocated.
           const actions: BookingAction[] =
             record.status === 'CONFIRMED'
               ? ['AWAITING_ALLOCATION', 'CANCELLED']
               : record.status === 'AWAITING_ALLOCATION'
                 ? ['ALLOCATED', 'CANCELLED']
-                : record.status === 'ALLOCATED'
-                  ? ['READY_FOR_DELIVERY']
-                  : record.status === 'READY_FOR_DELIVERY'
-                    ? ['DELIVERED']
-                    : [];
+                : [];
           return (
             <div className="flex items-center gap-1">
               <Button asChild variant="ghost" size="icon" className="size-8 text-blue-600">

@@ -1166,7 +1166,7 @@ select
   rto_state.status,
   case when rto_state.status = 'REGISTERED'
     then 'KA' || lpad((booking.i % 60 + 1)::text, 2, '0') || 'N' || chr(65 + booking.i % 26) || lpad((booking.i % 9000 + 1000)::text, 4, '0') end,
-  case when rto_state.status in ('SUBMITTED', 'IN_PROCESS', 'REGISTERED')
+  case when rto_state.status in ('SUBMITTED', 'TEMPORARY', 'REGISTERED')
     then least(booking.booked_at + interval '12 days', now() - interval '2 days') end,
   case when rto_state.status = 'REGISTERED' then least(booking.booked_at + interval '18 days', now() - interval '1 day') end,
   case when booking.i % 7 = 0 then 'HIGH' else 'NORMAL' end,
@@ -1178,15 +1178,17 @@ cross join lateral (
   select case
     when booking.status = 'CANCELLED' then 'CANCELLED'
     when booking.status = 'DELIVERED' then 'REGISTERED'
-    when booking.status = 'READY_FOR_DELIVERY' then (array['REGISTERED', 'IN_PROCESS'])[1 + booking.i % 2]
-    when booking.status = 'ALLOCATED' then (array['SUBMITTED', 'DOCUMENTS_PENDING'])[1 + booking.i % 2]
-    else 'NEW'
+    -- RTO desk statuses (2026-12-16).
+    when booking.status = 'READY_FOR_DELIVERY' then (array['REGISTERED', 'TEMPORARY'])[1 + booking.i % 2]
+    when booking.status = 'ALLOCATED' then (array['SUBMITTED', 'DOCUMENTS'])[1 + booking.i % 2]
+    else 'DOCUMENTS'
   end as status
 ) as rto_state;
 
 insert into public.delivery_cases (
   organization_id, branch_id, booking_id, customer_id, vehicle_id, assigned_user_id, status,
-  scheduled_at, delivered_at, priority, due_at, notes, created_by, created_at, updated_at
+  scheduled_at, delivered_at, priority, due_at, notes, created_by, created_at, updated_at,
+  promised_date, ready_at
 )
 select
   -- vehicle_id is the customer's own vehicle (customer_vehicles), never the stock unit.
@@ -1194,13 +1196,15 @@ select
   delivery_state.status,
   case
     when delivery_state.status = 'DELIVERED' then least(booking.booked_at + interval '24 days', now() - interval '6 hours')
-    when delivery_state.status = 'SCHEDULED' then greatest(booking.booked_at + interval '24 days', now() + interval '1 day')
+    when delivery_state.status = 'READY' and booking.i % 2 = 0 then greatest(booking.booked_at + interval '24 days', now() + interval '1 day')
   end,
   case when delivery_state.status = 'DELIVERED' then least(booking.booked_at + interval '24 days 3 hours', now() - interval '3 hours') end,
   case when booking.expected_delivery_date < current_date and delivery_state.status not in ('DELIVERED', 'CANCELLED') then 'URGENT' else 'NORMAL' end,
   booking.expected_delivery_date::timestamptz + interval '11 hours',
   case when booking.i % 11 = 0 then 'Customer wants delivery on an auspicious date' end,
-  booking.consultant_id, booking.booked_at, booking.booked_at
+  booking.consultant_id, booking.booked_at, booking.booked_at,
+  booking.expected_delivery_date,
+  case when delivery_state.status in ('READY', 'DELIVERED') then booking.booked_at + interval '20 days' end
 from (
   select booking.*, booking.booked_at::date + (18 + booking.i % 25) as expected_delivery_date
   from seed_booking booking
@@ -1211,9 +1215,10 @@ cross join lateral (
   select case
     when booking.status = 'CANCELLED' then 'CANCELLED'
     when booking.status = 'DELIVERED' then 'DELIVERED'
-    when booking.status = 'READY_FOR_DELIVERY' then (array['READY', 'SCHEDULED'])[1 + booking.i % 2]
-    when booking.status = 'ALLOCATED' then 'CHECKLIST_PENDING'
-    else 'PLANNING'
+    -- Delivery desk statuses (2026-12-17); a booked slot is not a status.
+    when booking.status = 'READY_FOR_DELIVERY' then 'READY'
+    when booking.status = 'ALLOCATED' then 'PREPARING'
+    else 'WAITING'
   end as status
 ) as delivery_state;
 

@@ -1,9 +1,8 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Download, FileUp, Loader2 } from 'lucide-react';
+import { Download, FileUp, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { PdiInspectionDialog } from './pdi-inspection-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -27,11 +26,7 @@ import {
 } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import type {
-  DeliveryChecklistItem,
-  OperationalCaseBookingOption,
-  OperationalCaseDetail,
-} from './operational-case-api';
+import type { OperationalCaseBookingOption, OperationalCaseDetail } from './operational-case-api';
 import {
   operationalCaseNextStatuses,
   operationalCaseStatusLabel,
@@ -390,12 +385,6 @@ function patchFromForm(department: OperationalCaseDepartment, form: FormData) {
     if (inspectionNotes || quotedValue !== null)
       Object.assign(common, { inspection: { notes: inspectionNotes }, quoted_value: quotedValue });
   }
-  if (department === 'DELIVERY')
-    Object.assign(common, {
-      scheduled_at: optionalTime('scheduled_at'),
-      delivered_at: optionalTime('delivered_at'),
-      signature_file_id: text('signature_file_id') || null,
-    });
   return common;
 }
 
@@ -409,7 +398,6 @@ export function OperationalCaseDetailSheet({
   busy,
   error,
   onUpdate,
-  onChecklistSave,
   onUpload,
   onDownload,
 }: {
@@ -427,47 +415,10 @@ export function OperationalCaseDetailSheet({
     reason: string;
     requestId: string;
   }) => Promise<void>;
-  onChecklistSave: (
-    items: { id: string; expectedVersion: number; completed: boolean }[],
-    requestId: string,
-  ) => Promise<void>;
   onUpload: (file: File) => Promise<void>;
   onDownload: (id: string) => Promise<void>;
 }) {
   const [nextStatus, setNextStatus] = useState(detail?.status ?? '');
-  const [pdiOpen, setPdiOpen] = useState(false);
-  // Ticks stay local until Save; the draft holds only items that differ from the server.
-  const [checklistDraft, setChecklistDraft] = useState<Record<string, boolean>>({});
-  const checklistRequestId = useRef(crypto.randomUUID());
-  const checklistChanges = (detail?.checklist ?? []).filter(
-    (item) => item.id in checklistDraft && checklistDraft[item.id] !== item.completed,
-  );
-  const checklistEditable =
-    Boolean(detail) &&
-    canManage &&
-    ['PLANNING', 'CHECKLIST_PENDING'].includes(detail?.status ?? '');
-  function toggleChecklistItem(item: DeliveryChecklistItem) {
-    setChecklistDraft((draft) => {
-      const next = { ...draft };
-      const completed = !(draft[item.id] ?? item.completed);
-      if (completed === item.completed) delete next[item.id];
-      else next[item.id] = completed;
-      return next;
-    });
-  }
-  async function saveChecklist() {
-    if (!checklistChanges.length) return;
-    await onChecklistSave(
-      checklistChanges.map((item) => ({
-        id: item.id,
-        expectedVersion: item.version,
-        completed: checklistDraft[item.id]!,
-      })),
-      checklistRequestId.current,
-    );
-    checklistRequestId.current = crypto.randomUUID();
-    setChecklistDraft({});
-  }
   const requestId = useRef(crypto.randomUUID());
   const choices = detail ? operationalCaseNextStatuses(detail.department, detail.status) : [];
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -503,77 +454,6 @@ export function OperationalCaseDetailSheet({
               <Badge variant="outline">{operationalCaseStatusLabel(detail.priority)}</Badge>
               <Badge variant="outline">{detail.document_count} documents</Badge>
             </div>
-
-            {detail.department === 'DELIVERY' ? (
-              <section className="space-y-3">
-                <div className="flex items-center justify-between rounded-lg border p-3.5 bg-muted/20">
-                  <div className="space-y-0.5">
-                    <h4 className="text-sm font-semibold flex items-center gap-2">
-                      <ClipboardCheck className="size-4 text-primary" />
-                      Pre-Delivery Inspection (PDI)
-                    </h4>
-                    <p className="text-xs text-muted-foreground">
-                      20-point OEM quality verification, defect notes & handover certification
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => setPdiOpen(true)}
-                  >
-                    Open PDI Sheet
-                  </Button>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold">
-                    Delivery checklist{' '}
-                    <span className="font-normal text-muted-foreground">
-                      {
-                        detail.checklist.filter((item) => checklistDraft[item.id] ?? item.completed)
-                          .length
-                      }
-                      /{detail.checklist.length}
-                    </span>
-                  </h3>
-                  {checklistEditable ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={busy || checklistChanges.length === 0}
-                      onClick={() => void saveChecklist().catch(() => undefined)}
-                    >
-                      {busy && checklistChanges.length > 0 ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : null}
-                      Save checklist
-                      {checklistChanges.length ? ` (${checklistChanges.length})` : ''}
-                    </Button>
-                  ) : null}
-                </div>
-                {detail.checklist.map((item) => (
-                  <label
-                    key={item.id}
-                    className="flex items-start gap-3 rounded-lg border p-3 text-sm"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4"
-                      checked={checklistDraft[item.id] ?? item.completed}
-                      disabled={!checklistEditable || busy}
-                      onChange={() => toggleChecklistItem(item)}
-                    />
-                    <span>
-                      <span className="font-medium">{item.category}</span>
-                      <br />
-                      <span className="text-muted-foreground">{item.item}</span>
-                    </span>
-                  </label>
-                ))}
-              </section>
-            ) : null}
 
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
@@ -676,30 +556,6 @@ export function OperationalCaseDetailSheet({
                     defaultValue={localInputValue(detail.due_at, 'datetime')}
                   />
                   <DepartmentFields department={detail.department} details={detail.details} />
-                  {detail.department === 'DELIVERY' ? (
-                    <div className="space-y-2">
-                      <Label>Signature document</Label>
-                      <Select
-                        name="signature_file_id"
-                        defaultValue={
-                          typeof detail.details.signature_file_id === 'string'
-                            ? detail.details.signature_file_id
-                            : undefined
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select uploaded signature" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {detail.documents.map((document) => (
-                            <SelectItem key={document.id} value={document.id}>
-                              {document.file_name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
                   <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="case-detail-notes">Notes</Label>
                     <Textarea
@@ -738,15 +594,6 @@ export function OperationalCaseDetailSheet({
           </div>
         )}
       </SheetContent>
-      {detail?.department === 'DELIVERY' && (
-        <PdiInspectionDialog
-          open={pdiOpen}
-          onOpenChange={setPdiOpen}
-          deliveryId={detail.id}
-          bookingNumber={detail.booking_number ?? undefined}
-          customerName={detail.customer_name}
-        />
-      )}
     </Sheet>
   );
 }

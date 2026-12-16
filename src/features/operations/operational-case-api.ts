@@ -248,7 +248,6 @@ const checklistItemSchema = z.object({
   completed_at: nullableString,
   version: z.coerce.number().int().positive(),
 });
-export type DeliveryChecklistItem = z.infer<typeof checklistItemSchema>;
 const detailSchema = operationalCaseRecordSchema.extend({
   documents: z.array(documentSchema),
   checklist: z.array(checklistItemSchema),
@@ -266,38 +265,6 @@ export async function fetchOperationalCaseDetail(
   });
   const data = await readRpc(request, signal);
   return detailSchema.parse(data);
-}
-
-// Saves the sheet's checklist draft in one request; any stale item rejects the batch.
-export async function saveDeliveryChecklist(input: {
-  deliveryId: string;
-  items: { id: string; expectedVersion: number; completed: boolean }[];
-  requestId: string;
-}) {
-  const { data, error } = await createClient().rpc('save_delivery_checklist', {
-    target_delivery_id: input.deliveryId,
-    target_items: input.items.map((item) => ({
-      id: item.id,
-      expected_version: item.expectedVersion,
-      completed: item.completed,
-    })),
-    target_request_id: input.requestId,
-  });
-  if (error) {
-    if (isOperationalCaseVersionConflict(error)) throw new OperationalCaseVersionConflictError();
-    throw error;
-  }
-  return z
-    .object({
-      delivery_id: z.uuid(),
-      updated_items: z.coerce.number().int().nonnegative(),
-      completed_items: z.coerce.number().int().nonnegative(),
-      total_items: z.coerce.number().int().nonnegative(),
-      case_version: z.coerce.number().int().positive(),
-      case_status: z.string(),
-      replayed: z.boolean(),
-    })
-    .parse(data);
 }
 
 type EdgeEnvelope<T> = {

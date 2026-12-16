@@ -19,6 +19,21 @@ const financeViews = [
   'ALL',
 ];
 
+// Tabs of the Deliveries list (src/features/delivery/delivery-api.ts `caseViews`).
+const deliveryViews = [
+  'MINE',
+  'UNASSIGNED',
+  'ATTENTION',
+  'WAITING',
+  'PREPARING',
+  'READY',
+  'SLOTTED',
+  'TODAY',
+  'DELIVERED',
+  'CLOSED',
+  'ALL',
+];
+
 const retired: Array<[string, string, string]> = [
   // The Finance desk (2026-12-14) has its own case list, whose tabs are `?view=`.
   ['finance', 'pending-documents', '/finance/finance-cases?view=DOCUMENTS'],
@@ -32,15 +47,15 @@ const retired: Array<[string, string, string]> = [
     'evaluations',
     '/exchange-executive/exchange-requests?status=INSPECTION_SCHEDULED',
   ],
-  ['delivery', 'delivery-planner', '/delivery/upcoming-deliveries?status=SCHEDULED'],
-  ['delivery', 'pending-checklist', '/delivery/upcoming-deliveries?status=CHECKLIST_PENDING'],
-  ['delivery', 'ready-for-delivery', '/delivery/upcoming-deliveries?status=READY'],
-  ['delivery', 'delivered', '/delivery/upcoming-deliveries?status=DELIVERED'],
-  ['delivery', 'delivery-photos', '/delivery/upcoming-deliveries?status=DELIVERED'],
+  // The Delivery desk (2026-12-17): Deliveries tabs are `?view=`; the planner is a page again.
+  ['delivery', 'pending-checklist', '/delivery/upcoming-deliveries?view=PREPARING'],
+  ['delivery', 'ready-for-delivery', '/delivery/upcoming-deliveries?view=READY'],
+  ['delivery', 'delivered', '/delivery/upcoming-deliveries?view=DELIVERED'],
+  ['delivery', 'delivery-photos', '/delivery/upcoming-deliveries?view=DELIVERED'],
   [
     'delivery-executive',
     'ready-for-delivery',
-    '/delivery-executive/upcoming-deliveries?status=READY',
+    '/delivery-executive/upcoming-deliveries?view=READY',
   ],
 ];
 
@@ -57,6 +72,8 @@ describe('operational desk queues are tabs of one case list', () => {
       ['finance', 'finance-cases'],
       ['finance', 'my-performance'],
       ['delivery', 'upcoming-deliveries'],
+      ['delivery', 'delivery-planner'],
+      ['delivery-executive', 'delivery-planner'],
       ['sales-consultant', 'exchange'],
       ['delivery', 'feedback'],
     ])
@@ -73,6 +90,10 @@ describe('operational desk queues are tabs of one case list', () => {
         expect(roleHasNavigationSlug(role, target)).toBe(true);
         if (role === 'finance' || role === 'finance-executive') {
           expect(financeViews).toContain(new URLSearchParams(search).get('view'));
+          continue;
+        }
+        if (role === 'delivery' || role === 'delivery-executive') {
+          expect(deliveryViews).toContain(new URLSearchParams(search).get('view'));
           continue;
         }
         const route = operationalCaseRoute(role, target);

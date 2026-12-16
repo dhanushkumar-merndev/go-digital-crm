@@ -486,8 +486,8 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
     }
   }
 
-  // 14. Delivery Manager
-  if (role === 'delivery') {
+  // 14. Delivery Manager & Delivery Executive
+  if (role === 'delivery' || role === 'delivery-executive') {
     switch (slug) {
       case 'dashboard':
         return <TenantDashboardSkeleton role="delivery" />;

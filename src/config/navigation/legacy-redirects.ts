@@ -17,7 +17,21 @@ const financeLegacyViews: Record<string, string> = {
   disbursement: 'APPROVED',
 };
 
+const deliveryLegacyViews: Record<string, string> = {
+  'pending-checklist': 'PREPARING',
+  'ready-for-delivery': 'READY',
+  delivered: 'DELIVERED',
+  'delivery-photos': 'DELIVERED',
+};
+
 export function legacyTabbedPageHref(role: RoleKey, slug: string) {
+  // The Delivery desk (2026-12-17) made the planner a page again; the other old delivery
+  // pages are tabs of Deliveries.
+  if (role === 'delivery' || role === 'delivery-executive') {
+    if (slug === 'delivery-planner') return null;
+    const view = deliveryLegacyViews[slug];
+    return view ? `/${role}/upcoming-deliveries?view=${view}` : null;
+  }
   if (role === 'gm-sales' && gmAnalyticsViews.has(slug))
     return `/gm-sales/sales-performance?view=${slug}`;
   if ((role === 'finance' || role === 'finance-executive') && financeLegacyViews[slug])

@@ -41,7 +41,8 @@ export const operationalCaseStatuses: Record<OperationalCaseDepartment, readonly
     'REJECTED',
     'CANCELLED',
   ],
-  DELIVERY: ['PLANNING', 'CHECKLIST_PENDING', 'READY', 'SCHEDULED', 'DELIVERED', 'CANCELLED'],
+  // Delivery works on its own desk (src/features/delivery); these are for labels only.
+  DELIVERY: ['WAITING', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'],
 };
 
 const nextStatusMap: Record<OperationalCaseDepartment, Record<string, readonly string[]>> = {
@@ -69,12 +70,8 @@ const nextStatusMap: Record<OperationalCaseDepartment, Record<string, readonly s
     EVALUATED: ['OFFERED', 'REJECTED'],
     OFFERED: ['ACCEPTED', 'REJECTED'],
   },
-  DELIVERY: {
-    PLANNING: ['CHECKLIST_PENDING', 'CANCELLED'],
-    CHECKLIST_PENDING: ['READY', 'CANCELLED'],
-    READY: ['SCHEDULED', 'CANCELLED'],
-    SCHEDULED: ['DELIVERED', 'CANCELLED'],
-  },
+  // The Delivery desk owns every delivery change; the old desk refuses them (USE_DELIVERY_DESK).
+  DELIVERY: {},
 };
 
 export function operationalCaseNextStatuses(
@@ -144,14 +141,7 @@ export const operationalCaseTabs: Record<OperationalCaseDepartment, readonly Ope
       { status: 'COMPLETED', label: 'Completed' },
       { status: 'ALL', label: 'All' },
     ],
-    DELIVERY: [
-      { status: 'OPEN', label: 'Upcoming' },
-      { status: 'SCHEDULED', label: 'Planner' },
-      { status: 'CHECKLIST_PENDING', label: 'Pending checklist' },
-      { status: 'READY', label: 'Ready' },
-      { status: 'DELIVERED', label: 'Delivered' },
-      { status: 'ALL', label: 'All' },
-    ],
+    DELIVERY: commonCaseTabs,
   };
 
 export type OperationalCaseRoute = {
@@ -222,31 +212,6 @@ const routeMap: Partial<Record<RoleKey, Record<string, OperationalCaseRoute>>> =
       initialStatus: 'OPEN',
       canOriginateRequest: false,
     },
-    'delivery-planner': {
-      department: 'DELIVERY',
-      initialStatus: 'SCHEDULED',
-      canOriginateRequest: false,
-    },
-    'pending-checklist': {
-      department: 'DELIVERY',
-      initialStatus: 'CHECKLIST_PENDING',
-      canOriginateRequest: false,
-    },
-    'ready-for-delivery': {
-      department: 'DELIVERY',
-      initialStatus: 'READY',
-      canOriginateRequest: false,
-    },
-    delivered: {
-      department: 'DELIVERY',
-      initialStatus: 'DELIVERED',
-      canOriginateRequest: false,
-    },
-    'delivery-photos': {
-      department: 'DELIVERY',
-      initialStatus: 'DELIVERED',
-      canOriginateRequest: false,
-    },
   },
   'sales-consultant': {
     exchange: { department: 'EXCHANGE', initialStatus: 'OPEN', canOriginateRequest: true },
@@ -287,11 +252,6 @@ const mergedCaseSlugs = new Set([
   'disbursement',
   'evaluations',
   'accepted-exchanges',
-  'delivery-planner',
-  'pending-checklist',
-  'ready-for-delivery',
-  'delivered',
-  'delivery-photos',
 ]);
 
 export function operationalCaseCasesHref(role: RoleKey, department: OperationalCaseDepartment) {

@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
+import { DeliveryStatusCard } from '@/features/delivery/delivery-status-card';
 import { RtoStatusCard } from '@/features/rto/rto-status-card';
 
 const departmentSchema = z.enum(['FINANCE', 'INSURANCE', 'RTO', 'EXCHANGE', 'DELIVERY']);
@@ -89,6 +90,7 @@ export function CustomerOperationsPanel({
       <FinanceStatusCard customerId={customerId} />
       <InsuranceStatusCard customerId={customerId} />
       <RtoStatusCard customerId={customerId} />
+      <DeliveryStatusCard customerId={customerId} />
       <OperationalCasesTable query={query} />
     </div>
   );

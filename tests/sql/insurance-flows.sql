@@ -117,16 +117,15 @@ select pg_temp.expect_error(format('select public.get_insurance_case_detail(%L)'
 -- ------------------------------------------------------------------ RTO and Delivery wait for the policy
 -- The booking opened its RTO case too (RTO desk, 2026-12-16).
 select id as rto_case from public.rto_cases where booking_id = :'booking_id' \gset
-insert into public.delivery_cases (organization_id, branch_id, booking_id, customer_id, status, created_by)
-select b.organization_id, b.branch_id, b.id, b.customer_id, 'CHECKLIST_PENDING', :'dlv'
-from public.bookings b where b.id = :'booking_id' returning id as delivery_case \gset
+-- ... and its delivery case (Delivery desk, 2026-12-17).
+select id as delivery_case from public.delivery_cases where booking_id = :'booking_id' \gset
 select pg_temp.act_as(:'rto', '00000000-0000-4000-8000-00000000e005');
 select pg_temp.expect('Car not insured yet (Insurance)' = any(app_private.rto_submit_blockers(
   (select r from public.rto_cases r where r.id = :'rto_case'))), 'RTO cannot submit an uninsured car');
 select pg_temp.act_as(:'dlv', '00000000-0000-4000-8000-00000000e006');
-select pg_temp.expect_error(format('select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',
-  'DELIVERY', :'delivery_case', 'READY', '{}', 'Ready to hand over'), 'DELIVERY_NEEDS_INSURANCE',
-  'Delivery cannot mark an uninsured car ready');
+select pg_temp.expect(exists (select 1 from jsonb_array_elements(app_private.delivery_readiness(
+    (select d from public.delivery_cases d where d.id = :'delivery_case'))->'lines') line
+  where line->>'key' = 'INSURANCE' and not (line->>'ok')::boolean), 'Delivery cannot hand over an uninsured car');
 
 -- ------------------------------------------------------------------ the executive takes it
 select pg_temp.act_as(:'exe', '00000000-0000-4000-8000-00000000e002');
@@ -236,10 +235,9 @@ select pg_temp.expect((select status = 'VERIFIED' and auto_source = 'INSURANCE' 
   where rto_case_id = :'rto_case' and superseded_at is null and auto_source = 'INSURANCE'),
   'the RTO checklist ticks the insurance policy by itself');
 select pg_temp.act_as(:'dlv', '00000000-0000-4000-8000-00000000e006');
-select pg_temp.expect((select sqlerrm_text <> 'DELIVERY_NEEDS_INSURANCE' from (select pg_temp.try_error(format(
-  'select public.update_operational_case(%L, %L, 1, %L, %L, %L, gen_random_uuid())',
-  'DELIVERY', :'delivery_case', 'READY', '{}', 'Ready to hand over')) as sqlerrm_text) x),
-  'once insured, Delivery is held only by its own checks');
+select pg_temp.expect(exists (select 1 from jsonb_array_elements(app_private.delivery_readiness(
+    (select d from public.delivery_cases d where d.id = :'delivery_case'))->'lines') line
+  where line->>'key' = 'INSURANCE' and (line->>'ok')::boolean), 'once insured, Delivery is held only by its own checks');
 select pg_temp.act_as(:'exe', '00000000-0000-4000-8000-00000000e002');
 select pg_temp.expect_error(format('select public.save_insurance_quote(%L, null, null, %L, %L)', :'case_id', 'SAVE',
   jsonb_build_object('insurer_id', :'hdfc', 'od_premium', 1, 'tp_premium', 1, 'gst_amount', 0)),

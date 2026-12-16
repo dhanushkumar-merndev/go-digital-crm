@@ -3,7 +3,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
 import { createDemoSessionProvider, demoJson } from './demo-api.mjs';
 import { isLeadFlowReadRpc } from '../../scripts/lead-flow-read-rpcs.mjs';
-import { financeBooking, insureBooking, registerBooking } from '../../scripts/desk-flows.mjs';
+import {
+  deliverBooking,
+  financeBooking,
+  insureBooking,
+  registerBooking,
+} from '../../scripts/desk-flows.mjs';
 
 // `next dev` compiles each route and its client chunks on first visit, which
 // can take several seconds per page. Assertions wait long enough for that
@@ -740,398 +745,6 @@ async function confirmBookingDialog(page, customerName) {
   await expect(
     matchingRows(page, customerName).first().getByText(statusText('CONFIRMED')),
   ).toBeVisible({ timeout: 90_000 });
-}
-
-async function createOperationalCase(page, role, route, caseName) {
-  await signInAs(page, role);
-  await page.goto(`${baseURL}/${role}/${route}?status=all`);
-  await page.getByPlaceholder('Search this department').fill(salesFlowLeadName);
-  let row = matchingRows(page, salesFlowLeadName).first();
-  if (!(await row.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Create case' }).click();
-    const dialog = page.getByRole('dialog', { name: `Create ${caseName} case` });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('combobox', { name: 'Booking' }).click();
-    // SearchSelect renders its search box and list in a portal, outside the Dialog.
-    await page
-      .getByRole('textbox', { name: 'Booking number, customer or phone' })
-      .fill(salesFlowLeadName);
-    const option = page
-      .getByRole('option', { name: new RegExp(escapeRegExp(salesFlowLeadName)) })
-      .first();
-    await expect(option).toBeVisible({ timeout: 25_000 });
-    await option.click();
-    await dialog.locator('#case-due-at').fill(futureDateTimeInput(96));
-    await dialog.locator('#case-notes').fill(`Browser QA ${caseName.toLowerCase()} case.`);
-    await dialog.getByRole('button', { name: 'Create case' }).click();
-    await expect(dialog).toBeHidden({ timeout: 25_000 });
-    row = matchingRows(page, salesFlowLeadName).first();
-  }
-  await expect(row).toContainText(salesFlowLeadName, { timeout: 25_000 });
-  return openOperationalCase(page, caseName);
-}
-
-async function openOperationalCase(page, caseName) {
-  const existingSheet = page.getByRole('dialog', { name: `${caseName} case` });
-  if (await existingSheet.isVisible().catch(() => false)) {
-    await expect(
-      existingSheet.getByText(new RegExp(`^${escapeRegExp(caseName)} case$`, 'i')),
-    ).toBeVisible({ timeout: 60_000 });
-    await expect(existingSheet.getByText('Loading scoped case data.', { exact: true })).toBeHidden({
-      timeout: 60_000,
-    });
-    return existingSheet;
-  }
-  const row = matchingRows(page, salesFlowLeadName).first();
-  await expect(row).toContainText(salesFlowLeadName, { timeout: 25_000 });
-  await row.getByRole('button').first().click();
-  // Radix Sheet names differ slightly between browser engines; its modal role
-  // is stable and the title is verified independently below.
-  const sheet = page.locator('[role="dialog"]').last();
-  await expect(sheet).toBeVisible({ timeout: 25_000 });
-  await expect(sheet.getByText(new RegExp(`^${escapeRegExp(caseName)} case$`, 'i'))).toBeVisible({
-    timeout: 60_000,
-  });
-  await expect(sheet.getByText('Loading scoped case data.', { exact: true })).toBeHidden({
-    timeout: 60_000,
-  });
-  return sheet;
-}
-
-async function uploadCaseProof(page, sheet) {
-  // Presign, object-store PUT and finalize are sequential. Under provider
-  // latency the presign alone can take 20+ seconds, so each observer must span
-  // the complete upload chain rather than expiring at the old 30-second mark.
-  const uploadTimeout = 90_000;
-  const upload = sheet.locator('input[type="file"]');
-  await expect(upload).toBeAttached();
-  const failedRequests = [];
-  // A Tigris signed URL (any S3-compatible store) carries X-Amz-Signature.
-  const isSignedUpload = (url) => new URL(url).searchParams.has('X-Amz-Signature');
-  const onRequestFailed = (request) => {
-    if (isSignedUpload(request.url()) || request.url().includes('/functions/v1/')) {
-      failedRequests.push(
-        `${new URL(request.url()).hostname}: ${request.failure()?.errorText}; headers=${Object.keys(request.headers()).sort().join(',')}`,
-      );
-    }
-  };
-  page.on('requestfailed', onRequestFailed);
-  const presignResponse = page.waitForResponse(
-    (response) => response.url().includes('/functions/v1/presign-upload'),
-    { timeout: uploadTimeout },
-  );
-  const storageResponse = page.waitForResponse(
-    (response) => isSignedUpload(response.url()) && response.request().method() === 'PUT',
-    { timeout: uploadTimeout },
-  );
-  const finalizeResponse = page.waitForResponse(
-    (response) => response.url().includes('/functions/v1/object-upload-finalize'),
-    { timeout: uploadTimeout },
-  );
-  await upload.setInputFiles('public/logo.webp');
-  const presigned = await presignResponse;
-  expect(presigned.status(), 'The document service must issue a signed upload URL.').toBe(201);
-  const presignBody = await presigned.json();
-  const signedUrl = new URL(presignBody.data.upload_url);
-  console.log(
-    `Signed upload host: ${signedUrl.host}; headers=${signedUrl.searchParams.get('X-Amz-SignedHeaders')}`,
-  );
-  let uploaded;
-  try {
-    uploaded = await storageResponse;
-  } catch (error) {
-    console.log(`Signed upload request failures: ${failedRequests.join('; ') || 'none'}`);
-    throw error;
-  }
-  if (!uploaded.ok()) {
-    throw new Error(
-      `Signed document upload failed with HTTP ${uploaded.status()}: ${(await uploaded.text()).slice(0, 500)}`,
-    );
-  }
-  const finalized = await finalizeResponse;
-  if (finalized.status() !== 201) {
-    const body = await finalized.json().catch(() => null);
-    throw new Error(
-      `Document upload finalization failed with HTTP ${finalized.status()}: ${JSON.stringify(body)}`,
-    );
-  }
-  try {
-    await expect(sheet.getByRole('paragraph').filter({ hasText: 'logo.webp' }).first()).toBeVisible(
-      { timeout: 30_000 },
-    );
-  } catch (error) {
-    console.log(`Document upload request failures: ${failedRequests.join('; ') || 'none'}`);
-    throw error;
-  } finally {
-    page.off('requestfailed', onRequestFailed);
-  }
-}
-
-async function progressCase(sheet, nextStatus, patch = {}) {
-  const statusPicker = sheet.getByRole('combobox').first();
-  await statusPicker.click();
-  const option = sheet
-    .page()
-    .getByRole('option', { name: statusText(nextStatus) })
-    .last();
-  await expect(option).toBeVisible({ timeout: 25_000 });
-  await option.click();
-  for (const [id, value] of Object.entries(patch)) {
-    await sheet.locator(`#case-${id}`).fill(value);
-  }
-  await sheet.locator('#case-change-reason').fill(`Browser QA transition to ${nextStatus}.`);
-  const update = sheet
-    .page()
-    .waitForResponse((response) => response.url().includes('/rpc/update_operational_case'), {
-      timeout: 30_000,
-    });
-  await sheet.getByRole('button', { name: 'Save changes' }).click();
-  const updateResponse = await update;
-  if (!updateResponse.ok()) {
-    throw new Error(
-      `Operational case transition to ${nextStatus} failed: ${updateResponse.status()} ${JSON.stringify(await updateResponse.json())}`,
-    );
-  }
-  // The picker shows the chosen value before anything is saved, so it is not
-  // proof of persistence. A successful save refetches the case list and then
-  // closes the sheet itself; wait for both so the next step reopens a fresh
-  // record rather than being closed by that pending close mid-action.
-  // A delivered case correctly leaves Upcoming Deliveries; the delivery test
-  // confirms it on the Delivered page instead.
-  if (nextStatus !== 'DELIVERED') await expectCaseRowStatus(sheet.page(), nextStatus);
-  await expect(sheet.page().getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
-}
-
-async function expectCaseRowStatus(page, status) {
-  await expect(
-    page
-      .locator('tbody tr')
-      .filter({ hasText: salesFlowLeadName })
-      .first()
-      .locator('td')
-      .filter({ hasText: statusText(status) }),
-  ).toHaveCount(1, { timeout: 30_000 });
-}
-
-async function caseStatus(sheet) {
-  const shown = (await sheet.getByRole('combobox').first().textContent())
-    ?.trim()
-    .replace(/^Keep\s+/, '');
-  // Labels are sentence case ("Documents pending"); compare as Title Case.
-  return shown && statusLabel(shown.toUpperCase().replaceAll(' ', '_'));
-}
-
-function statusLabel(status) {
-  return status
-    .toLowerCase()
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-async function transitionBooking(page, targetStatus) {
-  await signInAs(page, 'sales-consultant');
-  await page.goto(
-    `${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(salesFlowLeadName)}`,
-  );
-  const row = matchingRows(page, salesFlowLeadName).first();
-  await expect(row).toContainText(salesFlowLeadName, { timeout: 25_000 });
-  const label = statusLabel(targetStatus);
-  if (
-    (await row
-      .getByText(statusText(targetStatus))
-      .isVisible()
-      .catch(() => false)) ||
-    (targetStatus === 'READY_FOR_DELIVERY' &&
-      (await row
-        .getByText(statusText('DELIVERED'))
-        .isVisible()
-        .catch(() => false)))
-  )
-    return;
-  await row.getByRole('button', { name: 'Booking actions' }).click();
-  await page.getByRole('menuitem', { name: label }).click();
-  const transition = page.getByRole('dialog', { name: label });
-  await expect(transition).toBeVisible();
-  const update = page.waitForResponse(
-    (response) => response.url().includes('/rpc/transition_booking_status'),
-    { timeout: 30_000 },
-  );
-  await transition.getByRole('button', { name: `Confirm ${label}` }).click();
-  const updateResponse = await update;
-  if (!updateResponse.ok()) {
-    throw new Error(
-      `Booking transition to ${targetStatus} failed: ${updateResponse.status()} ${JSON.stringify(await updateResponse.json())}`,
-    );
-  }
-  await expect(transition).toBeHidden({ timeout: 25_000 });
-  await expect(row.getByText(statusText(targetStatus))).toBeVisible({
-    timeout: 25_000,
-  });
-}
-
-async function transitionStockLifecycle(page, targetStatus) {
-  expect(allocationVin, 'Run the allocation step first or set E2E_ALLOCATION_VIN.').toBeTruthy();
-  await signInAs(page, 'inventory');
-  await page.goto(`${baseURL}/inventory/vehicle-inventory?q=${encodeURIComponent(allocationVin)}`);
-  const row = page.locator('tbody tr').filter({ hasText: allocationVin }).first();
-  await expect(row).toContainText(allocationVin, { timeout: 25_000 });
-  const targetLabelText = new RegExp(escapeRegExp(targetStatus.replaceAll('_', ' ')), 'i');
-  const alreadyAtOrBeyondTarget =
-    (await row
-      .getByText(statusText(targetStatus))
-      .isVisible()
-      .catch(() => false)) ||
-    (targetStatus === 'READY_FOR_DELIVERY' &&
-      (await row
-        .getByText(statusText('DELIVERED'))
-        .isVisible()
-        .catch(() => false)));
-  if (alreadyAtOrBeyondTarget) return;
-  await row.getByRole('button', { name: 'Open' }).click();
-  const stock = page
-    .locator('[role="dialog"]')
-    .filter({ has: page.getByText('Stock unit detail', { exact: true }) })
-    .last();
-  await expect(stock.getByText('Stock unit detail', { exact: true })).toBeVisible({
-    timeout: 25_000,
-  });
-  // The sheet title renders before the scoped stock-detail query. The lifecycle
-  // form signals that the record has fully loaded and can be mutated.
-  await expect(stock.getByText('Change lifecycle status', { exact: true })).toBeVisible({
-    timeout: 25_000,
-  });
-  const reason = stock.locator('input[placeholder="Reason"]');
-  const form = reason.locator('xpath=ancestor::form');
-  await form.getByRole('combobox').click();
-  const option = page.locator('[role="option"]').filter({ hasText: statusText(targetStatus) });
-  if (targetStatus === 'READY_FOR_DELIVERY' && (await option.count()) === 0) {
-    await page.keyboard.press('Escape');
-    return;
-  }
-  await expect(option).toBeVisible({ timeout: 25_000 });
-  await option.click();
-  await reason.fill(`Browser QA vehicle transition to ${targetStatus}.`);
-  const update = page.waitForResponse(
-    (response) => response.url().includes('/rpc/set_stock_unit_status'),
-    { timeout: 30_000 },
-  );
-  await form.getByRole('button', { name: 'Update' }).click();
-  const updateResponse = await update;
-  if (!updateResponse.ok()) {
-    throw new Error(
-      `Stock transition to ${targetStatus} failed: ${updateResponse.status()} ${JSON.stringify(await updateResponse.json())}`,
-    );
-  }
-  await expect(
-    stock.locator('.inline-flex').filter({ hasText: targetLabelText }).first(),
-  ).toContainText(targetLabelText, { timeout: 25_000 });
-}
-
-async function completeDeliveryChecklist(sheet) {
-  const checklist = sheet.locator('input[type="checkbox"]');
-  const total = await checklist.count();
-  expect(total, 'A delivery must have its generated completion checklist.').toBeGreaterThan(0);
-  const page = sheet.page();
-  // Ticks are a local draft: no request per item, one save for the whole sheet.
-  const saves = [];
-  const onRequest = (request) => {
-    if (/\/rpc\/(save_delivery_checklist|set_delivery_checklist_item)/.test(request.url())) {
-      saves.push(request.url());
-    }
-  };
-  page.on('request', onRequest);
-  try {
-    const open = sheet.locator('input[type="checkbox"]:not(:checked)');
-    while ((await open.count()) > 0) await open.first().click();
-    await expect(sheet.locator('input[type="checkbox"]:checked')).toHaveCount(total);
-    expect(saves, 'Ticking checklist items must not send requests.').toHaveLength(0);
-
-    const save = sheet.getByRole('button', { name: /^Save checklist/ });
-    if (await save.isEnabled()) {
-      const response = page.waitForResponse(
-        (candidate) => candidate.url().includes('/rpc/save_delivery_checklist'),
-        { timeout: 30_000 },
-      );
-      await save.click();
-      const saved = await response;
-      if (!saved.ok()) {
-        throw new Error(
-          `Delivery checklist save failed: ${saved.status()} ${JSON.stringify(await saved.json())}`,
-        );
-      }
-      await expect(save).toBeDisabled({ timeout: 25_000 });
-      expect(saves.filter((url) => url.includes('save_delivery_checklist'))).toHaveLength(1);
-      expect(saves.filter((url) => url.includes('set_delivery_checklist_item'))).toHaveLength(0);
-    }
-    await expect(sheet.locator('input[type="checkbox"]:checked')).toHaveCount(total, {
-      timeout: 25_000,
-    });
-  } finally {
-    page.off('request', onRequest);
-  }
-}
-
-async function completeDeliveryPdi(page, sheet) {
-  await sheet.getByRole('button', { name: 'Open PDI Sheet' }).click();
-  const pdi = page.getByRole('dialog', { name: 'Pre-Delivery Inspection (PDI)' });
-  await expect(pdi).toBeVisible({ timeout: 25_000 });
-  await expect(pdi.getByText('Total Points', { exact: true })).toBeVisible({ timeout: 25_000 });
-  if (
-    await pdi
-      .getByText(statusText('PASSED'))
-      .isVisible()
-      .catch(() => false)
-  ) {
-    await pdi.getByText('Close', { exact: true }).click();
-    await expect(pdi).toBeHidden({ timeout: 25_000 });
-    return;
-  }
-  // Pass clicks are a local draft; the only PDI write is the final certify.
-  const pdiWrites = [];
-  const onPdiRequest = (request) => {
-    if (/\/rpc\/(update_pdi_item_result|save_pdi_inspection)/.test(request.url())) {
-      pdiWrites.push(request.url());
-    }
-  };
-  page.on('request', onPdiRequest);
-  const passes = pdi.getByRole('button', { name: 'Pass', exact: true });
-  const pointCount = await passes.count();
-  expect(pointCount, 'The PDI must load its inspection points.').toBeGreaterThan(0);
-  for (let index = 0; index < pointCount; index += 1) {
-    const pass = passes.nth(index);
-    if (!(await pass.getAttribute('class'))?.includes('bg-emerald-600')) {
-      await pass.click();
-      await expect(pass).toHaveClass(/bg-emerald-600/, { timeout: 25_000 });
-    }
-  }
-  const notes = pdi.getByPlaceholder('Overall PDI notes (optional)...');
-  await expect(notes).toBeVisible({ timeout: 25_000 });
-  await notes.fill('Browser QA PDI completed without defects.');
-  const certification = page.waitForResponse(
-    (response) => response.url().includes('/rpc/save_pdi_inspection'),
-    { timeout: 30_000 },
-  );
-  expect(pdiWrites, 'Marking PDI points must not call the server per click.').toHaveLength(0);
-  await pdi.getByRole('button', { name: 'Sign & Certify PDI' }).click();
-  const certificationResponse = await certification;
-  if (!certificationResponse.ok()) {
-    throw new Error(
-      `PDI certification failed: ${certificationResponse.status()} ${JSON.stringify(await certificationResponse.json())}`,
-    );
-  }
-  await expect(pdi).toBeHidden({ timeout: 25_000 });
-  page.off('request', onPdiRequest);
-  expect(pdiWrites, 'Certifying the PDI must be a single request.').toHaveLength(1);
-}
-
-async function selectDeliverySignature(page, sheet) {
-  // The progress form has status, priority, then the delivery-only signature selector.
-  const picker = sheet.getByRole('combobox').nth(2);
-  await picker.click();
-  const proof = page.getByRole('option', { name: 'logo.webp', exact: true }).last();
-  await expect(proof).toBeVisible({ timeout: 25_000 });
-  await proof.click();
 }
 
 test.describe('manual lead: Telecaller to Sales', () => {
@@ -2007,82 +1620,31 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
   });
 
-  test('Delivery Manager completes PDI, checklist, signed delivery, and booking completion', async ({
-    page,
-  }) => {
-    test.setTimeout(240_000);
+  // Delivery (2026-12-17) works on its own desk too: the booking opened the case, and PDI,
+  // preparation, ready and the signed handover run through deliverBooking. The desk screens have
+  // their own spec (delivery-flow). Handing over moves the car and the booking to Delivered.
+  test('Delivery desk hands the car over and the booking is delivered', async ({ page }) => {
     test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
-
-    // The allocated stock unit must be released to the delivery desk before the
-    // booking can be marked ready. These are separate audited workflows.
-    await transitionStockLifecycle(page, 'READY_FOR_DELIVERY');
-    await transitionBooking(page, 'READY_FOR_DELIVERY');
-
-    let delivery = await createOperationalCase(page, 'delivery', 'upcoming-deliveries', 'Delivery');
-    let status = await caseStatus(delivery);
-    if (status === 'Planning') {
-      await completeDeliveryPdi(page, delivery);
-      await completeDeliveryChecklist(delivery);
-      delivery = await openOperationalCase(page, 'Delivery');
-      // The checklist save moves a Planning case to Checklist Pending; the sheet can
-      // first show the cached pre-save status, so wait for the refetched one.
-      await expect(delivery.getByRole('combobox').first()).not.toContainText('Planning', {
-        timeout: 30_000,
-      });
-      status = await caseStatus(delivery);
-    }
-    if (status === 'Checklist Pending') {
-      await completeDeliveryPdi(page, delivery);
-      await completeDeliveryChecklist(delivery);
-      delivery = await openOperationalCase(page, 'Delivery');
-      status = await caseStatus(delivery);
-    }
-    if (status === 'Checklist Pending') {
-      await progressCase(delivery, 'READY');
-      delivery = await openOperationalCase(page, 'Delivery');
-      status = 'Ready';
-    }
-    if (status === 'Ready') {
-      const scheduledAt = futureDateTimeInput(48);
-      await progressCase(delivery, 'SCHEDULED', { scheduled_at: scheduledAt });
-      delivery = await openOperationalCase(page, 'Delivery');
-      status = 'Scheduled';
-    }
-    if (status === 'Delivered') {
-      await transitionStockLifecycle(page, 'DELIVERED');
-      await transitionBooking(page, 'DELIVERED');
-      return;
-    }
-    await expect(delivery.getByRole('combobox').first()).toContainText('Scheduled');
-
-    // Vehicle delivery is a stock lifecycle action, not an implicit side effect
-    // of case completion; proving both prevents a booking from outpacing stock.
-    await transitionStockLifecycle(page, 'DELIVERED');
+    const bookingId = await salesFlowBookingId(page);
+    await deliverBooking({
+      rpc: demoRpc,
+      edge: demoEdge,
+      token: await demoSessionFor('delivery_manager'),
+      bookingId,
+      overridePaymentReason: 'lead-flow e2e: balance cleared by the manager',
+    });
     await signInAs(page, 'delivery');
     await page.goto(
-      `${baseURL}/delivery/upcoming-deliveries?q=${encodeURIComponent(salesFlowLeadName)}`,
+      `${baseURL}/delivery/upcoming-deliveries?view=DELIVERED&q=${encodeURIComponent(salesFlowLeadName)}`,
     );
-    delivery = await openOperationalCase(page, 'Delivery');
-    if (
-      !(await delivery
-        .getByRole('paragraph')
-        .filter({ hasText: 'logo.webp' })
-        .first()
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await uploadCaseProof(page, delivery);
-    }
-    const scheduledAt = await delivery.locator('#case-scheduled_at').inputValue();
-    await selectDeliverySignature(page, delivery);
-    await progressCase(delivery, 'DELIVERED', {
-      scheduled_at: scheduledAt,
-      delivered_at: futureDateTimeInput(72),
-    });
-    await page.goto(`${baseURL}/delivery/delivered?q=${encodeURIComponent(salesFlowLeadName)}`);
-    await expectCaseRowStatus(page, 'DELIVERED');
-
-    await transitionBooking(page, 'DELIVERED');
+    await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
+    await signInAs(page, 'sales-consultant');
+    await page.goto(
+      `${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(salesFlowLeadName)}`,
+    );
+    await expect(
+      matchingRows(page, salesFlowLeadName).first().getByText(statusText('DELIVERED')),
+    ).toBeVisible({ timeout: 25_000 });
   });
 
   test('Sales Consultant books a contacted lead directly, with no test drive', async ({ page }) => {

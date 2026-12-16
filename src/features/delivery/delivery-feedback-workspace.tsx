@@ -1,30 +1,34 @@
 'use client';
 
-import { TablePagination } from '@/components/shared/table-pagination';
-import { ErrorState } from '@/components/shared/page-states';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link as LinkIcon, MessageSquarePlus, Search, Star } from 'lucide-react';
+import {
+  Clock3,
+  Link as LinkIcon,
+  MessageSquareMore,
+  MessageSquarePlus,
+  PackageCheck,
+  Search,
+  Star,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   workspaceQueryScope,
   useWorkspaceSession,
 } from '@/components/providers/workspace-session-provider';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
-import { DeliveryFeedbackSkeleton } from '@/components/skeletons';
+import { ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TablePagination } from '@/components/shared/table-pagination';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { DeliveryFeedbackSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -40,11 +44,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import type { PageSpec } from '@/lib/domain';
+import type { Metric, PageSpec } from '@/lib/domain';
+import { DeliveryCaseSheet } from './delivery-case-sheet';
 import {
   captureDeliveryFeedback,
   deliveryFeedbackPageSizes,
@@ -90,6 +94,7 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<DeliveryFeedbackPageSize>(25);
   const [captureTarget, setCaptureTarget] = useState<DeliveryFeedbackRecord | null>(null);
+  const [openCaseId, setOpenCaseId] = useState<string | null>(null);
   const [rating, setRating] = useState('5');
   const [comments, setComments] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -101,7 +106,11 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
     staleTime: 60_000,
   });
   const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['delivery-feedback'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['delivery-feedback'] }),
+      queryClient.invalidateQueries({ queryKey: ['delivery-dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['delivery-performance'] }),
+    ]);
   };
   const requestMutation = useMutation({
     meta: { toast: false },
@@ -183,7 +192,13 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
         description: requestError(error),
       }),
   });
-  const metrics = useMemo(() => {
+  const statusLabels: Record<DeliveryFeedbackStatus, string> = {
+    PENDING: 'Pending response',
+    NOT_REQUESTED: 'Not requested',
+    COMPLETED: 'Completed',
+    ALL: 'All',
+  };
+  const metrics = useMemo<Metric[]>(() => {
     const kpis = query.data?.kpis;
     if (!kpis) return [];
     return [
@@ -191,53 +206,136 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
         label: 'Delivered in scope',
         value: String(kpis.eligible_deliveries),
         helper: 'Eligible for feedback',
+        icon: PackageCheck,
+        tone: 'bg-blue-50 text-blue-600',
       },
       {
         label: 'Not requested',
         value: String(kpis.not_requested),
         helper: 'Follow-up not yet created',
+        icon: MessageSquareMore,
+        tone: 'bg-slate-100 text-slate-600',
       },
-      { label: 'Pending response', value: String(kpis.pending), helper: 'Awaiting manual capture' },
+      {
+        label: 'Pending response',
+        value: String(kpis.pending),
+        helper: 'Awaiting manual or link response',
+        icon: Clock3,
+        tone: kpis.pending > 0 ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-600',
+      },
       {
         label: 'Completed',
         value: String(kpis.completed),
         helper: `Average ${ratingLabel(kpis.average_rating)}`,
+        icon: Star,
+        tone: 'bg-emerald-50 text-emerald-600',
       },
     ];
   }, [query.data?.kpis]);
+
+  const header = (
+    <PageHeader
+      spec={{ ...spec, primaryAction: undefined }}
+      actions={
+        search ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearch('');
+              setPage(1);
+            }}
+          >
+            Clear search
+          </Button>
+        ) : undefined
+      }
+    />
+  );
 
   if (query.isPending) return <DeliveryFeedbackSkeleton />;
   if (query.isError)
     return (
       <PageShell>
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        {header}
         <ErrorState
           title="Delivery feedback is unavailable"
-          description="Confirm your Delivery Manager role, branch access and delivery permission."
+          description="Confirm your Delivery role, branch access and delivery permission."
+          reference="GDM-DELIVERY-FEEDBACK"
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       </PageShell>
     );
 
+  const kpis = query.data.kpis;
+  const responseRate =
+    kpis.eligible_deliveries > 0
+      ? Math.min(Math.round((kpis.completed / kpis.eligible_deliveries) * 100), 100)
+      : 0;
+  const requestedRate =
+    kpis.eligible_deliveries > 0
+      ? Math.min(
+          Math.round(((kpis.completed + kpis.pending) / kpis.eligible_deliveries) * 100),
+          100,
+        )
+      : 0;
+
   return (
-    <div className="mx-auto w-full space-y-5">
-      <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+    <PageShell>
+      {header}
+      <UnderlineTabs
+        ariaLabel="Feedback status lists"
+        value={status}
+        onValueChange={(value) => {
+          setStatus(value as DeliveryFeedbackStatus);
+          setPage(1);
+        }}
+        tabs={deliveryFeedbackStatuses.map((value) => ({
+          value,
+          label: statusLabels[value],
+          count:
+            value === 'PENDING'
+              ? kpis.pending
+              : value === 'NOT_REQUESTED'
+                ? kpis.not_requested
+                : value === 'COMPLETED'
+                  ? kpis.completed
+                  : kpis.eligible_deliveries,
+        }))}
+      />
       <KpiGrid metrics={metrics} />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b p-4">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div>
-              <CardTitle className="text-base">Delivery feedback queue</CardTitle>
-              <CardDescription>
-                Only completed deliveries inside your authorized branches. Creating a follow-up
-                never sends a provider message.
-              </CardDescription>
+
+      <Card className="border-slate-200/90 shadow-none">
+        <CardContent className="grid gap-4 p-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-heading-soft">Follow-up coverage</span>
+              <span className="tabular-nums text-muted-foreground">
+                <span className="font-semibold text-heading">{requestedRate}%</span> (
+                {kpis.completed + kpis.pending} / {kpis.eligible_deliveries})
+              </span>
             </div>
-            <Badge variant="outline">{query.data.total} records</Badge>
+            <Progress className="h-2 bg-slate-100" value={requestedRate} />
           </div>
-          <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-center">
-            <div className="relative min-w-0 flex-1 lg:max-w-sm">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-heading-soft">Responses completed</span>
+              <span className="tabular-nums text-muted-foreground">
+                <span className="font-semibold text-heading">{responseRate}%</span> (
+                {kpis.completed} / {kpis.eligible_deliveries})
+              </span>
+            </div>
+            <Progress className="h-2 bg-slate-100" value={responseRate} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+        <CardContent className="p-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+            <div className="relative min-w-0 flex-1 sm:max-w-sm">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(event) => {
@@ -245,47 +343,48 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                   setPage(1);
                 }}
                 maxLength={160}
-                className="pl-9"
+                className="h-9 bg-white pr-8 pl-8 text-xs"
                 placeholder="Customer, booking number or exact phone"
               />
+              {search ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
             </div>
-            <Select
-              value={String(pageSize)}
-              onValueChange={(value) => {
-                setPageSize(Number(value) as DeliveryFeedbackPageSize);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger className="w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {deliveryFeedbackPageSizes.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size} rows
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline">{query.data.total} records</Badge>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(value) => {
+                  setPageSize(Number(value) as DeliveryFeedbackPageSize);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-9 w-28 bg-white text-xs [&>span]:truncate">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {deliveryFeedbackPageSizes.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size} rows
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <Tabs
-            value={status}
-            onValueChange={(value) => {
-              setStatus(value as DeliveryFeedbackStatus);
-              setPage(1);
-            }}
+          <div
+            className={`overflow-x-auto transition-opacity ${query.isFetching ? 'opacity-60' : ''}`}
           >
-            <TabsList className="h-auto flex-wrap justify-start">
-              {deliveryFeedbackStatuses.map((value) => (
-                <TabsTrigger key={value} value={value}>
-                  {value.replace('_', ' ')}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </CardHeader>
-        <CardContent className={`p-0 transition-opacity ${query.isFetching ? 'opacity-60' : ''}`}>
-          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -300,20 +399,24 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
               </TableHeader>
               <TableBody>
                 {query.data.records.map((record) => (
-                  <TableRow key={record.delivery_case_id}>
+                  <TableRow
+                    key={record.delivery_case_id}
+                    className="cursor-pointer hover:bg-slate-50/80"
+                    onClick={() => setOpenCaseId(record.delivery_case_id)}
+                  >
                     <TableCell>
-                      <p className="font-medium">{record.booking_number}</p>
+                      <p className="font-medium text-heading">{record.booking_number}</p>
                       <p className="text-xs text-muted-foreground">
                         #{record.delivery_case_id.slice(0, 8).toUpperCase()}
                       </p>
                     </TableCell>
                     <TableCell>
-                      <p className="font-medium">{record.customer_name}</p>
+                      <p className="font-medium text-heading">{record.customer_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {record.phone ?? 'Phone unavailable'}
                       </p>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap text-xs">
                       {formatDate(record.delivered_at)}
                     </TableCell>
                     <TableCell>
@@ -324,7 +427,7 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                     </TableCell>
                     <TableCell>
                       {record.rating ? (
-                        <span className="inline-flex items-center gap-1 font-medium">
+                        <span className="inline-flex items-center gap-1 font-medium text-heading">
                           <Star className="size-3.5 fill-amber-400 text-amber-500" />
                           {record.rating}/5
                         </span>
@@ -332,7 +435,7 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                         '—'
                       )}
                     </TableCell>
-                    <TableCell className="max-w-56">
+                    <TableCell className="max-w-56 text-xs">
                       <p className="whitespace-nowrap">{formatDate(record.completed_at)}</p>
                       {record.comments ? (
                         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
@@ -340,7 +443,7 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                         </p>
                       ) : null}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                       {record.status === 'NOT_REQUESTED' ? (
                         <Button
                           size="sm"
@@ -406,29 +509,33 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
             pageSize={pageSize}
             total={query.data.total}
             onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size as DeliveryFeedbackPageSize);
+              setPage(1);
+            }}
           />
         </CardContent>
       </Card>
-      <Dialog
-        open={captureTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !captureMutation.isPending) setCaptureTarget(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Capture delivery feedback</DialogTitle>
-            <DialogDescription>
-              Record the customer response after a real contact. This does not send any message.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="delivery-feedback-rating">
-                Rating
-              </label>
+      {captureTarget ? (
+        <FormDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !captureMutation.isPending) setCaptureTarget(null);
+          }}
+          title="Capture delivery feedback"
+          description="Record the customer response after a real contact. This does not send any message."
+          size="md"
+          submitLabel="Save feedback"
+          pending={captureMutation.isPending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            captureMutation.mutate();
+          }}
+        >
+          <FormDialogSection title="Response" columns={1}>
+            <FormDialogField label="Rating" required>
               <Select value={rating} onValueChange={setRating}>
-                <SelectTrigger id="delivery-feedback-rating">
+                <SelectTrigger className="w-full [&>span]:truncate" aria-label="Rating">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -439,35 +546,19 @@ export function DeliveryFeedbackWorkspace({ spec }: { spec: PageSpec }) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="delivery-feedback-comments">
-                Customer comments{' '}
-                <span className="font-normal text-muted-foreground">(optional)</span>
-              </label>
+            </FormDialogField>
+            <FormDialogField label="Customer comments" optional>
               <Textarea
-                id="delivery-feedback-comments"
                 value={comments}
                 maxLength={4000}
                 onChange={(event) => setComments(event.target.value)}
                 placeholder="What did the customer say?"
               />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={captureMutation.isPending}
-              onClick={() => setCaptureTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button disabled={captureMutation.isPending} onClick={() => captureMutation.mutate()}>
-              {captureMutation.isPending ? 'Saving…' : 'Save feedback'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+            </FormDialogField>
+          </FormDialogSection>
+        </FormDialog>
+      ) : null}
+      <DeliveryCaseSheet caseId={openCaseId} onClose={() => setOpenCaseId(null)} />
+    </PageShell>
   );
 }

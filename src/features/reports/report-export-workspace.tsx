@@ -159,6 +159,12 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   RTO_TEMPORARY: [History, 'bg-amber-50 text-amber-600'],
   RTO_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
   RTO_COLLECTED_VS_PAID: [Building2, 'bg-indigo-50 text-indigo-600'],
+  DELIVERY_REGISTER: [Inbox, 'bg-blue-50 text-blue-600'],
+  DELIVERY_PENDING: [CalendarDays, 'bg-amber-50 text-amber-600'],
+  DELIVERY_DELAYED: [History, 'bg-rose-50 text-rose-600'],
+  DELIVERY_BAYS: [Building2, 'bg-teal-50 text-teal-600'],
+  DELIVERY_FEEDBACK: [UsersRound, 'bg-violet-50 text-violet-600'],
+  DELIVERY_OVERRIDES: [WalletCards, 'bg-indigo-50 text-indigo-600'],
 };
 
 export function ReportExportWorkspace({

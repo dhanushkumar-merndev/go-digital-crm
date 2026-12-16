@@ -98,13 +98,26 @@ export const rtoReportKinds = [
 export const rtoExecutiveReportKinds = rtoReportKinds.filter(
   (kind) => kind !== 'RTO_COLLECTED_VS_PAID',
 );
+/** Delivery desk reports; Payment overrides is for the Delivery Manager only (refused for executives). */
+export const deliveryReportKinds = [
+  'DELIVERY_REGISTER',
+  'DELIVERY_PENDING',
+  'DELIVERY_DELAYED',
+  'DELIVERY_BAYS',
+  'DELIVERY_FEEDBACK',
+  'DELIVERY_OVERRIDES',
+] as const;
+export const deliveryExecutiveReportKinds = deliveryReportKinds.filter(
+  (kind) => kind !== 'DELIVERY_OVERRIDES',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
   | (typeof inventoryReportKinds)[number]
   | (typeof financeReportKinds)[number]
   | (typeof insuranceReportKinds)[number]
-  | (typeof rtoReportKinds)[number];
+  | (typeof rtoReportKinds)[number]
+  | (typeof deliveryReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -138,6 +151,12 @@ const reportNames: Partial<Record<string, string>> = {
   RTO_TEMPORARY: 'Temporary registrations',
   RTO_TEAM: 'RTO team work',
   RTO_COLLECTED_VS_PAID: 'Collected vs paid',
+  DELIVERY_REGISTER: 'Delivery register',
+  DELIVERY_PENDING: 'Pending deliveries',
+  DELIVERY_DELAYED: 'Delayed deliveries',
+  DELIVERY_BAYS: 'Bay use',
+  DELIVERY_FEEDBACK: 'Delivery feedback',
+  DELIVERY_OVERRIDES: 'Payment overrides',
 };
 
 export function reportLabel(value: string) {
@@ -196,4 +215,10 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   RTO_TEMPORARY: 'Temporary registrations with their validity, expiring first',
   RTO_TEAM: 'Each RTO person’s cases taken, submitted, registered and completed',
   RTO_COLLECTED_VS_PAID: 'RTO amount on the quotation against tax and fees actually paid',
+  DELIVERY_REGISTER: 'Every car delivered in the period: gate pass, odometer, keys, documents',
+  DELIVERY_PENDING: 'Open deliveries with promised date, slot and what still blocks them',
+  DELIVERY_DELAYED: 'Delivered after the promised date, or still open and past it',
+  DELIVERY_BAYS: 'Each delivery bay: slots booked, used, moved and cancelled',
+  DELIVERY_FEEDBACK: 'Delivered cars with the customer’s rating and comments',
+  DELIVERY_OVERRIDES: 'Cars allowed out before payment was covered, with the reason',
 };

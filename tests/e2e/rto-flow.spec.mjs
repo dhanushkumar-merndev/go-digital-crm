@@ -217,10 +217,6 @@ test.describe('RTO: a car registered from booking to RC hand-over', () => {
       update public.insurance_cases set status = 'POLICY_ISSUED', policy_number = 'QA-POL-${run}',
         policy_start = current_date
       where booking_id = '${state.bookingId}';
-      insert into public.delivery_cases (organization_id, branch_id, booking_id, customer_id, status, created_by)
-      select b.organization_id, b.branch_id, b.id, b.customer_id, 'CHECKLIST_PENDING',
-        (select id from public.profiles where email = '${emails.delivery}')
-      from public.bookings b where b.id = '${state.bookingId}';
       select json_build_object('ok', true);`);
   });
 
@@ -246,7 +242,12 @@ test.describe('RTO: a car registered from booking to RC hand-over', () => {
       delete from public.insurance_case_documents where insurance_case_id in (select id from run_insurance);
       delete from public.insurance_quotes where insurance_case_id in (select id from run_insurance);
       delete from public.insurance_cases where id in (select id from run_insurance);
-      delete from public.delivery_cases where booking_id in (select id from run_bookings);
+      create temp table run_deliveries as
+        select id from public.delivery_cases where booking_id in (select id from run_bookings);
+      delete from public.delivery_case_events where delivery_case_id in (select id from run_deliveries);
+      delete from public.delivery_slots where delivery_case_id in (select id from run_deliveries);
+      delete from public.delivery_checklist_items where delivery_id in (select id from run_deliveries);
+      delete from public.delivery_cases where id in (select id from run_deliveries);
       delete from public.stock_allocations where booking_id in (select id from run_bookings);
       delete from public.inventory_request_events where request_id in (select id from public.inventory_requests
         where booking_id in (select id from run_bookings));
@@ -372,9 +373,9 @@ test.describe('RTO: a car registered from booking to RC hand-over', () => {
          '{"note": "Fresh Form 21 uploaded"}');`,
     );
     await signInAs(page, 'delivery');
-    await show(page, `/delivery/upcoming-deliveries?q=${bookingNumber}`);
+    await show(page, `/delivery/upcoming-deliveries?view=ALL&q=${bookingNumber}`);
     await expect(
-      page.locator('tr', { hasText: bookingNumber }).first().getByText('Not yet'),
+      page.locator('tr', { hasText: bookingNumber }).first().getByText('Number', { exact: true }),
     ).toBeVisible();
   });
 
@@ -388,9 +389,9 @@ test.describe('RTO: a car registered from booking to RC hand-over', () => {
     );
 
     await signInAs(page, 'delivery');
-    await show(page, `/delivery/upcoming-deliveries?q=${bookingNumber}`);
+    await show(page, `/delivery/upcoming-deliveries?view=ALL&q=${bookingNumber}`);
     await expect(
-      page.locator('tr', { hasText: bookingNumber }).first().getByText(registration),
+      page.locator('tr', { hasText: bookingNumber }).first().getByText(plateNumber),
     ).toBeVisible();
 
     await signInAs(page, 'sales-consultant');

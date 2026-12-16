@@ -396,6 +396,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Deliveries', 'upcoming-deliveries', 'CalendarDays'],
+      ['Planner', 'delivery-planner', 'CalendarRange'],
       ['Feedback', 'feedback', 'MessageSquareMore'],
       ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
@@ -461,6 +462,9 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Deliveries', 'upcoming-deliveries', 'CalendarDays'],
+      ['Planner', 'delivery-planner', 'CalendarRange'],
+      ['Feedback', 'feedback', 'MessageSquareMore'],
+      ['Reports', 'reports', 'FileChartColumn'],
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },

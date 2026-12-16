@@ -55,7 +55,6 @@ import {
   fetchOperationalCaseDetail,
   fetchOperationalCasePermissions,
   fetchOperationalCaseWorkspace,
-  saveDeliveryChecklist,
   updateOperationalCase,
   uploadOperationalCaseDocument,
   type OperationalCaseRecord,
@@ -595,14 +594,6 @@ export function OperationalCaseWorkspace({
     },
     onError: (error) => setActionError(safeActionMessage(error)),
   });
-  const checklistMutation = useMutation({
-    mutationFn: saveDeliveryChecklist,
-    onSuccess: async () => {
-      setActionError(undefined);
-      await invalidate();
-    },
-    onError: (error) => setActionError(safeActionMessage(error)),
-  });
   const uploadMutation = useMutation({
     mutationFn: uploadOperationalCaseDocument,
     onSuccess: invalidate,
@@ -611,11 +602,7 @@ export function OperationalCaseWorkspace({
         'The private document could not be uploaded. Use PDF/JPEG/PNG/WebP up to 25 MB and retry.',
       ),
   });
-  const busy =
-    createMutation.isPending ||
-    updateMutation.isPending ||
-    checklistMutation.isPending ||
-    uploadMutation.isPending;
+  const busy = createMutation.isPending || updateMutation.isPending || uploadMutation.isPending;
 
   const onQueryChange = useCallback(
     (next: Partial<OperationalCaseQuery>) => {
@@ -790,10 +777,6 @@ export function OperationalCaseWorkspace({
             reason: input.reason,
             requestId: input.requestId,
           });
-        }}
-        onChecklistSave={async (items, requestId) => {
-          if (!detail.data) return;
-          await checklistMutation.mutateAsync({ deliveryId: detail.data.id, items, requestId });
         }}
         onUpload={async (file) => {
           if (!detail.data || !permissions.data) return;

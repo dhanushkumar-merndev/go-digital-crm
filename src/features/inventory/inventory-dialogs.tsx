@@ -373,13 +373,13 @@ export function StockIntakeDialog({
   );
 }
 
+// Ready for delivery and Delivered are set by the Delivery desk (handover with a gate pass);
+// the database refuses them here with USE_DELIVERY_DESK.
 function nextStatuses(status: string) {
   const transitions: Record<string, string[]> = {
     INCOMING: ['AVAILABLE', 'HOLD'],
     AVAILABLE: ['HOLD'],
     HOLD: ['AVAILABLE'],
-    ALLOCATED: ['READY_FOR_DELIVERY'],
-    READY_FOR_DELIVERY: ['DELIVERED'],
   };
   return transitions[status] ?? [];
 }

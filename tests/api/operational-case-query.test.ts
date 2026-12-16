@@ -13,10 +13,8 @@ describe('operational case route and query boundary', () => {
       department: 'FINANCE',
       initialStatus: 'OPEN',
     });
-    expect(operationalCaseRoute('delivery', 'pending-checklist')).toMatchObject({
-      department: 'DELIVERY',
-      initialStatus: 'CHECKLIST_PENDING',
-    });
+    // Delivery works on its own desk; the old queue pages are tabs of Deliveries now.
+    expect(operationalCaseRoute('delivery', 'pending-checklist')).toBeNull();
     expect(operationalCaseRoute('finance', 'dashboard')).toMatchObject({
       department: 'FINANCE',
       initialStatus: 'OPEN',
@@ -79,10 +77,7 @@ describe('operational case lifecycle vocabulary', () => {
       'REJECTED',
       'CANCELLED',
     ]);
-    expect(operationalCaseNextStatuses('DELIVERY', 'SCHEDULED')).toEqual([
-      'DELIVERED',
-      'CANCELLED',
-    ]);
+    expect(operationalCaseNextStatuses('DELIVERY', 'READY')).toEqual([]);
     expect(operationalCaseNextStatuses('RTO', 'REGISTERED')).toEqual([]);
   });
 

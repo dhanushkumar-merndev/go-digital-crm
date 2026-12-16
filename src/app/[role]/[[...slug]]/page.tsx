@@ -31,7 +31,7 @@ import { AutoIvrFlowBuilder } from '@/features/auto-call/auto-ivr-flow-builder';
 import { InventoryPerformance } from '@/features/inventory/inventory-performance';
 import { CustomerCarePerformance } from '@/features/customer-care/customer-care-performance';
 import { CustomerCareWorkspace } from '@/features/customer-care/customer-care-workspace';
-import { DeliveryFeedbackWorkspace } from '@/features/delivery/delivery-feedback-workspace';
+import { DeliveryDesk, deliveryDeskSlugs } from '@/features/delivery/delivery-desk';
 import { MarketingWorkspace } from '@/features/marketing/marketing-workspace';
 import { MarketingAutomationWorkspace } from '@/features/marketing/marketing-automation-workspace';
 import { MarketingRulesWorkspace } from '@/features/marketing/marketing-rules-workspace';
@@ -49,6 +49,8 @@ import {
   insuranceExecutiveReportKinds,
   rtoReportKinds,
   rtoExecutiveReportKinds,
+  deliveryReportKinds,
+  deliveryExecutiveReportKinds,
   reportKinds,
 } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
@@ -430,6 +432,12 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <RtoDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
+  if (
+    (role === 'delivery' || role === 'delivery-executive') &&
+    deliveryDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <DeliveryDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   // Reviews is its own queue: submitted feedback awaiting a Google review
   // invitation. It shared the generic case list before, which could never show a
   // promoter because only low ratings create a case.
@@ -526,7 +534,11 @@ export default async function RolePage({ params }: Props) {
                         ? rtoReportKinds
                         : role === 'rto-executive'
                           ? rtoExecutiveReportKinds
-                          : reportKinds
+                          : role === 'delivery'
+                            ? deliveryReportKinds
+                            : role === 'delivery-executive'
+                              ? deliveryExecutiveReportKinds
+                              : reportKinds
         }
       />
     );
@@ -674,8 +686,6 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <InboxWorkspace role={role} />;
-  if (role === 'delivery' && slug[0] === 'feedback' && !isLocalPreviewMode())
-    return <DeliveryFeedbackWorkspace spec={spec} />;
   // A department dashboard summarises the queue; the case pages list it. The
   // dashboard was the case list itself, so the two pages were identical.
   if (slug[0] === 'dashboard' && operationalCaseRoute(role, slug[0]) && !isLocalPreviewMode())

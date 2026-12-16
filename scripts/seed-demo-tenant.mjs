@@ -818,42 +818,15 @@ async function seedDemoRecords({ organizationId, branchId, teamId, users }) {
       expected_delivery_date: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
     })
   )[0];
-  await insert('finance_cases', {
-    organization_id: organizationId,
-    branch_id: branchId,
-    booking_id: booking.id,
-    customer_id: demoCustomer('Rohan Patel').id,
-    assigned_user_id: users.financeManager,
-    status: 'DOCUMENTS_PENDING',
-    lender: 'Demo Finance Bank',
-    application_reference: 'DEMO-FIN-0001',
-  });
-  await insert('insurance_cases', {
-    organization_id: organizationId,
-    branch_id: branchId,
-    booking_id: booking.id,
-    customer_id: demoCustomer('Rohan Patel').id,
-    assigned_user_id: users.insuranceManager,
-    status: 'QUOTE_PENDING',
-    insurer: 'Demo Insurance',
-  });
-  await insert('rto_cases', {
-    organization_id: organizationId,
-    branch_id: branchId,
-    booking_id: booking.id,
-    customer_id: demoCustomer('Rohan Patel').id,
-    assigned_user_id: users.rtoManager,
-    status: 'NEW',
-  });
-  await insert('delivery_cases', {
-    organization_id: organizationId,
-    branch_id: branchId,
-    booking_id: booking.id,
-    customer_id: demoCustomer('Rohan Patel').id,
-    assigned_user_id: users.deliveryManager,
-    status: 'PLANNING',
-    scheduled_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
-  });
+  // The booking opened its Finance, Insurance, RTO and Delivery cases (each desk's booking
+  // trigger); the demo gives each one to its manager.
+  for (const [table, user] of [
+    ['finance_cases', users.financeManager],
+    ['insurance_cases', users.insuranceManager],
+    ['rto_cases', users.rtoManager],
+    ['delivery_cases', users.deliveryManager],
+  ])
+    await patch(table, { booking_id: `eq.${booking.id}` }, { assigned_user_id: user });
   await insert('complaints', {
     organization_id: organizationId,
     branch_id: branchId,

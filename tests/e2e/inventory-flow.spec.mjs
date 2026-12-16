@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
+import { deliverBooking } from '../../scripts/desk-flows.mjs';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 });
@@ -95,6 +96,21 @@ async function tokenFor(role) {
 }
 
 /** Calls an RPC as a demo user, exactly as that user's screen would. */
+async function edge(role, name, body) {
+  const response = await fetch(`${apiURL}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: {
+      apikey: anonKey,
+      authorization: `Bearer ${await tokenFor(role)}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const envelope = await response.json().catch(() => null);
+  if (!envelope?.ok) throw new Error(`${name} as ${role}: ${JSON.stringify(envelope?.error)}`);
+  return envelope.data;
+}
+
 async function rpc(role, name, body) {
   const response = await fetch(`${apiURL}/rest/v1/rpc/${name}`, {
     method: 'POST',
@@ -173,11 +189,14 @@ test.describe('Inventory: the car journey', () => {
       'booking', booking_row.id, 'booking_number', booking_row.booking_number,
       'booking_status', booking_row.status, 'variant', booking_row.variant_id,
       'variant_label', model_row.name || ' ' || variant_row.name,
-      'delivery', delivery_row.id,
-      -- The insurance case as it was: Delivery needs the car insured, so S5 insures it and the
-      -- clean-up puts it back.
+      'delivery', delivery_row.id, 'started_at', now(),
+      -- The insurance and RTO cases as they were: Delivery needs the car insured and registered,
+      -- so S5 does both and the clean-up puts them back.
       'insurance', (select to_jsonb(insurance_row) from public.insurance_cases insurance_row
                     where insurance_row.booking_id = booking_row.id and insurance_row.deleted_at is null),
+      'rto', (select to_jsonb(rto_row) from public.rto_cases rto_row
+              where rto_row.booking_id = booking_row.id and rto_row.deleted_at is null),
+      'pdi', (select pdi_row.id from public.pdi_inspections pdi_row where pdi_row.delivery_id = delivery_row.id),
       'lead', (select lead_row.id from public.leads lead_row
                where lead_row.organization_id = organization_row.id and lead_row.branch_id = branch_row.id
                  and lead_row.assigned_user_id = (select id from public.profiles where email = 'sales-consultant@demo.go-digital.invalid')
@@ -188,7 +207,9 @@ test.describe('Inventory: the car journey', () => {
     join public.bookings booking_row on booking_row.branch_id = branch_row.id
       and booking_row.status = 'AWAITING_ALLOCATION' and booking_row.deleted_at is null
     join public.delivery_cases delivery_row on delivery_row.booking_id = booking_row.id
-      and delivery_row.status = 'PLANNING' and delivery_row.deleted_at is null
+      and delivery_row.status = 'WAITING' and delivery_row.deleted_at is null
+      -- The loan is a Finance desk gate this spec does not walk.
+      and app_private.booking_finance_cleared(booking_row.id)
     join public.vehicle_variants variant_row on variant_row.id = booking_row.variant_id
     join public.vehicle_models model_row on model_row.id = variant_row.model_id
     where organization_row.name = 'Go Digital Demo Motors (Test Only)'
@@ -213,17 +234,34 @@ test.describe('Inventory: the car journey', () => {
       -- Releasing the car above already puts the booking back to waiting and reopens its request.
       update public.bookings set status = '${fixture.booking_status}', version = version + 1, updated_at = now()
       where id = '${fixture.booking}' and status <> '${fixture.booking_status}';
-      update public.delivery_cases set status = 'PLANNING', scheduled_at = null, delivered_at = null,
-        signature_file_id = null, version = version + 1, updated_at = now()
+      update public.delivery_cases set status = 'WAITING', delivered_at = null, delivered_by = null,
+        signature_file_id = null, ready_at = null, claimed_at = null, assigned_user_id = null,
+        payment_override_at = null, payment_override_by = null, payment_override_reason = null,
+        odometer_km = null, fuel_level = null, keys_handed = null, walkaround_done = false,
+        app_setup_done = false, first_service_due = null, received_by_name = null,
+        handed_documents = '{}', photo_file_ids = '{}', gate_pass_number = null,
+        version = version + 1, updated_at = now()
       where id = '${fixture.delivery}';
-      delete from public.delivery_checklist_items where delivery_id = '${fixture.delivery}' and item like 'QA %';
+      update public.delivery_checklist_items set completed = false, completed_at = null,
+        completed_by = null, not_applicable = false, version = version + 1
+      where delivery_id = '${fixture.delivery}';
+      ${
+        fixture.pdi
+          ? ''
+          : `delete from public.pdi_checklist_items where inspection_id in (select id from public.pdi_inspections where delivery_id = '${fixture.delivery}');
+      delete from public.pdi_inspections where delivery_id = '${fixture.delivery}';`
+      }
+      update public.rto_cases case_row set status = saved.status, tr_number = saved.tr_number,
+        tr_valid_until = saved.tr_valid_until, version = case_row.version + 1, updated_at = now()
+      from jsonb_populate_record(null::public.rto_cases, $fixture$${JSON.stringify(fixture.rto ?? null)}$fixture$::jsonb) saved
+      where case_row.id = saved.id;
       update public.insurance_cases case_row set status = saved.status, policy_number = saved.policy_number,
         policy_start = saved.policy_start, od_end = saved.od_end, tp_end = saved.tp_end,
         policy_end = saved.policy_end, issued_at = saved.issued_at, version = case_row.version + 1, updated_at = now()
       from jsonb_populate_record(null::public.insurance_cases, $fixture$${JSON.stringify(fixture.insurance ?? null)}$fixture$::jsonb) saved
       where case_row.id = saved.id;
       update public.object_files set deleted_at = now() where resource_id = '${fixture.delivery}'
-        and object_key like 'qa-inventory-flow/%';
+        and created_at >= '${fixture.started_at}' and deleted_at is null;
       update public.stock_units set deleted_at = now(), deleted_by = (select id from public.profiles
           where email = 'inventory-manager@demo.go-digital.invalid'),
         deletion_reason = 'Inventory flow test clean-up', version = version + 1
@@ -371,60 +409,27 @@ test.describe('Inventory: the car journey', () => {
     if (pause) await page.waitForTimeout(pause);
   });
 
-  test('S5 the Delivery Manager hands it over: ready, then delivered, and it leaves In stock', async ({
-    page,
-  }) => {
-    // The car is insured (the Insurance desk's work), then the delivery desk's checklist and
-    // signature (another department's screens).
+  test('S5 the Delivery desk hands it over and it leaves In stock', async ({ page }) => {
+    // Insured and with a temporary registration (the Insurance and RTO desks' work), then the
+    // Delivery desk through its own functions: PDI, preparation, ready, the signed handover.
     sql(`
       update public.insurance_cases set status = 'POLICY_ISSUED', policy_number = 'QA-INV-POL-${run}',
         policy_start = current_date, od_end = (current_date + interval '1 year')::date - 1,
         tp_end = (current_date + interval '3 years')::date - 1, issued_at = now(),
         version = version + 1, updated_at = now()
       where booking_id = '${fixture.booking}' and status not in ('POLICY_ISSUED', 'OWN_POLICY');
-      insert into public.delivery_checklist_items (organization_id, delivery_id, category, item, completed, completed_at)
-      values ('${fixture.org}', '${fixture.delivery}', 'DOCUMENTS', 'QA invoice and papers', true, now()),
-             ('${fixture.org}', '${fixture.delivery}', 'VEHICLE', 'QA cleaned and fuelled', true, now());
+      update public.rto_cases set status = 'TEMPORARY', tr_number = 'QA-TR-${run}',
+        tr_valid_until = current_date + 30, version = version + 1, updated_at = now()
+      where booking_id = '${fixture.booking}' and status not in ('TEMPORARY', 'REGISTERED', 'COMPLETED');
       select 'null';`);
-    const read = () =>
-      sql(
-        `select json_build_object('version', version) from public.delivery_cases where id = '${fixture.delivery}';`,
-      );
-    const move = (status, patch = {}) =>
-      rpc('delivery-manager', 'update_operational_case', {
-        target_department: 'DELIVERY',
-        target_case_id: fixture.delivery,
-        expected_version: read().version,
-        target_status: status,
-        target_patch: patch,
-        target_reason: `Delivery ${status.toLowerCase().replace('_', ' ')}`,
-        target_request_id: randomUUID(),
-      });
-    await move('CHECKLIST_PENDING');
-    await move('READY');
-    await signInAs(page, 'inventory');
-    await show(page, '/inventory/vehicle-inventory?status=in-stock', saleVin);
-    await expect(
-      page
-        .getByRole('row')
-        .filter({ hasText: saleVin })
-        .getByText(/Ready for delivery/),
-    ).toBeVisible();
-
-    const signature = sql(`
-      insert into public.object_files (organization_id, branch_id, resource_type, resource_id, bucket, object_key,
-        mime_type, size_bytes, checksum, uploaded_by)
-      values ('${fixture.org}', '${fixture.branch}', 'delivery_case', '${fixture.delivery}', 'gdm-dev',
-        'qa-inventory-flow/${run}.png', 'image/png', 68, 'qa-checksum',
-        (select id from public.profiles where email = 'delivery-manager@demo.go-digital.invalid'))
-      returning json_build_object('id', id);`);
-    const scheduled = new Date(Date.now() - 3600_000).toISOString();
-    await move('SCHEDULED', { scheduled_at: scheduled });
-    await move('DELIVERED', {
-      scheduled_at: scheduled,
-      delivered_at: new Date().toISOString(),
-      signature_file_id: signature.id,
+    await deliverBooking({
+      rpc: (_token, name, body) => rpc('delivery-manager', name, body),
+      edge: (_token, name, body) => edge('delivery-manager', name, body),
+      token: null,
+      bookingId: fixture.booking,
+      overridePaymentReason: 'Inventory flow test: balance cleared by the manager',
     });
+    await signInAs(page, 'inventory');
     await show(page, '/inventory/vehicle-inventory?status=in-stock', saleVin);
     await expect(page.getByText(/No (stock|vehicles|cars)/i).first()).toBeVisible();
     await show(page, '/inventory/vehicle-inventory?status=delivered', saleVin);

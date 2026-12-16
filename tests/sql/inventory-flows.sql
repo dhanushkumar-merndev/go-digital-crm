@@ -179,14 +179,14 @@ from public.delivery_cases delivery_row
 join public.bookings booking_row on booking_row.id = delivery_row.booking_id
 join public.stock_allocations allocation_row on allocation_row.booking_id = booking_row.id and allocation_row.status = 'ALLOCATED'
 join public.stock_units stock_row on stock_row.id = allocation_row.stock_unit_id, ctx
-where delivery_row.organization_id = ctx.org and delivery_row.status = 'CHECKLIST_PENDING'
+where delivery_row.organization_id = ctx.org and delivery_row.status = 'PREPARING'
   and stock_row.status = 'ALLOCATED' and booking_row.status = 'ALLOCATED'
 limit 1;
 update public.delivery_cases set status = 'READY' where id = (select (v ->> 'delivery')::uuid from t where k = 'dlv');
 select pg_temp.expect((select status from public.stock_units where id = (select (v ->> 'unit')::uuid from t where k = 'dlv')) = 'READY_FOR_DELIVERY'
   and (select status from public.bookings where id = (select (v ->> 'booking')::uuid from t where k = 'dlv')) = 'READY_FOR_DELIVERY',
   'delivery marked ready makes the car and booking ready for delivery');
-update public.delivery_cases set status = 'CHECKLIST_PENDING' where id = (select (v ->> 'delivery')::uuid from t where k = 'dlv');
+update public.delivery_cases set status = 'PREPARING' where id = (select (v ->> 'delivery')::uuid from t where k = 'dlv');
 select pg_temp.expect((select status from public.stock_units where id = (select (v ->> 'unit')::uuid from t where k = 'dlv')) = 'ALLOCATED',
   'delivery moved back puts the car back to allocated');
 update public.delivery_cases set status = 'DELIVERED' where id = (select (v ->> 'delivery')::uuid from t where k = 'dlv');
@@ -201,7 +201,7 @@ select pg_temp.expect(not exists (select 1 from jsonb_array_elements(
   'the delivered car leaves In stock and the movement is logged');
 select pg_temp.expect_error(format($s$update public.delivery_cases set status = 'READY' where id = %L$s$,
   (select delivery_row.id from public.delivery_cases delivery_row, ctx where delivery_row.organization_id = ctx.org
-     and delivery_row.status = 'PLANNING' and not exists (select 1 from public.stock_allocations a
+     and delivery_row.status = 'WAITING' and not exists (select 1 from public.stock_allocations a
        where a.booking_id = delivery_row.booking_id and a.status = 'ALLOCATED') limit 1)),
   'DELIVERY_CAR_NOT_ALLOCATED', 'a delivery without an allocated car cannot be marked ready');
 

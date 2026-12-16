@@ -1,4 +1,4 @@
-// The Finance and Insurance desk steps for a booking, through the same functions the desk screens
+// The Finance, Insurance, RTO and Delivery desk steps for a booking, through the same functions the desk screens
 // call, as the desk's own demo user. Shared by the end-to-end flows that walk a booking to delivery
 // (scripts/test-demo-business-flow.mjs, tests/e2e/lead-flow.spec.mjs); the desk screens themselves
 // are covered by tests/e2e/finance-flow.spec.mjs and tests/e2e/insurance-flow.spec.mjs.
@@ -364,5 +364,124 @@ export async function financeBooking({ rpc, token, bookingId, amount = 900000 })
       target_request_id: crypto.randomUUID(),
     });
   }
+  return caseId;
+}
+
+const tinyPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/**
+ * Hands a booking's car over on the Delivery desk (docs/delivery/README.md): take the case, PDI
+ * checked and passed by a named technician, preparation and documents ticked, marked ready, then
+ * the handover with a delivery photo and the customer's signature. The car must be allocated,
+ * the loan cleared, insured and registered first; the money must be paid, or the Delivery
+ * Manager (`token`) overrides it when `overridePaymentReason` is given. Returns the case id.
+ */
+export async function deliverBooking({ rpc, edge, token, bookingId, overridePaymentReason }) {
+  const [summary] = await rpc(token, 'get_booking_delivery', {
+    target_booking_id: bookingId,
+    target_customer_id: null,
+  });
+  if (!summary) throw new Error('the booking has no delivery case');
+  if (summary.status === 'DELIVERED') return summary.id;
+  const caseId = summary.id;
+  const detail = () => rpc(token, 'get_delivery_case_detail', { target_case_id: caseId });
+  let current = await detail();
+  if (current.status === 'WAITING') throw new Error('no car is allocated to the booking yet');
+  if (!current.assigned_user_id) {
+    await rpc(token, 'update_delivery_case_work', {
+      target_case_id: caseId,
+      expected_version: current.version,
+      target_action: 'TAKE',
+    });
+    current = await detail();
+  }
+  if (current.status === 'PREPARING') {
+    if (current.pdi?.status !== 'PASSED') {
+      if (!current.pdi) {
+        await rpc(token, 'save_delivery_pdi', {
+          target_case_id: caseId,
+          expected_version: current.version,
+          target_action: 'START',
+        });
+        current = await detail();
+      }
+      await rpc(token, 'save_delivery_pdi', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_action: 'PASS',
+        target_items: current.pdi.items
+          .filter((item) => item.status === 'PENDING' || item.status === 'FAILED')
+          .map((item) =>
+            item.status === 'FAILED'
+              ? { id: item.id, status: 'RECTIFIED', defect_notes: item.defect_notes ?? 'Fixed' }
+              : { id: item.id, status: 'PASSED' },
+          ),
+        target_technician: current.pdi.technician_name ?? 'QA technician',
+      });
+      current = await detail();
+    }
+    const open = current.checklist.filter((item) => !item.completed && !item.not_applicable);
+    if (open.length) {
+      await rpc(token, 'set_delivery_checklist', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_items: open.map((item) => ({ id: item.id, state: 'DONE' })),
+      });
+      current = await detail();
+    }
+    const unpaid = current.readiness.lines.find((line) => line.key === 'PAYMENT' && !line.ok);
+    if (unpaid && overridePaymentReason) {
+      await rpc(token, 'override_delivery_payment', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_reason: overridePaymentReason,
+      });
+      current = await detail();
+    }
+    const blocked = current.readiness.lines.filter((line) => !line.ok).map((line) => line.key);
+    if (blocked.length) throw new Error(`delivery not ready: ${blocked.join(', ')}`);
+    if (current.status === 'PREPARING') {
+      await rpc(token, 'set_delivery_ready', {
+        target_case_id: caseId,
+        expected_version: current.version,
+        target_ready: true,
+      });
+      current = await detail();
+    }
+  }
+  if (current.status !== 'READY') throw new Error(`delivery is ${current.status}, not ready`);
+  const upload = (name) =>
+    uploadFile({
+      rpc,
+      edge,
+      token,
+      branchId: current.branch_id,
+      resourceType: 'delivery_case',
+      resourceId: caseId,
+      name,
+      mime: 'image/png',
+      bytes: tinyPng,
+    });
+  const photo = await upload('delivery-photo.png');
+  const signature = await upload('signature.png');
+  await rpc(token, 'complete_delivery_handover', {
+    target_case_id: caseId,
+    expected_version: current.version,
+    target_handover: {
+      delivered_at: new Date().toISOString(),
+      odometer_km: 12,
+      fuel_level: 'HALF',
+      keys_handed: 2,
+      walkaround_done: true,
+      app_setup_done: true,
+      received_by_name: current.customer.name,
+      handed_documents: ['INVOICE', 'INSURANCE_POLICY', 'RC_OR_TR', 'WARRANTY_BOOK'],
+      photo_file_ids: [photo],
+      signature_file_id: signature,
+    },
+  });
   return caseId;
 }

@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { financeBooking, insureBooking, registerBooking } from './desk-flows.mjs';
+import { deliverBooking, financeBooking, insureBooking, registerBooking } from './desk-flows.mjs';
 
 const DEMO_DOMAIN = 'demo.go-digital.invalid';
 const MARKER = 'Automated isolated-demo workflow verification';
@@ -385,7 +385,6 @@ async function main() {
   const departmentActors = [
     ['RTO', rtoToken],
     ['EXCHANGE', exchangeToken],
-    ['DELIVERY', deliveryToken],
   ];
   const createdCases = {};
   for (const [department, accessToken] of departmentActors) {
@@ -453,52 +452,55 @@ async function main() {
   });
 
   // --- PDI, checklist, signed handover, feedback and the review request --------------
-  const deliveryCase = createdCases.DELIVERY;
-  await stage('pdi certified', async () => {
-    const inspection = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
-      target_delivery_id: deliveryCase.id,
+  // The booking opened its delivery case; the allocated car moved it to Preparing.
+  const [deliveryCase] = await rpc(deliveryToken, 'get_booking_delivery', {
+    target_booking_id: booking.id,
+    target_customer_id: null,
+  });
+  if (!deliveryCase) throw new Error('delivery case was not opened by the booking');
+  const deliveryDetail = () =>
+    rpc(deliveryToken, 'get_delivery_case_detail', { target_case_id: deliveryCase.id });
+  await stage('pdi checked', async () => {
+    let detail = await deliveryDetail();
+    if (detail.status !== 'PREPARING') throw new Error(`delivery is ${detail.status}`);
+    await rpc(deliveryToken, 'update_delivery_case_work', {
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_action: 'TAKE',
     });
-    const blocked = await rpcError(deliveryToken, 'complete_pdi_inspection', {
-      target_inspection_id: inspection.inspection.id,
-      target_notes: null,
+    detail = await deliveryDetail();
+    await rpc(deliveryToken, 'save_delivery_pdi', {
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_action: 'START',
+    });
+    detail = await deliveryDetail();
+    const blocked = await rpcError(deliveryToken, 'save_delivery_pdi', {
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_action: 'PASS',
+      target_technician: 'QA technician',
     });
     if (!blocked.includes('PDI_CHECKLIST_INCOMPLETE')) throw new Error(blocked);
-    // An issue is found on the first point: recorded, and sign-off refuses it.
-    const [defect, ...rest] = inspection.items;
-    await rpc(deliveryToken, 'save_pdi_inspection', {
-      target_inspection_id: inspection.inspection.id,
-      target_items: [
-        { id: defect.id, status: 'FAILED', notes: `Scratch on rear bumper (${MARKER})` },
-        ...rest.map((item) => ({ id: item.id, status: 'PASSED' })),
-      ],
-      target_notes: null,
-      target_complete: false,
+    const [first] = detail.pdi.items;
+    const refused = await rpcError(deliveryToken, 'save_delivery_pdi', {
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_action: 'SAVE',
+      target_items: [{ id: first.id, status: 'FAILED' }],
     });
-    const withDefect = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
-      target_delivery_id: deliveryCase.id,
+    if (!refused.includes('PDI_DEFECT_NOTE_REQUIRED')) throw new Error(refused);
+    await rpc(deliveryToken, 'save_delivery_pdi', {
+      target_case_id: deliveryCase.id,
+      expected_version: detail.version,
+      target_action: 'SAVE',
+      target_items: [{ id: first.id, status: 'FAILED', defect_notes: `Scratch (${MARKER})` }],
+      target_technician: 'QA technician',
     });
-    const recorded = withDefect.items.find((item) => item.id === defect.id);
-    if (recorded?.status !== 'FAILED' || !recorded.defect_notes?.includes('Scratch'))
-      throw new Error(`PDI issue not recorded: ${JSON.stringify(recorded)}`);
-    const refused = await rpcError(deliveryToken, 'save_pdi_inspection', {
-      target_inspection_id: inspection.inspection.id,
-      target_items: [],
-      target_notes: MARKER,
-      target_complete: true,
-    });
-    if (!refused.includes('PDI_UNRESOLVED_DEFECTS_REMAIN')) throw new Error(refused);
-    // Rectified, then the final approval goes through.
-    await rpc(deliveryToken, 'save_pdi_inspection', {
-      target_inspection_id: inspection.inspection.id,
-      target_items: [{ id: defect.id, status: 'RECTIFIED', notes: `Polished out (${MARKER})` }],
-      target_notes: MARKER,
-      target_complete: true,
-    });
-    const certified = await rpc(deliveryToken, 'get_or_create_pdi_inspection', {
-      target_delivery_id: deliveryCase.id,
-    });
-    if (certified.inspection.status !== 'PASSED')
-      throw new Error(`PDI not certified: ${certified.inspection.status}`);
+    detail = await deliveryDetail();
+    if (detail.pdi.status !== 'DEFECTS_FOUND') throw new Error(`PDI is ${detail.pdi.status}`);
+    if (detail.readiness.lines.find((line) => line.key === 'PDI')?.ok)
+      throw new Error('an open PDI defect must block Ready');
   });
 
   // The car must be insured before it is handed over: quote, customer's choice, Option Form, KYC,
@@ -537,80 +539,18 @@ async function main() {
   });
 
   await stage('delivery handover', async () => {
-    const caseDetail = () =>
-      rpc(deliveryToken, 'get_operational_case_detail', {
-        target_department: 'DELIVERY',
-        target_case_id: deliveryCase.id,
-      });
-    let detail = await caseDetail();
-    if (detail.checklist.length === 0) throw new Error('delivery checklist was not created');
-    await rpc(deliveryToken, 'save_delivery_checklist', {
-      target_delivery_id: deliveryCase.id,
-      target_items: detail.checklist.map((item) => ({
-        id: item.id,
-        expected_version: item.version,
-        completed: true,
-      })),
-      target_request_id: requestId(),
+    // The defect is rectified and the PDI passed inside deliverBooking; a balance still due is
+    // overridden by the Delivery Manager with a reason, which is audited.
+    await deliverBooking({
+      rpc,
+      edge,
+      token: deliveryToken,
+      bookingId: booking.id,
+      overridePaymentReason: `Balance on the loan, cleared by the manager (${MARKER})`,
     });
-    const scheduledAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const move = async (status, patch = {}) => {
-      detail = await caseDetail();
-      await rpc(deliveryToken, 'update_operational_case', {
-        target_department: 'DELIVERY',
-        target_case_id: deliveryCase.id,
-        expected_version: detail.version,
-        target_status: status,
-        target_patch: patch,
-        target_reason: `Delivery ${status.toLowerCase()} (${MARKER})`,
-        target_request_id: requestId(),
-      });
-    };
-    await move('CHECKLIST_PENDING');
-    await move('READY');
-    await move('SCHEDULED', { scheduled_at: scheduledAt });
-    detail = await caseDetail();
-    const noEvidence = await rpcError(deliveryToken, 'update_operational_case', {
-      target_department: 'DELIVERY',
-      target_case_id: deliveryCase.id,
-      expected_version: detail.version,
-      target_status: 'DELIVERED',
-      target_patch: { scheduled_at: scheduledAt, delivered_at: new Date().toISOString() },
-      target_reason: `Delivery delivered (${MARKER})`,
-      target_request_id: requestId(),
-    });
-    if (!noEvidence.includes('DELIVERY_EVIDENCE_REQUIRED')) throw new Error(noEvidence);
-
-    // The customer's signature goes to private object storage through a signed URL.
-    const context = await rpc(deliveryToken, 'get_access_context', {});
-    const signature = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      'base64',
-    );
-    const presign = await edge(deliveryToken, 'presign-upload', {
-      organization_id: context.organization_id,
-      branch_id: lead.branch_id,
-      resource_type: 'delivery_case',
-      resource_id: deliveryCase.id,
-      file_name: 'signature.png',
-      mime_type: 'image/png',
-      size_bytes: signature.length,
-      checksum_sha256: crypto.createHash('sha256').update(signature).digest('base64'),
-    });
-    const put = await fetch(presign.upload_url, {
-      method: 'PUT',
-      headers: presign.required_headers,
-      body: signature,
-    });
-    if (!put.ok) throw new Error(`signature upload ${put.status}`);
-    const file = await edge(deliveryToken, 'object-upload-finalize', {
-      upload_intent_id: presign.upload_intent_id,
-    });
-    await move('DELIVERED', {
-      scheduled_at: scheduledAt,
-      delivered_at: new Date().toISOString(),
-      signature_file_id: file.object_file_id,
-    });
+    const after = await deliveryDetail();
+    if (after.status !== 'DELIVERED') throw new Error(`delivery is ${after.status}`);
+    if (!after.handover?.gate_pass_number) throw new Error('no gate pass on the handover');
   });
 
   await stage('delivery feedback request', async () => {

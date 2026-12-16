@@ -1880,8 +1880,10 @@ A closed section that holds the current page shows a dot.
   - Finance Cases: Open · Pending documents · Applications · Disbursement ·
     Completed · All.
   - Exchange Requests: Open · Evaluations · Accepted · Completed · All.
-  - Deliveries (`upcoming-deliveries`): Upcoming · Planner · Pending checklist ·
-    Ready · Delivered · All. Delivery Photos is the Delivered tab.
+  - Deliveries (`upcoming-deliveries`, `?view=`): My cases · Not taken · Needs action ·
+    Waiting · Preparing · Ready · Slot booked · Today · Delivered · Closed · All. Planner
+    is its own page; Pending checklist, Ready for delivery, Delivered and Delivery Photos
+    open their tab.
 
   **My Performance** is the user's own numbers from
   `get_operational_case_performance`, not the case list again.
@@ -2023,20 +2025,27 @@ the booking's Sales Consultant can upload RTO papers. The checklist and fee rate
 
 ### Delivery
 
-Full optional sidebar:
+Sidebar (product decision 2026-12-16, both Delivery Manager and Delivery Executive):
 
 - Dashboard
-- Upcoming Deliveries
-- Delivery Planner
-- Pending Checklist
-- Ready for Delivery
-- Delivered
-- Delivery Photos
+- Deliveries
+- Planner
 - Feedback
 - Reports
 - My Performance
 
-Simple client may use only Dashboard / Deliveries / Reports with tabs.
+Every booking opens a case. Workflow:
+
+`Waiting (no car yet) -> Preparing (PDI, preparation, documents) -> Ready -> slot in a delivery bay -> Delivered (handover, gate pass)`, or Cancelled with a reason.
+
+Ready and Delivered need, in order: the car allocated, the loan cleared (DO) when there is one,
+insured, a number or valid temporary registration, the payment covered, accessories fitted, the PDI
+passed, preparation and documents done. Payment is a hard gate (`DELIVERY_NEEDS_PAYMENT`) that only
+the Delivery Manager can override, with a reason, audited. The Delivery desk records the PDI and
+names the technician. Bays, slot length, hours and days ahead are configuration; one car per bay at
+a time. Same people rules as Finance; only the Delivery Manager assigns, overrides payment and edits
+bays. The booking's Sales Consultant sees the Delivery card. What each page does:
+`docs/delivery/README.md`.
 
 ### Customer Relationship
 
