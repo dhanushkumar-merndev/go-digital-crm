@@ -134,6 +134,18 @@ export const customerRelationshipReportKinds = [
 export const customerRelationshipExecutiveReportKinds = customerRelationshipReportKinds.filter(
   (kind) => kind !== 'CARE_TEAM',
 );
+export const accessoriesReportKinds = [
+  'ACCESSORY_SALES',
+  'ACCESSORY_PER_CAR',
+  'ACCESSORY_FITTING',
+  'ACCESSORY_STOCK',
+  'ACCESSORY_ORDERS',
+  'ACCESSORY_RETURNS',
+  'ACCESSORY_TEAM',
+] as const;
+export const accessoriesExecutiveReportKinds = accessoriesReportKinds.filter(
+  (kind) => kind !== 'ACCESSORY_TEAM',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
@@ -143,7 +155,8 @@ export type ReportKind =
   | (typeof rtoReportKinds)[number]
   | (typeof deliveryReportKinds)[number]
   | (typeof exchangeReportKinds)[number]
-  | (typeof customerRelationshipReportKinds)[number];
+  | (typeof customerRelationshipReportKinds)[number]
+  | (typeof accessoriesReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -195,6 +208,13 @@ const reportNames: Partial<Record<string, string>> = {
   CARE_FEEDBACK: 'Feedback & reviews',
   CARE_LIFE_CALLS: 'Birthday, service & renewal calls',
   CARE_TEAM: 'Team',
+  ACCESSORY_SALES: 'Accessory sales',
+  ACCESSORY_PER_CAR: 'Accessories per car',
+  ACCESSORY_FITTING: 'Fitting register',
+  ACCESSORY_STOCK: 'Stock and value',
+  ACCESSORY_ORDERS: 'Supplier orders',
+  ACCESSORY_RETURNS: 'Returns',
+  ACCESSORY_TEAM: 'Team',
 };
 
 export function reportLabel(value: string) {
@@ -276,4 +296,15 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   CARE_FEEDBACK: 'Feedback forms sent and filled, ratings, and Google reviews opened',
   CARE_LIFE_CALLS: 'Birthday, anniversary, first service and insurance renewal calls',
   CARE_TEAM: 'Each person: calls made and done, average score, open cases and resolved on time',
+  ACCESSORY_SALES:
+    'Every accessory sold, on a booking or at the counter: item, category, price, discount and who sold it',
+  ACCESSORY_PER_CAR: 'Accessories value per delivered car, by Sales Consultant and by model',
+  ACCESSORY_FITTING:
+    'Fitting jobs: car, items, due date, days to fit, quality check fails and who fitted',
+  ACCESSORY_STOCK:
+    'Stock by branch: quantity, reserved, free, reorder level, value at cost and days since last movement',
+  ACCESSORY_ORDERS: 'Supplier orders: supplier, items, value, expected date, received and late',
+  ACCESSORY_RETURNS: 'Items removed or returned after fitting, with the reason and who approved',
+  ACCESSORY_TEAM:
+    'Each person: jobs fitted, on time, quality check fails, counter sales and add-ons',
 };

@@ -69,7 +69,8 @@ describe('Refusals come with the fix', () => {
   });
   it('photo failures are plain words and do not lose the form', () => {
     expect(source('src/lib/media-urls.ts')).toContain('export function imageUploadMessage');
-    expect(source('src/features/inventory/accessories-workspace.tsx')).toContain(
+    // The catalogue editor moved to the Accessories desk on 2026-12-17.
+    expect(source('src/features/accessories/accessories-catalogue.tsx')).toContain(
       'saved without the photo',
     );
   });

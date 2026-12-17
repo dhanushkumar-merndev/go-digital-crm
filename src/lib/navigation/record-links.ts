@@ -109,6 +109,20 @@ export function notificationDetailHref(
       return `/${role}/follow-ups?view=ALL&call=${encodeURIComponent(resourceId)}`;
     return null;
   }
+  if (
+    resourceType === 'accessory_job' ||
+    resourceType === 'accessory_order' ||
+    resourceType === 'accessory_sale' ||
+    resourceType === 'accessory_branch'
+  ) {
+    // Accessories desk notifications open the job, order or sale on the right of its list.
+    if (role !== 'accessories-manager' && role !== 'accessories-executive') return null;
+    const id = encodeURIComponent(resourceId);
+    if (resourceType === 'accessory_job') return `/${role}/fitting-jobs?view=ALL&job=${id}`;
+    if (resourceType === 'accessory_order') return `/${role}/stock?tab=orders&order=${id}`;
+    if (resourceType === 'accessory_branch') return `/${role}/stock?tab=low&branch=${id}`;
+    return `/${role}/counter-sales?view=ALL&sale=${id}`;
+  }
   if (resourceType === 'master_data_request') {
     // Approvers land on their Requests tab; the person who asked lands on the page they work in.
     if (role === 'client-admin') return `/${role}/crm-configuration?view=requests`;
@@ -120,7 +134,7 @@ export function notificationDetailHref(
 }
 
 const PUSH_OPEN_PATTERN =
-  /^(lead|customer|followup|stock_order|finance_case|insurance_case|rto_case|delivery_case|exchange_case|customer_care_case|care_call):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^(lead|customer|followup|stock_order|finance_case|insurance_case|rto_case|delivery_case|exchange_case|customer_care_case|care_call|accessory_job|accessory_order|accessory_sale):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** A browser push opens `/?open=lead:<uuid>` (crm-worker tasks/push.rs); this is where it lands. */
 export function pushOpenHref(role: string, open: string | null) {

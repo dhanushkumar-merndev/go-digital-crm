@@ -282,7 +282,9 @@ async function sha256Base64(buffer: ArrayBuffer) {
 
 export async function uploadOperationalCaseDocument(input: {
   organizationId: string;
-  record: Pick<OperationalCaseRecord, 'id' | 'branch_id' | 'resource_type'>;
+  record: Pick<OperationalCaseRecord, 'id' | 'branch_id'> & {
+    resource_type: OperationalCaseRecord['resource_type'] | 'accessory_job';
+  };
   file: File;
 }) {
   const checksum = await sha256Base64(await input.file.arrayBuffer());

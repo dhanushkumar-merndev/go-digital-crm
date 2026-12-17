@@ -30,6 +30,7 @@ import { AutoCallResultWorkspace } from '@/features/auto-call/auto-call-result-w
 import { AutoIvrFlowBuilder } from '@/features/auto-call/auto-ivr-flow-builder';
 import { InventoryPerformance } from '@/features/inventory/inventory-performance';
 import { DeliveryDesk, deliveryDeskSlugs } from '@/features/delivery/delivery-desk';
+import { AccessoriesDesk, accessoriesDeskSlugs } from '@/features/accessories/accessories-desk';
 import { ExchangeDesk, exchangeDeskSlugs } from '@/features/exchange/exchange-desk';
 import {
   CustomerRelationshipDesk,
@@ -55,6 +56,8 @@ import {
   deliveryReportKinds,
   exchangeReportKinds,
   exchangeExecutiveReportKinds,
+  accessoriesReportKinds,
+  accessoriesExecutiveReportKinds,
   customerRelationshipReportKinds,
   customerRelationshipExecutiveReportKinds,
   deliveryExecutiveReportKinds,
@@ -393,8 +396,7 @@ export default async function RolePage({ params }: Props) {
         'stock-ageing',
         'stock-transfer',
       ].includes(slug[0])) ||
-      ((role === 'sales-consultant' || role === 'accessories-executive') &&
-        slug[0] === 'stock-check')) &&
+      (role === 'sales-consultant' && slug[0] === 'stock-check')) &&
     !isLocalPreviewMode()
   )
     return <InventoryWorkspace key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
@@ -418,8 +420,12 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <AccessoriesWorkspace spec={spec} />;
-  if (role === 'accessories-executive' && slug[0] === 'dashboard' && !isLocalPreviewMode())
-    return <AccessoriesWorkspace spec={spec} />;
+  if (
+    (role === 'accessories-manager' || role === 'accessories-executive') &&
+    accessoriesDeskSlugs.includes(slug[0]) &&
+    !isLocalPreviewMode()
+  )
+    return <AccessoriesDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   if (
     (role === 'finance' || role === 'finance-executive') &&
     financeDeskSlugs.includes(slug[0]) &&
@@ -545,7 +551,11 @@ export default async function RolePage({ params }: Props) {
                                     ? customerRelationshipReportKinds
                                     : role === 'customer-relationship-executive'
                                       ? customerRelationshipExecutiveReportKinds
-                                      : reportKinds
+                                      : role === 'accessories-manager'
+                                        ? accessoriesReportKinds
+                                        : role === 'accessories-executive'
+                                          ? accessoriesExecutiveReportKinds
+                                          : reportKinds
         }
       />
     );

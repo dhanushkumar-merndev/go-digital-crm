@@ -86,79 +86,9 @@ export async function setAccessoryReorderLevel(
   if (error) throw error;
 }
 
-export const fitmentViews = [
-  'TO_FIT',
-  'ORDERED',
-  'ALLOCATED',
-  'FITTED',
-  'CANCELLED',
-  'ALL',
-] as const;
-export type FitmentView = (typeof fitmentViews)[number];
-
-const fitmentRowSchema = z.object({
-  id: z.uuid(),
-  version: z.coerce.number().int().positive(),
-  status: z.enum(['ORDERED', 'ALLOCATED', 'FITTED', 'CANCELLED']),
-  quantity: count,
-  unit_price: money,
-  fitted_at: text,
-  cancelled_at: text,
-  accessory_name: z.string(),
-  part_number: z.string(),
-  image_object_file_id: z.string().nullable(),
-  booking_number: z.string(),
-  expected_delivery_date: text,
-  booking_status: z.string(),
-  branch_name: z.string(),
-  customer_name: text,
-  fitted_by_name: text,
-  vin: text,
-  branch_quantity: count,
-});
-export type FitmentRow = z.infer<typeof fitmentRowSchema>;
-
-export async function fetchFitments(
-  query: { view: FitmentView; branchId: string; search: string; page: number; pageSize: number },
-  signal?: AbortSignal,
-) {
-  const request = createClient().rpc('get_accessory_fitment_page', {
-    target_view: query.view,
-    target_branch_id: query.branchId || null,
-    target_search: query.search.trim() || null,
-    page_number: query.page,
-    page_size: query.pageSize,
-  });
-  return z
-    .object({
-      total: count,
-      can_manage: z.boolean(),
-      counts: z.record(z.enum(fitmentViews), count),
-      kpis: z.object({ fitted_30d: count, due_7d: count, overdue: count, revenue_30d: money }),
-      rows: z.array(fitmentRowSchema),
-    })
-    .parse(await readRpc(request, signal));
-}
-
-export async function updateFitment(
-  id: string,
-  version: number,
-  action: 'ALLOCATE' | 'FIT' | 'CANCEL',
-  reason = '',
-) {
-  const { data, error } = await createClient().rpc('update_booking_accessory_fitment', {
-    target_booking_accessory_id: id,
-    expected_version: version,
-    target_action: action,
-    target_reason: reason.trim() || null,
-  });
-  if (error) throw error;
-  return data;
-}
-
 const movementRowSchema = z.object({
   id: z.uuid(),
-  movement_type: z.enum(['RECEIVED', 'FITTED', 'RETURNED', 'ADJUSTED']),
+  movement_type: z.enum(['RECEIVED', 'FITTED', 'RETURNED', 'ADJUSTED', 'SOLD']),
   quantity_change: z.coerce.number().int(),
   quantity_after: count,
   reason: text,
@@ -205,6 +135,8 @@ const accessoryErrors: Record<string, string> = {
   BOOKING_ACCESSORY_VERSION_CONFLICT: 'This item changed a moment ago. The list was refreshed.',
   BRANCH_ACCESS_REQUIRED: 'You cannot change stock for that branch.',
   ACCESSORIES_PERMISSION_REQUIRED: 'You do not have permission to manage accessories.',
+  ACCESSORIES_LEAD_REQUIRED: 'Only the Accessories Manager can do this.',
+  USE_ACCESSORIES_DESK: 'Accessories are fitted on the Accessories desk now.',
 };
 
 export function accessoryErrorText(error: unknown) {

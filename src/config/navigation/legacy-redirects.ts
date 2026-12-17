@@ -32,6 +32,9 @@ export function legacyTabbedPageHref(role: RoleKey, slug: string) {
     const view = deliveryLegacyViews[slug];
     return view ? `/${role}/upcoming-deliveries?view=${view}` : null;
   }
+  // The Accessories desk (2026-12-20): Stock Check is the Branch stock tab of Stock & Orders.
+  if (role === 'accessories-manager' || role === 'accessories-executive')
+    return slug === 'stock-check' ? `/${role}/stock?tab=stock` : null;
   // The Exchange desk (2026-12-18) made Evaluations and Accepted Exchanges pages again.
   if (role === 'exchange' || role === 'exchange-executive') return null;
   // The Customer Relationship desk (2026-12-19): Complaints & Escalations is the Past deadline tab

@@ -469,6 +469,18 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
     }
   }
 
+  // Accessories Manager & Executive
+  if (role === 'accessories-manager' || role === 'accessories-executive') {
+    switch (slug) {
+      case 'dashboard':
+        return <TenantDashboardSkeleton role="exchange" />;
+      case 'reports':
+        return <ReportExportWorkspaceSkeleton />;
+      default:
+        return <OperationalCaseWorkspaceSkeleton />;
+    }
+  }
+
   // 13. Used Car / Exchange Manager & Executive
   if (role === 'exchange' || role === 'exchange-executive') {
     switch (slug) {

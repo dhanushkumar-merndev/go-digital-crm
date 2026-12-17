@@ -17,7 +17,7 @@ use crate::deps::Deps;
 use crate::tasks::StepResult;
 
 /// Resource types the CRM can open from a link (src/lib/navigation/record-links.ts).
-const OPENABLE: [&str; 11] = [
+const OPENABLE: [&str; 14] = [
     "lead",
     "customer",
     "followup",
@@ -29,6 +29,9 @@ const OPENABLE: [&str; 11] = [
     "exchange_case",
     "customer_care_case",
     "care_call",
+    "accessory_job",
+    "accessory_order",
+    "accessory_sale",
 ];
 
 #[derive(Deserialize)]

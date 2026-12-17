@@ -177,6 +177,13 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   CARE_FEEDBACK: [FileCheck2, 'bg-emerald-50 text-emerald-600'],
   CARE_LIFE_CALLS: [History, 'bg-amber-50 text-amber-600'],
   CARE_TEAM: [UsersRound, 'bg-teal-50 text-teal-600'],
+  ACCESSORY_SALES: [BadgeIndianRupee, 'bg-emerald-50 text-emerald-600'],
+  ACCESSORY_PER_CAR: [Layers, 'bg-indigo-50 text-indigo-600'],
+  ACCESSORY_FITTING: [History, 'bg-blue-50 text-blue-600'],
+  ACCESSORY_STOCK: [Warehouse, 'bg-teal-50 text-teal-600'],
+  ACCESSORY_ORDERS: [ShoppingCart, 'bg-violet-50 text-violet-600'],
+  ACCESSORY_RETURNS: [ShieldAlert, 'bg-rose-50 text-rose-600'],
+  ACCESSORY_TEAM: [UsersRound, 'bg-amber-50 text-amber-600'],
 };
 
 export function ReportExportWorkspace({

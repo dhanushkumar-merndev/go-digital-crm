@@ -7,12 +7,13 @@ import {
   CarFront,
   CheckCircle2,
   IndianRupee,
+  PackagePlus,
   Save,
   ShieldCheck,
   Tags,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   hasWorkspacePermission,
   useWorkspaceSession,
@@ -50,6 +51,11 @@ import {
   type QuotationRecord,
 } from './sales-document-api';
 import { fetchLeadExchangeValue } from '@/features/exchange/exchange-api';
+import {
+  AccessoryPickerDialog,
+  pickedAccessoriesTotal,
+  type PickedAccessory,
+} from '@/features/accessories/accessory-picker';
 import { isSalesDocumentVersionConflict } from './sales-document-query';
 
 type PriceKey =
@@ -74,7 +80,7 @@ const priceRows: Array<{
   { key: 'vehicle', label: 'Ex-showroom Price', icon: CarFront },
   { key: 'insurance', label: 'Insurance', icon: ShieldCheck },
   { key: 'registration', label: 'Registration Charges', icon: IndianRupee },
-  { key: 'accessories', label: 'Accessories', icon: Box },
+  { key: 'accessories', label: 'Other accessories', icon: Box },
   { key: 'warranty', label: 'Extended Warranty', icon: ShieldCheck },
   { key: 'service', label: 'Service Package', icon: Wrench },
   { key: 'exchange', label: 'Exchange Value', icon: Tags, adjustment: true },
@@ -114,7 +120,10 @@ function initialPricing(record?: QuotationRecord | null): PriceState {
     const amount = String(Math.abs(item.adjustment || item.quantity * item.unit_price));
     if (item.item_type === 'VEHICLE') values.vehicle = String(item.unit_price);
     else if (item.item_type === 'INSURANCE') values.insurance = String(item.unit_price);
-    else if (item.item_type === 'ACCESSORY') values.accessories = String(item.unit_price);
+    else if (item.item_type === 'ACCESSORY' && !item.accessory_id && !item.accessory_pack_id)
+      values.accessories = String(
+        asAmount(values.accessories) + item.quantity * item.unit_price || '',
+      );
     else if (item.item_type === 'SERVICE' && description.includes('warranty'))
       values.warranty = String(item.unit_price);
     else if (item.item_type === 'SERVICE') values.service = String(item.unit_price);
@@ -129,6 +138,24 @@ function initialPricing(record?: QuotationRecord | null): PriceState {
     else if (item.item_type === 'DISCOUNT') values.additional = amount;
   }
   return values;
+}
+
+/** Accessories picked from the catalogue or a pack; plain amounts stay in Other accessories. */
+function initialAccessories(record?: QuotationRecord | null): PickedAccessory[] {
+  return (record?.items ?? []).flatMap((item) => {
+    if (item.item_type !== 'ACCESSORY') return [];
+    const id = item.accessory_pack_id ?? item.accessory_id;
+    if (!id) return [];
+    return [
+      {
+        kind: item.accessory_pack_id ? ('pack' as const) : ('item' as const),
+        id,
+        name: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unit_price,
+      },
+    ];
+  });
 }
 
 function initialVehicle(record?: QuotationRecord | null) {
@@ -170,6 +197,11 @@ export function QuotationCreateView({
   const [validUntil, setValidUntil] = useState(() => initialValidity(record));
   const [enteredPrices, setPrices] = useState<PriceState>(() => initialPricing(record));
   const [exchangeEdited, setExchangeEdited] = useState(false);
+  const [pickedAccessories, setPickedAccessories] = useState<PickedAccessory[]>(() =>
+    initialAccessories(record),
+  );
+  const [accessoryPickerOpen, setAccessoryPickerOpen] = useState(false);
+  const pickedAccessoryTotal = pickedAccessoriesTotal(pickedAccessories);
   const requestId = useRef<string | null>(null);
   const debounced = useDebouncedValue(search, 300);
   const leads = useInfiniteQuery(
@@ -278,6 +310,7 @@ export function QuotationCreateView({
     asAmount(prices.insurance) +
     asAmount(prices.registration) +
     asAmount(prices.accessories) +
+    pickedAccessoryTotal +
     asAmount(prices.warranty) +
     asAmount(prices.service);
   const adjustments =
@@ -323,6 +356,15 @@ export function QuotationCreateView({
           adjustment: 0,
         });
     }
+    for (const line of pickedAccessories)
+      result.push({
+        item_type: 'ACCESSORY',
+        description: line.name,
+        quantity: line.quantity,
+        unit_price: line.unitPrice,
+        adjustment: 0,
+        ...(line.kind === 'pack' ? { accessory_pack_id: line.id } : { accessory_id: line.id }),
+      });
     const adjustmentsToSave: Array<[PriceKey, string]> = [
       ['exchange', 'Exchange Value'],
       ['corporate', 'Corporate Offer'],
@@ -348,7 +390,7 @@ export function QuotationCreateView({
       adjustment: 0,
     });
     return result;
-  }, [colour, model, prices, validUntil, variant]);
+  }, [colour, model, pickedAccessories, prices, validUntil, variant]);
 
   const submit = () => {
     if (!valid) return;
@@ -542,58 +584,107 @@ export function QuotationCreateView({
               {priceRows.map((row) => {
                 const Icon = row.icon;
                 return (
-                  <div
-                    key={row.key}
-                    className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_260px]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`grid size-8 place-items-center rounded-full ${row.adjustment ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600'}`}
-                      >
-                        <Icon className="size-4" />
-                      </span>
-                      <Label htmlFor={`quotation-${row.key}`}>
-                        {row.label}
-                        {row.key === 'vehicle' && <span className="text-destructive"> *</span>}
-                      </Label>
+                  <Fragment key={row.key}>
+                    {row.key === 'accessories' ? (
+                      <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_260px]">
+                        <div className="flex items-center gap-3">
+                          <span className="grid size-8 place-items-center rounded-full bg-blue-50 text-blue-600">
+                            <PackagePlus className="size-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <Label>Accessories</Label>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {pickedAccessories.length
+                                ? pickedAccessories
+                                    .map((line) =>
+                                      line.quantity > 1
+                                        ? `${line.name} ×${line.quantity}`
+                                        : line.name,
+                                    )
+                                    .join(', ')
+                                : 'A pack for the model or single items; fitted by the Accessories desk'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <span className="text-sm font-medium tabular-nums">
+                            {money(pickedAccessoryTotal)}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!model.trim() || !branchId}
+                            onClick={() => setAccessoryPickerOpen(true)}
+                          >
+                            {pickedAccessories.length ? 'Change' : 'Choose'}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_260px]">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`grid size-8 place-items-center rounded-full ${row.adjustment ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600'}`}
+                        >
+                          <Icon className="size-4" />
+                        </span>
+                        <Label htmlFor={`quotation-${row.key}`}>
+                          {row.label}
+                          {row.key === 'vehicle' && <span className="text-destructive"> *</span>}
+                        </Label>
+                      </div>
+                      <div className="relative">
+                        <span
+                          className={`absolute left-3 top-1/2 -translate-y-1/2 text-sm ${row.adjustment ? 'text-rose-600' : 'text-muted-foreground'}`}
+                        >
+                          {row.adjustment ? '- ₹' : '₹'}
+                        </span>
+                        <Input
+                          id={`quotation-${row.key}`}
+                          className={`pl-10 text-right font-medium ${row.adjustment ? 'text-rose-600' : ''}`}
+                          type="number"
+                          min="0"
+                          max="1000000000"
+                          step="1"
+                          value={prices[row.key]}
+                          placeholder="0"
+                          onChange={(event) => {
+                            requestId.current = null;
+                            if (row.key === 'exchange') setExchangeEdited(true);
+                            setPrices((current) => ({ ...current, [row.key]: event.target.value }));
+                          }}
+                        />
+                        {row.key === 'exchange' && exchangeValue.data ? (
+                          <p className="mt-1 text-right text-[11px] text-muted-foreground">
+                            {exchangeValue.data.agreed ? 'Agreed' : 'Offered'} by the Exchange desk:{' '}
+                            {money(exchangeValue.data.value ?? 0)}
+                            {exchangeValue.data.agreed || !exchangeValue.data.offer_valid_until
+                              ? ''
+                              : `, valid till ${new Date(
+                                  `${exchangeValue.data.offer_valid_until}T00:00:00`,
+                                ).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="relative">
-                      <span
-                        className={`absolute left-3 top-1/2 -translate-y-1/2 text-sm ${row.adjustment ? 'text-rose-600' : 'text-muted-foreground'}`}
-                      >
-                        {row.adjustment ? '- ₹' : '₹'}
-                      </span>
-                      <Input
-                        id={`quotation-${row.key}`}
-                        className={`pl-10 text-right font-medium ${row.adjustment ? 'text-rose-600' : ''}`}
-                        type="number"
-                        min="0"
-                        max="1000000000"
-                        step="1"
-                        value={prices[row.key]}
-                        placeholder="0"
-                        onChange={(event) => {
-                          requestId.current = null;
-                          if (row.key === 'exchange') setExchangeEdited(true);
-                          setPrices((current) => ({ ...current, [row.key]: event.target.value }));
-                        }}
-                      />
-                      {row.key === 'exchange' && exchangeValue.data ? (
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {exchangeValue.data.agreed ? 'Agreed' : 'Offered'} by the Exchange desk:{' '}
-                          {money(exchangeValue.data.value ?? 0)}
-                          {exchangeValue.data.agreed || !exchangeValue.data.offer_valid_until
-                            ? ''
-                            : `, valid till ${new Date(
-                                `${exchangeValue.data.offer_valid_until}T00:00:00`,
-                              ).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
+                  </Fragment>
                 );
               })}
             </div>
+            {accessoryPickerOpen ? (
+              <AccessoryPickerDialog
+                open
+                onOpenChange={setAccessoryPickerOpen}
+                model={model}
+                branchId={branchId}
+                value={pickedAccessories}
+                onChange={(lines) => {
+                  requestId.current = null;
+                  setPickedAccessories(lines);
+                }}
+              />
+            ) : null}
             <div className="max-w-sm space-y-2">
               <Label htmlFor="quotation-validity">
                 Quotation Validity <span className="text-destructive">*</span>

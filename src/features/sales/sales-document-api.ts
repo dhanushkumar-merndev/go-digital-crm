@@ -17,6 +17,10 @@ export const quotationItemSchema = z.object({
   quantity: z.coerce.number().positive(),
   unit_price: z.coerce.number().nonnegative(),
   adjustment: z.coerce.number(),
+  // An Accessories line picked from the catalogue or a model pack (owner plan 2026-12-17); booking
+  // copies these to the Accessories desk. A plain amount carries neither.
+  accessory_id: z.uuid().nullish(),
+  accessory_pack_id: z.uuid().nullish(),
 });
 export type QuotationItem = z.infer<typeof quotationItemSchema>;
 

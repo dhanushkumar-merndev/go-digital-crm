@@ -1155,6 +1155,8 @@ const UPLOAD_RESOURCE_TYPES: &[&str] = &[
     "insurance_case",
     "rto_case",
     "delivery_case",
+    // Before and after photos of an accessories fitting job (docs/accessories/README.md).
+    "accessory_job",
     "profile",
     "auto_ivr_flow",
     // Images and MP4s for the marketing asset library (social posts, YouTube).

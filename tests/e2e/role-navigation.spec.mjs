@@ -61,6 +61,7 @@ const allRoles = [
   'super-admin',
   'inventory',
   'inventory-executive',
+  'accessories-manager',
   'accessories-executive',
   'finance',
   'finance-executive',
@@ -82,6 +83,9 @@ const roles = process.env.E2E_ROLES
 
 // Retired sidebar pages and the tab each one now opens.
 const retiredPages = {
+  'accessories-executive': {
+    'stock-check': '/accessories-executive/stock?tab=stock',
+  },
   'gm-sales': {
     'showroom-comparison': '/gm-sales/sales-performance?view=showroom-comparison',
     'consultant-ranking': '/gm-sales/sales-performance?view=consultant-ranking',

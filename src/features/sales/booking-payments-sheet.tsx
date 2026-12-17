@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
+import { AccessoriesStatusCard } from '@/features/accessories/accessories-status-card';
 import { DeliveryStatusCard } from '@/features/delivery/delivery-status-card';
 import { ExchangeStatusCard } from '@/features/exchange/exchange-status-card';
 import { RtoStatusCard } from '@/features/rto/rto-status-card';
@@ -248,6 +249,7 @@ export function BookingPaymentsSheet({
           <InsuranceStatusCard bookingId={bookingId} />
           <RtoStatusCard bookingId={bookingId} />
           <ExchangeStatusCard bookingId={bookingId} />
+          <AccessoriesStatusCard bookingId={bookingId} />
           <DeliveryStatusCard bookingId={bookingId} />
 
           {canManage && data && data.balance > 0 && (

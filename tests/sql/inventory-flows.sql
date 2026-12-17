@@ -120,7 +120,8 @@ select pg_temp.expect((select unit_row.status = 'AVAILABLE' and unit_row.branch_
   'accepting moves the car into the branch and logs the movement');
 
 -- ------------------------------------------------------------------ accessories
--- Picked as the setup user: bookings are not readable to inventory roles through RLS.
+-- Accessories moved to their own desk (owner plan 2026-12-17): Inventory reads the stock and the
+-- catalogue but no longer adds, reserves, fits or corrects them.
 insert into t select 'accessory', to_jsonb(accessory_row) from public.accessories accessory_row, ctx
 where accessory_row.organization_id = ctx.org and accessory_row.active order by accessory_row.part_number limit 1;
 insert into t select 'booking', to_jsonb(booking_row) from public.bookings booking_row, ctx
@@ -128,25 +129,18 @@ where booking_row.organization_id = ctx.org and booking_row.branch_id = ctx.demo
   and booking_row.deleted_at is null limit 1;
 set local role authenticated;
 select pg_temp.act_as((select exe from ctx), '00000000-0000-4000-8000-00000000e002');
-select public.adjust_accessory_stock((select (v ->> 'id')::uuid from t where k = 'accessory'), (select demo from ctx), 'RECEIVE', 10, 'Test invoice');
-insert into t select 'stock_before', jsonb_build_object('qty', (select quantity from public.accessory_branch_stock, ctx
-  where accessory_id = (select (v ->> 'id')::uuid from t where k = 'accessory') and branch_id = ctx.demo));
-insert into t select 'item', public.add_booking_accessory((select (v ->> 'id')::uuid from t where k = 'booking'),
-  (select (v ->> 'id')::uuid from t where k = 'accessory'), 2);
-select public.update_booking_accessory_fitment((select (v ->> 'id')::uuid from t where k = 'item'), 1, 'ALLOCATE');
-select pg_temp.expect((select (r ->> 'reserved')::int >= 2 from jsonb_array_elements(public.get_accessory_stock_page(
-  (select demo from ctx), (select v ->> 'part_number' from t where k = 'accessory')) -> 'rows') r limit 1), 'reserving holds stock for the booking');
-select public.update_booking_accessory_fitment((select (v ->> 'id')::uuid from t where k = 'item'), 2, 'FIT');
-select pg_temp.expect((select quantity = (select (v ->> 'qty')::int - 2 from t where k = 'stock_before')
-  from public.accessory_branch_stock, ctx where accessory_id = (select (v ->> 'id')::uuid from t where k = 'accessory') and branch_id = ctx.demo),
-  'fitting uses the stock');
-select public.update_booking_accessory_fitment((select (v ->> 'id')::uuid from t where k = 'item'), 3, 'CANCEL', 'Customer changed mind');
-select pg_temp.expect((select quantity = (select (v ->> 'qty')::int from t where k = 'stock_before')
-  from public.accessory_branch_stock, ctx where accessory_id = (select (v ->> 'id')::uuid from t where k = 'accessory') and branch_id = ctx.demo),
-  'removing a fitted accessory returns it to stock');
-select pg_temp.expect_error(format('select public.adjust_accessory_stock(%L, %L, %L, -100000, %L)',
-  (select v ->> 'id' from t where k = 'accessory'), (select demo from ctx), 'ADJUST', 'Stock count'),
-  'ACCESSORY_QUANTITY_INVALID', 'stock adjustments are bounded');
+select pg_temp.expect((select count(*) >= 0 from jsonb_array_elements(public.get_accessory_stock_page(
+  (select demo from ctx), (select v ->> 'part_number' from t where k = 'accessory')) -> 'rows')),
+  'Inventory still reads the accessory stock');
+select pg_temp.expect_error(format('select public.adjust_accessory_stock(%L, %L, %L, 10, %L)',
+  (select v ->> 'id' from t where k = 'accessory'), (select demo from ctx), 'RECEIVE', 'Test invoice'),
+  'ACCESSORIES_PERMISSION_REQUIRED', 'Inventory no longer receives accessory stock');
+select pg_temp.expect_error(format('select public.add_booking_accessory(%L, %L, 2, null)',
+  (select v ->> 'id' from t where k = 'booking'), (select v ->> 'id' from t where k = 'accessory')),
+  'USE_ACCESSORIES_DESK', 'booking accessories are added on the Accessories desk');
+select pg_temp.expect_error(format('select public.upsert_accessory(%L, %L, %L, %L, 100, 0, true, true, null, false)',
+  (select v ->> 'id' from t where k = 'accessory'), 'X', 'X1', 'EXTERIOR'),
+  'ACCESSORIES_LEAD_REQUIRED', 'Inventory no longer edits the catalogue');
 
 -- ------------------------------------------------------------------ ageing, performance, log, reports
 select pg_temp.expect((public.get_stock_unit_page('', 1, 25, 'UNSOLD', null, 'ALL', 'age:desc') ->> 'total')::int

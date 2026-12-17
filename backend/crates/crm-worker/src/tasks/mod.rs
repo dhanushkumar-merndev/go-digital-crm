@@ -210,6 +210,15 @@ pub async fn stock_order_reminders(ctx: &JobCtx) -> StepResult {
     Ok(json!({ "queued": queued }))
 }
 
+/// Accessories: once a morning (IST), tell each branch's desk about items at or under the
+/// reorder level with no supplier order open (migration 202612200005). The database decides the
+/// hour and ignores repeats for the day.
+pub async fn accessories_reorder(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("run_accessories_reorder_alerts", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Customer Relationship: birthday, anniversary, first service and insurance renewal calls.
 pub async fn care_calls(ctx: &JobCtx) -> StepResult {
     ctx.rpc("run_customer_relationship_calls", json!({}))

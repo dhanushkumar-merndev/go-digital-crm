@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 import { FinanceStatusCard } from '@/features/finance/finance-status-card';
 import { InsuranceStatusCard } from '@/features/insurance/insurance-status-card';
+import { AccessoriesStatusCard } from '@/features/accessories/accessories-status-card';
 import { DeliveryStatusCard } from '@/features/delivery/delivery-status-card';
 import { ExchangeStatusCard } from '@/features/exchange/exchange-status-card';
 import { RtoStatusCard } from '@/features/rto/rto-status-card';
@@ -93,6 +94,7 @@ export function CustomerOperationsPanel({
       <InsuranceStatusCard customerId={customerId} />
       <RtoStatusCard customerId={customerId} />
       <ExchangeStatusCard customerId={customerId} />
+      <AccessoriesStatusCard customerId={customerId} />
       <DeliveryStatusCard customerId={customerId} />
       <CareStatusCard customerId={customerId} />
       <OperationalCasesTable query={query} />

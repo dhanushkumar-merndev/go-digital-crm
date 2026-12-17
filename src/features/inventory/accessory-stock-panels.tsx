@@ -4,14 +4,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   AlertTriangle,
   Boxes,
-  CalendarClock,
-  CheckCircle2,
   IndianRupee,
   MoreHorizontal,
   PackageCheck,
-  PackageX,
   Search,
-  Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -60,20 +56,10 @@ import {
   adjustAccessoryStock,
   fetchAccessoryMovements,
   fetchAccessoryStock,
-  fetchFitments,
-  fitmentViews,
   setAccessoryReorderLevel,
-  updateFitment,
   type AccessoryStockRow,
-  type FitmentRow,
-  type FitmentView,
 } from './accessory-stock-api';
 import { fetchInventoryBranches } from './inventory-api';
-
-function shortDate(value: string | null) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-}
 
 function useBranches() {
   const session = useWorkspaceSession();
@@ -131,7 +117,11 @@ function SearchFilter({
   );
 }
 
-export function AccessoryBranchStockPanel() {
+/**
+ * Branch stock. `canAdjust` (the Accessories Manager) adds stock counts and reorder levels; anyone
+ * with accessories.manage can receive goods that came without a supplier order.
+ */
+export function AccessoryBranchStockPanel({ canAdjust = false }: { canAdjust?: boolean } = {}) {
   const session = useWorkspaceSession();
   const queryClient = useQueryClient();
   const [branchId, setBranchId] = useState('');
@@ -294,25 +284,27 @@ export function AccessoryBranchStockPanel() {
                             >
                               Receive
                             </Button>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button size="icon" variant="ghost" aria-label="More actions">
-                                  <MoreHorizontal className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onSelect={() => setDialog({ kind: 'ADJUST', row })}
-                                >
-                                  Adjust stock (count, damage)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() => setDialog({ kind: 'LEVEL', row })}
-                                >
-                                  Set reorder level
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            {canAdjust ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button size="icon" variant="ghost" aria-label="More actions">
+                                    <MoreHorizontal className="size-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onSelect={() => setDialog({ kind: 'ADJUST', row })}
+                                  >
+                                    Adjust stock (count, damage)
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onSelect={() => setDialog({ kind: 'LEVEL', row })}
+                                  >
+                                    Set reorder level
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : null}
                           </div>
                         ) : null}
                       </TableCell>
@@ -435,330 +427,12 @@ function StockDialog({
   );
 }
 
-const fitmentLabels: Record<FitmentView, string> = {
-  TO_FIT: 'To fit',
-  ORDERED: 'Ordered',
-  ALLOCATED: 'Reserved',
-  FITTED: 'Fitted',
-  CANCELLED: 'Cancelled',
-  ALL: 'All',
-};
-const fitmentVariant: Record<FitmentRow['status'], 'warning' | 'info' | 'success' | 'secondary'> = {
-  ORDERED: 'warning',
-  ALLOCATED: 'info',
-  FITTED: 'success',
-  CANCELLED: 'secondary',
-};
-
-export function AccessoryFitmentPanel() {
-  const session = useWorkspaceSession();
-  const queryClient = useQueryClient();
-  const [view, setView] = useState<FitmentView>('TO_FIT');
-  const [branchId, setBranchId] = useState('');
-  const [searchText, setSearchText] = useState('');
-  const search = useDebouncedValue(searchText, 300);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const [cancelling, setCancelling] = useState<FitmentRow | null>(null);
-  const query = useQuery({
-    queryKey: [
-      'accessory-fitment',
-      ...workspaceQueryScope(session),
-      view,
-      branchId,
-      search,
-      page,
-      pageSize,
-    ],
-    queryFn: ({ signal }) => fetchFitments({ view, branchId, search, page, pageSize }, signal),
-    placeholderData: keepPreviousData,
-  });
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ['accessory-fitment'] });
-    void queryClient.invalidateQueries({ queryKey: ['accessory-stock'] });
-  };
-  const act = useMutation({
-    mutationFn: ({ row, action }: { row: FitmentRow; action: 'ALLOCATE' | 'FIT' }) =>
-      updateFitment(row.id, row.version, action),
-    onSuccess: (_data, { row, action }) => {
-      toast.add({
-        type: 'success',
-        title: action === 'FIT' ? 'Marked fitted' : 'Stock reserved',
-        description: `${row.accessory_name} · ${row.booking_number}`,
-      });
-      refresh();
-    },
-    onError: (error) =>
-      toast.add({ type: 'error', title: 'Not done', description: accessoryErrorText(error) }),
-  });
-  if (query.isPending) return <Skeleton className="h-96 rounded-xl" />;
-  if (query.isError || !query.data)
-    return (
-      <ErrorState
-        title="The fitment queue could not be loaded"
-        reference="GDM-ACCESSORY-FITMENT"
-        onRetry={() => void query.refetch()}
-      />
-    );
-  const data = query.data;
-  return (
-    <div className="space-y-5">
-      <KpiGrid
-        metrics={[
-          {
-            label: 'To fit',
-            value: String(data.counts.TO_FIT),
-            helper: `${data.counts.ALLOCATED} with stock reserved`,
-            icon: Wrench,
-            tone: 'bg-amber-50 text-amber-600',
-          },
-          {
-            label: 'Due in 7 days',
-            value: String(data.kpis.due_7d),
-            helper: 'Delivery soon',
-            icon: CalendarClock,
-            tone: 'bg-blue-50 text-blue-600',
-          },
-          {
-            label: 'Overdue',
-            value: String(data.kpis.overdue),
-            helper: 'Past the delivery date',
-            icon: PackageX,
-            tone: 'bg-rose-50 text-rose-600',
-          },
-          {
-            label: 'Fitted, 30 days',
-            value: String(data.kpis.fitted_30d),
-            helper: `${formatCompactCurrency(data.kpis.revenue_30d)} sold`,
-            icon: CheckCircle2,
-            tone: 'bg-emerald-50 text-emerald-600',
-          },
-        ]}
-      />
-      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1.6fr_1fr_1fr]">
-            <SearchFilter
-              value={searchText}
-              onChange={(value) => {
-                setSearchText(value);
-                setPage(1);
-              }}
-              placeholder="Booking, customer or accessory"
-            />
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Status
-              <Select
-                value={view}
-                onValueChange={(next) => {
-                  setView(next as FitmentView);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="h-8 w-full" aria-label="Fitment status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {fitmentViews.map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {fitmentLabels[key]} ({data.counts[key]})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <BranchFilter
-              value={branchId}
-              onChange={(value) => {
-                setBranchId(value);
-                setPage(1);
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
-      <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
-        <CardContent className="p-0">
-          {data.rows.length === 0 ? (
-            <div className="m-4 rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
-              {view === 'TO_FIT' ? 'Nothing to fit right now.' : 'No accessories match.'}
-            </div>
-          ) : (
-            <div className={cn('overflow-x-auto', query.isFetching && 'opacity-70')}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Booking</TableHead>
-                    <TableHead>Accessory</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Delivery</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="w-36" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.rows.map((row) => {
-                    const overdue =
-                      (row.status === 'ORDERED' || row.status === 'ALLOCATED') &&
-                      row.expected_delivery_date !== null &&
-                      new Date(row.expected_delivery_date) < new Date(new Date().toDateString());
-                    return (
-                      <TableRow key={row.id}>
-                        <TableCell>
-                          <span className="block font-medium text-heading">
-                            {row.booking_number}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {row.customer_name ?? '—'} · {row.branch_name}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className="block">{row.accessory_name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {row.part_number} · {row.branch_quantity} in branch stock
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">{row.quantity}</TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {row.vin ?? (
-                            <span className="font-sans text-muted-foreground">No car yet</span>
-                          )}
-                        </TableCell>
-                        <TableCell className={cn(overdue && 'font-medium text-rose-700')}>
-                          {shortDate(row.expected_delivery_date)}
-                          {overdue ? <span className="block text-xs">Overdue</span> : null}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={fitmentVariant[row.status]}>
-                            {fitmentLabels[row.status === 'ALLOCATED' ? 'ALLOCATED' : row.status]}
-                          </Badge>
-                          {row.status === 'FITTED' ? (
-                            <span className="mt-1 block text-xs text-muted-foreground">
-                              {row.fitted_by_name ?? '—'} · {shortDate(row.fitted_at)}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          {data.can_manage && row.status !== 'CANCELLED' ? (
-                            <div className="flex items-center justify-end gap-1">
-                              {row.status === 'ORDERED' ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={act.isPending}
-                                  onClick={() => act.mutate({ row, action: 'ALLOCATE' })}
-                                >
-                                  Reserve
-                                </Button>
-                              ) : null}
-                              {row.status === 'ORDERED' || row.status === 'ALLOCATED' ? (
-                                <Button
-                                  size="sm"
-                                  disabled={act.isPending}
-                                  onClick={() => act.mutate({ row, action: 'FIT' })}
-                                >
-                                  Mark fitted
-                                </Button>
-                              ) : null}
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button size="icon" variant="ghost" aria-label="More actions">
-                                    <MoreHorizontal className="size-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onSelect={() => setCancelling(row)}>
-                                    {row.status === 'FITTED'
-                                      ? 'Remove and return to stock'
-                                      : 'Cancel'}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          ) : null}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-          <TablePagination
-            page={page}
-            pageSize={pageSize}
-            total={data.total}
-            hasNextPage={page * pageSize < data.total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        </CardContent>
-      </Card>
-      {cancelling ? (
-        <CancelFitmentDialog
-          row={cancelling}
-          onClose={() => setCancelling(null)}
-          onDone={() => {
-            setCancelling(null);
-            refresh();
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function CancelFitmentDialog({
-  row,
-  onClose,
-  onDone,
-}: {
-  row: FitmentRow;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  const mutation = useMutation({
-    mutationFn: () => updateFitment(row.id, row.version, 'CANCEL', reason),
-    onSuccess: () => {
-      toast.add({ type: 'success', title: 'Accessory cancelled', description: row.booking_number });
-      onDone();
-    },
-  });
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={row.status === 'FITTED' ? 'Remove and return to stock' : 'Cancel accessory'}
-      description={`${row.accessory_name} × ${row.quantity} · ${row.booking_number}`}
-      submitLabel="Confirm"
-      destructive
-      pending={mutation.isPending}
-      submitDisabled={reason.trim().length < 5}
-      error={mutation.error ? accessoryErrorText(mutation.error) : undefined}
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutation.mutate();
-      }}
-    >
-      <FormDialogSection title="Why">
-        <FormDialogField label="Reason" required hint="At least 5 characters">
-          <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
-        </FormDialogField>
-      </FormDialogSection>
-    </FormDialog>
-  );
-}
-
 const movementVariant: Record<string, 'success' | 'info' | 'warning' | 'secondary'> = {
   RECEIVED: 'success',
   FITTED: 'info',
   RETURNED: 'warning',
   ADJUSTED: 'secondary',
+  SOLD: 'success',
 };
 
 export function AccessoryMovementPanel() {

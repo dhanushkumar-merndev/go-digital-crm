@@ -32,6 +32,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { cn } from '@/lib/utils';
+import { AccessoriesStatusCard } from '@/features/accessories/accessories-status-card';
 import {
   downloadOperationalCaseDocument,
   uploadOperationalCaseDocument,
@@ -403,28 +404,8 @@ export function DeliveryPrepTab({
   };
   return (
     <div className="space-y-4">
-      {detail.accessories.length > 0 ? (
-        <SectionCard title="Accessories (fitted by the Accessories team)">
-          <ul className="divide-y divide-slate-100">
-            {detail.accessories.map((accessory) => (
-              <li key={accessory.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="text-sm text-heading">
-                  {accessory.name}
-                  {accessory.quantity > 1 ? ` × ${accessory.quantity}` : ''}
-                </span>
-                <Badge
-                  variant={accessory.status === 'FITTED' ? 'success' : 'warning'}
-                  className="rounded px-2 py-0 text-[11px]"
-                >
-                  {accessory.status === 'FITTED'
-                    ? `Fitted ${dateOnly(accessory.fitted_at)}`
-                    : accessory.status.replaceAll('_', ' ').toLowerCase()}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
-      ) : null}
+      {/* The fitting job's stage, its items and the Delivery gate, from the Accessories desk. */}
+      <AccessoriesStatusCard bookingId={detail.booking.id} />
       {section('PREPARATION', 'Preparing the car')}
       {section('DOCUMENTS', 'Documents for the customer')}
     </div>

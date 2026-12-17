@@ -83,7 +83,7 @@ describe('Accessory categories', () => {
     );
   });
   it('the accessory form and filters read the list, not a fixed set', () => {
-    const page = source('src/features/inventory/accessories-workspace.tsx');
+    const page = source('src/features/accessories/accessories-catalogue.tsx');
     expect(page).toContain('<AccessoryCategorySelect');
     expect(page).not.toContain('<SelectItem value="SAFETY_UTILITY">');
   });

@@ -324,14 +324,36 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },
-  'accessories-executive': {
-    label: 'Accessories Executive',
+  // The Accessories desk (owner plan 2026-12-17, docs/accessories/README.md): both roles share
+  // the sidebar; the Manager places orders, approves and edits the catalogue and settings.
+  'accessories-manager': {
+    label: 'Accessories Manager',
     shortLabel: 'Accessories',
     scope: 'MG Road Branch',
     group: 'Operations',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ['Stock Check', 'stock-check', 'Search'],
+      ['Fitting Jobs', 'fitting-jobs', 'Wrench'],
+      ['Counter Sales', 'counter-sales', 'ShoppingBag'],
+      ['Stock & Orders', 'stock', 'Boxes'],
+      ['Catalogue', 'catalogue', 'Package'],
+      ['Reports', 'reports', 'FileChartColumn'],
+      ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
+    ]),
+  },
+  'accessories-executive': {
+    label: 'Accessories Executive',
+    shortLabel: 'Accessories Exec',
+    scope: 'MG Road Branch',
+    group: 'Operations',
+    items: items([
+      ['Dashboard', 'dashboard', 'LayoutDashboard'],
+      ['Fitting Jobs', 'fitting-jobs', 'Wrench'],
+      ['Counter Sales', 'counter-sales', 'ShoppingBag'],
+      ['Stock & Orders', 'stock', 'Boxes'],
+      ['Catalogue', 'catalogue', 'Package'],
+      ['Reports', 'reports', 'FileChartColumn'],
+      ['My Performance', 'my-performance', 'ChartNoAxesCombined'],
     ]),
   },
   finance: {

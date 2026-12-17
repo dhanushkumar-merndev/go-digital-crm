@@ -72,6 +72,14 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
             },
         ),
         (
+            "accessories_reorder",
+            if minute % 30 == 23 {
+                tasks::accessories_reorder(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
             "care_calls",
             if minute % 30 == 17 {
                 tasks::care_calls(ctx).boxed()

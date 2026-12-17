@@ -715,7 +715,9 @@ const dashboardDescriptions: Partial<Record<RoleKey, string>> = {
   'super-admin': 'Dealerships, onboarding, provider health and support across the platform.',
   inventory: 'Stock on hand, allocations, ageing and what needs attention.',
   'inventory-executive': 'Stock on hand, allocations, ageing and what needs attention.',
-  'accessories-executive': 'Accessories to fit on bookings, fitment status and the catalogue.',
+  'accessories-manager':
+    'Fitting jobs to do and what is stuck, sales this month, approvals and the team.',
+  'accessories-executive': 'Your fitting jobs, what is ready to fit, and sales this month.',
   'customer-care': 'Open customer cases, follow-ups, feedback and complaints.',
   'customer-relationship-executive': 'Your customer cases, follow-ups and feedback.',
   'digital-marketing': 'Leads and bookings by source and campaign, with posts and reviews.',

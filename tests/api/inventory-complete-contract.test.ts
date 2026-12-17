@@ -99,14 +99,16 @@ describe('Accessory branch stock and fitment', () => {
   it('the catalogue edit no longer overwrites stock', () => {
     expect(sql).toContain('stock_quantity = stock_quantity,');
   });
-  it('the Accessories page has stock, fitment and movement tabs', () => {
+  it('Inventory reads accessory stock, the catalogue and movements; fitting moved to the desk', () => {
     const page = source('src/features/inventory/accessories-workspace.tsx');
     for (const piece of [
       '<AccessoryBranchStockPanel',
-      '<AccessoryFitmentPanel',
+      '<AccessoryCatalogueItems',
       '<AccessoryMovementPanel',
     ])
       expect(page).toContain(piece);
+    // 2026-12-17: the "To fit" queue is the Accessories desk's Fitting Jobs now.
+    expect(page).not.toContain('<AccessoryFitmentPanel');
   });
 });
 

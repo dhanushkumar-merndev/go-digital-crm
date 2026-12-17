@@ -92,6 +92,7 @@ Sales Consultant may receive an optional **Telecaller capability bundle** withou
 ### 2.4 Operational departments
 
 - Inventory Manager / Inventory Team
+- Accessories Manager / Accessories Executive
 - Finance Manager / Finance Executives
 - Insurance Manager / Insurance Executives
 - RTO Manager / RTO Executive
@@ -1893,6 +1894,11 @@ A closed section that holds the current page shows a dot.
   - Feedback & Reviews (`feedback`, `?view=`): Received · Awaiting reply · Low ratings · Sent to
     Google · All; Reviews opens Sent to Google.
 
+  - Fitting Jobs (Accessories, `fitting-jobs`, `?view=`): My jobs · Not taken · Waiting · Ready ·
+    Fitting · Quality check · Done · Cancelled · All. Counter Sales: Today · This month · To approve ·
+    Cancelled · All. Stock & Orders (`stock`, `?tab=`): Branch stock · Low stock · Supplier orders ·
+    Suppliers · Movements; the old Stock Check slug opens Branch stock.
+
   **My Performance** is the user's own numbers from
   `get_operational_case_performance`, not the case list again.
 
@@ -1959,6 +1965,30 @@ Sidebar:
 - My Performance
 
 Primary owner of physical stock, VIN/chassis, allocation and movement.
+
+### Accessories
+
+Sidebar (product decision 2026-12-17, both Accessories Manager and Accessories Executive):
+
+- Dashboard
+- Fitting Jobs
+- Counter Sales
+- Stock & Orders
+- Catalogue
+- Reports
+- My Performance
+
+Sales picks a pack for the model or catalogue items on the quotation; booking copies them to the
+booking and opens a fitting job. Workflow:
+
+`Waiting (car / parts) -> Ready -> Fitting (fitter, before photos) -> Quality check (every point, after photos; a fail goes back to fitting) -> Done`, or Cancelled with a reason.
+
+Delivery's "Accessories fitted" line is clear only when there are no items or the job is Done.
+Items the desk adds after booking raise the booking's payable; above the Executive's discount limit
+they wait for the Accessories Manager. Only the Manager places supplier orders, approves returns after
+fitting, corrects stock and edits the catalogue, packs and settings. Counter sales record the DMS bill
+number; the CRM makes no GST invoice. Inventory only reads accessories now (`USE_ACCESSORIES_DESK`).
+Same people rules as Finance. What each page does: `docs/accessories/README.md`.
 
 ### Finance
 

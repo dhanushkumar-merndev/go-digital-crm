@@ -41,17 +41,22 @@ select organization_row.id as org,
   (select id from public.profiles where email = 'business-owner@demo.go-digital.invalid') as owner,
   (select id from public.profiles where email = 'inventory-manager@demo.go-digital.invalid') as mgr,
   (select id from public.profiles where email = 'inventory-executive@demo.go-digital.invalid') as exe,
-  (select id from public.profiles where email = 'sales-consultant@demo.go-digital.invalid') as sc
+  (select id from public.profiles where email = 'sales-consultant@demo.go-digital.invalid') as sc,
+  (select id from public.profiles where email = 'accessories-manager@demo.go-digital.invalid') as amgr,
+  (select id from public.profiles where email = 'accessories-executive@demo.go-digital.invalid') as aexe
 from public.organizations organization_row
 where organization_row.name = 'Go Digital Demo Motors (Test Only)';
-select pg_temp.expect((select count(*) from ctx where admin is not null and mgr is not null and exe is not null) = 1,
+select pg_temp.expect((select count(*) from ctx where admin is not null and mgr is not null and exe is not null
+  and amgr is not null and aexe is not null) = 1,
   'demo organization and people exist');
 insert into auth.sessions (id, user_id, created_at, updated_at, aal)
 select '00000000-0000-4000-8000-00000000e301'::uuid, admin, now(), now(), 'aal2'::auth.aal_level from ctx union all
 select '00000000-0000-4000-8000-00000000e302'::uuid, owner, now(), now(), 'aal2'::auth.aal_level from ctx where owner is not null union all
 select '00000000-0000-4000-8000-00000000e303'::uuid, mgr, now(), now(), 'aal2'::auth.aal_level from ctx union all
 select '00000000-0000-4000-8000-00000000e304'::uuid, exe, now(), now(), 'aal2'::auth.aal_level from ctx union all
-select '00000000-0000-4000-8000-00000000e305'::uuid, sc, now(), now(), 'aal2'::auth.aal_level from ctx;
+select '00000000-0000-4000-8000-00000000e305'::uuid, sc, now(), now(), 'aal2'::auth.aal_level from ctx union all
+select '00000000-0000-4000-8000-00000000e306'::uuid, amgr, now(), now(), 'aal2'::auth.aal_level from ctx union all
+select '00000000-0000-4000-8000-00000000e307'::uuid, aexe, now(), now(), 'aal2'::auth.aal_level from ctx;
 -- Demo addresses end in .invalid and never get mail; give the inventory manager and the owner a
 -- deliverable-looking address inside this transaction only.
 set local session_replication_role = replica;
@@ -64,10 +69,18 @@ grant all on t to authenticated;
 set local role authenticated;
 
 -- ------------------------------------------------------------------ accessory categories
+-- Categories are the Accessories Manager's (owner plan 2026-12-17); Inventory no longer runs them.
 select pg_temp.act_as((select exe from ctx), '00000000-0000-4000-8000-00000000e304');
-select pg_temp.expect((public.get_accessory_categories() ->> 'can_add')::boolean
+select pg_temp.expect(not (public.get_accessory_categories() ->> 'can_add')::boolean
     and jsonb_array_length(public.get_accessory_categories() -> 'categories') >= 5,
-  'an inventory executive sees the categories and may add one');
+  'an inventory executive sees the categories but cannot add one');
+select pg_temp.expect_error($$select public.add_accessory_category('Wraps')$$, 'ACCESSORIES_LEAD_REQUIRED',
+  'an inventory executive cannot add a category');
+select pg_temp.act_as((select aexe from ctx), '00000000-0000-4000-8000-00000000e307');
+select pg_temp.expect(not (public.get_accessory_categories() ->> 'can_add')::boolean,
+  'the Accessories Executive cannot add one either');
+select pg_temp.act_as((select amgr from ctx), '00000000-0000-4000-8000-00000000e306');
+select pg_temp.expect((public.get_accessory_categories() ->> 'can_add')::boolean, 'the Accessories Manager may add one');
 insert into t values ('cat', public.add_accessory_category('  Lighting   kits '));
 select pg_temp.expect((select v ->> 'key' = 'LIGHTING_KITS' and v ->> 'name' = 'Lighting kits' from t where k = 'cat'),
   'adding "Lighting kits" makes key LIGHTING_KITS with a tidy name');
@@ -78,13 +91,20 @@ select pg_temp.expect((public.upsert_accessory(null, 'Fog lamp kit', 'TEST-FOG-1
 select pg_temp.expect_error($$select public.upsert_accessory(null, 'Bad', 'TEST-BAD-1', 'NOT_A_CATEGORY', 10, 1, true, true, null, false)$$,
   'ACCESSORY_CATEGORY_UNKNOWN', 'an unknown category is refused');
 select pg_temp.act_as((select sc from ctx), '00000000-0000-4000-8000-00000000e305');
-select pg_temp.expect_error($$select public.add_accessory_category('Wraps')$$, 'ACCESSORIES_PERMISSION_REQUIRED',
+select pg_temp.expect_error($$select public.add_accessory_category('Wraps')$$, 'ACCESSORIES_LEAD_REQUIRED',
   'a Sales Consultant cannot add a category directly');
 insert into t select 'catreq', public.request_master_data('CATEGORY', jsonb_build_object('name', 'Wraps'), 'For a booked customer', 'OTHER', null);
+select pg_temp.expect(not exists (select 1 from public.notifications where resource_id = (select (v ->> 'id')::uuid from t where k = 'catreq')
+                                    and user_id in ((select aexe from ctx), (select mgr from ctx))),
+  'only people who can decide are told about the request');
 select pg_temp.act_as((select mgr from ctx), '00000000-0000-4000-8000-00000000e303');
+select pg_temp.expect_error(format('select public.decide_master_data_request(%L, 1, %L, null)', (select v ->> 'id' from t where k = 'catreq'),
+    'APPROVE'),
+  'MASTER_DATA_DECIDE_NOT_ALLOWED', 'the inventory manager no longer decides category requests');
+select pg_temp.act_as((select amgr from ctx), '00000000-0000-4000-8000-00000000e306');
 select pg_temp.expect((public.decide_master_data_request((select (v ->> 'id')::uuid from t where k = 'catreq'),
     (select version from public.master_data_requests where id = (select (v ->> 'id')::uuid from t where k = 'catreq')), 'APPROVE', null) ->> 'status') = 'APPROVED',
-  'the inventory manager approves the category request');
+  'the Accessories Manager approves the category request');
 select pg_temp.expect(exists (select 1 from jsonb_array_elements(public.get_accessory_categories() -> 'categories') c where c ->> 'key' = 'WRAPS'),
   'the approved category is in the list');
 

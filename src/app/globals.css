@@ -326,3 +326,12 @@ a {
     min-height: 100%;
   }
 }
+
+/*
+ * The demo login / role preview button floats over the bottom-right corner. While it is on the
+ * page, the workspace keeps room under its last row so a Save or Send button there can be reached
+ * (the calling desk does the same with pb-20 in crm-shell).
+ */
+body:has([data-role-switcher]) main {
+  padding-bottom: 5.5rem;
+}

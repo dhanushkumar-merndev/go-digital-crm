@@ -8,6 +8,7 @@ import {
   BadgeIndianRupee,
   BellRing,
   Blocks,
+  Boxes,
   BrainCircuit,
   Building2,
   Cable,
@@ -50,6 +51,7 @@ import {
   Send,
   Settings2,
   ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Stamp,
@@ -63,6 +65,7 @@ import {
   UsersRound,
   Waypoints,
   Workflow,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -76,6 +79,7 @@ const icons: Record<string, LucideIcon> = {
   BadgeIndianRupee,
   BellRing,
   Blocks,
+  Boxes,
   BrainCircuit,
   Building2,
   Cable,
@@ -118,6 +122,7 @@ const icons: Record<string, LucideIcon> = {
   Send,
   Settings2,
   ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Stamp,
@@ -131,6 +136,7 @@ const icons: Record<string, LucideIcon> = {
   UsersRound,
   Waypoints,
   Workflow,
+  Wrench,
 };
 
 export function AppIcon({ name, className }: { name: string; className?: string }) {
