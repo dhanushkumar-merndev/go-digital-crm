@@ -22,6 +22,7 @@
     "test:exchange:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/exchange-flows.sql",
     "test:care:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/customer-relationship-flows.sql",
     "test:accessories:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/accessories-flows.sql",
+    "test:accessories-free:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/accessory-free-flows.sql",
     "test:e2e:lead-flow": "playwright test tests/e2e/lead-flow.spec.mjs",
     "test:e2e:website-chat": "playwright test tests/e2e/website-chat.spec.mjs",
     "test:e2e:google-review": "playwright test tests/e2e/google-review-link.spec.mjs",

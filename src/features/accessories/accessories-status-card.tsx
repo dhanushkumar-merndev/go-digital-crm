@@ -133,7 +133,9 @@ function AccessoriesCard({ card }: { card: BookingAccessoriesCard }) {
                     ? 'Waiting for the Manager'
                     : itemStatusLabels[item.status]}
               </span>
-              <span className="w-20 text-right tabular-nums">{rupees(item.line_total)}</span>
+              <span className="w-20 text-right tabular-nums">
+                {item.free_offer ? 'Free' : rupees(item.line_total)}
+              </span>
             </li>
           ))}
         </ul>

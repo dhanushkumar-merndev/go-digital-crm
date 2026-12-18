@@ -14,7 +14,7 @@ import {
   FormDialogField,
   FormDialogSection,
 } from '@/components/shared/form-dialog';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
@@ -69,6 +69,7 @@ import {
   type CatalogueRow,
 } from './accessories-api';
 import { useAccessoriesAction } from './accessories-shared';
+import { AccessoryFreeDialog, AccessoryFreeSummary } from './accessory-free-dialog';
 
 // Catalogue (owner plan 2026-12-17): every accessory with its MRP, our cost, HSN and the models it
 // fits; packs per model that Sales picks on the quotation; categories; and requests for items
@@ -124,6 +125,7 @@ export function AccessoryCatalogueItems() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<25 | 50 | 100>(25);
   const [editing, setEditing] = useState<CatalogueRow | 'new' | null>(null);
+  const [freeFor, setFreeFor] = useState<CatalogueRow | null>(null);
   const query = { category, modelId, search, page, pageSize };
   const catalogue = useQuery({
     queryKey: ['accessories', 'catalogue', ...scope, query],
@@ -134,7 +136,17 @@ export function AccessoryCatalogueItems() {
   const urls =
     useObjectImageUrls((catalogue.data?.rows ?? []).map((row) => row.image_object_file_id)).data ??
     {};
-  if (catalogue.isPending) return <Skeleton className="h-96 rounded-xl" />;
+  if (catalogue.isPending)
+    return (
+      <div className="space-y-5">
+        <div className={cn('grid gap-2.5', kpiGridColumns(3))}>
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-[118px] rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    );
   if (catalogue.isError || !catalogue.data)
     return (
       <ErrorState
@@ -250,12 +262,29 @@ export function AccessoryCatalogueItems() {
                 </SelectContent>
               </Select>
             </label>
-            {data.can_edit ? (
-              <div className="flex items-end">
-                <Button size="sm" onClick={() => setEditing('new')}>
-                  <Plus className="size-3.5" />
-                  Add item
-                </Button>
+            {data.can_edit || searchText || category || modelId ? (
+              <div className="flex items-end gap-2">
+                {searchText || category || modelId ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchText('');
+                      setCategory('');
+                      setModelId('');
+                      setPage(1);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+                {data.can_edit ? (
+                  <Button size="sm" onClick={() => setEditing('new')}>
+                    <Plus className="size-3.5" />
+                    Add item
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -275,12 +304,16 @@ export function AccessoryCatalogueItems() {
                     <TableHead className="text-right">Margin</TableHead>
                     <TableHead>Fits</TableHead>
                     <TableHead className="text-right">In stock</TableHead>
-                    {data.can_edit ? <TableHead className="w-16" /> : null}
+                    <TableHead>Customer pays</TableHead>
+                    {data.can_edit ? <TableHead className="w-40" /> : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.rows.map((row) => (
-                    <TableRow key={row.id} className={cn(!row.active && 'opacity-55')}>
+                    <TableRow
+                      key={row.id}
+                      className={cn('hover:bg-slate-50/80', !row.active && 'opacity-55')}
+                    >
                       <TableCell className="max-w-72">
                         <div className="flex items-center gap-3">
                           {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private URL */}
@@ -328,10 +361,16 @@ export function AccessoryCatalogueItems() {
                       <TableCell className="text-right text-xs tabular-nums">
                         {row.stock_quantity}
                       </TableCell>
+                      <TableCell className="text-xs">
+                        <AccessoryFreeSummary row={row} />
+                      </TableCell>
                       {data.can_edit ? (
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>
                             Edit
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setFreeFor(row)}>
+                            Free / paid
                           </Button>
                         </TableCell>
                       ) : null}
@@ -360,6 +399,7 @@ export function AccessoryCatalogueItems() {
           onClose={() => setEditing(null)}
         />
       ) : null}
+      {freeFor ? <AccessoryFreeDialog item={freeFor} onClose={() => setFreeFor(null)} /> : null}
     </div>
   );
 }
@@ -591,6 +631,7 @@ function PacksTab() {
         title="Packs could not be loaded"
         reference="GDM-ACCESSORY-PACKS"
         onRetry={() => void packs.refetch()}
+        retrying={packs.isFetching}
       />
     );
   const modelList = models.data?.models ?? [];
@@ -922,6 +963,7 @@ function CategoriesTab() {
         title="Categories could not be loaded"
         reference="GDM-ACCESSORY-CATEGORIES"
         onRetry={() => void categories.refetch()}
+        retrying={categories.isFetching}
       />
     );
   return (

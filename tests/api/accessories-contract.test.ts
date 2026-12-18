@@ -150,3 +150,38 @@ describe('Web wiring', () => {
     );
   });
 });
+
+// Free accessories per showroom (owner decision 2026-12-18). The live rules run as demo users in
+// tests/sql/accessory-free-flows.sql (npm run test:accessories-free:sql).
+describe('Free accessories per showroom', () => {
+  const free = readFileSync(join(migrationsDir, '202612220001_accessory_free_offers.sql'), 'utf8');
+  it('only the Accessories Manager sets it, and all showrooms needs organisation-wide scope', () => {
+    expect(free).toContain("accessories_actor_org('accessories.manage')");
+    expect(free).toContain("message = 'ACCESSORIES_LEAD_REQUIRED'");
+    expect(free).toContain('has_organization_wide_scope(organization)');
+    expect(free).toContain('app_private.can_access_branch(organization, branch)');
+  });
+  it("a showroom's own setting wins over head office, and an expired date stops counting", () => {
+    expect(free).toContain('order by (live.branch_id is null) limit 1');
+    expect(free).toContain('setting_row.free_until >= day_value.day');
+  });
+  it('the server prices a free line at nothing and keeps it out of the discount to approve', () => {
+    expect(free).toContain('item_adjustment := -(item_quantity * item_unit_price);');
+    expect(free).toContain('if not item_free then');
+    expect(free).toContain('free_line');
+  });
+  it('booking and desk additions carry the free mark; changes are audited, never hard-deleted', () => {
+    expect(free).toContain('item_row.free_offer');
+    expect(free).toContain('unit_value := case when item_free then 0 else target_unit_price end;');
+    expect(free).toContain("'accessory.free_set'");
+    expect(free).toContain('set deleted_at = now()');
+    expect(free).not.toContain("'40001'");
+  });
+  it('the catalogue offers Free / paid; Sales sees it and totals skip it', () => {
+    expect(source('src/features/accessories/accessories-catalogue.tsx')).toContain('Free / paid');
+    expect(source('src/features/accessories/accessory-picker.tsx')).toContain(
+      '(line.free ? 0 : line.quantity * line.unitPrice)',
+    );
+    expect(source('src/features/sales/sales-document-api.ts')).toContain('free_offer');
+  });
+});

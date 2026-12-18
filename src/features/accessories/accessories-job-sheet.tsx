@@ -725,12 +725,25 @@ function ItemsTab({ detail, onAdd }: { detail: JobDetail; onAdd: () => void }) {
                         {item.quantity}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right text-xs tabular-nums">
-                        {rupees(item.unit_price)}
-                        {off ? (
-                          <span className="block text-[11px] text-muted-foreground">
-                            MRP {rupees(item.mrp)} · {off}% off
-                          </span>
-                        ) : null}
+                        {item.free_offer ? (
+                          <>
+                            <Badge variant="success" className="rounded px-2 py-0 text-[11px]">
+                              Free
+                            </Badge>
+                            <span className="block text-[11px] text-muted-foreground">
+                              MRP {rupees(item.mrp)} · showroom offer
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            {rupees(item.unit_price)}
+                            {off ? (
+                              <span className="block text-[11px] text-muted-foreground">
+                                MRP {rupees(item.mrp)} · {off}% off
+                              </span>
+                            ) : null}
+                          </>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs">
                         <span
@@ -889,7 +902,12 @@ function ItemsTab({ detail, onAdd }: { detail: JobDetail; onAdd: () => void }) {
 function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => void }) {
   const [searchText, setSearchText] = useState('');
   const search = useDebouncedValue(searchText, 300);
-  const [picked, setPicked] = useState<{ id: string; name: string; price: number } | null>(null);
+  const [picked, setPicked] = useState<{
+    id: string;
+    name: string;
+    price: number;
+    free: boolean;
+  } | null>(null);
   const [quantity, setQuantity] = useState('1');
   const [price, setPrice] = useState('');
   const [note, setNote] = useState('');
@@ -918,7 +936,9 @@ function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => 
   const unitPrice = Number(price);
   const qty = Number(quantity);
   const off = picked ? discountPercent(picked.price, unitPrice) : null;
-  const needsApproval = !detail.is_lead && off !== null && off > detail.discount_limit_pct;
+  // Free at this showroom: the server adds it at nothing and nobody approves a discount.
+  const needsApproval =
+    !picked?.free && !detail.is_lead && off !== null && off > detail.discount_limit_pct;
   const valid =
     picked &&
     Number.isInteger(qty) &&
@@ -933,7 +953,9 @@ function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => 
       title={`Add to ${detail.job_number}`}
       description="The customer asked for more. It is added to the booking and raises what they pay."
       size="lg"
-      submitLabel={needsApproval ? 'Add and ask the Manager' : 'Add item'}
+      submitLabel={
+        picked?.free ? 'Add free item' : needsApproval ? 'Add and ask the Manager' : 'Add item'
+      }
       pending={add.isPending}
       submitDisabled={!valid}
       onSubmit={(event) => {
@@ -973,7 +995,12 @@ function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => 
                 type="button"
                 key={item.id}
                 onClick={() => {
-                  setPicked({ id: item.id, name: item.name, price: item.price });
+                  setPicked({
+                    id: item.id,
+                    name: item.name,
+                    price: item.price,
+                    free: item.free?.free ?? false,
+                  });
                   setPrice(String(item.price));
                 }}
                 className={cn(
@@ -987,7 +1014,15 @@ function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => 
                     {item.part_number} · {item.available} free here
                   </span>
                 </span>
-                <span className="shrink-0 tabular-nums">{rupees(item.price)}</span>
+                <span className="shrink-0 tabular-nums">
+                  {item.free?.free ? (
+                    <Badge variant="success" className="rounded px-2 py-0 text-[11px]">
+                      Free here
+                    </Badge>
+                  ) : (
+                    rupees(item.price)
+                  )}
+                </span>
               </button>
             ))
           )}
@@ -1008,16 +1043,19 @@ function AddItemDialog({ detail, onClose }: { detail: JobDetail; onClose: () => 
             label="Price each (₹)"
             required
             hint={
-              off
-                ? `${off}% off MRP ${rupees(picked.price)}${needsApproval ? ' · above your limit, the Manager approves' : ''}`
-                : `MRP ${rupees(picked.price)}`
+              picked.free
+                ? `Free at this showroom: the customer pays nothing (MRP ${rupees(picked.price)})`
+                : off
+                  ? `${off}% off MRP ${rupees(picked.price)}${needsApproval ? ' · above your limit, the Manager approves' : ''}`
+                  : `MRP ${rupees(picked.price)}`
             }
           >
             <Input
               type="number"
               min={1}
               max={picked.price}
-              value={price}
+              disabled={picked.free}
+              value={picked.free ? '0' : price}
               onChange={(event) => setPrice(event.target.value)}
             />
           </FormDialogField>

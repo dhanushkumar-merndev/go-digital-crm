@@ -181,6 +181,8 @@ const jobItemSchema = z.object({
   unit_price: money,
   discount: nullableMoney,
   line_total: money,
+  // Free at the booking's showroom when it was added (owner decision 2026-12-18).
+  free_offer: z.boolean().default(false),
   status: z.enum(itemStatuses),
   source: z.enum(['QUOTATION', 'DESK']),
   pack_id: id.nullable(),
@@ -365,6 +367,74 @@ export async function fetchCustomerAccessoriesCards(customerId: string, signal?:
   return z.array(bookingCardSchema).parse((await readRpc(request, signal)) ?? []);
 }
 
+// ------------------------------------------------------------------ free items
+/** What a customer at one showroom pays for an item today (owner decision 2026-12-18). */
+export const freeStateSchema = z.object({
+  free: z.boolean(),
+  free_until: nullableString,
+  source: z.enum(['ALL', 'BRANCH']).nullable(),
+});
+export type FreeState = z.infer<typeof freeStateSchema>;
+
+const freeSettingSchema = z.object({
+  is_free: z.boolean(),
+  free_until: nullableString,
+  reason: nullableString,
+  updated_at: nullableString,
+  set_by_name: nullableString,
+});
+export type FreeSetting = z.infer<typeof freeSettingSchema>;
+
+const freeSettingsSchema = z.object({
+  accessory_id: id,
+  name: z.string(),
+  price: money,
+  can_edit: z.boolean(),
+  can_set_all: z.boolean(),
+  head_office: freeSettingSchema.nullable(),
+  showrooms: z.array(
+    z.object({
+      branch_id: id,
+      branch_name: z.string(),
+      own: freeSettingSchema.nullable(),
+      today: freeStateSchema,
+    }),
+  ),
+});
+export type FreeSettings = z.infer<typeof freeSettingsSchema>;
+
+export async function fetchAccessoryFreeSettings(accessoryId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_accessory_free_settings', {
+    target_accessory_id: accessoryId,
+  });
+  return freeSettingsSchema.parse(await readRpc(request, signal));
+}
+
+export type FreeScope = 'ALL' | 'SELECTED' | 'ONE';
+
+/** isFree null clears the setting for those showrooms, so they follow head office again. */
+export function setAccessoryFree(input: {
+  accessoryId: string;
+  isFree: boolean | null;
+  scope: FreeScope;
+  branchIds: string[];
+  freeUntil: string | null;
+  reason: string;
+}) {
+  return call(
+    'set_accessory_free',
+    {
+      target_accessory_id: input.accessoryId,
+      target_is_free: input.isFree,
+      target_scope: input.scope,
+      target_branch_ids: input.scope === 'ALL' ? [] : input.branchIds,
+      target_free_until: input.isFree ? input.freeUntil : null,
+      target_reason: input.reason.trim() || null,
+    },
+    freeSettingsSchema,
+  );
+}
+
 // ------------------------------------------------------------------ quotation picker
 const pickerSchema = z.object({
   model_id: id.nullable(),
@@ -390,6 +460,7 @@ const pickerSchema = z.object({
       oem: z.boolean(),
       image_object_file_id: id.nullable(),
       available: z.coerce.number().int(),
+      free: freeStateSchema.optional(),
     }),
   ),
 });
@@ -759,6 +830,13 @@ const catalogueRowSchema = z.object({
   margin_pct: nullableMoney,
   fits: z.array(modelSchema),
   updated_at: nullableString,
+  free: z
+    .object({
+      head_office: z.object({ is_free: z.boolean(), free_until: nullableString }).nullable(),
+      free_showrooms: count,
+      paid_showrooms: count,
+    })
+    .optional(),
 });
 export type CatalogueRow = z.infer<typeof catalogueRowSchema>;
 
@@ -1420,6 +1498,9 @@ const accessoryErrors: Record<string, string> = {
   INVALID_ACCESSORY_QUERY: 'That filter is not valid.',
   INVALID_ACCESSORIES_PERIOD: 'Pick a period of up to 400 days.',
   BRANCH_ACCESS_REQUIRED: 'That branch is outside your access.',
+  BRANCH_SCOPE_DENIED: 'One of those showrooms is outside your access.',
+  INVALID_ACCESSORY_FREE:
+    'Choose the showrooms, and a free-until date only for a free item, from today up to two years ahead.',
   DOCUMENT_UPLOAD_PRESIGN_FAILED: 'The photo could not be uploaded. Check its type and size.',
   DOCUMENT_UPLOAD_TRANSFER_FAILED: 'The upload was interrupted. Try again.',
   DOCUMENT_UPLOAD_FINALIZE_FAILED: 'The upload could not be confirmed. Try again.',

@@ -1983,6 +1983,10 @@ booking and opens a fitting job. Workflow:
 
 `Waiting (car / parts) -> Ready -> Fitting (fitter, before photos) -> Quality check (every point, after photos; a fail goes back to fitting) -> Done`, or Cancelled with a reason.
 
+An item can be free per showroom (product decision 2026-12-18): the Accessories Manager makes it free
+for all showrooms, selected or one, with an optional end date; a showroom's own setting wins, the
+customer pays ₹0 on the quotation and booking, and counter sales and packs keep their prices.
+
 Delivery's "Accessories fitted" line is clear only when there are no items or the job is Done.
 Items the desk adds after booking raise the booking's payable; above the Executive's discount limit
 they wait for the Accessories Manager. Only the Manager places supplier orders, approves returns after

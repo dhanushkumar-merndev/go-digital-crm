@@ -21,6 +21,8 @@ export const quotationItemSchema = z.object({
   // copies these to the Accessories desk. A plain amount carries neither.
   accessory_id: z.uuid().nullish(),
   accessory_pack_id: z.uuid().nullish(),
+  // Free at the quotation's showroom (owner decision 2026-12-18): the server prices it at nothing.
+  free_offer: z.boolean().nullish(),
 });
 export type QuotationItem = z.infer<typeof quotationItemSchema>;
 

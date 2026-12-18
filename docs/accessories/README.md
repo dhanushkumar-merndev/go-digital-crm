@@ -44,6 +44,16 @@ asks for later (they raise what the customer pays) and sells over the **counter*
 - The **Sales Consultant** sees the Accessories card on the booking sheet and Customer 360: the
   items, the job's stage and what it waits for, add-ons, and the Delivery line. They can **ask the
   desk** for a change (a note on the job). **Delivery** sees the same card on the delivery case.
+- **Free or paid per showroom (owner decision 2026-12-18).** On Catalogue, **Free / paid** lets the
+  Accessories Manager make an item free for **all showrooms** (head office's setting, which also
+  covers showrooms opened later; only someone who sees every showroom sets it, anyone else's "all"
+  means each of their showrooms), **selected showrooms** or **one**, with an optional **free until**
+  date. A showroom's own setting wins over head office; clearing it puts the showroom back on head
+  office; an expired date stops counting by itself. Free means the customer pays nothing: the
+  quotation line keeps the list price with an equal adjustment, is not a discount to approve, and
+  the booking copies it at ₹0 marked free. An item the desk adds after booking is free the same way.
+  Stock still moves. Counter sales and packs keep their own prices. Every change is audited
+  (`accessory.free_set` / `paid_set` / `free_cleared`).
 
 ## The flow
 
@@ -78,7 +88,9 @@ booking cancels its open job and releases the parts. Cancel needs a reason.
 ## Code
 
 - Migrations `backend/db/migrations/202612200001…0006` (foundation, booking sync and patches,
-  reads, work, reports and links, quotation items and the Customer 360 cards).
+  reads, work, reports and links, quotation items and the Customer 360 cards) and
+  `202612220001_accessory_free_offers.sql` (free or paid per showroom; tested by
+  `npm run test:accessories-free:sql`).
 - Worker: `accessories_reorder` in `backend/crates/crm-worker/src/tasks/minute.rs`; push opens
   `accessory_job`, `accessory_order` and `accessory_sale`.
 - Web: `src/features/accessories/` (`accessories-desk.tsx` maps the pages); `AccessoryPickerDialog`

@@ -153,6 +153,7 @@ function initialAccessories(record?: QuotationRecord | null): PickedAccessory[] 
         name: item.description,
         quantity: item.quantity,
         unitPrice: item.unit_price,
+        free: Boolean(item.free_offer),
       },
     ];
   });
@@ -596,10 +597,11 @@ export function QuotationCreateView({
                             <p className="truncate text-[11px] text-muted-foreground">
                               {pickedAccessories.length
                                 ? pickedAccessories
-                                    .map((line) =>
-                                      line.quantity > 1
-                                        ? `${line.name} ×${line.quantity}`
-                                        : line.name,
+                                    .map(
+                                      (line) =>
+                                        (line.quantity > 1
+                                          ? `${line.name} ×${line.quantity}`
+                                          : line.name) + (line.free ? ' (free)' : ''),
                                     )
                                     .join(', ')
                                 : 'A pack for the model or single items; fitted by the Accessories desk'}

@@ -24,10 +24,30 @@ export type PickedAccessory = {
   name: string;
   quantity: number;
   unitPrice: number;
+  /** Free at this showroom today: the customer pays nothing; the server decides on save. */
+  free?: boolean;
+  freeUntil?: string | null;
 };
 
+/** What the customer pays for the picked lines; free items count as nothing. */
 export function pickedAccessoriesTotal(lines: PickedAccessory[]) {
-  return lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  return lines.reduce((sum, line) => sum + (line.free ? 0 : line.quantity * line.unitPrice), 0);
+}
+
+export function freeUntilText(freeUntil: string | null | undefined) {
+  if (!freeUntil) return 'Free';
+  return `Free till ${new Date(`${freeUntil}T00:00:00`).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  })}`;
+}
+
+function FreeBadge({ freeUntil }: { freeUntil?: string | null }) {
+  return (
+    <Badge variant="success" className="ml-2 align-middle text-[10px]">
+      {freeUntilText(freeUntil)}
+    </Badge>
+  );
 }
 
 /**
@@ -114,8 +134,11 @@ export function AccessoryPickerDialog({
             {lines.map((line) => (
               <div key={`${line.kind}:${line.id}`} className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-heading">{line.name}</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="truncate text-sm font-medium text-heading">
+                    {line.name}
+                    {line.free ? <FreeBadge freeUntil={line.freeUntil} /> : null}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
                     {line.kind === 'pack' ? 'Pack' : 'Item'} · {rupees(line.unitPrice)} each
                   </p>
                 </div>
@@ -148,7 +171,16 @@ export function AccessoryPickerDialog({
                   </Button>
                 </div>
                 <span className="w-24 text-right text-sm font-medium tabular-nums">
-                  {rupees(line.quantity * line.unitPrice)}
+                  {line.free ? (
+                    <>
+                      <span className="mr-1 text-xs text-muted-foreground line-through">
+                        {rupees(line.quantity * line.unitPrice)}
+                      </span>
+                      {rupees(0)}
+                    </>
+                  ) : (
+                    rupees(line.quantity * line.unitPrice)
+                  )}
                 </span>
               </div>
             ))}
@@ -230,20 +262,36 @@ export function AccessoryPickerDialog({
                             Genuine
                           </Badge>
                         ) : null}
+                        {item.free?.free ? <FreeBadge freeUntil={item.free.free_until} /> : null}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         {item.part_number} ·{' '}
                         {item.available > 0 ? `${item.available} in stock` : 'To order'}
                       </p>
                     </div>
-                    <span className="text-sm tabular-nums">{rupees(item.price)}</span>
+                    <span
+                      className={
+                        item.free?.free
+                          ? 'text-sm text-muted-foreground line-through tabular-nums'
+                          : 'text-sm tabular-nums'
+                      }
+                    >
+                      {rupees(item.price)}
+                    </span>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       aria-label={`Add ${item.name}`}
                       onClick={() =>
-                        add({ kind: 'item', id: item.id, name: item.name, unitPrice: item.price })
+                        add({
+                          kind: 'item',
+                          id: item.id,
+                          name: item.name,
+                          unitPrice: item.price,
+                          free: item.free?.free ?? false,
+                          freeUntil: item.free?.free_until ?? null,
+                        })
                       }
                     >
                       <Plus className="size-3.5" />
