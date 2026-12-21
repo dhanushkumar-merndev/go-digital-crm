@@ -219,7 +219,8 @@ export function AssetLibraryWorkspace({ spec }: { spec: PageSpec }) {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={5} className="h-28 text-center text-muted-foreground">
-                      No assets match this view. Generate an image and save it to the library.
+                      No pictures or videos here yet. Upload one, or make one in AI Studio and save
+                      it.
                     </TableCell>
                   </TableRow>
                 )}

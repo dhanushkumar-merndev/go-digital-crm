@@ -23,6 +23,7 @@ type ExtraOptions = {
   legendPosition?: 'top' | 'bottom';
   hideLegend?: boolean;
   tooltipTotals?: number[];
+  secondaryAxis?: boolean;
 };
 
 const palette = [
@@ -300,6 +301,40 @@ function optionFor(
         data: series.values,
       })),
     };
+  // Two different measures (₹ and a count): the second is a line on its own right-hand scale, so
+  // neither flattens the other.
+  if (kind === 'bar' && extra.secondaryAxis)
+    return {
+      ...common,
+      color: ['#2563eb', '#f59e0b'],
+      yAxis: [
+        common.yAxis,
+        {
+          type: 'value' as const,
+          min: 0,
+          minInterval: 1,
+          position: 'right' as const,
+          splitLine: { show: false },
+          axisLabel: { color: text, ...textStyle, formatter: axisValue },
+        },
+      ],
+      series: [
+        {
+          name: seriesNames?.[0] ?? 'Actual',
+          type: 'bar',
+          barMaxWidth: px(22),
+          itemStyle: { borderRadius: [px(4), px(4), 0, 0] },
+          data: data.map((item) => item.value),
+        },
+        {
+          name: seriesNames?.[1] ?? 'Second',
+          type: 'line',
+          yAxisIndex: 1,
+          symbolSize: px(8),
+          data: data.map((item) => item.secondary ?? 0),
+        },
+      ],
+    };
   if (kind === 'bar')
     return {
       ...common,
@@ -375,6 +410,7 @@ export function EChart({
   legendPosition,
   hideLegend,
   tooltipTotals,
+  secondaryAxis,
   onHoverIndex,
 }: {
   kind: ChartKind;
@@ -399,6 +435,8 @@ export function EChart({
   hideLegend?: boolean;
   /** Authoritative totals by category, independent of which legend series are visible. */
   tooltipTotals?: number[];
+  /** Bar only: draw `secondary` as a line on a right-hand axis (two different units). */
+  secondaryAxis?: boolean;
   /** Category under the axis pointer; null when the pointer leaves the plot. */
   onHoverIndex?: (index: number | null) => void;
 }) {
@@ -460,6 +498,7 @@ export function EChart({
             legendPosition,
             hideLegend,
             tooltipTotals,
+            secondaryAxis,
           }),
           true,
         );
@@ -493,6 +532,7 @@ export function EChart({
     legendPosition,
     hideLegend,
     tooltipTotals,
+    secondaryAxis,
   ]);
   return (
     <div ref={frameRef} className={className} role="img" aria-label={`${kind} chart`}>

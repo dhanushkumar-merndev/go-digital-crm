@@ -40,6 +40,15 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("marketing", marketing::dispatch(ctx, deps).boxed()),
         ("portal_inbox", super::portal_inbox::due(ctx).boxed()),
         ("meta_ads", super::meta_ads::due(ctx).boxed()),
+        ("google_ads", super::google_ads::due(ctx).boxed()),
+        (
+            "marketing_alerts",
+            if minute == 37 {
+                tasks::marketing_alerts(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
         (
             "comparison_expiry",
             if minute % 5 == 1 {

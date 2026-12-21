@@ -1,22 +1,17 @@
 'use client';
 
-import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Megaphone, Plus, Send, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader } from '@/components/shared/page-header';
-import { StatusBadge } from '@/components/shared/status-badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { BadgeCheck, CircleAlert, Plus, Send, Users } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useDeferredValue, useState } from 'react';
+import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
+import { KpiGrid } from '@/components/shared/kpi-grid';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { TablePagination } from '@/components/shared/table-pagination';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -26,6 +21,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
   Table,
   TableBody,
   TableCell,
@@ -34,23 +38,64 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
-import type { PageSpec } from '@/lib/domain';
 import {
-  bulkCampaignKey,
-  bulkChannels,
-  cancelBulkCampaign,
-  createBulkCampaign,
-  fetchBulkCampaigns,
-  getBulkCampaignErrorMessage,
-  type BulkAudienceFilter,
-  type BulkChannel,
-} from './bulk-campaign-api';
-import { fetchMarketingAssetLibrary, marketingAssetLibraryKey } from './ai-image-creation-api';
+  useWorkspaceSession,
+  workspaceQueryScope,
+} from '@/components/providers/workspace-session-provider';
+import type { Metric, PageSpec } from '@/lib/domain';
+import { useObjectImageUrls } from '@/lib/media-urls';
+import { retryRpcRead } from '@/lib/supabase/read-rpc';
+import { cn } from '@/lib/utils';
 import {
   customerDripTemplateOptionsKey,
   fetchCustomerDripTemplateOptions,
 } from '@/features/customers/customer-drip-api';
+import { fetchMarketingAssetLibrary, marketingAssetLibraryKey } from './ai-image-creation-api';
+import { AssetPicker } from './asset-picker';
+import {
+  bulkChannels,
+  bulkFailureText,
+  bulkViews,
+  cancelBulkCampaign,
+  createBulkCampaign,
+  fetchBulkCampaignDetail,
+  fetchBulkCampaignsPage,
+  getBulkCampaignErrorMessage,
+  type BulkAudienceFilter,
+  type BulkCampaignRow,
+  type BulkChannel,
+  type BulkView,
+} from './bulk-campaign-api';
+import {
+  countBulkAudience,
+  decideMarketingItem,
+  fetchComposerOptions,
+  withdrawMarketingApproval,
+} from './marketing-desk-api';
+import {
+  dateTime,
+  istDate,
+  PlanStatusBadge,
+  PostPicture,
+  TextDialog,
+  useMarketingAction,
+  whole,
+} from './marketing-desk-shared';
 
+// Bulk Campaigns (owner review 2026-12-17): one WhatsApp, email or SMS to many leads, now or at a
+// set time. The form shows "About N people" from the same query that creates the campaign; an
+// Executive's send waits for the Manager. HOT goes first and DORMANT never (AGENTS §9.7).
+
+const tableHead =
+  'h-9 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-heading-soft';
+const channelLabels: Record<string, string> = { EMAIL: 'Email', SMS: 'SMS', WHATSAPP: 'WhatsApp' };
+const viewLabels: Record<BulkView, string> = {
+  WAITING: 'Waiting',
+  SCHEDULED: 'Scheduled',
+  SENDING: 'Sending',
+  FINISHED: 'Finished',
+  ALL: 'All',
+};
 const lifecycleChoices = [
   'New',
   'Contacted',
@@ -59,18 +104,473 @@ const lifecycleChoices = [
   'Transferred to Sales',
   'Lost',
 ] as const;
-const temperatureChoices = ['HOT', 'WARM', 'COLD', 'DORMANT'] as const;
+const temperatureChoices = ['HOT', 'WARM', 'COLD'] as const;
 
-function CreateCampaignDialog({ onClose }: { onClose: () => void }) {
+function audienceText(audience: Record<string, unknown> | null | undefined) {
+  const filter = (audience ?? {}) as BulkAudienceFilter;
+  const parts = [
+    filter.temperature?.length ? filter.temperature.join(', ') : 'every temperature',
+    filter.lifecycle_status?.length ? filter.lifecycle_status.join(', ') : null,
+    filter.created_within_days ? `leads from the last ${filter.created_within_days} days` : null,
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
+
+export function BulkCampaignWorkspace({ spec }: { spec: PageSpec }) {
+  const session = useWorkspaceSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const initial = (searchParams.get('view') ?? 'ALL').toUpperCase() as BulkView;
+  const [view, setView] = useState<BulkView>(bulkViews.includes(initial) ? initial : 'ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [creating, setCreating] = useState<{ day: string } | null>(
+    searchParams.get('new') ? { day: searchParams.get('day') ?? '' } : null,
+  );
+  const [openId, setOpenId] = useState<string | null>(searchParams.get('campaign'));
+  const [rejecting, setRejecting] = useState<{ id: string; name: string } | null>(null);
+  const workspace = useQuery({
+    queryKey: ['bulk-campaign-workspace', ...workspaceQueryScope(session), view, page, pageSize],
+    queryFn: ({ signal }) => fetchBulkCampaignsPage({ view, page, pageSize }, signal),
+    placeholderData: keepPreviousData,
+    retry: retryRpcRead,
+    // Progress moves as the worker sends.
+    refetchInterval: 15_000,
+  });
+  const decide = useMarketingAction(decideMarketingItem, (input) =>
+    input.approve ? 'Approved; it sends at its time' : 'Sent back with your reason',
+  );
+  const withdraw = useMarketingAction(withdrawMarketingApproval, 'Taken back; nothing is sent');
+  const setParam = (key: string, value: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) params.set(key, value);
+    else params.delete(key);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
+  const data = workspace.data;
+  const isLead = data?.is_lead ?? false;
+  const metrics: Metric[] = data
+    ? [
+        {
+          label: 'Sent this month',
+          value: whole(data.kpis.sent_month),
+          helper: 'Messages the provider accepted',
+          icon: Send,
+          tone: 'bg-blue-50 text-blue-700',
+        },
+        {
+          label: 'People reached this month',
+          value: whole(data.kpis.people_month),
+          helper: 'Each customer counted once',
+          icon: Users,
+          tone: 'bg-emerald-50 text-emerald-700',
+        },
+        {
+          label: 'Not delivered this month',
+          value: whole(data.kpis.failed_month),
+          helper: data.kpis.failed_month ? 'Open a campaign to see why' : 'Nothing failed',
+          icon: CircleAlert,
+          tone: data.kpis.failed_month ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600',
+        },
+        {
+          label: 'Waiting for approval',
+          value: whole(data.kpis.waiting),
+          helper: isLead ? 'Sends waiting for you' : 'Waiting for the Manager',
+          icon: BadgeCheck,
+          tone: data.kpis.waiting ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-600',
+        },
+      ]
+    : [];
+
+  return (
+    <PageShell>
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        actions={
+          <Button onClick={() => setCreating({ day: '' })}>
+            <Plus className="size-4" />
+            New bulk send
+          </Button>
+        }
+      />
+      <UnderlineTabs
+        ariaLabel="Bulk campaigns"
+        tabs={bulkViews.map((value) => ({
+          value,
+          label: viewLabels[value],
+          count: data?.counts[value],
+        }))}
+        value={view}
+        onValueChange={(next) => {
+          setView(next);
+          setPage(1);
+          setParam('view', next);
+        }}
+      />
+      {workspace.isError ? (
+        <ErrorState
+          title="Bulk campaigns could not be loaded"
+          description="Try again. If it keeps failing, your marketing permission may have changed."
+          reference="GDM-MARKETING-BULK"
+          onRetry={() => void workspace.refetch()}
+          retrying={workspace.isFetching}
+        />
+      ) : !data ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <>
+          <KpiGrid metrics={metrics} />
+          <div className="sales-consultant-list-card overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={cn(tableHead, 'pl-4')}>Campaign</TableHead>
+                  <TableHead className={tableHead}>When</TableHead>
+                  <TableHead className={tableHead}>People</TableHead>
+                  <TableHead className={tableHead}>Status</TableHead>
+                  <TableHead className={cn(tableHead, 'pr-4 text-right')} />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.records.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <EmptyState
+                        bare
+                        title="No bulk sends here"
+                        description="Press New bulk send to message many leads at once."
+                      />
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  data.records.map((row) => (
+                    <CampaignRow
+                      key={row.id}
+                      row={row}
+                      isLead={isLead}
+                      viewer={data.viewer_id}
+                      busy={decide.isPending || withdraw.isPending}
+                      onOpen={() => {
+                        setOpenId(row.id);
+                        setParam('campaign', row.id);
+                      }}
+                      onApprove={() =>
+                        decide.mutate({ approvalId: row.approval_id!, approve: true, note: null })
+                      }
+                      onReject={() => setRejecting({ id: row.approval_id!, name: row.name })}
+                      onTakeBack={() => withdraw.mutate(row.approval_id!)}
+                    />
+                  ))
+                )}
+              </TableBody>
+            </Table>
+            <TablePagination
+              page={page}
+              pageSize={pageSize}
+              total={data.total}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        </>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Sending runs in the background, HOT leads first. A customer marked DORMANT is never sent to,
+        even if marked after the campaign was made.
+      </p>
+      {creating ? (
+        <CreateCampaignDialog
+          isLead={isLead}
+          day={creating.day}
+          onClose={() => {
+            setCreating(null);
+            if (searchParams.get('new')) {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete('new');
+              params.delete('day');
+              router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+            }
+          }}
+        />
+      ) : null}
+      {openId ? (
+        <CampaignSheet
+          campaignId={openId}
+          onClose={() => {
+            setOpenId(null);
+            setParam('campaign', null);
+          }}
+        />
+      ) : null}
+      {rejecting ? (
+        <TextDialog
+          title={`Not approve · ${rejecting.name}`}
+          description="The person who asked sees your reason. Nothing is sent."
+          label="Reason"
+          submitLabel="Send back"
+          minLength={3}
+          pending={decide.isPending}
+          onClose={() => setRejecting(null)}
+          onSubmit={(reason) =>
+            decide.mutate(
+              { approvalId: rejecting.id, approve: false, note: reason },
+              { onSuccess: () => setRejecting(null) },
+            )
+          }
+        />
+      ) : null}
+    </PageShell>
+  );
+}
+
+function CampaignRow({
+  row,
+  isLead,
+  viewer,
+  busy,
+  onOpen,
+  onApprove,
+  onReject,
+  onTakeBack,
+}: {
+  row: BulkCampaignRow;
+  isLead: boolean;
+  viewer: string;
+  busy: boolean;
+  onOpen: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  onTakeBack: () => void;
+}) {
   const client = useQueryClient();
+  const cancel = useMutation({
+    meta: { toast: false },
+    mutationFn: cancelBulkCampaign,
+    onSuccess: (stopped) => {
+      toast.add({
+        type: 'success',
+        title: 'Campaign cancelled',
+        description: `${whole(stopped)} not yet sent are stopped. Messages already going out finish.`,
+      });
+      void client.invalidateQueries({ queryKey: ['bulk-campaign-workspace'] });
+    },
+    onError: (error) =>
+      toast.add({
+        type: 'error',
+        title: 'Not cancelled',
+        description: getBulkCampaignErrorMessage(error),
+      }),
+  });
+  const waiting = row.status === 'PENDING_APPROVAL' && row.approval_id;
+  return (
+    <TableRow className="hover:bg-slate-50/80">
+      <TableCell className="max-w-[30rem] pl-4">
+        <button type="button" onClick={onOpen} className="block text-left">
+          <span
+            className="block truncate font-medium text-heading hover:underline"
+            title={row.name}
+          >
+            {row.name}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {channelLabels[row.channel] ?? row.channel} · {audienceText(row.audience)}
+            {row.branch ? ` · ${row.branch}` : ''}
+          </span>
+        </button>
+      </TableCell>
+      <TableCell className="text-xs">
+        <span className="block text-heading">
+          {row.scheduled_for ? dateTime(row.scheduled_for) : 'As soon as approved'}
+        </span>
+        <span className="block text-muted-foreground">by {row.created_by_name ?? '—'}</span>
+      </TableCell>
+      <TableCell className="text-xs">
+        <span className="block font-medium text-heading">{whole(row.recipient_count)} people</span>
+        <span className="block text-muted-foreground">
+          {whole(row.sent)} sent
+          {row.failed ? ` · ${whole(row.failed)} not delivered` : ''}
+          {row.pending ? ` · ${whole(row.pending)} to go` : ''}
+        </span>
+      </TableCell>
+      <TableCell>
+        <PlanStatusBadge status={row.status} />
+        {row.status === 'REJECTED' && row.rejection_reason ? (
+          <span
+            className="mt-0.5 block max-w-56 truncate text-xs text-rose-700"
+            title={row.rejection_reason}
+          >
+            Reason: {row.rejection_reason}
+          </span>
+        ) : row.approved_by_name ? (
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Approved by {row.approved_by_name}
+          </span>
+        ) : null}
+      </TableCell>
+      <TableCell className="pr-4 text-right">
+        {waiting && isLead ? (
+          <span className="inline-flex gap-1.5">
+            <Button size="sm" variant="outline" disabled={busy} onClick={onReject}>
+              Not approved
+            </Button>
+            <Button size="sm" disabled={busy} onClick={onApprove}>
+              Approve
+            </Button>
+          </span>
+        ) : waiting && row.created_by === viewer ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={onTakeBack}>
+            Take back
+          </Button>
+        ) : ['QUEUED', 'RUNNING'].includes(row.status) && (isLead || row.created_by === viewer) ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate(row.id)}
+          >
+            Cancel
+          </Button>
+        ) : null}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function CampaignSheet({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ['bulk-campaign-workspace', 'detail', campaignId],
+    queryFn: ({ signal }) => fetchBulkCampaignDetail(campaignId, signal),
+    retry: retryRpcRead,
+  });
+  const pictures = useObjectImageUrls([detail.data?.picture_file_id]);
+  const data = detail.data;
+  const statusRows: Array<[string, string]> = [
+    ['SENT', 'Sent'],
+    ['QUEUED', 'To go'],
+    ['SENDING', 'Going out now'],
+    ['FAILED', 'Not delivered'],
+    ['CANCELLED', 'Skipped or cancelled'],
+  ];
+  return (
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="border-b px-6 py-4 pr-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <SheetTitle>{data?.name ?? 'Bulk send'}</SheetTitle>
+            {data ? <PlanStatusBadge status={data.status} /> : null}
+          </div>
+          <SheetDescription>
+            {data
+              ? `${channelLabels[data.channel] ?? data.channel} · ${data.scheduled_for ? `sends ${dateTime(data.scheduled_for)}` : 'sends as soon as approved'} · ${data.branch ?? 'every branch'}`
+              : 'Loading…'}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/40 px-6 py-5">
+          {detail.isError ? (
+            <ErrorState
+              title="This send could not be opened"
+              description="It may belong to a branch you cannot see."
+              reference="GDM-MARKETING-BULK-DETAIL"
+              onRetry={() => void detail.refetch()}
+            />
+          ) : !data ? (
+            <Skeleton className="h-72 rounded-xl" />
+          ) : (
+            <>
+              {data.rejection_reason ? (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  Not approved: {data.rejection_reason}
+                </p>
+              ) : null}
+              <div className="flex gap-3 rounded-xl border border-slate-200/90 bg-white p-4">
+                <PostPicture
+                  url={data.picture_file_id ? pictures.data?.[data.picture_file_id] : null}
+                  size={64}
+                  label={data.name}
+                />
+                <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <dt className="text-heading-soft">Template</dt>
+                  <dd className="text-heading">{data.template ?? '—'}</dd>
+                  <dt className="text-heading-soft">Audience</dt>
+                  <dd className="text-heading">{audienceText(data.audience)}</dd>
+                  <dt className="text-heading-soft">Written by</dt>
+                  <dd className="text-heading">{data.created_by_name ?? '—'}</dd>
+                  <dt className="text-heading-soft">Approved by</dt>
+                  <dd className="text-heading">{data.approved_by_name ?? 'Not yet'}</dd>
+                </dl>
+              </div>
+              <div className="rounded-xl border border-slate-200/90 bg-white">
+                <p className="border-b px-4 py-2.5 text-sm font-semibold text-heading">
+                  {whole(data.recipient_count)} people
+                </p>
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {statusRows.map(([key, label]) => (
+                    <li key={key} className="flex justify-between px-4 py-2">
+                      <span className="text-heading-soft">{label}</span>
+                      <span className="font-medium tabular-nums text-heading">
+                        {whole(data.by_status[key] ?? 0)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {data.failures.length ? (
+                <div className="rounded-xl border border-slate-200/90 bg-white">
+                  <p className="border-b px-4 py-2.5 text-sm font-semibold text-heading">
+                    Why some were not sent
+                  </p>
+                  <ul className="divide-y divide-slate-100 text-sm">
+                    {data.failures.map((failure) => (
+                      <li key={failure.code} className="flex justify-between gap-3 px-4 py-2">
+                        <span className="text-heading-soft">{bulkFailureText(failure.code)}</span>
+                        <span className="shrink-0 font-medium tabular-nums text-heading">
+                          {whole(failure.people)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+        <SheetFooter className="border-t bg-slate-50/60 px-6 py-3.5">
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function CreateCampaignDialog({
+  isLead,
+  day,
+  onClose,
+}: {
+  isLead: boolean;
+  day: string;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const [name, setName] = useState('');
   const [channel, setChannel] = useState<BulkChannel>('EMAIL');
+  const [templateId, setTemplateId] = useState('');
+  const [assetId, setAssetId] = useState('');
+  const [branchChoice, setBranchChoice] = useState<string | null>(null);
   const [lifecycle, setLifecycle] = useState('ALL');
   const [temperature, setTemperature] = useState('ALL');
-  const [templateId, setTemplateId] = useState('');
-  const [assetId, setAssetId] = useState('NONE');
+  const [age, setAge] = useState('');
+  const [sendDay, setSendDay] = useState(day && day >= istDate() ? day : '');
+  const [sendTime, setSendTime] = useState('10:00');
+  const [error, setError] = useState<string | null>(null);
 
-  // Only approved templates can be offered: a blast is never inside a 24h
-  // service window, so free text could not be delivered on any channel.
+  // Only approved templates: a bulk send is never inside a 24-hour service window.
   const templates = useQuery({
     queryKey: customerDripTemplateOptionsKey,
     queryFn: ({ signal }) => fetchCustomerDripTemplateOptions(signal),
@@ -78,8 +578,43 @@ function CreateCampaignDialog({ onClose }: { onClose: () => void }) {
   });
   const assets = useQuery({
     queryKey: marketingAssetLibraryKey(1, '', ''),
-    queryFn: () => fetchMarketingAssetLibrary({ page: 1, pageSize: 25, search: '', tag: '' }),
+    queryFn: () => fetchMarketingAssetLibrary({ page: 1, pageSize: 50, search: '', tag: '' }),
     staleTime: 300_000,
+  });
+  const options = useQuery({
+    queryKey: ['marketing-desk', 'composer-options'],
+    queryFn: ({ signal }) => fetchComposerOptions(signal),
+    retry: retryRpcRead,
+  });
+  // "Every showroom" only for someone who sees every branch; otherwise one of theirs.
+  const everyBranch = options.data?.all_branches ?? false;
+  const branchId = branchChoice ?? (everyBranch ? 'ALL' : (options.data?.branches[0]?.id ?? 'ALL'));
+  const setBranchId = setBranchChoice;
+  const filter: BulkAudienceFilter = {};
+  if (lifecycle !== 'ALL') filter.lifecycle_status = [lifecycle];
+  if (temperature !== 'ALL') filter.temperature = [temperature];
+  const days = Number(age);
+  if (Number.isInteger(days) && days > 0) filter.created_within_days = days;
+  const countKey = useDeferredValue(JSON.stringify([channel, branchId, filter]));
+  const audience = useQuery({
+    queryKey: ['bulk-campaign-workspace', 'audience', countKey],
+    queryFn: ({ signal }) => {
+      const [countChannel, countBranch, countFilter] = JSON.parse(countKey) as [
+        string,
+        string,
+        BulkAudienceFilter,
+      ];
+      return countBulkAudience(
+        {
+          channel: countChannel,
+          branchId: countBranch === 'ALL' ? null : countBranch,
+          filter: countFilter,
+        },
+        signal,
+      );
+    },
+    placeholderData: keepPreviousData,
+    retry: retryRpcRead,
   });
   const create = useMutation({
     meta: { toast: false },
@@ -87,300 +622,229 @@ function CreateCampaignDialog({ onClose }: { onClose: () => void }) {
     onSuccess: (result) => {
       toast.add({
         type: 'success',
-        title: result.replayed ? 'Campaign already created' : 'Campaign queued',
-        description: `${result.recipient_count} recipient${result.recipient_count === 1 ? '' : 's'} resolved.`,
+        title: result.replayed
+          ? 'Already created'
+          : result.status === 'PENDING_APPROVAL'
+            ? 'Sent to the Manager for approval'
+            : 'Approved to send',
+        description: `${whole(result.recipient_count)} people.`,
       });
       void client.invalidateQueries({ queryKey: ['bulk-campaign-workspace'] });
+      void client.invalidateQueries({ queryKey: ['marketing-desk'] });
       onClose();
     },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Campaign was not created',
-        description: getBulkCampaignErrorMessage(error),
-      }),
+    onError: (failure) => setError(getBulkCampaignErrorMessage(failure)),
   });
-
   const available = (templates.data ?? []).filter((option) => option.channel === channel);
+  const people = audience.data?.people ?? null;
+  const problems = [
+    name.trim().length < 3 ? 'Give the send a name (3 letters or more).' : null,
+    !templateId ? 'Pick an approved template.' : null,
+    people === 0 ? 'Nobody matches this audience; widen it.' : null,
+  ].filter((item): item is string => Boolean(item));
+  const submitLabel = isLead ? (sendDay ? 'Schedule send' : 'Send now') : 'Send for approval';
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New bulk campaign</DialogTitle>
-          <DialogDescription>
-            The audience is resolved and frozen now, so the recipient count you see is exactly who
-            is sent to.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const audienceFilter: BulkAudienceFilter = {};
-            if (lifecycle !== 'ALL') audienceFilter.lifecycle_status = [lifecycle];
-            if (temperature !== 'ALL') audienceFilter.temperature = [temperature];
-            const days = Number(form.get('created_within_days') ?? '');
-            if (Number.isInteger(days) && days > 0) audienceFilter.created_within_days = days;
-            create.mutate({
-              name: String(form.get('name') ?? ''),
-              channel,
-              templateId,
-              templateVariables: {},
-              assetId: assetId === 'NONE' ? null : assetId,
-              branchId: null,
-              audienceFilter,
-            });
-          }}
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="New bulk send"
+      description={
+        isLead
+          ? 'One WhatsApp, email or SMS to many leads. HOT leads go first; DORMANT customers are never included.'
+          : 'One WhatsApp, email or SMS to many leads. The Digital Marketing Manager approves it before anything is sent.'
+      }
+      size="lg"
+      submitLabel={submitLabel}
+      pending={create.isPending}
+      submitDisabled={problems.length > 0}
+      error={error}
+      errorTitle="Not created"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError(null);
+        create.mutate({
+          name: name.trim(),
+          channel,
+          templateId,
+          templateVariables: {},
+          assetId: assetId || null,
+          branchId: branchId === 'ALL' ? null : branchId,
+          audienceFilter: filter,
+          scheduledFor: sendDay ? `${sendDay}T${sendTime || '10:00'}:00+05:30` : null,
+        });
+      }}
+    >
+      <FormDialogSection title="Message">
+        <FormDialogField
+          label="Name"
+          required
+          hint="For the calendar and reports; customers never see it."
         >
-          <label className="grid gap-1.5 text-sm font-medium">
-            Campaign name
-            <Input name="name" required minLength={3} maxLength={180} placeholder="Diwali offer" />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Channel
-            <Select
-              value={channel}
-              onValueChange={(value) => {
-                setChannel(value as BulkChannel);
-                setTemplateId('');
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {bulkChannels.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item === 'WHATSAPP' ? 'WhatsApp' : item === 'SMS' ? 'SMS' : 'Email'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          {channel === 'SMS' && (
-            <Alert>
-              <TriangleAlert className="size-4" />
-              <AlertTitle>No SMS provider is connected</AlertTitle>
-              <AlertDescription>
-                SMS recipients will be queued and then fail. Use WhatsApp or email until an SMS
-                provider is configured.
-              </AlertDescription>
-            </Alert>
-          )}
-          <label className="grid gap-1.5 text-sm font-medium">
-            Approved template
-            {available.length ? (
-              <Select value={templateId} onValueChange={setTemplateId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose an approved template" />
-                </SelectTrigger>
-                <SelectContent>
-                  {available.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.name}
-                      {option.platform_only ? ' · platform email, uses Credits' : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <span className="rounded-md border border-dashed p-2 text-xs font-normal text-muted-foreground">
-                No approved template for this channel. An administrator approves one under Templates
-                before a blast can be sent.
-              </span>
-            )}
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Creative (optional)
-            <Select value={assetId} onValueChange={setAssetId}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="NONE">No image</SelectItem>
-                {(assets.data?.records ?? []).map((asset) => (
-                  <SelectItem key={asset.id} value={asset.id}>
-                    {asset.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Stage
-              <Select value={lifecycle} onValueChange={setLifecycle}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Any stage</SelectItem>
-                  {lifecycleChoices.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {item}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Temperature
-              <Select value={temperature} onValueChange={setTemperature}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Any</SelectItem>
-                  {temperatureChoices.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {item}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Lead age (days)
-              <Input name="created_within_days" type="number" min={1} max={3650} placeholder="90" />
-            </label>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button disabled={create.isPending || !templateId}>
-              <Send /> {create.isPending ? 'Queueing…' : 'Create campaign'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function BulkCampaignWorkspace({ spec }: { spec: PageSpec }) {
-  const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(false);
-  const client = useQueryClient();
-  const workspace = useQuery({
-    queryKey: bulkCampaignKey(page),
-    queryFn: ({ signal }) => fetchBulkCampaigns(page, signal),
-    placeholderData: keepPreviousData,
-    // Progress moves as the dispatcher drains the queue.
-    refetchInterval: 15_000,
-  });
-  const cancel = useMutation({
-    meta: { toast: false },
-    mutationFn: cancelBulkCampaign,
-    onSuccess: (cancelled) => {
-      toast.add({
-        type: 'success',
-        title: 'Campaign cancelled',
-        description: `${cancelled} queued recipient${cancelled === 1 ? '' : 's'} stopped. Sends already in flight are left to finish.`,
-      });
-      void client.invalidateQueries({ queryKey: ['bulk-campaign-workspace'] });
-    },
-    onError: (error) =>
-      toast.add({
-        type: 'error',
-        title: 'Campaign was not cancelled',
-        description: getBulkCampaignErrorMessage(error),
-      }),
-  });
-
-  if (workspace.isError)
-    return (
-      <div className="space-y-5">
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Alert>
-          <AlertTitle>Bulk campaigns are unavailable</AlertTitle>
-          <AlertDescription>
-            Confirm marketing automation access and deploy the bulk campaign migration.
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  const records = workspace.data?.records ?? [];
-  const total = workspace.data?.total ?? 0;
-  return (
-    <div className="mx-auto w-full space-y-5">
-      <PageHeader
-        spec={{ ...spec, primaryAction: undefined }}
-        actions={
-          <>
-            <Button onClick={() => setOpen(true)}>
-              <Plus /> New campaign
-            </Button>
-          </>
-        }
-      />
-      <Card className="shadow-none">
-        <CardHeader className="border-b p-4 text-sm text-muted-foreground">
-          Sending runs in the background. A campaign completes once every recipient has been
-          attempted.
-        </CardHeader>
-        <CardContent className="overflow-x-auto p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Campaign</TableHead>
-                <TableHead>Channel</TableHead>
-                <TableHead>Recipients</TableHead>
-                <TableHead>Sent</TableHead>
-                <TableHead>Failed</TableHead>
-                <TableHead>Pending</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {records.length ? (
-                records.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.name}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        <Megaphone className="size-4 text-blue-600" />
-                        {item.channel}
-                      </span>
-                    </TableCell>
-                    <TableCell>{item.recipient_count}</TableCell>
-                    <TableCell>{item.sent}</TableCell>
-                    <TableCell className={item.failed ? 'text-destructive' : undefined}>
-                      {item.failed}
-                    </TableCell>
-                    <TableCell>{item.pending}</TableCell>
-                    <TableCell>
-                      <StatusBadge value={item.status} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {['QUEUED', 'RUNNING'].includes(item.status) ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={cancel.isPending}
-                          onClick={() => cancel.mutate(item.id)}
-                        >
-                          Cancel
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={8} className="h-28 text-center text-muted-foreground">
-                    No bulk campaigns yet.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-        <TablePagination page={page} pageSize={25} total={total} onPageChange={setPage} />
-      </Card>
-      {open && <CreateCampaignDialog onClose={() => setOpen(false)} />}
-    </div>
+          <Input
+            value={name}
+            maxLength={180}
+            placeholder="Year-end offer to HOT leads"
+            onChange={(event) => setName(event.target.value)}
+            aria-label="Campaign name"
+          />
+        </FormDialogField>
+        <FormDialogField label="Channel" required>
+          <Select
+            value={channel}
+            onValueChange={(value) => {
+              setChannel(value as BulkChannel);
+              setTemplateId('');
+            }}
+          >
+            <SelectTrigger className="w-full bg-white" aria-label="Channel">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {bulkChannels.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {channelLabels[item]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField
+          label="Approved template"
+          required
+          hint={
+            available.length
+              ? undefined
+              : `No approved ${channelLabels[channel]} template yet; ask your admin.`
+          }
+        >
+          <Select value={templateId} onValueChange={(value) => setTemplateId(String(value))}>
+            <SelectTrigger className="w-full bg-white" aria-label="Approved template">
+              <SelectValue placeholder="Pick a template" />
+            </SelectTrigger>
+            <SelectContent>
+              {available.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+      </FormDialogSection>
+      {channel !== 'SMS' ? (
+        <FormDialogSection
+          title="Picture"
+          columns={1}
+          description="Optional; sent with the message."
+        >
+          <AssetPicker
+            assets={(assets.data?.records ?? []).map((asset) => ({
+              id: asset.id,
+              name: asset.name,
+              object_file_id: asset.object_file_id,
+              mime_type: asset.mime_type,
+            }))}
+            value={assetId}
+            onChange={setAssetId}
+          />
+        </FormDialogSection>
+      ) : null}
+      <FormDialogSection title="Audience">
+        <FormDialogField label="Showroom" required>
+          <Select value={branchId} onValueChange={(value) => setBranchId(String(value))}>
+            <SelectTrigger className="w-full bg-white" aria-label="Showroom">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {everyBranch ? <SelectItem value="ALL">Every showroom</SelectItem> : null}
+              {(options.data?.branches ?? []).map((branch) => (
+                <SelectItem key={branch.id} value={branch.id}>
+                  {branch.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField label="Temperature" required>
+          <Select value={temperature} onValueChange={(value) => setTemperature(String(value))}>
+            <SelectTrigger className="w-full bg-white" aria-label="Temperature">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">HOT, WARM and COLD</SelectItem>
+              {temperatureChoices.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item} only
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField label="Stage" required>
+          <Select value={lifecycle} onValueChange={(value) => setLifecycle(String(value))}>
+            <SelectTrigger className="w-full bg-white" aria-label="Stage">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Any stage</SelectItem>
+              {lifecycleChoices.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormDialogField>
+        <FormDialogField label="Leads from the last (days)" optional>
+          <Input
+            type="number"
+            min={1}
+            max={3650}
+            value={age}
+            placeholder="Any time"
+            onChange={(event) => setAge(event.target.value)}
+            aria-label="Leads from the last (days)"
+          />
+        </FormDialogField>
+        <p
+          className="col-span-full rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm text-blue-900"
+          role="status"
+          aria-live="polite"
+        >
+          {people === null
+            ? 'Counting…'
+            : `About ${whole(people)} people. Each customer once; DORMANT never; no ${channel === 'EMAIL' ? 'email address' : 'phone number'}, no send.`}
+        </p>
+      </FormDialogSection>
+      <FormDialogSection title="When">
+        <FormDialogField label="Day" optional hint="Empty: as soon as it is approved.">
+          <DatePickerInput
+            value={sendDay}
+            min={istDate()}
+            onChange={setSendDay}
+            aria-label="Send on"
+          />
+        </FormDialogField>
+        <FormDialogField label="Time (India)" optional>
+          <Input
+            type="time"
+            value={sendTime}
+            disabled={!sendDay}
+            onChange={(event) => setSendTime(event.target.value)}
+            aria-label="Send time"
+          />
+        </FormDialogField>
+      </FormDialogSection>
+      {problems.length ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+          <p className="font-semibold">Before it can go out</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </FormDialog>
   );
 }

@@ -3,7 +3,10 @@ import { AuthIllustration } from '@/features/auth/persistent-auth-lottie';
 
 export function AuthPageShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen min-h-[100dvh] lg:h-screen lg:h-[100dvh] w-full bg-[#f5f7fb] overflow-y-auto lg:overflow-hidden">
+    <main
+      data-full-screen
+      className="flex min-h-screen min-h-[100dvh] lg:h-screen lg:h-[100dvh] w-full bg-[#f5f7fb] overflow-y-auto lg:overflow-hidden"
+    >
       {/* ── Left panel (Desktop / Laptop 50% full height blue) ─────── */}
       <section className="relative hidden w-1/2 flex-col justify-between bg-sidebar p-6 lg:p-8 xl:p-12 2xl:p-14 text-white lg:flex h-full overflow-hidden shrink-0 select-none">
         {/* TOP: Tagline text */}

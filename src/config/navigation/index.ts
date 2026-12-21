@@ -24,6 +24,36 @@ const group = (title: string, icon: string, definitions: ItemDefinition[]): NavI
   items(definitions).map((item) => ({ ...item, group: { title, icon } })),
 ];
 
+// The Digital Marketing desk (owner plan 2026-12-17): the same pages for the Manager and the
+// Executive; the Manager approves what the Executive writes.
+const marketingDeskItems: Array<ItemDefinition | NavItem[]> = [
+  ...group('Analytics', 'ChartNoAxesCombined', [
+    ['Dashboard', 'dashboard', 'LayoutDashboard'],
+    ['Lead Analytics', 'lead-analytics', 'ChartNoAxesCombined'],
+    ['Ads', 'ads', 'Megaphone'],
+    ['Lead Sources', 'lead-sources', 'Waypoints'],
+  ]),
+  ...group('Content', 'CalendarDays', [
+    ['Content Planner', 'content-planner', 'CalendarDays'],
+    ['Approvals', 'approvals', 'BadgeCheck'],
+    ['AI Studio', 'ai-studio', 'Sparkles'],
+    ['Asset Library', 'asset-library', 'Images'],
+  ]),
+  ...group('Campaigns', 'Send', [
+    ['Bulk Campaigns', 'bulk-campaigns', 'Send'],
+    ['Drip Campaigns', 'drip-campaigns', 'Repeat2'],
+    ['Automations', 'automations', 'Workflow'],
+    ['Review Results', 'reviews', 'Star'],
+  ]),
+  ['Reports', 'reports', 'FileChartColumn'],
+  ['My Performance', 'my-performance', 'Trophy'],
+];
+// Settings (alerts, dates, AI guidance) is the Manager's only (owner review 2026-12-17).
+const marketingManagerItems: Array<ItemDefinition | NavItem[]> = [
+  ...marketingDeskItems,
+  ['Settings', 'settings', 'Settings2'],
+];
+
 export const roleNavigation: Record<RoleKey, RoleNavigation> = {
   telecaller: {
     label: 'Telecaller / BDC Executive',
@@ -528,22 +558,14 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     shortLabel: 'Marketing',
     scope: 'Organization',
     group: 'Operations',
-    items: items([
-      ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ['Lead Sources', 'lead-sources', 'Waypoints'],
-      ...group('Campaigns', 'Megaphone', [
-        ['Meta / Ad Campaigns', 'campaigns', 'Megaphone'],
-        ['Drip Campaigns', 'drip-campaigns', 'ListRestart'],
-        ['Automations', 'automations', 'Workflow'],
-      ]),
-      ['Social Posts', 'social-posts', 'Send'],
-      ['Bulk Campaigns', 'bulk-campaigns', 'Megaphone'],
-      ['Asset Library', 'asset-library', 'Images'],
-      ['Reviews', 'reviews', 'Star'],
-      ['AI Content / Image', 'ai-content-image', 'BrainCircuit'],
-      ['Performance', 'performance', 'ChartNoAxesCombined'],
-      ['Reports', 'reports', 'FileChartColumn'],
-    ]),
+    items: items(marketingManagerItems),
+  },
+  'digital-marketing-executive': {
+    label: 'Digital Marketing Executive',
+    shortLabel: 'Marketing Exec',
+    scope: 'Organization',
+    group: 'Operations',
+    items: items(marketingDeskItems),
   },
 };
 

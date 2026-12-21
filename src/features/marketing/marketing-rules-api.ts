@@ -93,6 +93,8 @@ const mutationSchema = z.object({
   enabled: z.boolean(),
   version: z.coerce.number().int().positive(),
   replayed: z.boolean(),
+  /** PENDING when an Executive asked the Manager to switch it on (owner plan 2026-12-17). */
+  approval: z.string().optional(),
 });
 
 export async function fetchMarketingAutomations(signal?: AbortSignal) {

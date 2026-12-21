@@ -5,6 +5,7 @@ import {
   AlarmClock,
   BadgeCheck,
   CarFront,
+  ChevronRight,
   ClipboardCheck,
   Hammer,
   IndianRupee,
@@ -233,6 +234,24 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
     return rows;
   }, []);
   const salesQuiet = data.sales_by_week.every((row) => row.booking === 0 && row.counter === 0);
+  const weekBookingTotal = data.sales_by_week.reduce((sum, row) => sum + row.booking, 0);
+  const weekCounterTotal = data.sales_by_week.reduce((sum, row) => sum + row.counter, 0);
+  const categoryPalette = [
+    '#2563eb',
+    '#0ea5e9',
+    '#14b8a6',
+    '#f59e0b',
+    '#ef4444',
+    '#8b5cf6',
+    '#22c55e',
+    '#ec4899',
+  ];
+  const categoryRows = [...data.by_category].sort((a, b) => b.value - a.value);
+  const categoryTotal = categoryRows.reduce((sum, row) => sum + row.value, 0);
+  const categoryMax = Math.max(1, ...categoryRows.map((row) => row.value));
+  const categoryColors = categoryRows.map(
+    (_, index) => categoryPalette[index % categoryPalette.length],
+  );
   const topShown = hoveredItem === null ? null : (data.top_items[hoveredItem] ?? null);
   const teamMaxOpen = Math.max(1, ...(data.team ?? []).map((person) => person.open_jobs));
   const maxPerCar = Math.max(1, ...(data.per_car_by_consultant ?? []).map((row) => row.per_car));
@@ -271,7 +290,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
                   <button
                     type="button"
                     onClick={() => openAttention(row)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50/80"
+                    className="group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50/80"
                   >
                     <span className="min-w-0">
                       <span className="flex items-center gap-2">
@@ -294,8 +313,9 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
                         {row.reasons.join(' · ')}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs tabular-nums text-heading">
+                    <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-heading">
                       {row.due_on ? dateOnly(row.due_on) : ''}
+                      <ChevronRight className="size-3.5 text-slate-300 transition-colors group-hover:text-slate-600" />
                     </span>
                   </button>
                 </li>
@@ -307,18 +327,57 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
           title="Sales by category"
           description="This month, on cars and at the counter"
           className="xl:col-span-5"
+          action={
+            categoryTotal > 0 ? (
+              <span className="text-xs font-semibold tabular-nums text-heading">
+                Total {rupees(categoryTotal)}
+              </span>
+            ) : undefined
+          }
         >
-          {data.by_category.length === 0 ? (
+          {categoryRows.length === 0 ? (
             <EmptyState bare title="Nothing sold this month yet" />
           ) : (
-            <EChart
-              kind="donut"
-              data={data.by_category.map((row) => ({
-                name: categoryLabel(row.category),
-                value: Math.round(row.value),
-              }))}
-              className="h-[240px]"
-            />
+            <div>
+              <EChart
+                kind="donut"
+                hideLegend
+                colors={categoryColors}
+                data={categoryRows.map((row) => ({
+                  name: categoryLabel(row.category),
+                  value: Math.round(row.value),
+                }))}
+                className="h-[185px]"
+              />
+              <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                {categoryRows.map((row, index) => {
+                  const pct = categoryTotal > 0 ? Math.round((row.value / categoryTotal) * 100) : 0;
+                  return (
+                    <li key={row.category} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2 text-heading">
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: categoryColors[index] }}
+                          />
+                          <span className="truncate font-medium">
+                            {categoryLabel(row.category)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          <span className="font-medium text-heading">{rupees(row.value)}</span> ·{' '}
+                          {pct}%
+                        </span>
+                      </div>
+                      <Progress
+                        className="h-1 bg-slate-100"
+                        value={Math.min(Math.round((row.value / categoryMax) * 100), 100)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </SectionCard>
       </div>
@@ -328,6 +387,13 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
           title="Sales by week"
           description="Fitted on booked cars and sold at the counter, last 8 weeks"
           className="xl:col-span-7"
+          action={
+            !salesQuiet ? (
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                On cars {rupees(weekBookingTotal)} · Counter {rupees(weekCounterTotal)}
+              </span>
+            ) : undefined
+          }
         >
           {salesQuiet ? (
             <EmptyState bare title="No accessory sales in the last 8 weeks" />

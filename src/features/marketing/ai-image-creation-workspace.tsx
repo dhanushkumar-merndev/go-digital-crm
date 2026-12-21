@@ -1,8 +1,9 @@
 'use client';
 
+import { useObjectImageUrls } from '@/lib/media-urls';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus, LoaderCircle, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { ImagePlus, Sparkles } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { AiImageCreationSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -43,7 +44,7 @@ import {
  * here rather than baked into the worker so a dealership can state how its
  * posters should look and what must never appear in one.
  */
-function PromptSettingsCard() {
+export function PromptSettingsCard() {
   const client = useQueryClient();
   const settings = useQuery({
     queryKey: aiImagePromptSettingsKey,
@@ -212,7 +213,32 @@ function SaveAssetDialog({ objectFileId, onClose }: { objectFileId: string; onCl
   );
 }
 
-export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
+/** `tabs`: AI Studio's tab row, drawn straight under the header (one tab strip per page). */
+/** Why an image was not made, in words (never the raw code). */
+function imageFailureText(code: string) {
+  // The provider account itself is short (OpenRouter balance, or Google billing); CRM Credits are fine.
+  if (code === 'AI_PROVIDER_OUT_OF_CREDIT')
+    return 'The AI provider account needs balance or billing (OpenRouter top-up or Google billing). Ask your admin.';
+  if (code === 'AI_PROVIDER_RATE_LIMITED')
+    return 'The image provider is busy. Try again in a minute.';
+  if (code.includes('CREDIT')) return 'Not enough Credits. Ask your Manager or admin to top up.';
+  if (code.includes('CONNECTION') || code.includes('CREDENTIAL') || code.includes('KEY'))
+    return 'The image provider connection needs your admin.';
+  if (code.includes('SAFETY') || code.includes('POLICY') || code.includes('BLOCKED'))
+    return 'The provider refused this description. Reword it and try again.';
+  return 'The image could not be made. Try again; Credits are refunded when it fails.';
+}
+
+export function AiImageCreationWorkspace({
+  spec,
+  tabs,
+  onUseInPost,
+}: {
+  spec: PageSpec;
+  tabs?: ReactNode;
+  /** AI Studio: put a finished image straight into a new post (saved to the library first). */
+  onUseInPost?: (assetId: string) => void;
+}) {
   const client = useQueryClient();
   const workspace = useQuery({
     queryKey: ['ai-image-creation'],
@@ -255,6 +281,11 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
         description: 'Verify the connected image provider and available Credits, then retry.',
       }),
   });
+  const thumbnails = useObjectImageUrls(
+    (workspace.data?.recent ?? []).flatMap((generation) =>
+      generation.outputs.map((output) => output.object_file_id),
+    ),
+  );
   const image = useMutation({
     meta: { toast: false },
     mutationFn: getAiImageUrl,
@@ -276,16 +307,27 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
       </Alert>
     );
   const connections = workspace.data.connections;
+  const outputs = workspace.data.recent.flatMap((generation) => generation.outputs);
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-      <div className="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)_380px]">
-        <PromptSettingsCard />
+      {tabs}
+      {connections.length === 0 ? (
+        <Alert>
+          <AlertTitle>AI images are not connected yet</AlertTitle>
+          <AlertDescription>
+            Ask your admin to connect an image provider (OpenRouter) under Integrations. Captions
+            and ideas still work.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card className="shadow-none">
           <CardHeader>
             <CardTitle className="text-base">Create image</CardTitle>
             <CardDescription>
-              Use a connected tenant image provider. Results are stored privately in CRM storage.
+              Describe the picture you need. Images stay private to your dealership until you save
+              one to the Asset Library or use it in a post.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -301,7 +343,7 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
                 Provider connection
                 <Select value={selected} onValueChange={setConnectionId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Connect OpenRouter first" />
+                    <SelectValue placeholder="Not connected; ask your admin" />
                   </SelectTrigger>
                   <SelectContent>
                     {connections.map((item) => (
@@ -382,47 +424,27 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
           <CardHeader>
             <CardTitle className="text-base">Preview & results</CardTitle>
             <CardDescription>
-              Completed images are private and available for five minutes per secure preview URL.
+              Your newest images show here. Save one to the Asset Library, or use it in a post.
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {outputs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Finished images show here. Describe one and press Generate.
+              </p>
+            ) : null}
             <div className="grid grid-cols-2 gap-3">
-              {workspace.data.recent.flatMap((generation) =>
-                generation.outputs.map((output) => (
-                  <button
-                    key={output.object_file_id}
-                    type="button"
-                    onClick={() => image.mutate(output.object_file_id)}
-                    className="aspect-square rounded-lg border bg-muted text-xs text-muted-foreground hover:border-primary"
-                  >
-                    {image.isPending && image.variables === output.object_file_id ? (
-                      <LoaderCircle className="mx-auto size-5 animate-spin" />
-                    ) : (
-                      <>
-                        <ImagePlus className="mx-auto mb-2 size-5" />
-                        Preview image {output.ordinal}
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          className="mt-2 block text-[11px] font-medium text-primary underline"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSavingAsset(output.object_file_id);
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key !== 'Enter' && event.key !== ' ') return;
-                            event.stopPropagation();
-                            event.preventDefault();
-                            setSavingAsset(output.object_file_id);
-                          }}
-                        >
-                          Save to library
-                        </span>
-                      </>
-                    )}
-                  </button>
-                )),
-              )}
+              {outputs.map((output) => (
+                <ResultTile
+                  key={output.object_file_id}
+                  objectFileId={output.object_file_id}
+                  url={thumbnails.data?.[output.object_file_id] ?? null}
+                  ordinal={output.ordinal}
+                  onPreview={() => image.mutate(output.object_file_id)}
+                  onSave={() => setSavingAsset(output.object_file_id)}
+                  onUseInPost={onUseInPost}
+                />
+              ))}
             </div>
             {image.data && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -448,7 +470,9 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.prompt}</p>
                   {item.safe_error_code && (
-                    <p className="mt-1 text-xs text-destructive">{item.safe_error_code}</p>
+                    <p className="mt-1 text-xs text-destructive">
+                      {imageFailureText(item.safe_error_code)}
+                    </p>
                   )}
                 </div>
               ))
@@ -461,6 +485,78 @@ export function AiImageCreationWorkspace({ spec }: { spec: PageSpec }) {
       {savingAsset && (
         <SaveAssetDialog objectFileId={savingAsset} onClose={() => setSavingAsset(null)} />
       )}
+    </div>
+  );
+}
+
+function ResultTile({
+  objectFileId,
+  url,
+  ordinal,
+  onPreview,
+  onSave,
+  onUseInPost,
+}: {
+  objectFileId: string;
+  url: string | null;
+  ordinal: number;
+  onPreview: () => void;
+  onSave: () => void;
+  onUseInPost?: (assetId: string) => void;
+}) {
+  const use = useMutation({
+    meta: { toast: false },
+    mutationFn: () =>
+      saveAiImageAsAsset({
+        objectFileId,
+        name: `AI image ${new Date().toLocaleDateString('en-IN')} #${ordinal}`,
+        tags: ['ai'],
+      }),
+    onSuccess: (result) => onUseInPost?.(result.id),
+    onError: () =>
+      toast.add({
+        type: 'error',
+        title: 'Not added to a post',
+        description: 'The image could not be saved to the library. Try again.',
+      }),
+  });
+  return (
+    <div className="overflow-hidden rounded-lg border bg-white">
+      <button
+        type="button"
+        onClick={onPreview}
+        className="grid aspect-square w-full place-items-center bg-muted text-xs text-muted-foreground"
+        aria-label={`Preview image ${ordinal}`}
+      >
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
+          <img src={url} alt={`Generated image ${ordinal}`} className="size-full object-cover" />
+        ) : (
+          <ImagePlus className="size-5" />
+        )}
+      </button>
+      <div className="flex flex-wrap gap-1 p-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 flex-1 px-2 text-xs"
+          onClick={onSave}
+        >
+          Save to library
+        </Button>
+        {onUseInPost ? (
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 flex-1 px-2 text-xs"
+            disabled={use.isPending}
+            onClick={() => use.mutate()}
+          >
+            Use in a post
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

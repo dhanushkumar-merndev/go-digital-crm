@@ -14,7 +14,13 @@
  * checked to replay the same booking rather than create a second one.
  *
  * Run: pnpm test:demo:combinations
+ *
+ * Against the local stack, give the address in the environment (.env still names the old hosted
+ * project); every quotation the run makes, with its bookings and their desk cases, is removed
+ * afterwards:
+ *   SUPABASE_URL=http://localhost:56080 NEXT_PUBLIC_SUPABASE_ANON_KEY=<local ANON_KEY> pnpm test:demo:combinations
  */
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,9 +39,12 @@ function readEnv() {
 }
 
 const env = readEnv();
-const projectUrl = env.get('SUPABASE_URL')?.replace(/\/$/, '');
-const anonKey = env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-const demoPassword = env.get('DEMO_TEST_PASSWORD');
+const projectUrl = (process.env.SUPABASE_URL ?? env.get('SUPABASE_URL'))?.replace(/\/$/, '');
+const anonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? env.get('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+const demoPassword = process.env.DEMO_TEST_PASSWORD ?? env.get('DEMO_TEST_PASSWORD');
+const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(projectUrl ?? '');
+const startedAt = new Date().toISOString();
 if (!projectUrl || !anonKey || !demoPassword) {
   throw new Error(
     'SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and DEMO_TEST_PASSWORD are required.',
@@ -467,7 +476,38 @@ async function main() {
   );
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+// Locally, the quotations this run made, and everything hanging off them, are removed.
+async function cleanUpLocal() {
+  if (!isLocal) return;
+  const { purgeRowsSql } = await import('../tests/e2e/booking-cleanup.mjs');
+  const ids = `select distinct i.quotation_id from public.quotation_items i
+    join public.quotations q on q.id = i.quotation_id
+    where i.description = '${MARKER}' and q.created_at >= '${startedAt}'`;
+  const out = execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'gdm-local-db-1',
+      'psql',
+      '-X',
+      '-U',
+      'postgres',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    {
+      input: `begin; ${purgeRowsSql('public.quotations', ids)} select count(*) from e2e_purged; commit;`,
+      encoding: 'utf8',
+    },
+  );
+  console.log(`removed ${out.trim().split('\n').at(-2)} rows made by this run`);
+}
+
+main()
+  .catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  })
+  .finally(cleanUpLocal);

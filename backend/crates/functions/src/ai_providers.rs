@@ -32,7 +32,7 @@ pub fn register(registry: &mut Registry) {
 }
 
 const SCOPE_MODES: [&str; 3] = ["ONE_BRANCH", "SELECTED_BRANCHES", "ALL_BRANCHES"];
-const PROVIDERS: [&str; 2] = ["openrouter", "groq"];
+const PROVIDERS: [&str; 3] = ["openrouter", "google_ai", "groq"];
 
 fn decrypt_api_key(state: &FnState, payload: &[u8]) -> Result<Option<String>, Broken> {
     let credential: Map<String, Value> = state
@@ -101,7 +101,7 @@ async fn test_run(state: &FnState, request: &FnRequest) -> Result<Response, Brok
     let connection = sqlx::query(
         "select provider_key, connection_config from public.connected_accounts \
          where id = $1::uuid and organization_id = $2::uuid \
-         and provider_key in ('openrouter', 'groq') and deleted_at is null",
+         and provider_key in ('openrouter', 'google_ai', 'groq') and deleted_at is null",
     )
     .bind(&connection_id)
     .bind(&organization_id)
@@ -309,10 +309,33 @@ async fn connect_run(state: &FnState, request: &FnRequest) -> Result<Response, B
         }
     }
     let api_key = resolve_secret(input.api_key.as_deref(), stored_key.as_deref()).ok_or(Broken)?;
-    let label =
-        ai_provider::test_credential(&state.http, &input.provider_key, &api_key, &input.models)
-            .await
-            .map_err(|_| Broken)?;
+    let label = match ai_provider::test_credential(
+        &state.http,
+        &input.provider_key,
+        &api_key,
+        &input.models,
+    )
+    .await
+    {
+        Ok(label) => label,
+        // Say which check failed, so the admin fixes the key or the model name, not both.
+        Err("AI_MODEL_UNAVAILABLE") => {
+            return Ok(fail(
+                "AI_MODEL_UNAVAILABLE",
+                "The key works, but a model name is not offered by this provider. Check the model names in the provider's model list.",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                &request.request_id,
+            ));
+        }
+        Err(_) => {
+            return Ok(fail(
+                "AI_PROVIDER_AUTH_FAILED",
+                "The provider did not accept this API key. Copy the key again and paste it in full.",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                &request.request_id,
+            ));
+        }
+    };
 
     let now = Utc::now();
     let config = json!({
@@ -593,7 +616,8 @@ async fn image_run(state: &FnState, request: &FnRequest) -> Result<Response, Bro
     let mut tx = service_tx(state).await?;
     let connection = sqlx::query(
         "select scope_mode::text, connection_config from public.connected_accounts \
-         where id = $1::uuid and organization_id = $2::uuid and provider_key = 'openrouter' \
+         where id = $1::uuid and organization_id = $2::uuid \
+         and provider_key in ('openrouter', 'google_ai') \
          and status = 'CONNECTED' and deleted_at is null",
     )
     .bind(&input.connection_id)
@@ -606,7 +630,7 @@ async fn image_run(state: &FnState, request: &FnRequest) -> Result<Response, Bro
     let Some(connection) = ready else {
         return Ok(fail(
             "IMAGE_PROVIDER_NOT_CONFIGURED",
-            "Choose an active OpenRouter image provider connection.",
+            "Choose an active image provider connection (OpenRouter or Google AI).",
             StatusCode::CONFLICT,
             request_id,
         ));

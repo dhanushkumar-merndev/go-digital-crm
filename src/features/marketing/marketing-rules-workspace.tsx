@@ -1,5 +1,6 @@
 'use client';
 
+import { useIsMarketingExecutive, useWaitingForManager } from './marketing-desk-shared';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Bell, ListRestart, Pencil, Plus, Workflow, Zap } from 'lucide-react';
@@ -551,23 +552,30 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
   const invalidate = () => void queryClient.invalidateQueries({ queryKey });
   const [editing, setEditing] = useState<MarketingAutomationRule | 'new' | null>(null);
   const [archiving, setArchiving] = useState<MarketingAutomationRule | null>(null);
+  const executive = useIsMarketingExecutive();
+  const waiting = useWaitingForManager();
   const state = useMutation({
     meta: { toast: false },
     mutationFn: (input: {
       rule: MarketingAutomationRule;
       state: 'ENABLED' | 'DISABLED' | 'ARCHIVED';
     }) => setMarketingAutomationState(input.rule.id, input.state, input.rule.version),
-    onSuccess: (_, input) => {
+    onSuccess: (result, input) => {
+      const asked = input.state === 'ENABLED' && result.approval === 'PENDING';
+      void queryClient.invalidateQueries({ queryKey: ['marketing-desk', 'approvals'] });
       toast.add({
         type: 'success',
-        title:
-          input.state === 'ENABLED'
+        title: asked
+          ? 'Sent to the Manager to switch on'
+          : input.state === 'ENABLED'
             ? 'Automation switched on'
             : input.state === 'DISABLED'
               ? 'Automation switched off'
               : 'Automation archived',
         description:
-          input.state === 'ENABLED' ? 'It acts on events from now on, within a minute.' : undefined,
+          input.state === 'ENABLED' && !asked
+            ? 'It acts on events from now on, within a minute.'
+            : undefined,
       });
       setArchiving(null);
       invalidate();
@@ -584,7 +592,7 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
         <Alert variant="destructive">
           <AlertDescription>
             {workspace.error && 'code' in workspace.error && workspace.error.code === '42501'
-              ? 'Marketing automation permission and an authorized tenant scope are required.'
+              ? 'Your role cannot see automations. Ask your admin for marketing access.'
               : 'Unable to load automations.'}{' '}
             <Button variant="link" onClick={() => void workspace.refetch()}>
               Retry
@@ -692,12 +700,21 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
                       <TableCell>
                         <Switch
                           checked={rule.enabled}
-                          disabled={!data.can_manage || state.isPending}
-                          aria-label={`${rule.enabled ? 'Switch off' : 'Switch on'} ${rule.name}`}
+                          disabled={!data.can_manage || state.isPending || waiting.has(rule.id)}
+                          aria-label={`${rule.enabled ? 'Switch off' : executive ? 'Ask the Manager to switch on' : 'Switch on'} ${rule.name}`}
                           onCheckedChange={(checked) =>
                             state.mutate({ rule, state: checked ? 'ENABLED' : 'DISABLED' })
                           }
                         />
+                        {waiting.has(rule.id) ? (
+                          <span className="mt-0.5 block text-xs font-medium text-amber-700">
+                            Waiting for the Manager
+                          </span>
+                        ) : executive && !rule.enabled ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Switching on asks the Manager
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="text-right">
                         {data.can_manage ? (

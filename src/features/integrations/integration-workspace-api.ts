@@ -18,6 +18,7 @@ export type IntegrationProviderKey =
   | 'whatsapp_cloud'
   | 'whatsapp_personal_baileys'
   | 'openrouter'
+  | 'google_ai'
   | 'groq'
   | 'telecmi'
   | 'indiamart'
@@ -679,10 +680,17 @@ export function provisionTelecmiAgent(input: {
   );
 }
 
+/** AI providers connected with an API key and model names (text, image, analysis). */
+export const aiIntegrationProviderKeys = ['openrouter', 'google_ai', 'groq'] as const;
+export type AiIntegrationProviderKey = (typeof aiIntegrationProviderKeys)[number];
+export function isAiIntegrationProvider(value: string): value is AiIntegrationProviderKey {
+  return (aiIntegrationProviderKeys as readonly string[]).includes(value);
+}
+
 export function connectAiProvider(input: {
   organizationId: string;
   connectionId?: string;
-  providerKey: Extract<IntegrationProviderKey, 'openrouter' | 'groq'>;
+  providerKey: AiIntegrationProviderKey;
   displayName: string;
   scopeMode: IntegrationScopeMode;
   branchIds: string[];

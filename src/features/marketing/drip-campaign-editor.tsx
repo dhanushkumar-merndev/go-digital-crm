@@ -1,5 +1,6 @@
 'use client';
 
+import { useIsMarketingExecutive, useWaitingForManager } from './marketing-desk-shared';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pause, Plus, Trash2 } from 'lucide-react';
@@ -380,17 +381,26 @@ function CampaignForm({
       onClose();
     },
   });
+  const executive = useIsMarketingExecutive();
+  const waiting = useWaitingForManager();
+  const approvalsClient = useQueryClient();
   const status = useMutation({
     meta: { toast: false },
     onMutate: () => onBusyChange(true),
     onSettled: () => onBusyChange(false),
     mutationFn: (next: 'ACTIVE' | 'PAUSED') =>
       setMarketingDripStatus(initial.id, next, initial.version),
-    onSuccess: async (_, next) => {
+    onSuccess: async (result, next) => {
       toast.add({
         type: 'success',
-        title: next === 'PAUSED' ? 'Campaign paused — ready to edit' : 'Campaign activated',
+        title:
+          next === 'PAUSED'
+            ? 'Campaign paused — ready to edit'
+            : result.approval === 'PENDING'
+              ? 'Sent to the Manager to switch on'
+              : 'Campaign activated',
       });
+      void approvalsClient.invalidateQueries({ queryKey: ['marketing-desk', 'approvals'] });
       await onRefresh();
     },
   });
@@ -441,10 +451,16 @@ function CampaignForm({
           <Button
             type="button"
             variant="outline"
-            disabled={pending || dirty}
+            disabled={pending || dirty || waiting.has(initial.id)}
             onClick={() => status.mutate('ACTIVE')}
           >
-            {initial.status === 'PAUSED' ? 'Resume campaign' : 'Activate campaign'}
+            {waiting.has(initial.id)
+              ? 'Waiting for the Manager'
+              : executive
+                ? 'Ask the Manager to switch on'
+                : initial.status === 'PAUSED'
+                  ? 'Resume campaign'
+                  : 'Activate campaign'}
           </Button>
         )}
       </div>

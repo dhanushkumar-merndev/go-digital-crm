@@ -27,7 +27,8 @@ export type RoleKey =
   | 'exchange-executive'
   | 'delivery-executive'
   | 'customer-relationship-executive'
-  | 'digital-marketing';
+  | 'digital-marketing'
+  | 'digital-marketing-executive';
 
 export type NavigationCapability = 'users.manage.delegated';
 

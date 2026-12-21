@@ -47,21 +47,28 @@ where event_row.organization_id = ctx.org and event_row.id <> ctx.snapshot_id
 
 -- Booking accessories and fitting jobs go back to the snapshot exactly: rows added since are removed,
 -- the others are rewritten column by column (older stock movements and timeline lines point at them).
+-- Only the columns the snapshot holds are written, so a column added after it was taken (such as
+-- free_offer) keeps its value on a rewritten row and its default on a re-inserted one.
 create function pg_temp.restore_rows(target regclass, snapshot jsonb, organization uuid) returns void
 language plpgsql as $restore$
 declare
   columns text;
 begin
-  select string_agg(quote_ident(attname), ', ' order by attnum) into columns
-  from pg_attribute where attrelid = target and attnum > 0 and not attisdropped and attname <> 'id';
   execute format('delete from %s t where t.organization_id = $1 and t.id::text not in '
                  '(select value ->> ''id'' from jsonb_array_elements($2))', target)
     using organization, snapshot;
+  if jsonb_array_length(coalesce(snapshot, '[]'::jsonb)) = 0 then
+    return;
+  end if;
+  select string_agg(quote_ident(attname), ', ' order by attnum) into columns
+  from pg_attribute
+  where attrelid = target and attnum > 0 and not attisdropped and attname <> 'id'
+    and snapshot -> 0 ? attname;
   execute format('update %1$s t set (%2$s) = (select %2$s from jsonb_populate_record(null::%1$s, r.value)) '
                  'from jsonb_array_elements($1) r where t.id = (r.value ->> ''id'')::uuid', target, columns)
     using snapshot;
-  execute format('insert into %1$s select * from jsonb_populate_recordset(null::%1$s, $1) s '
-                 'where not exists (select 1 from %1$s t where t.id = s.id)', target)
+  execute format('insert into %1$s (id, %2$s) select id, %2$s from jsonb_populate_recordset(null::%1$s, $1) s '
+                 'where not exists (select 1 from %1$s t where t.id = s.id)', target, columns)
     using snapshot;
 end;
 $restore$;

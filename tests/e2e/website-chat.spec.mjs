@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test, expect as baseExpect } from '@playwright/test';
-import { createDemoSessionProvider, demoJson } from './demo-api.mjs';
+import { purgeLeadsSql } from './booking-cleanup.mjs';
 
 // Website chat widget + Lead API, end to end against the running CRM:
 //   Client Admin configures the connection and issues an API key in the UI ->
@@ -58,39 +59,71 @@ const localEnv = readLocalEnv();
 const projectUrl = (
   process.env.NEXT_PUBLIC_SUPABASE_URL ?? localEnv.NEXT_PUBLIC_SUPABASE_URL
 )?.replace(/\/$/, '');
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? localEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-// A fresh session per call: the demo login used by the browser steps signs the
-// same Client Admin in again, which ends any session cached before it.
-function clientAdminToken() {
-  return createDemoSessionProvider({
-    projectUrl,
-    anonKey,
-    password: process.env.DEMO_TEST_PASSWORD ?? localEnv.DEMO_TEST_PASSWORD,
-  })('client_admin');
-}
-
-async function rows(table, query) {
-  const token = await clientAdminToken();
-  return demoJson(
-    await fetch(`${projectUrl}/rest/v1/${table}?${new URLSearchParams(query)}`, {
-      headers: { apikey: anonKey, authorization: `Bearer ${token}` },
-    }),
+if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(projectUrl ?? '')) {
+  throw new Error(
+    'Point NEXT_PUBLIC_SUPABASE_URL at the local API (http://localhost:56080); .env still names the old hosted project.',
   );
 }
 
+// Checks read the local database directly: a whole-table REST read of leads as the Client Admin
+// runs into the statement timeout, and the screens never read it that way.
+function sql(query) {
+  const out = execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'gdm-local-db-1',
+      'psql',
+      '-X',
+      '-U',
+      'postgres',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    { input: query, encoding: 'utf8' },
+  ).trim();
+  for (const line of out.split('\n').reverse()) {
+    try {
+      return JSON.parse(line);
+    } catch {
+      // not JSON
+    }
+  }
+  return null;
+}
+const literal = (value) => `'${String(value).replaceAll("'", "''")}'`;
+const identifier = (value) => {
+  if (!/^[a-z_][a-z0-9_]*$/.test(value)) throw new Error(`Unexpected name ${value}`);
+  return value;
+};
+
+async function rows(table, { select, ...filters }) {
+  const columns = select.split(',').map(identifier).join(', ');
+  const where = Object.entries(filters)
+    .map(([column, filter]) => `${identifier(column)} = ${literal(filter.replace(/^eq\./, ''))}`)
+    .join(' and ');
+  return sql(`select coalesce(json_agg(t), '[]') from (select ${columns} from public.${identifier(table)}
+    where ${where || 'true'}) t;`);
+}
+
+// A read function, called with the Client Admin's own claims (authenticator step done).
 async function rpc(name, body) {
-  const token = await clientAdminToken();
-  return demoJson(
-    await fetch(`${projectUrl}/rest/v1/rpc/${name}`, {
-      method: 'POST',
-      headers: {
-        apikey: anonKey,
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  const args = Object.entries(body)
+    .map(([key, value]) => `${identifier(key)} => ${literal(value)}`)
+    .join(', ');
+  const session = randomUUID();
+  return sql(`begin;
+    insert into auth.sessions (id, user_id, created_at, updated_at, aal)
+    select '${session}', id, now(), now(), 'aal2'::auth.aal_level
+    from public.profiles where email = 'client-admin@demo.go-digital.invalid';
+    select set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated',
+      'aal', 'aal2', 'session_id', '${session}')::text, true)
+    from public.profiles where email = 'client-admin@demo.go-digital.invalid';
+    set local role authenticated;
+    select to_json(public.${identifier(name)}(${args}));
+    rollback;`);
 }
 
 async function postLead(apiKey, body, idempotencyKey) {
@@ -136,6 +169,19 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await Promise.all(dealerServers.map((server) => new Promise((done) => server.close(done))));
+  // The leads and key this run made, with everything hanging off them.
+  sql(`begin;
+    ${purgeLeadsSql(
+      `select id from public.leads where customer_name in (${[
+        `Website chat QA ${runId}`,
+        `Lead API QA ${runId}`,
+        `Revoked key QA ${runId}`,
+      ]
+        .map(literal)
+        .join(', ')})`,
+    )}
+    delete from public.lead_api_keys where name = ${literal(apiKeyName)};
+    commit;`);
 });
 
 async function signInAsClientAdmin(page) {

@@ -39,7 +39,10 @@ export function MarketingAdFieldMapping() {
   const [selectedId, setSelectedId] = useState('');
 
   if (connections.isPending || connections.isError || !connections.data.can_map) return null;
-  const list = connections.data.connections;
+  // A sign-in that was never finished has no form to map yet.
+  const list = connections.data.connections.filter(
+    (item) => item.status !== 'AUTHORIZING' && item.status !== 'PENDING',
+  );
   const selected = list.find((item) => item.id === selectedId) ?? list[0];
 
   return (

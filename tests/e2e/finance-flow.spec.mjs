@@ -15,6 +15,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { test, expect as baseExpect } from '@playwright/test';
+import { purgeBookingsSql } from './booking-cleanup.mjs';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 });
@@ -224,7 +225,7 @@ test.describe('Finance: a car loan from booking to payout', () => {
         where booking_id in (select id from run_bookings));
       delete from public.inventory_requests where booking_id in (select id from run_bookings);
       delete from public.finance_cases where id in (select id from run_cases);
-      delete from public.bookings where id in (select id from run_bookings);
+      ${purgeBookingsSql('select id from run_bookings')}
       delete from auth.sessions where id in ('${sessions['sales-consultant']}', '${sessions['finance-executive']}', '${sessions.finance}');
       commit;`);
   });

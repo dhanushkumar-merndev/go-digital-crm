@@ -334,7 +334,8 @@ const familyConfig: Record<
     },
   },
   reports: {
-    description: 'Run scope-aware business reports and request auditable private exports.',
+    description:
+      'Pick a report, a period and a file type. The file is built in the background and kept for 30 days.',
     columns: columns(
       ['report', 'Report'],
       ['category', 'Category'],
@@ -720,7 +721,10 @@ const dashboardDescriptions: Partial<Record<RoleKey, string>> = {
   'accessories-executive': 'Your fitting jobs, what is ready to fit, and sales this month.',
   'customer-care': 'Open customer cases, follow-ups, feedback and complaints.',
   'customer-relationship-executive': 'Your customer cases, follow-ups and feedback.',
-  'digital-marketing': 'Leads and bookings by source and campaign, with posts and reviews.',
+  'digital-marketing':
+    'Today’s leads, what the ads cost, what waits for your approval and sources that went quiet.',
+  'digital-marketing-executive':
+    'Today’s leads, your posts and sends, what waits for the Manager and sources that went quiet.',
 };
 
 export function getPageSpec(role: RoleKey, slug: string): PageSpec | null {

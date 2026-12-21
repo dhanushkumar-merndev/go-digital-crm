@@ -39,6 +39,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { istToday } from '@/components/ui/day-picker';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -232,6 +233,7 @@ function ReorderTab({
         title="Reorder list could not be loaded"
         reference="GDM-ACCESSORY-REORDER"
         onRetry={() => void suggestions.refetch()}
+        retrying={suggestions.isFetching}
       />
     );
   return (
@@ -322,7 +324,7 @@ function ReorderTab({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.accessory_id}>
+                  <TableRow key={row.accessory_id} className="hover:bg-slate-50/80">
                     <TableCell>
                       <Checkbox
                         aria-label={`Order ${row.name}`}
@@ -509,6 +511,20 @@ function OrdersTab({ onOpen }: { onOpen: (id: string) => void }) {
                     ))}
                   </SelectContent>
                 </Select>
+              ) : null}
+              {searchText || branchId ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearchText('');
+                    setBranchId('');
+                    setPage(1);
+                  }}
+                >
+                  Clear filters
+                </Button>
               ) : null}
             </div>
           </div>
@@ -966,6 +982,54 @@ function OrderBody({
         </SheetDescription>
       </SheetHeader>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/40 px-6 py-5">
+        {order.status !== 'CANCELLED' ? (
+          <SectionCard title="Order progress">
+            {(() => {
+              const steps = [
+                { label: 'Drafted', done: true },
+                {
+                  label: 'Sent to Manager',
+                  done:
+                    Boolean(order.submitted_at) ||
+                    order.status === 'PLACED' ||
+                    order.status === 'PARTLY_RECEIVED' ||
+                    order.status === 'RECEIVED',
+                },
+                {
+                  label: 'Placed',
+                  done:
+                    Boolean(order.placed_at) ||
+                    order.status === 'PLACED' ||
+                    order.status === 'PARTLY_RECEIVED' ||
+                    order.status === 'RECEIVED',
+                },
+                {
+                  label: order.status === 'PARTLY_RECEIVED' ? 'Partly received' : 'Received',
+                  done: order.status === 'RECEIVED',
+                },
+              ];
+              const done = steps.filter((step) => step.done).length;
+              return (
+                <>
+                  <Progress value={Math.round((done / steps.length) * 100)} className="h-1.5" />
+                  <ol className="mt-2.5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    {steps.map((step) => (
+                      <li
+                        key={step.label}
+                        className={cn(
+                          'font-medium',
+                          step.done ? 'text-emerald-700' : 'text-muted-foreground',
+                        )}
+                      >
+                        {step.label}
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              );
+            })()}
+          </SectionCard>
+        ) : null}
         <SectionCard title="Items">
           <div className="-mx-4 overflow-x-auto">
             <Table>
@@ -1300,7 +1364,10 @@ function SuppliersTab({ isLead }: { isLead: boolean }) {
               </TableHeader>
               <TableBody>
                 {suppliers.data.rows.map((supplier) => (
-                  <TableRow key={supplier.id} className={cn(!supplier.active && 'opacity-55')}>
+                  <TableRow
+                    key={supplier.id}
+                    className={cn('hover:bg-slate-50/80', !supplier.active && 'opacity-55')}
+                  >
                     <TableCell className="text-xs font-medium text-heading">
                       {supplier.name}
                       {!supplier.active ? (

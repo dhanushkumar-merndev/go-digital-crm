@@ -12,6 +12,7 @@ use crate::deps::{Deps, Failure};
 pub mod ai_call;
 pub mod ai_image;
 pub mod email_account;
+pub mod google_ads;
 pub mod marketing;
 pub mod meta_ads;
 pub mod minute;
@@ -95,6 +96,13 @@ pub fn registry(deps: Arc<Deps>) -> Registry {
         registry.register("meta-ads-sync", move |ctx, job| {
             let deps = Arc::clone(&deps);
             async move { meta_ads::run(&ctx, &deps, &job).await }
+        });
+    }
+    {
+        let deps = Arc::clone(&deps);
+        registry.register("google-ads-sync", move |ctx, job| {
+            let deps = Arc::clone(&deps);
+            async move { google_ads::run(&ctx, &deps, &job).await }
         });
     }
     registry.register("lead-bulk-import", |ctx, job| async move {
@@ -215,6 +223,14 @@ pub async fn stock_order_reminders(ctx: &JobCtx) -> StepResult {
 /// hour and ignores repeats for the day.
 pub async fn accessories_reorder(ctx: &JobCtx) -> StepResult {
     ctx.rpc("run_accessories_reorder_alerts", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Digital Marketing: once an hour, sources that went quiet and approvals waiting too long
+/// (migration 202612210004). The database dedupes per source and day.
+pub async fn marketing_alerts(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("run_marketing_source_alerts", json!({}))
         .await
         .map_err(|error| error.to_string())
 }

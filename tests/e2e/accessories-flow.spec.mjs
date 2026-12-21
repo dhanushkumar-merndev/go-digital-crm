@@ -263,7 +263,6 @@ test.describe('Accessories: from the quotation to the car', () => {
   test('A1 Sales picks the Essential pack on the quotation', async ({ page }) => {
     await signInAs(page, 'sales-consultant');
     await show(page, `/sales-consultant/quotations?action=create&lead=${state.leadId}`);
-    await page.locator('#quotation-vehicle').fill('1000000');
     await page.getByRole('button', { name: 'Choose', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Accessories' });
     const pack = picker.locator('div', { hasText: `${state.model} Essential` }).filter({
@@ -273,6 +272,10 @@ test.describe('Accessories: from the quotation to the car', () => {
     await picker.getByRole('button', { name: /^Use 1 ·/ }).click();
     await expect(picker).toBeHidden();
     await expect(page.getByText(`${state.model} Essential`).first()).toBeVisible();
+    const vehiclePrice = page.locator('#quotation-vehicle');
+    await vehiclePrice.fill('1000000');
+    await expect(vehiclePrice).toHaveValue('1000000');
+    await expect(page.getByRole('button', { name: 'Save Draft' }).first()).toBeEnabled();
     await page.getByRole('button', { name: 'Save Draft' }).first().click();
     await expect
       .poll(() =>
@@ -335,8 +338,14 @@ test.describe('Accessories: from the quotation to the car', () => {
   test('A3 A supplier order: drafted, placed by the Manager, received', async ({ page }) => {
     await signInAs(page, 'accessories-executive');
     await show(page, '/accessories-executive/stock?tab=orders');
-    await page.getByRole('button', { name: 'New supplier order' }).click();
     const dialog = page.getByRole('dialog', { name: 'New supplier order' });
+    // next dev compiles the page on first visit; a click before it is interactive does nothing.
+    await expect(async () => {
+      if (!(await dialog.isVisible())) {
+        await page.getByRole('button', { name: 'New supplier order' }).click();
+      }
+      await expect(dialog).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     await choose(page, dialog, 'Supplier', /^Autofurnish Bengaluru/);
     await dialog.getByRole('textbox', { name: 'Search items' }).fill('visor');
     await dialog

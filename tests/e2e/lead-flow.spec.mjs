@@ -40,6 +40,11 @@ const salesFlowLeadName = process.env.E2E_SALES_FLOW_LEAD ?? customerName;
 // every run after the first. The allocation step selects a currently AVAILABLE
 // unit and records it here for the delivery step of the same serial run.
 let allocationVin = process.env.E2E_ALLOCATION_VIN ?? null;
+// The flow's quotation carries one accessory the Accessories Manager has made free at the Sales
+// showroom (docs/accessories/README.md): the customer pays nothing for it, the booking opens a
+// fitting job with it, and Delivery waits until that job is done. The setting is cleared after.
+const freeAccessoryName = 'Car care kit';
+const freeAccessory = { id: null, branchId: null };
 
 function readLocalEnv() {
   try {
@@ -434,6 +439,8 @@ async function signInAs(page, role) {
     insurance: 'Insurance Manager',
     rto: 'RTO Manager',
     delivery: 'Delivery Manager',
+    'accessories-manager': 'Accessories Manager',
+    'accessories-executive': 'Accessories Executive',
   };
   await page.getByRole('button', { name: roleLabels[role] }).click();
   const dashboardUrl = new RegExp(`/${role}/dashboard`);
@@ -484,7 +491,9 @@ async function saveDraftQuotation(page) {
 
 async function openManualLeadDialog(page) {
   await gotoWithAbortRetry(page, `${baseURL}/telecaller/my-leads`);
+  // Add lead is a menu: one lead, or a CSV import.
   await page.getByRole('button', { name: 'Add lead' }).click();
+  await page.getByRole('menuitem', { name: 'Add one lead' }).click();
   return page.getByRole('dialog', { name: 'Add lead' });
 }
 
@@ -634,8 +643,17 @@ async function leadSearchField(page) {
   return search;
 }
 
+// A lead's id never changes, and the desk steps run in a fresh browser page that is not signed in,
+// so the id is looked up once as the Sales Consultant and kept for the rest of the run.
+const salesLeadIds = new Map();
+
 async function salesLeadId(page, leadName) {
+  if (salesLeadIds.has(leadName)) return salesLeadIds.get(leadName);
   await page.goto(`${baseURL}/sales-consultant/my-leads?status=all`);
+  if (!new URL(page.url()).pathname.startsWith('/sales-consultant/')) {
+    await signInAs(page, 'sales-consultant');
+    await page.goto(`${baseURL}/sales-consultant/my-leads?status=all`);
+  }
   await (await leadSearchField(page)).fill(leadName);
   const row = matchingRows(page, leadName).first();
   await expect(row).toContainText(leadName, { timeout: 30_000 });
@@ -645,6 +663,7 @@ async function salesLeadId(page, leadName) {
     .getAttribute('href');
   const leadId = href?.match(/\/sales-consultant\/leads\/([0-9a-f-]{36})(?:[?#]|$)/i)?.[1];
   expect(leadId, 'The Sales lead row must link to its lead detail record.').toBeTruthy();
+  salesLeadIds.set(leadName, leadId);
   return leadId;
 }
 
@@ -710,9 +729,7 @@ async function fillQuotationPricing(page, customerName, vehiclePrice) {
     await modelOption.click();
   }
   await page.locator('#quotation-vehicle').fill(String(vehiclePrice));
-  await page
-    .locator('#quotation-validity')
-    .fill(new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+  // Validity is a date picker that defaults to 30 days ahead.
 }
 
 /**
@@ -731,12 +748,20 @@ async function resolveFollowupGuard(page, next) {
   await expect(next).toBeVisible({ timeout: 30_000 });
 }
 
+async function chooseBookingVariant(page, booking) {
+  const variant = booking.getByRole('combobox', { name: 'Variant booked' });
+  await expect(variant).not.toHaveText(/Loading variants/, { timeout: 30_000 });
+  if (!/Select variant/.test((await variant.textContent()) ?? '')) return;
+  await variant.click();
+  await page.getByRole('option').first().click();
+}
+
 async function confirmBookingDialog(page, customerName) {
   const booking = page.getByRole('dialog', { name: 'Create booking' });
   await expect(booking.locator('#booking-amount')).not.toHaveValue('');
-  await booking
-    .locator('#delivery-date')
-    .fill(new Date(Date.now() + 40 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+  // A booking names the variant. A quotation without one leaves the choice to the consultant.
+  await chooseBookingVariant(page, booking);
+  // Expected delivery is an optional date picker; the Delivery desk books the slot.
   await booking.getByRole('button', { name: 'Create booking' }).click();
   await expect(booking).toBeHidden({ timeout: 25_000 });
   await page.goto(`${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(customerName)}`);
@@ -1369,6 +1394,55 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(finalize).toBeHidden({ timeout: 25_000 });
   });
 
+  test.afterAll(async () => {
+    if (!freeAccessory.id || !freeAccessory.branchId) return;
+    await demoRpc(await demoSessionFor('accessories_manager'), 'set_accessory_free', {
+      target_accessory_id: freeAccessory.id,
+      target_is_free: null,
+      target_scope: 'ONE',
+      target_branch_ids: [freeAccessory.branchId],
+      target_free_until: null,
+      target_reason: null,
+    });
+  });
+
+  test('Accessories Manager makes an item free at the Sales showroom', async ({ page }) => {
+    test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
+    await signInAs(page, 'accessories-manager');
+    await page.goto(
+      `${baseURL}/accessories-manager/catalogue?q=${encodeURIComponent(freeAccessoryName)}`,
+    );
+    const row = page.locator('tr', { hasText: freeAccessoryName }).first();
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await row.getByRole('button', { name: 'Free / paid' }).click();
+    const dialog = page.getByRole('dialog', { name: `Free or paid · ${freeAccessoryName}` });
+    await dialog.getByRole('button', { name: 'Free', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Choose showrooms' }).click();
+    await dialog
+      .getByRole('group', { name: 'Showrooms' })
+      .getByRole('checkbox', { name: 'Bengaluru Demo Showroom' })
+      .click();
+    await dialog.getByPlaceholder('For example: Diwali offer').fill('lead-flow e2e offer');
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (candidate) =>
+          candidate.url().includes('/rest/v1/rpc/set_accessory_free') &&
+          candidate.request().method() === 'POST',
+      ),
+      dialog.getByRole('button', { name: 'Make free' }).click(),
+    ]);
+    expect(response.ok(), `set_accessory_free returned HTTP ${response.status()}`).toBe(true);
+    const settings = await response.json();
+    const showroom = settings.showrooms.find(
+      (entry) => entry.branch_name === 'Bengaluru Demo Showroom',
+    );
+    freeAccessory.id = settings.accessory_id;
+    freeAccessory.branchId = showroom?.branch_id ?? null;
+    expect(showroom?.today?.free, 'The showroom must read the item as free today').toBe(true);
+    await expect(dialog).toBeHidden({ timeout: 25_000 });
+    await expect(row).toContainText('Free at 1 showroom', { timeout: 25_000 });
+  });
+
   test('Sales Consultant creates a quotation from the Sales lead', async ({ page }) => {
     test.skip(!salesFlowLeadName, 'Set E2E_SALES_FLOW_LEAD to continue an existing Sales lead.');
     await signInAs(page, 'sales-consultant');
@@ -1392,10 +1466,45 @@ test.describe('manual lead: Telecaller to Sales', () => {
       await modelOption.click();
     }
     await page.locator('#quotation-vehicle').fill('1500000');
-    await page
-      .locator('#quotation-validity')
-      .fill(new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+    // Validity is a date picker that defaults to 30 days ahead.
+    if (freeAccessory.id) {
+      await page.getByRole('button', { name: 'Choose', exact: true }).click();
+      const picker = page.getByRole('dialog', { name: 'Accessories' });
+      await picker.getByPlaceholder('Search name or part number').fill(freeAccessoryName);
+      await picker.getByRole('button', { name: `Add ${freeAccessoryName}` }).click();
+      // Free here: the picked line costs nothing, so the total stays at zero.
+      await expect(picker.getByRole('button', { name: 'Use 1 · ₹0' })).toBeVisible();
+      await picker.getByRole('button', { name: 'Use 1 · ₹0' }).click();
+      await expect(picker).toBeHidden();
+      await expect(page.getByText(freeAccessoryName).first()).toBeVisible();
+    }
     await saveDraftQuotation(page);
+    if (freeAccessory.id) {
+      const leadId = await salesLeadId(page, salesFlowLeadName);
+      // The quotation list the screen reads carries each line and its free mark.
+      const quotations = await demoRpc(
+        await demoSessionFor('sales_consultant'),
+        'get_quotation_workspace_page',
+        {
+          target_search: salesFlowLeadName,
+          target_status: 'ALL',
+          target_page: 1,
+          target_page_size: 25,
+          target_sort: null,
+        },
+      );
+      const quotation = quotations.records
+        .filter((record) => record.lead_id === leadId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      const items = quotation?.items ?? [];
+      const freeLine = items.find((item) => item.free_offer);
+      expect(freeLine, 'The quotation must carry the free accessory').toBeTruthy();
+      // The list price is kept and the line is priced at nothing through its adjustment.
+      expect(Number(freeLine.unit_price)).toBeGreaterThan(0);
+      expect(
+        Number(freeLine.quantity) * Number(freeLine.unit_price) + Number(freeLine.adjustment),
+      ).toBe(0);
+    }
     await page.goto(
       `${baseURL}/sales-consultant/quotations?q=${encodeURIComponent(salesFlowLeadName)}`,
     );
@@ -1442,9 +1551,7 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await expect(acceptedOption).toBeVisible({ timeout: 25_000 });
     await acceptedOption.click();
     await booking.locator('#booking-amount').fill('150000');
-    await booking
-      .locator('#delivery-date')
-      .fill(new Date(Date.now() + 45 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+    // Expected delivery is an optional date picker; the Delivery desk books the slot.
     await booking.getByRole('button', { name: 'Finance not required' }).click();
     await booking.getByRole('button', { name: 'Create booking' }).click();
     await expect(booking).toBeHidden({ timeout: 25_000 });
@@ -1543,16 +1650,13 @@ test.describe('manual lead: Telecaller to Sales', () => {
     // desk then allocates the next free unit instead.
     let stock;
     for (const vin of candidateVins) {
-      await page
-        .getByPlaceholder('Search VIN, chassis, engine, model, variant or colour…')
-        .fill(vin);
+      await page.getByPlaceholder('VIN, chassis, engine, model or colour…').fill(vin);
       const row = availableRows.filter({ hasText: vin }).first();
       await expect(row).toContainText(vin, { timeout: 25_000 });
       await row.getByRole('button', { name: 'Open' }).click();
       stock = page.locator('[role="dialog"]').last();
-      await expect(stock.getByText('Stock unit detail', { exact: true })).toBeVisible({
-        timeout: 25_000,
-      });
+      // The sheet is titled with the unit's VIN once it has loaded.
+      await expect(stock.getByRole('heading', { name: vin })).toBeVisible({ timeout: 25_000 });
       const allocationSearch = stock.getByPlaceholder('Search booking or customer…');
       await allocationSearch.fill(salesFlowLeadName);
       const allocationForm = allocationSearch.locator('xpath=ancestor::form');
@@ -1594,15 +1698,9 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await page.goto(
       `${baseURL}/sales-consultant/bookings?q=${encodeURIComponent(salesFlowLeadName)}`,
     );
+    // Allocating the car on the Inventory desk moves the booking to Allocated by itself.
     bookingRow = matchingRows(page, salesFlowLeadName).first();
-    await expect(bookingRow.getByText(statusText('AWAITING_ALLOCATION'))).toBeVisible({
-      timeout: 25_000,
-    });
-    await bookingRow.getByRole('button', { name: 'Booking actions' }).click();
-    await page.getByRole('menuitem', { name: 'Allocated' }).click();
-    const allocated = page.getByRole('dialog', { name: 'Allocated' });
-    await allocated.getByRole('button', { name: 'Confirm Allocated' }).click();
-    await expect(allocated).toBeHidden({ timeout: 25_000 });
+    await expect(bookingRow.getByText(statusText('ALLOCATED'))).toBeVisible({ timeout: 25_000 });
   });
 
   test('RTO desk registers the allocated, insured car', async ({ page }) => {
@@ -1618,6 +1716,63 @@ test.describe('manual lead: Telecaller to Sales', () => {
       `${baseURL}/rto/rto-cases?view=REGISTERED&q=${encodeURIComponent(salesFlowLeadName)}`,
     );
     await expect(matchingRows(page, salesFlowLeadName).first()).toBeVisible({ timeout: 25_000 });
+  });
+
+  // The free accessory rode from the quotation onto the booking, which opened a fitting job. The
+  // Accessories Executive fits it on screen; until the job is done Delivery cannot hand over.
+  test('Accessories desk fits the free item and clears Delivery', async ({ page }) => {
+    test.skip(!salesFlowLeadName || !freeAccessory.id, 'The flow has no free accessory.');
+    const bookingId = await salesFlowBookingId(page);
+    const card = async () =>
+      demoRpc(await demoSessionFor('sales_consultant'), 'get_booking_accessories_card', {
+        target_booking_id: bookingId,
+      });
+    const opened = await card();
+    expect(opened.job?.id, 'The booking must open a fitting job').toBeTruthy();
+    expect(opened.gate?.ok, 'Delivery waits for the fitting job').toBe(false);
+    const freeItem = opened.items.find((item) => item.name === freeAccessoryName);
+    expect(freeItem?.free_offer, 'The booking keeps the item free').toBe(true);
+    const jobId = opened.job.id;
+    const openJob = async () => {
+      await page.goto(`${baseURL}/accessories-executive/fitting-jobs?view=ALL&job=${jobId}`);
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByText(opened.job.job_number).first()).toBeVisible({ timeout: 30_000 });
+      return sheet;
+    };
+
+    await signInAs(page, 'accessories-executive');
+    let sheet = await openJob();
+    await sheet.getByRole('button', { name: 'Take this job' }).click();
+    await expect.poll(async () => (await card()).job.assigned_user_name).toBeTruthy();
+    await sheet.getByRole('button', { name: /^Reserve parts/ }).click();
+    await expect.poll(async () => (await card()).job.stage, { timeout: 30_000 }).toBe('READY');
+
+    sheet = await openJob();
+    await sheet.getByRole('button', { name: 'Start fitting', exact: true }).click();
+    const start = page.getByRole('dialog', { name: /^Start fitting/ });
+    await start.getByLabel(/^Fitter/).fill('Ravi (fitter)');
+    await start.getByRole('button', { name: 'Start fitting', exact: true }).click();
+    await expect.poll(async () => (await card()).job.stage).toBe('FITTING');
+
+    sheet = await openJob();
+    await sheet.getByRole('button', { name: 'Mark fitted', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .last()
+      .getByRole('button', { name: /^Mark \d+ fitted|^Send to quality check/ })
+      .click();
+    await expect.poll(async () => (await card()).job.stage).toBe('QC');
+
+    sheet = await openJob();
+    await sheet.getByRole('button', { name: 'Quality check', exact: true }).click();
+    const qc = page.getByRole('dialog', { name: /^Quality check/ });
+    const oks = qc.getByRole('button', { name: /: OK$/ });
+    const count = await oks.count();
+    for (let index = 0; index < count; index += 1) await oks.nth(index).click();
+    await qc.getByRole('button', { name: 'Pass', exact: true }).click();
+    await expect(qc).toBeHidden();
+    await expect.poll(async () => (await card()).job.stage).toBe('DONE');
+    expect((await card()).gate?.ok).toBe(true);
   });
 
   // Delivery (2026-12-17) works on its own desk too: the booking opened the case, and PDI,

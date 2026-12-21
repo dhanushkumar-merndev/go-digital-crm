@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -34,6 +34,33 @@ import { freeUntilText } from './accessory-picker';
 
 function indiaToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
+/**
+ * A labelled group of buttons. FormDialogField is a <label>, which names and clicks only its first
+ * control, so a button group or a checkbox list gets a group with its own heading instead.
+ */
+function ChoiceGroup({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-label`}
+      className="grid content-start gap-1.5 text-xs font-medium text-heading"
+    >
+      <span id={`${id}-label`}>{label}</span>
+      {children}
+      {hint ? <span className="text-[11px] font-normal text-muted-foreground">{hint}</span> : null}
+    </div>
+  );
 }
 
 function settingText(setting: FreeSetting) {
@@ -213,7 +240,7 @@ export function AccessoryFreeDialog({
 
           {canEdit ? (
             <FormDialogSection title="Change" columns={1}>
-              <FormDialogField label="Customer pays">
+              <ChoiceGroup label="Customer pays">
                 <div className="flex gap-2">
                   {[
                     { value: true, label: 'Free' },
@@ -231,8 +258,8 @@ export function AccessoryFreeDialog({
                     </Button>
                   ))}
                 </div>
-              </FormDialogField>
-              <FormDialogField
+              </ChoiceGroup>
+              <ChoiceGroup
                 label="Showrooms"
                 hint={
                   data.can_set_all
@@ -285,7 +312,7 @@ export function AccessoryFreeDialog({
                     ))}
                   </div>
                 ) : null}
-              </FormDialogField>
+              </ChoiceGroup>
               {isFree ? (
                 <FormDialogField
                   label="Free until"

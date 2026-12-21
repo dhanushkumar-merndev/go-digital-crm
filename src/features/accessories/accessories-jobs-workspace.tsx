@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -565,7 +566,16 @@ export function AccessoryJobsWorkspace({ spec, role }: { spec: PageSpec; role: s
                           ) : null}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
-                          {fittedText(row.items_fitted, row.items_total)}
+                          <span>{fittedText(row.items_fitted, row.items_total)}</span>
+                          {row.items_total > 0 ? (
+                            <Progress
+                              className="mt-1 h-1 w-20 bg-slate-100"
+                              value={Math.min(
+                                Math.round((row.items_fitted / row.items_total) * 100),
+                                100,
+                              )}
+                            />
+                          ) : null}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right text-xs tabular-nums">
                           {rupees(row.value)}

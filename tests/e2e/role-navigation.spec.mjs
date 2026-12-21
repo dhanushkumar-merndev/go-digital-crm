@@ -76,6 +76,7 @@ const allRoles = [
   'customer-care',
   'customer-relationship-executive',
   'digital-marketing',
+  'digital-marketing-executive',
 ];
 const roles = process.env.E2E_ROLES
   ? allRoles.filter((role) => process.env.E2E_ROLES.split(',').includes(role))
@@ -83,6 +84,12 @@ const roles = process.env.E2E_ROLES
 
 // Retired sidebar pages and the tab each one now opens.
 const retiredPages = {
+  'digital-marketing': {
+    'social-posts': '/digital-marketing/content-planner',
+    campaigns: '/digital-marketing/ads',
+    performance: '/digital-marketing/ads',
+    'ai-content-image': '/digital-marketing/ai-studio',
+  },
   'accessories-executive': {
     'stock-check': '/accessories-executive/stock?tab=stock',
   },

@@ -366,6 +366,10 @@ services:
       X_CLIENT_SECRET: ${X_CLIENT_SECRET:-}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      # Google Ads daily spend read (google-ads-sync): major version only, e.g. v26. Empty = off.
+      # Developer tokens were retired 2026-09-09; leave GOOGLE_ADS_DEVELOPER_TOKEN empty.
+      GOOGLE_ADS_API_VERSION: ${GOOGLE_ADS_API_VERSION:-}
+      GOOGLE_ADS_DEVELOPER_TOKEN: ${GOOGLE_ADS_DEVELOPER_TOKEN:-}
       MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
       DIGITALADD_BASE_URL: ${DIGITALADD_BASE_URL:-}
       # Browser push (Firebase Cloud Messaging); unset means push is off. Links in a push

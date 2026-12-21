@@ -127,6 +127,13 @@ pub const TASKS: &[TaskSpec] = &[
         timeout: Duration::from_secs(600),
         ..spec("meta-ads-sync")
     },
+    TaskSpec {
+        // Daily per account; GAQL quota is per developer project, so keep it gentle.
+        concurrency: 2,
+        max_attempts: 1,
+        timeout: Duration::from_secs(600),
+        ..spec("google-ads-sync")
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static TaskSpec> {

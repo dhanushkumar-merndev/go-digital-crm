@@ -15,6 +15,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { test, expect as baseExpect } from '@playwright/test';
+import { purgeBookingsSql } from './booking-cleanup.mjs';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 });
@@ -88,16 +89,6 @@ function as(role, statements) {
     commit;`);
 }
 
-/** The error message a statement raises as that user ('' when it works). */
-function errorAs(role, statement) {
-  try {
-    as(role, statement);
-    return '';
-  } catch (error) {
-    return String(error.stderr ?? error.message);
-  }
-}
-
 async function signInAs(page, role) {
   await page.goto(`${baseURL}/login`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Open development role switcher/ }).click();
@@ -158,6 +149,10 @@ const caseFile = (caseId, name) =>
 const caseVersion = (caseId = state.caseId) =>
   sql(`select to_json(version) from public.insurance_cases where id = '${caseId}';`);
 const state = { caseId: null, ownCaseId: null, rtoCaseId: null, quotes: {}, insurers: {} };
+/** What the RTO and Delivery desks read: is the first booking's car insured? */
+const insured = () =>
+  sql(`select to_json(app_private.booking_insured(b.id)) from public.bookings b
+       where b.booking_number = '${bookingNumber}';`);
 
 if (process.env.E2E_CHROMIUM_EXECUTABLE) {
   const visible = process.env.E2E_VISIBLE_BROWSER === 'true';
@@ -227,13 +222,11 @@ test.describe('Insurance: a car insured from booking to renewal', () => {
     state.caseId = fixture.case;
     state.ownCaseId = fixture.own;
     state.insurers = { hdfc: fixture.hdfc, tata: fixture.tata };
-    // An RTO case on the first booking, waiting for documents.
+    // The booking opened its own RTO case (the RTO desk, 2026-12-16).
     state.rtoCaseId = sql(`
-      insert into public.rto_cases (organization_id, branch_id, booking_id, customer_id, status, created_by)
-      select b.organization_id, b.branch_id, b.id, b.customer_id, 'DOCUMENTS_PENDING',
-        (select id from public.profiles where email = '${emails.rto}')
-      from public.bookings b where b.booking_number = '${bookingNumber}'
-      returning json_build_object('id', id);`).id;
+      select to_json(c.id) from public.rto_cases c join public.bookings b on b.id = c.booking_id
+      where b.booking_number = '${bookingNumber}';`);
+    if (!state.rtoCaseId) throw new Error('The booking did not open an RTO case');
   });
 
   test.afterAll(() => {
@@ -259,12 +252,11 @@ test.describe('Insurance: a car insured from booking to renewal', () => {
       delete from public.insurance_quotes where insurance_case_id in (select id from run_cases);
       delete from public.object_files where resource_id in (select id from run_cases)
         and object_key like 'qa-insurance-flow/%';
-      delete from public.rto_cases where booking_id in (select id from run_bookings);
       delete from public.inventory_request_events where request_id in (select id from public.inventory_requests
         where booking_id in (select id from run_bookings));
       delete from public.inventory_requests where booking_id in (select id from run_bookings);
       delete from public.insurance_cases where id in (select id from run_cases);
-      delete from public.bookings where id in (select id from run_bookings);
+      ${purgeBookingsSql('select id from run_bookings')}
       delete from auth.sessions where id in ('${Object.values(sessions).join("', '")}');
       commit;`);
   });
@@ -334,20 +326,17 @@ test.describe('Insurance: a car insured from booking to renewal', () => {
     const covers = await openCaseTab(page, 'insurance-executive', 'Covers');
     await expect(covers.getByText('Zero depreciation').first()).toBeVisible();
     await expect(covers.getByText('Required by law').first()).toBeVisible();
-    const documents = await openCaseTab(page, 'insurance-executive', 'KYC & documents');
+    const documents = await openCaseTab(page, 'insurance-executive', 'KYC & docs');
     await expect(documents.getByText('PAN card or Form 60').first()).toBeVisible();
     await expect(documents.getByText(/Seen in person|Verified/).first()).toBeVisible();
   });
 
   test('I5 RTO cannot submit while the car is not insured', async ({ page }) => {
-    const refused = errorAs(
-      'rto',
-      `select public.update_operational_case('RTO', '${state.rtoCaseId}', 1, 'SUBMITTED', '{}', 'Sent to RTO',
-         gen_random_uuid());`,
-    );
-    expect(refused).toContain('RTO_NEEDS_INSURANCE');
+    // The RTO desk applies on Vahan only for an insured car (rto_vahan_step refuses with
+    // RTO_NEEDS_INSURANCE; the order of its checks is in tests/sql/rto-flows.sql).
+    expect(insured()).toBe(false);
     await signInAs(page, 'rto');
-    await show(page, `/rto/rto-cases?status=ALL&q=${bookingNumber}`);
+    await show(page, `/rto/rto-cases?view=ALL&q=${bookingNumber}`);
     const row = page.locator('tr', { hasText: bookingNumber }).first();
     await expect(row.getByText('Not insured')).toBeVisible();
   });
@@ -377,16 +366,12 @@ test.describe('Insurance: a car insured from booking to renewal', () => {
     await expect(card.getByText(`HDFC-${run}`).first()).toBeVisible();
 
     await signInAs(page, 'rto');
-    await show(page, `/rto/rto-cases?status=ALL&q=${bookingNumber}`);
-    await expect(
-      page.locator('tr', { hasText: bookingNumber }).first().getByText('Insured', { exact: true }),
-    ).toBeVisible();
-    const held = errorAs(
-      'rto',
-      `select public.update_operational_case('RTO', '${state.rtoCaseId}', 1, 'SUBMITTED', '{}', 'Sent to RTO',
-         gen_random_uuid());`,
-    );
-    expect(held).not.toContain('RTO_NEEDS_INSURANCE');
+    await show(page, `/rto/rto-cases?view=ALL&q=${bookingNumber}`);
+    // The RTO list marks only a car that is not insured yet.
+    const rtoRow = page.locator('tr', { hasText: bookingNumber }).first();
+    await expect(rtoRow).toBeVisible();
+    await expect(rtoRow.getByText('Not insured')).toHaveCount(0);
+    expect(insured()).toBe(true);
   });
 
   test('I7 the Insurance Manager records the payout', async ({ page }) => {

@@ -129,6 +129,10 @@ services:
       BREVO_API_URL: ${BREVO_API_URL:-}
       MSG91_FLOW_URL: ${MSG91_FLOW_URL:-}
       DIGITALADD_BASE_URL: ${DIGITALADD_BASE_URL:-}
+      # Google Ads daily spend read and Google token refresh; empty unless set in local.env.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_ADS_API_VERSION: ${GOOGLE_ADS_API_VERSION:-}
       # Browser push (Firebase Cloud Messaging); unset means push is off. Links in a push
       # open APP_BASE_URL.
       APP_BASE_URL: ${SITE_URL}

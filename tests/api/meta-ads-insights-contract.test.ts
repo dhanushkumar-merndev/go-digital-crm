@@ -50,7 +50,10 @@ describe('Meta ad account KPIs', () => {
     );
     expect(read('backend/crates/jobs/src/spec.rs')).toContain('..spec("meta-ads-sync")');
     const page = read('src/app/[role]/[[...slug]]/page.tsx');
-    expect(page.match(/<AdPerformanceCard \/>/g)?.length).toBeGreaterThanOrEqual(4);
+    // Owners, GM and Sales Manager read the card; the Digital Marketing desk has its own Ads page
+    // (Meta and Google, owner plan 2026-12-17).
+    expect(page.match(/<AdPerformanceCard \/>/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(read('src/features/marketing/marketing-desk.tsx')).toContain('<AdsWorkspace');
     expect(read('src/features/integrations/integration-workspace.tsx')).toContain(
       "{ value: 'meta_ads', label: 'Meta Ads (ad account KPIs & funds)' }",
     );

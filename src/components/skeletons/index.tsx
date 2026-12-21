@@ -538,19 +538,21 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
     }
   }
 
-  // 16. Digital Marketing Manager
-  if (role === 'digital-marketing') {
+  // 16. Digital Marketing Manager and Executive
+  if (role === 'digital-marketing' || role === 'digital-marketing-executive') {
     switch (slug) {
       case 'dashboard':
       case 'lead-sources':
-      case 'campaigns':
-      case 'social-posts':
-      case 'performance':
+      case 'lead-analytics':
+      case 'ads':
+      case 'content-planner':
+      case 'approvals':
+      case 'my-performance':
         return <MarketingWorkspaceSkeleton />;
       case 'drip-campaigns':
       case 'reviews':
         return <MarketingAutomationSkeleton />;
-      case 'ai-content-image':
+      case 'ai-studio':
         return <AiImageCreationSkeleton />;
       case 'reports':
         return <ReportExportWorkspaceSkeleton />;

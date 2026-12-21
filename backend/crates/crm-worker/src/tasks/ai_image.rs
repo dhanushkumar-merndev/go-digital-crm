@@ -109,6 +109,94 @@ fn decode_data_url(url: &str) -> Result<Vec<u8>, Failure> {
     Ok(image)
 }
 
+/// Why a provider refused an image request, as a stored code. The provider's own reason
+/// (no balance, unknown model, blocked prompt) is logged so the failure can be explained;
+/// neither provider echoes the key in its error body.
+async fn refusal(provider: &str, model: &str, response: reqwest::Response) -> Failure {
+    let status = response.status().as_u16();
+    let reason = response
+        .json::<Value>()
+        .await
+        .ok()
+        .and_then(|body| {
+            body.pointer("/error/message")
+                .and_then(Value::as_str)
+                .map(|text| text.chars().take(300).collect::<String>())
+        })
+        .unwrap_or_default();
+    tracing::warn!(status, %reason, model, provider, "provider refused an image request");
+    let lower = reason.to_lowercase();
+    // Google answers a project without billing with 400/403/429 and says so in words.
+    let unpaid = lower.contains("billing") || lower.contains("free tier");
+    if status == 402 || unpaid {
+        "AI_PROVIDER_OUT_OF_CREDIT"
+    } else if status == 429 {
+        "AI_PROVIDER_RATE_LIMITED"
+    } else {
+        "AI_PROVIDER_IMAGE_REJECTED"
+    }
+    .into()
+}
+
+/// Google's Interactions API revision these requests are written against.
+const GOOGLE_API_REVISION: &str = "2026-05-20";
+
+/// Google AI (Gemini, "Nano Banana"): one image per Interactions call, sized by the
+/// requested aspect ratio. The image is the last `image` block of a `model_output` step.
+async fn create_google_images(
+    http: &reqwest::Client,
+    base: &str,
+    api_key: &str,
+    model: &str,
+    item: &Generation,
+    settings: &PromptSettings,
+) -> Result<Vec<Vec<u8>>, Failure> {
+    let prompt = assembled_prompt(item, settings);
+    let mut images = Vec::new();
+    for _ in 0..item.output_count {
+        let response = http
+            .post(format!("{}/interactions", base.trim_end_matches('/')))
+            .header("x-goog-api-key", api_key)
+            .header("api-revision", GOOGLE_API_REVISION)
+            .json(&json!({
+                "model": model,
+                "input": [{ "type": "text", "text": prompt }],
+                "response_format": { "type": "image", "aspect_ratio": item.aspect_ratio },
+            }))
+            .timeout(Duration::from_secs(180))
+            .send_observed("ai-image")
+            .await
+            .map_err(|error| format!("google_ai: {}", error.without_url()))?;
+        if !response.status().is_success() {
+            return Err(refusal("google_ai", model, response).await);
+        }
+        let payload: Value = response
+            .json()
+            .await
+            .map_err(|_| Failure::from("google_ai: unreadable response"))?;
+        let encoded = payload
+            .get("steps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|step| step.get("type").and_then(Value::as_str) == Some("model_output"))
+            .filter_map(|step| step.get("content").and_then(Value::as_array))
+            .flatten()
+            .filter(|block| block.get("type").and_then(Value::as_str) == Some("image"))
+            .filter_map(|block| block.get("data").and_then(Value::as_str))
+            .next_back()
+            // Text only (a refusal in words) is a misconfiguration, not worth retries.
+            .ok_or_else(|| Failure::from("AI_PROVIDER_IMAGE_RESPONSE_INVALID"))?;
+        let image = platform::crypto::decode_base64_lenient(encoded)
+            .map_err(|_| Failure::from("AI_PROVIDER_IMAGE_RESPONSE_INVALID"))?;
+        if image.is_empty() || image.len() > MAX_IMAGE_BYTES {
+            return Err("AI_PROVIDER_IMAGE_RESPONSE_INVALID".into());
+        }
+        images.push(image);
+    }
+    Ok(images)
+}
+
 /// Where OpenRouter is reached; tests point it at a fake server.
 struct ImageEndpoint {
     base: String,
@@ -157,12 +245,7 @@ async fn create_images(
             .await
             .map_err(|error| format!("openrouter: {}", error.without_url()))?;
         if !response.status().is_success() {
-            return Err(if response.status().as_u16() == 429 {
-                "AI_PROVIDER_RATE_LIMITED"
-            } else {
-                "AI_PROVIDER_IMAGE_REJECTED"
-            }
-            .into());
+            return Err(refusal("openrouter", model, response).await);
         }
         let payload: Value = response
             .json()
@@ -190,9 +273,10 @@ async fn reverse(ctx: &JobCtx, reservation_id: &Value) {
 
 async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Failure> {
     let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
-    let config: Option<Option<Value>> = sqlx::query_scalar(
-        "select connection_config from public.connected_accounts \
-         where id = $1 and organization_id = $2 and provider_key = 'openrouter'",
+    let connection: Option<(Option<Value>, String)> = sqlx::query_as(
+        "select connection_config, provider_key from public.connected_accounts \
+         where id = $1 and organization_id = $2 \
+         and provider_key in ('openrouter', 'google_ai')",
     )
     .bind(item.connected_account_id)
     .bind(item.organization_id)
@@ -200,7 +284,8 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
     .await
     .map_err(|error| error.to_string())?;
     tx.commit().await.map_err(|error| error.to_string())?;
-    let config = config.ok_or_else(|| Failure::from("AI_IMAGE_CONNECTION_NOT_FOUND"))?;
+    let (config, provider_key) =
+        connection.ok_or_else(|| Failure::from("AI_IMAGE_CONNECTION_NOT_FOUND"))?;
     let model = config
         .as_ref()
         .and_then(|config| config.pointer("/models/image_model"))
@@ -254,7 +339,10 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
                 "target_organization_id": item.organization_id,
                 "target_amount": amount,
                 "target_feature": "ai_image_generation",
-                "target_reference_id": format!("ai-image:{}", item.id),
+                // One reference per claim: a failed attempt's reservation is refunded, and the
+                // ledger refuses to reserve a refunded reference again, so a retry under the
+                // same reference could never succeed.
+                "target_reference_id": format!("ai-image:{}:{}", item.id, item.lease_token),
             }),
         )
         .await
@@ -277,15 +365,27 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        create_images(
-            &ctx.http,
-            &ImageEndpoint::from_env(),
-            &api_key,
-            &model,
-            item,
-            &settings,
-        )
-        .await
+        if provider_key == "google_ai" {
+            create_google_images(
+                &ctx.http,
+                &integrations::ai_provider::google_native_base_url(),
+                &api_key,
+                &model,
+                item,
+                &settings,
+            )
+            .await
+        } else {
+            create_images(
+                &ctx.http,
+                &ImageEndpoint::from_env(),
+                &api_key,
+                &model,
+                item,
+                &settings,
+            )
+            .await
+        }
     }
     .await;
     let images = match created {
@@ -565,6 +665,116 @@ mod tests {
                 .is_err(),
             "prose instead of an image is refused"
         );
+    }
+
+    /// Google AI on a fake Interactions API: the key and revision headers, the aspect ratio
+    /// as the response format, the last image block of the model output, and the refusals.
+    #[tokio::test]
+    async fn google_images_on_a_fake_provider() {
+        use axum::Json;
+        use axum::http::{HeaderMap, StatusCode};
+        use axum::routing::post;
+        use std::sync::{Arc, Mutex};
+
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let log = seen.clone();
+        let app = axum::Router::new().route(
+            "/interactions",
+            post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                let log = log.clone();
+                async move {
+                    let header = |name: &str| {
+                        headers
+                            .get(name)
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("")
+                            .to_owned()
+                    };
+                    if header("x-goog-api-key") != "g-key" {
+                        return (
+                            StatusCode::FORBIDDEN,
+                            Json(json!({ "error": { "message": "API key not valid" } })),
+                        );
+                    }
+                    assert_eq!(header("api-revision"), GOOGLE_API_REVISION);
+                    log.lock().unwrap().push(body.clone());
+                    match body["model"].as_str().unwrap_or("") {
+                        "unpaid" => (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({ "error": { "message":
+                                "Image generation is not available on the free tier." } })),
+                        ),
+                        "busy" => (StatusCode::TOO_MANY_REQUESTS, Json(json!({}))),
+                        "words" => (
+                            StatusCode::OK,
+                            Json(json!({ "steps": [{ "type": "model_output",
+                                "content": [{ "type": "text", "text": "I can't draw that" }] }] })),
+                        ),
+                        _ => (
+                            StatusCode::OK,
+                            Json(json!({ "steps": [
+                                { "type": "user_input", "content": [{ "type": "image", "data": "aGk=" }] },
+                                { "type": "model_output", "content": [
+                                    { "type": "text", "text": "Here it is" },
+                                    { "type": "image", "mime_type": "image/png", "data": "aGk=" },
+                                    { "type": "image", "mime_type": "image/png", "data": "iVBORw0KGgo=" }
+                                ] }
+                            ] })),
+                        ),
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base = format!("http://{address}");
+        let http = reqwest::Client::new();
+        let settings = PromptSettings::default();
+
+        let mut request = item("SOCIAL_POST");
+        request.output_count = 2;
+        request.aspect_ratio = "9:16".into();
+        let images = create_google_images(
+            &http,
+            &base,
+            "g-key",
+            "gemini-3.1-flash-image",
+            &request,
+            &settings,
+        )
+        .await
+        .unwrap();
+        assert_eq!(images.len(), 2, "one call per output");
+        assert!(
+            images.iter().all(|image| image.starts_with(b"\x89PNG")),
+            "the last image block"
+        );
+        let bodies = seen.lock().unwrap().clone();
+        assert_eq!(bodies.len(), 2);
+        assert_eq!(bodies[0]["response_format"]["aspect_ratio"], "9:16");
+        assert_eq!(bodies[0]["input"][0]["type"], "text");
+        assert!(
+            bodies[0]["input"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("social post")
+        );
+
+        let one = item("BANNER");
+        for (model, key, code) in [
+            ("unpaid", "g-key", "AI_PROVIDER_OUT_OF_CREDIT"),
+            ("busy", "g-key", "AI_PROVIDER_RATE_LIMITED"),
+            ("img", "wrong-key", "AI_PROVIDER_IMAGE_REJECTED"),
+            ("words", "g-key", "AI_PROVIDER_IMAGE_RESPONSE_INVALID"),
+        ] {
+            let result = create_google_images(&http, &base, key, model, &one, &settings).await;
+            assert!(
+                result.as_ref().is_err_and(|e| e == code),
+                "{model}: {:?}",
+                result.err()
+            );
+        }
     }
 
     #[test]

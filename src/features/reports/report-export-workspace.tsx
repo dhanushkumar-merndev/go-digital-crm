@@ -102,7 +102,7 @@ function metrics(page: Awaited<ReturnType<typeof fetchReportExports>>): Metric[]
     {
       label: 'Last 30 days',
       value: String(page.kpis.requested_30d),
-      helper: 'Authorized requests',
+      helper: 'Reports asked for',
     },
   ];
 }
@@ -184,6 +184,12 @@ const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   ACCESSORY_ORDERS: [ShoppingCart, 'bg-violet-50 text-violet-600'],
   ACCESSORY_RETURNS: [ShieldAlert, 'bg-rose-50 text-rose-600'],
   ACCESSORY_TEAM: [UsersRound, 'bg-amber-50 text-amber-600'],
+  MKT_LEADS_BY_DAY: [History, 'bg-blue-50 text-blue-600'],
+  MKT_SOURCE_QUALITY: [Layers, 'bg-indigo-50 text-indigo-600'],
+  MKT_AD_SPEND: [BadgeIndianRupee, 'bg-emerald-50 text-emerald-600'],
+  MKT_POSTS: [FileCheck2, 'bg-violet-50 text-violet-600'],
+  MKT_BULK: [ShoppingCart, 'bg-teal-50 text-teal-600'],
+  MKT_APPROVALS: [UsersRound, 'bg-amber-50 text-amber-600'],
 };
 
 export function ReportExportWorkspace({

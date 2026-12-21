@@ -814,7 +814,7 @@ async fn social_media(
 
 /// LinkedIn, YouTube and X tokens expire within hours or weeks. The credential is refreshed
 /// when close to expiry and the new one stored before the post goes out.
-async fn fresh_credential(
+pub(crate) async fn fresh_credential(
     ctx: &JobCtx,
     deps: &Deps,
     provider: integrations::oauth::Provider,

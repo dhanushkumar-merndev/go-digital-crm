@@ -6,6 +6,7 @@ pub mod brevo;
 pub mod digitaladd;
 pub mod email;
 pub mod fcm;
+pub mod google_ads;
 pub mod groq;
 pub mod js;
 pub mod lead_forms;

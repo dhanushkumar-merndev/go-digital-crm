@@ -1,0 +1,109 @@
+# Digital Marketing desk: Digital Marketing Manager and Digital Marketing Executive
+
+Built 2026-12-21 (owner plan of 2026-12-17). The desk answers three questions every day:
+**how many leads came from each source, and were they any good**, **what the ads cost for those
+leads**, and **what goes out next**. Content is planned on one calendar, Publer-style: one post
+written once for several platforms, bulk WhatsApp, email and SMS sends, drip starts and festival
+dates side by side. The Executive writes; the Manager approves before anything reaches a page or a
+customer.
+
+## Owner decisions (2026-12-17)
+
+- **Manager and Executive.** `digital_marketing_manager` keeps the route `/digital-marketing`;
+  `digital_marketing_executive` now has its own route `/digital-marketing-executive` (it used to
+  share the Manager's). Both see everything in their branches.
+- **The Manager approves.** An Executive's post, bulk send, drip activation or automation goes to
+  the Manager as `PENDING_APPROVAL` (`marketing_approval_requests`). The Manager approves or sends
+  it back with a reason (the Executive is told, and sees the reason on the post), and publishes or
+  sends directly. A Client Admin or System Administrator counts as a Manager here
+  (`app_private.marketing_user_is_lead`). The Executive can take back anything still waiting.
+  The Manager also owns Settings, the dealership's own dates and the form field mapping.
+  Nobody on the desk connects accounts or sees credentials (AGENTS §15).
+- **Google Ads numbers come from the Google Ads API**, once a day and on **Sync now**: spend,
+  impressions, clicks and conversions per campaign per day
+  (`googleAds:searchStream`, `integrations/src/google_ads.rs`, worker job `google-ads-sync`).
+  Google retired developer tokens on 2026-09-09: access now belongs to the Google Cloud project
+  that owns `GOOGLE_OAUTH_CLIENT_ID`. Enabling the Google Ads API gives **Test** access (test
+  accounts only); reading real accounts needs **Explorer**, applied for on Cloud Console > Google
+  Ads API > Overview > Upgrade access level. Then set `GOOGLE_ADS_API_VERSION=v26` (major only)
+  on crm-api and crm-worker; `GOOGLE_ADS_DEVELOPER_TOKEN` stays empty. Until the version is set the
+  run records `GOOGLE_ADS_API_VERSION_MISSING`; while the project only has Test access Google
+  answers `GOOGLE_ADS_PROJECT_NOT_APPROVED`. The Ads page explains both and never shows ₹0.
+- **Content planning:** month and week calendar with drag to move, one post for many platforms
+  (each with its own text, character limit and preview), AI captions with hashtags and a week of
+  ideas (1 Credit a run, refunded when AI fails), Indian festival dates plus the dealership's own
+  launches, events and offers, and bulk sends planned on the same calendar.
+- **Lead statistics, everything useful:** leads by day by source, quality by source, showroom and
+  car splits, response time, and an alert when a source goes quiet.
+
+## The flow
+
+```text
+Executive writes a post (Facebook + Instagram…) or a bulk send, picks a day
+  -> Send for approval -> Manager: Approve | Not approved (reason) ; Executive: Take back
+  -> approved post: queued for its time; the worker publishes it (PUBLISH_REQUESTED)
+  -> approved bulk send: sends at its time, HOT first, DORMANT never (AGENTS §9.7)
+  -> metrics read back; the Dashboard, Ads and My Performance show what it did
+```
+
+- A post that waits past its time goes out when approved ("late").
+- An Executive who moves an approved post sends it back for approval; the Manager's moves stand.
+- A customer re-rated DORMANT after the campaign was made is skipped at send time
+  (`LEAD_IS_DORMANT`).
+- A campaign with nothing left to try (sent, failed for good or skipped) is **Finished**.
+
+## Pages (both roles, grouped sidebar)
+
+| Group | Page | What it does |
+| --- | --- | --- |
+| Analytics | **Dashboard** | Manager: leads today, cost per lead, ad spend, waiting for you, scheduled next 7 days, quiet sources. Executive: my drafts, waiting for the Manager, sent back to me, my posts next 7 days, leads today, quiet sources. A strip of the next 7 days; Needs action (Manager: approvals with picture and **Approve**; Executive: sent back first with **Edit**); leads by day, leads by source (last 30 days when the month is empty), spend vs CRM leads on two scales. |
+| Analytics | **Lead Analytics** | Tabs **By day** · **Quality** · **Branch & model** · **Response** · **Alerts** (`?tab=`), any period up to 400 days. A change names the period it compares with, or says "too few to compare" under 10 leads. |
+| Analytics | **Ads** | Tabs **All** · **Meta** · **Google** (`?platform=`). One **Ad accounts** line (details and Sync now in a popover); spend, clicks, CTR, CRM leads and bookings, cost per lead (an empty one says why), budget used; a campaign sheet with its days. |
+| Analytics | **Lead Sources** | Each connection and portal inbox: health in words, last read, last lead; form field mapping (Manager). Quality by source lives on Lead Analytics. |
+| Content | **Content Planner** | Month/week calendar (`?view=week`, `?group=` opens a post). Filters Platform · Status · Whose (the Executive starts on Mine); **New ▾** (post or bulk send); a "+" on every day; chips with the post's picture; drag to move; click a festival to plan a post for it. |
+| Content | **Approvals** | Waiting · Asked by me · Decided · All, with counts. Each row shows the picture, the first lines, the platforms or the audience ("523 people · HOT · Email"), and **Late** when its time has passed. |
+| Content | **AI Studio** | **Images** (results as pictures, **Use in a post**) and **Captions & ideas** (`?tab=captions`; **Use in a post**, **Plan this**). Without an image provider it says to ask the admin. |
+| Content | **Asset Library** | Pictures and videos for posts and campaigns. |
+| Campaigns | **Bulk Campaigns** | Tabs Waiting · Scheduled · Sending · Finished · All; the month's sent, reached, not delivered and waiting; a sheet per send (people by status, why some were not sent). The form shows **About N people** from the same query that creates it; a one-branch person's send is always for their showroom. |
+| Campaigns | **Drip Campaigns**, **Automations** | The Executive's button reads **Ask the Manager to switch on**; a row waiting for the Manager says so. |
+| Campaigns | **Review Results** (`reviews`) | Read-only: average stars, five-star, sent to Google, three stars or fewer; by showroom and by month; the latest 50. Requests are sent by Customer Relationship and Sales. |
+| — | **Reports** | Leads by source by day, Source quality, Ad spend & cost per lead, Posts & engagement, Bulk sends, Approvals (Manager only), plus Leads and Marketing. |
+| — | **My Performance** | Posts published, engagement, approved first time, sends, AI images, waiting for the Manager; the Manager also gets **Each person**. |
+| — | **Settings** (Manager only) | Tabs **Alerts & approvals** · **Dates** (your own dates first, then the next 90 days of festivals, each can be hidden) · **AI guidance** (what every AI image follows). |
+
+Old links still work: Social Posts opens the Content Planner, Meta / Ad Campaigns and Performance
+open Ads, AI Content / Image opens AI Studio (`legacy-redirects.ts`).
+
+## Quiet-source alert
+
+Every hour (`minute.rs`, step `marketing_alerts`, `run_marketing_source_alerts`): a source and
+showroom whose 14-day average is at least the setting (3 a day by default) and that has sent
+nothing for the quiet hours (24 by default) alerts the Manager and Executive, once a day
+(`marketing_source_alerts`). It clears itself when a lead arrives. The same step reminds the
+Manager of approvals waiting longer than the reminder hours.
+
+## Code
+
+- Migrations `backend/db/migrations/202612210001…5_marketing_*.sql` (0005 is the UI and flow pass of 2026-12-18): foundation (tables, helpers,
+  festival dates, people rules), reads (dashboard, analytics, ads, calendar, approvals,
+  performance, settings), work (post groups, approvals, bulk schedule and approval, patches to the
+  existing publish, bulk, drip and automation functions) and ads, alerts and reports.
+- Rust: `integrations/src/google_ads.rs`, `crm-worker/src/tasks/google_ads.rs`,
+  `functions/src/ai_features.rs` (`ai-caption`), `crm-worker/src/tasks/minute.rs`, `push.rs`.
+- Web: `src/features/marketing/marketing-desk.tsx` routes the slugs; `marketing-desk-api.ts`,
+  `lead-analytics.tsx`, `ads-workspace.tsx`, `content-planner.tsx`, `post-composer.tsx`,
+  `post-group-sheet.tsx`, `marketing-approvals.tsx`, `ai-studio.tsx`, `marketing-performance.tsx`.
+- Demo: `scripts/sql/demo-digital-marketing-executive-users.sql` (the Executive login for each demo
+  organization), `scripts/sql/seed-demo-digital-marketing.sql` and its undo
+  `unseed-demo-digital-marketing.sql`. The seed never queues a post or approves a send: the demo
+  Meta connection is a real page.
+- Tests: `npm run test:marketing:sql` (as the demo users, rolled back),
+  `tests/api/digital-marketing-contract.test.ts`, `npm run test:e2e:digital-marketing` and
+  `npm run test:e2e:digital-marketing:buttons` (a test page with no credentials, posts a week
+  ahead, AI answered in the browser; everything removed afterwards).
+
+## Not in this pass
+
+- Creating or editing ads and budgets in Meta or Google from the CRM (read and analyse only).
+- Google Analytics or website traffic; competitor ad spy.
+- Posting anything a person did not choose.

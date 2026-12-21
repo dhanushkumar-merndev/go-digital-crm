@@ -37,11 +37,7 @@ import {
   customerRelationshipDeskSlugs,
 } from '@/features/customer-relationship/customer-relationship-desk';
 import { MarketingWorkspace } from '@/features/marketing/marketing-workspace';
-import { MarketingAutomationWorkspace } from '@/features/marketing/marketing-automation-workspace';
-import { MarketingRulesWorkspace } from '@/features/marketing/marketing-rules-workspace';
-import { AiImageCreationWorkspace } from '@/features/marketing/ai-image-creation-workspace';
-import { BulkCampaignWorkspace } from '@/features/marketing/bulk-campaign-workspace';
-import { AssetLibraryWorkspace } from '@/features/marketing/asset-library-workspace';
+import { MarketingDesk, marketingDeskSlugs } from '@/features/marketing/marketing-desk';
 import { ReportExportWorkspace } from '@/features/reports/report-export-workspace';
 import { ReportEmailSettingsCard } from '@/features/reports/report-email-settings-card';
 import {
@@ -58,6 +54,8 @@ import {
   exchangeExecutiveReportKinds,
   accessoriesReportKinds,
   accessoriesExecutiveReportKinds,
+  marketingDeskReportKinds,
+  marketingDeskExecutiveReportKinds,
   customerRelationshipReportKinds,
   customerRelationshipExecutiveReportKinds,
   deliveryExecutiveReportKinds,
@@ -465,38 +463,11 @@ export default async function RolePage({ params }: Props) {
       <CustomerRelationshipDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />
     );
   if (
-    role === 'digital-marketing' &&
-    ['dashboard', 'lead-sources', 'campaigns', 'social-posts', 'performance'].includes(slug[0]) &&
+    (role === 'digital-marketing' || role === 'digital-marketing-executive') &&
+    marketingDeskSlugs.includes(slug[0]) &&
     !isLocalPreviewMode()
   )
-    return slug[0] === 'campaigns' || slug[0] === 'performance' ? (
-      // Meta ad spend, results and the ad account's funds under the campaign workspace.
-      <div className="space-y-5">
-        <MarketingWorkspace spec={spec} slug={slug[0]} />
-        <AdPerformanceCard />
-      </div>
-    ) : (
-      <MarketingWorkspace spec={spec} slug={slug[0]} />
-    );
-  if (
-    role === 'digital-marketing' &&
-    ['drip-campaigns', 'reviews'].includes(slug[0]) &&
-    !isLocalPreviewMode()
-  )
-    return (
-      <MarketingAutomationWorkspace
-        spec={spec}
-        initialTab={slug[0] === 'reviews' ? 'REVIEWS' : 'DRIP'}
-      />
-    );
-  if (role === 'digital-marketing' && slug[0] === 'automations' && !isLocalPreviewMode())
-    return <MarketingRulesWorkspace spec={spec} />;
-  if (role === 'digital-marketing' && slug[0] === 'ai-content-image' && !isLocalPreviewMode())
-    return <AiImageCreationWorkspace spec={spec} />;
-  if (role === 'digital-marketing' && slug[0] === 'bulk-campaigns' && !isLocalPreviewMode())
-    return <BulkCampaignWorkspace spec={spec} />;
-  if (role === 'digital-marketing' && slug[0] === 'asset-library' && !isLocalPreviewMode())
-    return <AssetLibraryWorkspace spec={spec} />;
+    return <MarketingDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   if (role === 'gm-sales' && slug[0] === 'lead-source-performance' && !isLocalPreviewMode())
     return <MarketingWorkspace spec={spec} slug={slug[0]} />;
   if (role === 'gm-sales' && slug[0] === 'targets' && !isLocalPreviewMode())
@@ -555,7 +526,11 @@ export default async function RolePage({ params }: Props) {
                                         ? accessoriesReportKinds
                                         : role === 'accessories-executive'
                                           ? accessoriesExecutiveReportKinds
-                                          : reportKinds
+                                          : role === 'digital-marketing'
+                                            ? marketingDeskReportKinds
+                                            : role === 'digital-marketing-executive'
+                                              ? marketingDeskExecutiveReportKinds
+                                              : reportKinds
         }
       />
     );

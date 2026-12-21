@@ -6,6 +6,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tan
 import {
   Cable,
   CheckCircle2,
+  ChevronDown,
   ExternalLink,
   Eye,
   Link2,
@@ -22,6 +23,8 @@ import { IntegrationWorkspaceSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   Dialog,
@@ -118,10 +121,12 @@ import {
   fetchIntegrationWorkspace,
   fetchIntegrationWorkspacePermissions,
   fetchProviderAssets,
+  isAiIntegrationProvider,
   saveProviderAssetMappings,
   startOAuthConnection,
   testAiProviderConnection,
   testIntegrationConnection,
+  type AiIntegrationProviderKey,
   type IntegrationOptions,
   type IntegrationProviderKey,
   type IntegrationRecord,
@@ -162,6 +167,7 @@ const providerOptions: Array<{ value: AdminIntegrationProviderKey; label: string
   { value: 'justdial', label: 'Justdial Seller Leads' },
   { value: 'website', label: 'Website chat widget & Lead API' },
   { value: 'openrouter', label: 'OpenRouter text, image & analysis models' },
+  { value: 'google_ai', label: 'Google AI (Gemini) text & image models' },
   { value: 'groq', label: 'Groq transcription & AI analysis' },
   { value: 'telecmi', label: 'TeleCMI IVR calling & recordings' },
   { value: 'msg91', label: 'MSG91 SMS (DLT templates)' },
@@ -409,7 +415,7 @@ type ConnectRequest =
     }
   | {
       kind: 'ai';
-      providerKey: Extract<IntegrationProviderKey, 'openrouter' | 'groq'>;
+      providerKey: AiIntegrationProviderKey;
       displayName: string;
       textModel?: string;
       imageModel?: string;
@@ -459,6 +465,7 @@ function ProviderConnectionDialog({
     [
       'whatsapp_cloud',
       'openrouter',
+      'google_ai',
       'groq',
       'telecmi',
       'indiamart',
@@ -954,8 +961,8 @@ function ProviderConnectionDialog({
               : 'Connect provider'}
           </DialogTitle>
           <DialogDescription>
-            Credentials are sent directly to the authenticated Edge boundary and are never stored in
-            browser state or returned to the CRM.
+            Keys go straight to the CRM server, are stored encrypted, and are never shown again, not
+            even to you.
           </DialogDescription>
         </DialogHeader>
         {options.isError ? (
@@ -1138,7 +1145,7 @@ function ProviderConnectionDialog({
                 });
                 return;
               }
-              if (providerKey === 'openrouter' || providerKey === 'groq') {
+              if (isAiIntegrationProvider(providerKey)) {
                 mutation.mutate({
                   kind: 'ai',
                   providerKey,
@@ -2535,7 +2542,7 @@ function ProviderConnectionDialog({
                 </AlertDescription>
               </Alert>
             ) : null}
-            {(providerKey === 'openrouter' || providerKey === 'groq') && (
+            {isAiIntegrationProvider(providerKey) && (
               <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <p className="text-sm font-medium">AI capabilities</p>
@@ -2551,7 +2558,14 @@ function ProviderConnectionDialog({
                       name="textModel"
                       minLength={2}
                       maxLength={120}
-                      defaultValue={existingModels?.text_model ?? 'openai/gpt-5.4-mini'}
+                      // Keyed by provider so switching provider swaps in that provider's default.
+                      key={`text-${providerKey}`}
+                      defaultValue={
+                        existingModels?.text_model ??
+                        (providerKey === 'google_ai'
+                          ? 'gemini-3.5-flash-lite'
+                          : 'openai/gpt-5.4-mini')
+                      }
                       autoComplete="off"
                     />
                   </label>
@@ -2564,7 +2578,13 @@ function ProviderConnectionDialog({
                       name="imageModel"
                       minLength={2}
                       maxLength={120}
-                      defaultValue={existingModels?.image_model ?? 'google/gemini-3.7-flash-image'}
+                      key={`image-${providerKey}`}
+                      defaultValue={
+                        existingModels?.image_model ??
+                        (providerKey === 'google_ai'
+                          ? 'gemini-3.1-flash-image'
+                          : 'google/gemini-3.1-flash-image')
+                      }
                       placeholder="Provider image model ID"
                       autoComplete="off"
                     />
@@ -2660,9 +2680,7 @@ function ProviderConnectionDialog({
                             ? 'Connect & Auto-Configure'
                             : providerKey === 'whatsapp_cloud'
                               ? 'Test and save'
-                              : providerKey === 'openrouter' ||
-                                  providerKey === 'groq' ||
-                                  providerKey === 'telecmi'
+                              : isAiIntegrationProvider(providerKey) || providerKey === 'telecmi'
                                 ? 'Verify and save'
                                 : 'Continue with provider'}
                 </Button>
@@ -2675,7 +2693,80 @@ function ProviderConnectionDialog({
   );
 }
 
-type AssetSelection = { branchId: string; teamId: string };
+// branchIds holds one branch, or several for an ad account or campaign that serves selected
+// or all showrooms (AGENTS 15.2). A team applies only when exactly one branch is chosen.
+type AssetSelection = { branchIds: string[]; teamId: string };
+
+// Ad accounts and campaigns may serve several showrooms; a page, profile, number or location
+// belongs to one (the database allows a page or a number on one branch only).
+const MULTI_BRANCH_ASSET_TYPES = new Set(['GOOGLE_ADS_CUSTOMER', 'GOOGLE_ADS_CAMPAIGN']);
+
+function BranchMultiPicker({
+  branches,
+  value,
+  onChange,
+}: {
+  branches: Array<{ id: string; name: string }>;
+  value: string[];
+  onChange: (branchIds: string[]) => void;
+}) {
+  const chosen = new Set(value);
+  const all = branches.length > 0 && branches.every((branch) => chosen.has(branch.id));
+  const label = all
+    ? 'All showrooms'
+    : value.length === 0
+      ? 'Not mapped'
+      : value.length === 1
+        ? (branches.find((branch) => branch.id === value[0])?.name ?? '1 showroom')
+        : `${value.length} showrooms`;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="h-9 justify-between font-normal">
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-4 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-2">
+        <label className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted">
+          <Checkbox
+            checked={all}
+            onCheckedChange={(checked) =>
+              onChange(checked === true ? branches.map((branch) => branch.id) : [])
+            }
+          />
+          All showrooms
+        </label>
+        <div className="my-1 border-t" />
+        <div className="max-h-60 overflow-y-auto">
+          {branches.map((branch) => (
+            <label
+              key={branch.id}
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+            >
+              <Checkbox
+                checked={chosen.has(branch.id)}
+                onCheckedChange={(checked) =>
+                  onChange(
+                    checked === true
+                      ? branches
+                          .filter((item) => chosen.has(item.id) || item.id === branch.id)
+                          .map((item) => item.id)
+                      : value.filter((id) => id !== branch.id),
+                  )
+                }
+              />
+              <span className="truncate">{branch.name}</span>
+            </label>
+          ))}
+        </div>
+        <p className="px-2 pt-2 text-xs text-muted-foreground">
+          A showroom added later is not included until you tick it here.
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function ProviderAssetMappingDialog({
   organizationId,
@@ -2692,6 +2783,7 @@ function ProviderAssetMappingDialog({
     queryKey: ['integration-options', organizationId],
     queryFn: fetchIntegrationOptions,
   });
+  const queryClient = useQueryClient();
   const [parentAssetId, setParentAssetId] = useState<string | undefined>();
   const assets = useQuery({
     queryKey: ['integration-provider-assets', organizationId, connection.id, parentAssetId],
@@ -2702,8 +2794,11 @@ function ProviderAssetMappingDialog({
     if (!assets.data) return next;
     for (const mapping of assets.data.selected_mappings) {
       const key = `${mapping.external_resource_type}:${mapping.external_resource_id}`;
-      if (assets.data.assets.some((asset) => `${asset.type}:${asset.id}` === key))
-        next[key] = { branchId: mapping.branch_id, teamId: mapping.team_id ?? 'none' };
+      if (!assets.data.assets.some((asset) => `${asset.type}:${asset.id}` === key)) continue;
+      const current = next[key];
+      next[key] = current
+        ? { branchIds: [...current.branchIds, mapping.branch_id], teamId: 'none' }
+        : { branchIds: [mapping.branch_id], teamId: mapping.team_id ?? 'none' };
     }
     return next;
   }, [assets.data]);
@@ -2726,19 +2821,21 @@ function ProviderAssetMappingDialog({
         parentAssetId,
         mappings: (assets.data?.assets ?? []).flatMap((asset) => {
           const selected = selections[`${asset.type}:${asset.id}`];
-          return selected?.branchId
-            ? [
-                {
-                  asset_type: asset.type,
-                  asset_id: asset.id,
-                  branch_id: selected.branchId,
-                  team_id: selected.teamId === 'none' ? null : selected.teamId,
-                },
-              ]
-            : [];
+          if (!selected) return [];
+          const single = selected.branchIds.length === 1;
+          return selected.branchIds.map((branchId) => ({
+            asset_type: asset.type,
+            asset_id: asset.id,
+            branch_id: branchId,
+            team_id: single && selected.teamId !== 'none' ? selected.teamId : null,
+          }));
         }),
       }),
     onSuccess: () => {
+      // Reopening the dialog must show what was just saved, not the list cached before it.
+      void queryClient.invalidateQueries({
+        queryKey: ['integration-provider-assets', organizationId, connection.id],
+      });
       onSaved();
       onClose();
     },
@@ -2798,9 +2895,16 @@ function ProviderAssetMappingDialog({
               assets.data.assets.map((asset) => {
                 const key = `${asset.type}:${asset.id}`;
                 const selected = selections[key];
-                const teams = selected
-                  ? options.data.teams.filter((team) => team.branch_id === selected.branchId)
+                const singleBranch =
+                  selected?.branchIds.length === 1 ? selected.branchIds[0] : undefined;
+                const teams = singleBranch
+                  ? options.data.teams.filter((team) => team.branch_id === singleBranch)
                   : [];
+                const setBranches = (branchIds: string[]) =>
+                  setSelectionOverrides((current) => ({
+                    ...current,
+                    [key]: branchIds.length ? { branchIds, teamId: 'none' } : null,
+                  }));
                 return (
                   <div
                     key={key}
@@ -2812,35 +2916,43 @@ function ProviderAssetMappingDialog({
                         {asset.type.replaceAll('_', ' ')} · {maskIdentifier(asset.id)}
                       </p>
                     </div>
-                    <label className="grid gap-1 text-xs font-medium">
-                      Branch
-                      <Select
-                        value={selected?.branchId ?? 'none'}
-                        onValueChange={(branchId) =>
-                          setSelectionOverrides((current) => ({
-                            ...current,
-                            [key]: branchId === 'none' ? null : { branchId, teamId: 'none' },
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-9">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">Not mapped</SelectItem>
-                          {options.data.branches.map((branch) => (
-                            <SelectItem key={branch.id} value={branch.id}>
-                              {branch.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
+                    {MULTI_BRANCH_ASSET_TYPES.has(asset.type) ? (
+                      <div className="grid gap-1 text-xs font-medium">
+                        Showrooms
+                        <BranchMultiPicker
+                          branches={options.data.branches}
+                          value={selected?.branchIds ?? []}
+                          onChange={setBranches}
+                        />
+                      </div>
+                    ) : (
+                      <label className="grid gap-1 text-xs font-medium">
+                        Branch
+                        <Select
+                          value={singleBranch ?? 'none'}
+                          onValueChange={(branchId) =>
+                            setBranches(branchId === 'none' ? [] : [branchId])
+                          }
+                        >
+                          <SelectTrigger className="h-9">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Not mapped</SelectItem>
+                            {options.data.branches.map((branch) => (
+                              <SelectItem key={branch.id} value={branch.id}>
+                                {branch.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    )}
                     <label className="grid gap-1 text-xs font-medium">
                       Team
                       <Select
-                        value={selected?.teamId ?? 'none'}
-                        disabled={!selected}
+                        value={singleBranch ? (selected?.teamId ?? 'none') : 'none'}
+                        disabled={!singleBranch}
                         onValueChange={(teamId) => {
                           if (!selected) return;
                           setSelectionOverrides((current) => ({
@@ -2914,7 +3026,7 @@ function ConnectionDetailSheet({
   onReplace: () => void;
 }) {
   const isOAuth = oauthProviderKeys.includes(connection.provider_key);
-  const isAi = ['openrouter', 'groq'].includes(connection.provider_key);
+  const isAi = isAiIntegrationProvider(connection.provider_key);
   const models = connection.connection_config.models;
   const capabilities = connection.connection_config.capabilities ?? [];
   const branchScope =
@@ -3093,6 +3205,7 @@ function ConnectionDetailSheet({
               'brevo',
               'meta_ads',
               'openrouter',
+              'google_ai',
               'groq',
               'indiamart',
               'carwale',
@@ -3201,7 +3314,7 @@ function IntegrationTable({
               </Button>
             );
           const oauth = oauthProviderKeys.includes(record.provider_key);
-          const aiProvider = ['openrouter', 'groq'].includes(record.provider_key);
+          const aiProvider = isAiIntegrationProvider(record.provider_key);
           return (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => onView(record)}>
@@ -3457,7 +3570,7 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
   });
   const testConnection = useMutation({
     mutationFn: (record: IntegrationRecord) =>
-      ['openrouter', 'groq'].includes(record.provider_key)
+      isAiIntegrationProvider(record.provider_key)
         ? testAiProviderConnection(record.organization_id, record.id)
         : testIntegrationConnection(record.organization_id, record.id),
     onSuccess: () => {

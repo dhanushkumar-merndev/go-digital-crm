@@ -39,6 +39,7 @@ export const developmentDemoRoleEmails: Record<RoleKey, string> = {
   'delivery-executive': 'delivery-executive@demo.go-digital.invalid',
   'customer-relationship-executive': 'customer-relationship-executive@demo.go-digital.invalid',
   'digital-marketing': 'digital-marketing-manager@demo.go-digital.invalid',
+  'digital-marketing-executive': 'digital-marketing-executive@demo.go-digital.invalid',
 };
 
 /**

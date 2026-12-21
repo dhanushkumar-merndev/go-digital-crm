@@ -99,7 +99,7 @@ Sales Consultant may receive an optional **Telecaller capability bundle** withou
 - Used Car / Exchange Manager / Team
 - Delivery Manager / Delivery Executives
 - Customer Relationship Manager / CRM/Feedback Executives
-- Marketing / Digital Marketing Manager / Campaign/Social Executives
+- Digital Marketing Manager / Digital Marketing Executive
 
 Operational role names must not encode branch scope.
 
@@ -1876,6 +1876,10 @@ A closed section that holds the current page shows a dot.
 - **System Administrator:** Access · Configuration · Integrations · Monitoring.
 - **Business Owner:** Performance · Insights · Administration.
 - **Super Admin:** Tenants · Commercial · Operations · Governance.
+- **Digital Marketing (Manager and Executive):** Analytics (Dashboard, Lead Analytics, Ads,
+  Lead Sources) · Content (Content Planner, Approvals, AI Studio, Asset Library) · Campaigns
+  (Bulk Campaigns, Drip Campaigns, Automations, Review Results) · Reports · My Performance ·
+  Settings (Manager only). Lead Analytics tabs are `?tab=`, Ads `?platform=`.
 - **Operations desks:** each desk has one case list whose queues are tabs
   (`?status=`), and the KPI row renders once:
   - Finance Cases: Open · Pending documents · Applications · Disbursement ·
@@ -2131,16 +2135,29 @@ page does: `docs/customer-relationship/README.md`.
 
 ### Digital Marketing
 
-- Dashboard
-- Lead Sources
-- Campaigns
-- Social Posts
-- Reviews
-- AI Content / Image
-- Performance
-- Reports
+Sidebar (product decision 2026-12-17, both Digital Marketing Manager and Digital Marketing Executive;
+the Executive has its own route `/digital-marketing-executive`):
 
-Provider secret/configuration remains primarily Client Admin/System Admin responsibility.
+- Analytics: Dashboard · Lead Analytics · Ads · Lead Sources
+- Content: Content Planner · Approvals · AI Studio · Asset Library
+- Campaigns: Bulk Campaigns · Drip Campaigns · Automations · Review Results (`reviews`, read-only)
+- Reports
+- My Performance
+- Settings (Manager only: alerts, dates, AI image guidance)
+
+Social Posts is now the Content Planner, Meta / Ad Campaigns and Performance are Ads, and AI Content
+/ Image is AI Studio; their old slugs redirect. Workflow:
+
+`Executive writes (one post for many platforms, or a bulk send) -> Send for approval -> Manager approves | not approved (reason) -> scheduled -> published / sent at its time`.
+
+Everything the Executive publishes, sends or switches on waits for the Manager
+(`marketing_approval_requests`); the Manager publishes and sends directly and owns Settings, the
+dealership's dates and form field mapping. Bulk sends keep §9.7 (HOT first, DORMANT never, checked
+again at send time). Google Ads spend and clicks come from the Google Ads API, called only when
+`GOOGLE_ADS_API_VERSION` is set; a missing figure is shown as missing, never ₹0. A source that
+normally sends leads and goes quiet for the set hours alerts the desk once a day. Provider
+secrets and connections stay with Client Admin / System Administrator. What each page does:
+`docs/digital-marketing/README.md`.
 
 ---
 

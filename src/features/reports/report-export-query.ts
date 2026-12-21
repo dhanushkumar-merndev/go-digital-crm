@@ -146,6 +146,20 @@ export const accessoriesReportKinds = [
 export const accessoriesExecutiveReportKinds = accessoriesReportKinds.filter(
   (kind) => kind !== 'ACCESSORY_TEAM',
 );
+// The Digital Marketing desk (owner plan 2026-12-17); Approvals is the Manager's.
+export const marketingDeskReportKinds = [
+  'MKT_LEADS_BY_DAY',
+  'MKT_SOURCE_QUALITY',
+  'MKT_AD_SPEND',
+  'MKT_POSTS',
+  'MKT_BULK',
+  'MKT_APPROVALS',
+  'LEADS',
+  'MARKETING',
+] as const;
+export const marketingDeskExecutiveReportKinds = marketingDeskReportKinds.filter(
+  (kind) => kind !== 'MKT_APPROVALS',
+);
 export type ReportKind =
   | (typeof reportKinds)[number]
   | (typeof adminReportKinds)[number]
@@ -156,7 +170,8 @@ export type ReportKind =
   | (typeof deliveryReportKinds)[number]
   | (typeof exchangeReportKinds)[number]
   | (typeof customerRelationshipReportKinds)[number]
-  | (typeof accessoriesReportKinds)[number];
+  | (typeof accessoriesReportKinds)[number]
+  | (typeof marketingDeskReportKinds)[number];
 
 const reportNames: Partial<Record<string, string>> = {
   LOGIN_SECURITY: 'Login & security',
@@ -215,6 +230,12 @@ const reportNames: Partial<Record<string, string>> = {
   ACCESSORY_ORDERS: 'Supplier orders',
   ACCESSORY_RETURNS: 'Returns',
   ACCESSORY_TEAM: 'Team',
+  MKT_LEADS_BY_DAY: 'Leads by source, by day',
+  MKT_SOURCE_QUALITY: 'Source quality',
+  MKT_AD_SPEND: 'Ad spend (Meta and Google)',
+  MKT_POSTS: 'Posts and engagement',
+  MKT_BULK: 'Bulk sends',
+  MKT_APPROVALS: 'Approvals',
 };
 
 export function reportLabel(value: string) {
@@ -307,4 +328,14 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   ACCESSORY_RETURNS: 'Items removed or returned after fitting, with the reason and who approved',
   ACCESSORY_TEAM:
     'Each person: jobs fitted, on time, quality check fails, counter sales and add-ons',
+  MKT_LEADS_BY_DAY: 'Every day, every source and showroom: leads, contacted, qualified and lost',
+  MKT_SOURCE_QUALITY:
+    'Per source: leads, contacted, qualified, test drives, quotations, bookings, lost, conversion and duplicates',
+  MKT_AD_SPEND: 'Per campaign and day: spend, impressions, clicks, platform leads and conversions',
+  MKT_POSTS:
+    'Every post on every platform: status, who wrote and approved it, likes, comments, shares and views',
+  MKT_BULK:
+    'Every bulk send: channel, time, people, sent, failed, left out as DORMANT, who asked and approved',
+  MKT_APPROVALS:
+    'Everything asked for approval: who asked, who decided, how long it waited and why',
 };

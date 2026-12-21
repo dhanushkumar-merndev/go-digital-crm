@@ -1,0 +1,102 @@
+'use client';
+
+import { Check, Video } from 'lucide-react';
+import { useObjectImageUrls } from '@/lib/media-urls';
+import { cn } from '@/lib/utils';
+
+export type PickableAsset = {
+  id: string;
+  name: string;
+  object_file_id: string;
+  mime_type: string | null;
+};
+
+/**
+ * Pick a picture or video by seeing it (owner review 2026-12-17): a grid of the Asset Library's
+ * latest files with a "No picture" tile first. Links are short-lived and fetched in one batch.
+ */
+export function AssetPicker({
+  assets,
+  value,
+  onChange,
+}: {
+  assets: PickableAsset[];
+  value: string;
+  onChange: (assetId: string) => void;
+}) {
+  const urls = useObjectImageUrls(
+    assets
+      .filter((asset) => !asset.mime_type?.startsWith('video/'))
+      .map((asset) => asset.object_file_id),
+  );
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Picture or video"
+      className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2 sm:grid-cols-6"
+    >
+      <Tile selected={!value} label="No picture" onSelect={() => onChange('')}>
+        <span className="text-xs text-heading-soft">No picture</span>
+      </Tile>
+      {assets.map((asset) => {
+        const video = asset.mime_type?.startsWith('video/') ?? false;
+        const url = video ? null : urls.data?.[asset.object_file_id];
+        return (
+          <Tile
+            key={asset.id}
+            selected={value === asset.id}
+            label={asset.name}
+            onSelect={() => onChange(asset.id)}
+          >
+            {url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
+              <img src={url} alt="" className="size-full object-cover" />
+            ) : video ? (
+              <Video className="size-5 text-slate-400" />
+            ) : (
+              <span className="px-1 text-center text-[11px] leading-tight text-heading-soft">
+                {asset.name}
+              </span>
+            )}
+          </Tile>
+        );
+      })}
+    </div>
+  );
+}
+
+function Tile({
+  selected,
+  label,
+  onSelect,
+  children,
+}: {
+  selected: boolean;
+  label: string;
+  onSelect: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      title={label}
+      onClick={onSelect}
+      className={cn(
+        'relative grid aspect-square place-items-center overflow-hidden rounded-md border bg-white',
+        selected
+          ? 'border-blue-600 ring-2 ring-blue-200'
+          : 'border-slate-200 hover:border-slate-300',
+      )}
+    >
+      {children}
+      {selected ? (
+        <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-blue-600 text-white">
+          <Check className="size-3" />
+        </span>
+      ) : null}
+    </button>
+  );
+}

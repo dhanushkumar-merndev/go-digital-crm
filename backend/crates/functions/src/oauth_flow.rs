@@ -523,7 +523,20 @@ async fn callback_run(
 
     let provider_error = query_param(query, "error").filter(|error| !error.is_empty());
     let code = query_param(query, "code").filter(|code| !code.is_empty());
-    let (None, Some(code)) = (provider_error, code) else {
+    let (None, Some(code)) = (provider_error.clone(), code) else {
+        // The provider's own short code (access_denied, invalid_scope, ...); never a token.
+        let reason: String = provider_error
+            .as_deref()
+            .unwrap_or("missing_code")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .take(60)
+            .collect();
+        tracing::warn!(
+            provider = claimed.provider.key(),
+            reason,
+            "oauth callback: provider refused"
+        );
         return Err(Broken);
     };
     let callback = callback_url().ok_or(Broken)?;
@@ -544,7 +557,10 @@ async fn callback_run(
     let exchanged = client
         .exchange_code(claimed.provider, &code, &callback, verifier.as_deref())
         .await
-        .map_err(|_| Broken)?;
+        .map_err(|code| {
+            tracing::warn!(provider = claimed.provider.key(), code = %code, "oauth callback: code exchange failed");
+            Broken
+        })?;
 
     let connection_type = connection.connection_config.get("connection_type");
     let meta_reconnect = claimed.provider == Provider::Meta

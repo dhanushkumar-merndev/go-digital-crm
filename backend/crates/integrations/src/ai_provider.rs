@@ -1,7 +1,9 @@
 //! Tenant AI provider keys (`_shared/ai-provider.ts`): OpenRouter for text, image and
-//! analysis, Groq for text. Both speak the OpenAI-compatible API. The base URLs come
-//! from `OPENROUTER_BASE_URL` and `GROQ_BASE_URL`, the same settings the worker reads, so
-//! tests point them at a fake server.
+//! analysis, Google AI (Gemini) for text and image, Groq for text. All three speak the
+//! OpenAI-compatible API for text and the model list; Google makes images through its own
+//! Interactions API instead (the worker calls it). The base URLs come from
+//! `OPENROUTER_BASE_URL`, `GOOGLE_AI_BASE_URL` and `GROQ_BASE_URL`, the same settings the
+//! worker reads, so tests point them at a fake server.
 
 use platform::outbound::ObservedSend;
 use std::time::Duration;
@@ -9,6 +11,10 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 pub const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
+/// Google's OpenAI-compatible endpoint (text, model list). Bearer auth with the API key.
+pub const GOOGLE_AI_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
+/// Google's native API root, where `/interactions` makes images (`x-goog-api-key`).
+pub const GOOGLE_AI_NATIVE_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
 
 /// The four model slots a connection can fill, in the order the TS lists them.
 pub const MODEL_SLOTS: [&str; 4] = [
@@ -27,13 +33,23 @@ fn env_base(name: &str, fallback: &str) -> String {
         .to_owned()
 }
 
-/// The OpenAI-compatible base URL for `openrouter` or `groq`.
+/// The OpenAI-compatible base URL for `openrouter`, `google_ai` or `groq`.
 pub fn base_url(provider_key: &str) -> String {
-    if provider_key == "openrouter" {
-        env_base("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL)
-    } else {
-        env_base("GROQ_BASE_URL", crate::groq::DEFAULT_BASE_URL)
+    match provider_key {
+        "openrouter" => env_base("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
+        "google_ai" => env_base("GOOGLE_AI_BASE_URL", GOOGLE_AI_BASE_URL),
+        _ => env_base("GROQ_BASE_URL", crate::groq::DEFAULT_BASE_URL),
     }
+}
+
+/// Google's native API root (image generation through `/interactions`).
+pub fn google_native_base_url() -> String {
+    env_base("GOOGLE_AI_NATIVE_BASE_URL", GOOGLE_AI_NATIVE_BASE_URL)
+}
+
+/// Google lists models as `models/<id>`; the id alone is what a request names.
+fn model_id(listed: &str) -> &str {
+    listed.trim().trim_start_matches("models/")
 }
 
 /// `configuredModelIds`: the filled slots, trimmed.
@@ -76,7 +92,7 @@ pub async fn test_credential(
         .into_iter()
         .flatten()
         .filter_map(|model| model.get("id").and_then(Value::as_str))
-        .map(str::trim)
+        .map(model_id)
         .filter(|id| !id.is_empty())
         .collect();
     if selected
@@ -85,10 +101,10 @@ pub async fn test_credential(
     {
         return Err("AI_MODEL_UNAVAILABLE");
     }
-    Ok(if provider_key == "openrouter" {
-        "OpenRouter API key"
-    } else {
-        "Groq API key"
+    Ok(match provider_key {
+        "openrouter" => "OpenRouter API key",
+        "google_ai" => "Google AI API key",
+        _ => "Groq API key",
     })
 }
 
@@ -154,5 +170,16 @@ mod tests {
             configured_models(models.as_object().unwrap()),
             vec!["t".to_owned(), "a/b".to_owned()]
         );
+    }
+
+    #[test]
+    fn google_model_names_match_without_the_prefix() {
+        assert_eq!(
+            model_id("models/gemini-3.1-flash-image"),
+            "gemini-3.1-flash-image"
+        );
+        assert_eq!(model_id(" openai/gpt-5.4-mini "), "openai/gpt-5.4-mini");
+        assert!(base_url("google_ai").ends_with("/v1beta/openai"));
+        assert!(google_native_base_url().ends_with("/v1beta"));
     }
 }

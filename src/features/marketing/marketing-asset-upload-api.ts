@@ -62,7 +62,9 @@ export async function uploadMarketingAsset(file: File) {
     headers: presign.required_headers,
     body: file,
   }).catch(() => null);
-  if (!uploaded?.ok) throw new MarketingAssetUploadError('ASSET_UPLOAD_FAILED');
+  // No response at all: storage refused the browser (network or storage settings), not the user.
+  if (!uploaded) throw new MarketingAssetUploadError('ASSET_STORAGE_UNREACHABLE');
+  if (!uploaded.ok) throw new MarketingAssetUploadError('ASSET_UPLOAD_FAILED');
   const finalized = await invoke<{ object_file_id: string }>('object-upload-finalize', {
     upload_intent_id: presign.upload_intent_id,
   });
@@ -83,5 +85,7 @@ export function marketingAssetUploadMessage(error: unknown) {
   const code = error instanceof MarketingAssetUploadError ? error.code : '';
   if (code === 'ASSET_FILE_TYPE') return 'Upload a JPEG, PNG or WebP image, or an MP4 video.';
   if (code === 'ASSET_FILE_TOO_LARGE') return 'Images can be up to 20 MB and videos up to 250 MB.';
-  return 'The file could not be uploaded. Check your marketing access and try again.';
+  if (code === 'ASSET_STORAGE_UNREACHABLE')
+    return 'The file could not reach file storage. Check your connection and try again; if it keeps failing, tell your admin.';
+  return 'The file could not be uploaded. Try again; if it keeps failing, tell your admin.';
 }

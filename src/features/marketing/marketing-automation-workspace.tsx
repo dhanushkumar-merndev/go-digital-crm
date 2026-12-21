@@ -63,6 +63,7 @@ import {
 } from './marketing-automation-api';
 import { SmsFallbackCampaignDialog } from './sms-fallback-campaign-dialog';
 import { DripCampaignEditor } from './drip-campaign-editor';
+import { useWaitingForManager } from './marketing-desk-shared';
 
 const workspaceKey = ['marketing-automation-workspace'] as const;
 const channels = ['WHATSAPP', 'SMS', 'EMAIL'] as const;
@@ -429,6 +430,7 @@ export function MarketingAutomationWorkspace({
   spec: PageSpec;
   initialTab?: 'DRIP' | 'REVIEWS';
 }) {
+  const waiting = useWaitingForManager();
   const session = useWorkspaceSession();
   const useWorkspaceBootstrap = Boolean(session?.organizationId);
   const queryScope = useMemo(() => workspaceQueryScope(session), [session]);
@@ -463,28 +465,28 @@ export function MarketingAutomationWorkspace({
             {
               label: 'Campaigns',
               value: String(workspace.data.drip_kpis.total),
-              helper: 'Authorized scope',
+              helper: 'Drip campaigns you can see',
               icon: CalendarClock,
               tone: 'bg-blue-50 text-blue-600',
             },
             {
               label: 'Active',
               value: String(workspace.data.drip_kpis.active),
-              helper: 'Delivery-enabled sequences',
+              helper: 'Sending to new leads now',
               icon: Send,
               tone: 'bg-emerald-50 text-emerald-600',
             },
             {
               label: 'Paused',
               value: String(workspace.data.drip_kpis.paused),
-              helper: 'Requires review',
+              helper: 'Stopped; edit and switch on again',
               icon: CirclePause,
               tone: 'bg-amber-50 text-amber-600',
             },
             {
               label: 'Sequence steps',
               value: String(workspace.data.drip_kpis.steps),
-              helper: 'Across campaigns',
+              helper: 'Messages across all drips',
               icon: MessageCircle,
               tone: 'bg-violet-50 text-violet-600',
             },
@@ -506,21 +508,21 @@ export function MarketingAutomationWorkspace({
             {
               label: 'Sent today',
               value: String(workspace.data.review_kpis.sent_today),
-              helper: 'Provider-confirmed sends',
+              helper: 'Accepted by WhatsApp, email or SMS',
               icon: Send,
               tone: 'bg-blue-50 text-blue-600',
             },
             {
               label: 'Delivered',
               value: String(workspace.data.review_kpis.delivered),
-              helper: 'Delivery status received',
+              helper: 'Reached the customer',
               icon: CircleCheck,
               tone: 'bg-emerald-50 text-emerald-600',
             },
             {
               label: 'Completed',
               value: String(workspace.data.review_kpis.completed),
-              helper: 'Recorded customer response',
+              helper: 'The customer answered',
               icon: Star,
               tone: 'bg-violet-50 text-violet-600',
             },
@@ -537,7 +539,7 @@ export function MarketingAutomationWorkspace({
         <Alert variant="destructive">
           <AlertDescription>
             {workspace.error && 'code' in workspace.error && workspace.error.code === '42501'
-              ? 'Marketing automation permission and an authorized tenant scope are required.'
+              ? 'Your role cannot see drip campaigns. Ask your admin for marketing access.'
               : 'Unable to load marketing automation. Refresh the page to try again.'}
           </AlertDescription>
         </Alert>
@@ -569,8 +571,8 @@ export function MarketingAutomationWorkspace({
             <CardHeader className="border-b">
               <CardTitle className="text-base">Drip campaigns</CardTitle>
               <CardDescription>
-                Saved sequences are scoped to the selected branch or organization. Delivery remains
-                server-side.
+                Each drip belongs to one showroom or to the whole dealership. HOT leads get each
+                step first; DORMANT leads never get one.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -607,6 +609,11 @@ export function MarketingAutomationWorkspace({
                           <TableCell>{campaign.step_count}</TableCell>
                           <TableCell>
                             <StatusBadge value={campaign.status} />
+                            {waiting.has(campaign.id) ? (
+                              <span className="mt-0.5 block text-xs font-medium text-amber-700">
+                                Waiting for the Manager
+                              </span>
+                            ) : null}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">
                             {formatDate(campaign.updated_at)}
