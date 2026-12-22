@@ -2153,7 +2153,7 @@ the Executive has its own route `/digital-marketing-executive`):
 - Campaigns: Bulk Campaigns · Drip Campaigns · Automations · Review Results (`reviews`, read-only)
 - Reports
 - My Performance
-- Settings (Manager only: alerts, comment replies, keyword messages, dates, AI image guidance)
+- Settings (Manager only: alerts, comment replies, keyword messages, dates, AI brand kit)
 
 Social Posts is now the Content Planner, Meta / Ad Campaigns and Performance are Ads, AI Content
 / Image is AI Studio, and Lead Sources is the Connections tab of Leads (product decision 2026-12-21);
@@ -2176,6 +2176,12 @@ A positive one may be answered automatically by the Manager's rule; a negative o
 by a person (the database refuses otherwise). Both roles reply directly, without approval; only the
 Manager edits reply and keyword rules. A keyword message is one private message per person per post,
 Facebook and Instagram only.
+
+AI brand kit (product decision 2026-12-22): one per dealership, Manager only (Settings → AI brand kit).
+AI reads the brand guideline PDF (2 Credits, refunded on failure) and proposes the image guidance;
+nothing changes until the Manager presses Use this, and earlier guidance can be put back. The real logo
+file and the contact strip are placed on finished pictures by the worker, never drawn by AI. Several
+images of one request each follow a different idea.
 
 ---
 

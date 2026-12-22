@@ -684,4 +684,87 @@ select pg_temp.act_as(:'other_mgr', '00000000-0000-4000-8000-00000000e0ab');
 select pg_temp.expect_error(format('select public.get_social_comment(%L)', pg_temp.cid('c-bad')),
   'SOCIAL_COMMENT_NOT_FOUND', 'another dealership cannot open the comment');
 
+-- ------------------------------------------------------------------ AI image brand kit
+select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
+delete from public.ai_brand_guides where organization_id = :'org';
+delete from public.ai_brand_kits where organization_id = :'org';
+insert into public.object_files (id, organization_id, resource_type, resource_id, bucket, object_key,
+  original_file_name, mime_type, size_bytes, checksum, uploaded_by) values
+  ('00000000-0000-4000-8000-0000000b0001', :'org', 'marketing_brand', :'org', 'b', 'brand/guide.pdf', 'guide.pdf', 'application/pdf', 10, 'x', :'mgr'),
+  ('00000000-0000-4000-8000-0000000b0002', :'org', 'marketing_brand', :'org', 'b', 'brand/logo.png', 'logo.png', 'image/png', 10, 'x', :'mgr'),
+  ('00000000-0000-4000-8000-0000000b0003', :'org', 'marketing_asset', :'org', 'b', 'brand/other.png', 'other.png', 'image/png', 10, 'x', :'mgr');
+select pg_temp.as_service();
+insert into public.connected_accounts (id, organization_id, provider_key, display_name, created_by, status, scope_mode, connection_config)
+values ('00000000-0000-4000-8000-0000000b00aa', :'org', 'openrouter', 'Brand test AI', :'admin', 'CONNECTED', 'ALL_BRANCHES',
+  '{"models":{"text_model":"m","image_model":"i"},"capabilities":["TEXT_GENERATION","IMAGE_GENERATION"]}');
+select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
+create function pg_temp.kit(changes jsonb) returns jsonb language sql as $$
+  select '{"logo_object_file_id":"00000000-0000-4000-8000-0000000b0002","logo_position":"TOP_RIGHT","logo_size":"MEDIUM",
+    "footer_enabled":true,"footer_name":"Demo","footer_phone":"1","footer_address":"","footer_color":"#1D4ED8"}'::jsonb || changes;
+$$;
+select pg_temp.expect(public.get_ai_brand_kit() -> 'kit' ->> 'footer_name' = 'Go Digital Demo Motors (Test Only)',
+  'an unsaved brand kit starts with the dealership name');
+select pg_temp.expect(public.save_ai_brand_kit(pg_temp.kit('{}'), 0) ->> 'footer_color' = '#1d4ed8', 'the Manager saves the brand kit');
+select pg_temp.expect_error('select public.save_ai_brand_kit(pg_temp.kit(''{}''), 0)', 'BRAND_KIT_CHANGED', 'a stale brand kit save is refused');
+select pg_temp.expect_error($q$select public.save_ai_brand_kit(pg_temp.kit('{"logo_object_file_id":"00000000-0000-4000-8000-0000000b0003"}'), 1)$q$,
+  'BRAND_LOGO_NOT_FOUND', 'a file from elsewhere cannot be the logo');
+select pg_temp.expect_error($q$select public.save_ai_brand_kit(pg_temp.kit('{"footer_name":"","footer_phone":""}'), 1)$q$,
+  'BRAND_FOOTER_EMPTY', 'an empty footer strip is refused');
+select pg_temp.expect(public.authorize_object_action(:'org', null, 'marketing_brand', :'org', 'UPLOAD'), 'the Manager may upload brand files');
+select pg_temp.expect_error($q$select public.request_ai_brand_guide_reading('00000000-0000-4000-8000-0000000b0002', '{}', gen_random_uuid())$q$,
+  'BRAND_GUIDE_FILE_NOT_FOUND', 'only a PDF can be read as the guideline');
+select public.request_ai_brand_guide_reading('00000000-0000-4000-8000-0000000b0001', array['00000000-0000-4000-8000-0000000b0002']::uuid[],
+  '00000000-0000-4000-8000-0000000b0099') ->> 'id' as guide \gset
+select pg_temp.expect((public.request_ai_brand_guide_reading('00000000-0000-4000-8000-0000000b0001', '{}',
+  '00000000-0000-4000-8000-0000000b0099') ->> 'replayed')::boolean, 'the same request is not read twice');
+select pg_temp.expect_error($q$select public.request_ai_brand_guide_reading('00000000-0000-4000-8000-0000000b0001', '{}', gen_random_uuid())$q$,
+  'BRAND_GUIDE_ALREADY_READING', 'one reading at a time');
+select pg_temp.expect_error('select public.claim_ai_brand_guides(''w'')', 'SERVICE_ROLE_REQUIRED', 'only the worker claims readings');
+select pg_temp.as_service();
+select g -> 0 ->> 'lease_token' as lease, g -> 0 -> 'pdf' ->> 'key' as pdf_key, jsonb_array_length(g -> 0 -> 'samples') as samples
+from public.claim_ai_brand_guides('test') g \gset
+select pg_temp.expect(:'pdf_key' = 'brand/guide.pdf' and :samples = 1, 'the worker gets the PDF and the samples');
+select public.retry_ai_brand_guide(:'guide', :'lease', 'AI_PROVIDER_RATE_LIMITED', false);
+select pg_temp.expect((select status from public.ai_brand_guides where id = :'guide') = 'QUEUED', 'a busy provider is tried again');
+update public.ai_brand_guides set next_attempt_at = now() where id = :'guide';
+select g -> 0 ->> 'lease_token' as lease from public.claim_ai_brand_guides('test') g \gset
+select pg_temp.expect(not public.complete_ai_brand_guide(:'guide', 'wrong', '{"system_prompt":"x"}'), 'a lost lease cannot finish a reading');
+select pg_temp.expect(public.complete_ai_brand_guide(:'guide', :'lease',
+  '{"system_prompt":"AI look","poster_guide":"AI poster","image_policy":"AI policy","summary":{"tone":"warm"}}'), 'the reading is stored');
+select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
+select public.save_ai_image_prompt_settings('Old look', 'Old poster', 'Old policy', gen_random_uuid());
+select pg_temp.expect(public.get_ai_brand_kit() -> 'guidance' ->> 'system_prompt' = 'Old look'
+  and public.get_ai_brand_kit() -> 'guide' ->> 'status' = 'READY', 'nothing changes until the Manager uses it');
+select pg_temp.act_as(:'exe', '00000000-0000-4000-8000-00000000e002');
+select pg_temp.expect_error(format($q$select public.use_ai_brand_guide(%L, 'x', '', '')$q$, :'guide'), 'MARKETING_LEAD_REQUIRED', 'an Executive cannot use a reading');
+select pg_temp.expect_error('select public.get_ai_brand_kit()', 'MARKETING_LEAD_REQUIRED', 'an Executive does not open the brand kit');
+select pg_temp.expect(not public.authorize_object_action(:'org', null, 'marketing_brand', :'org', 'UPLOAD'), 'an Executive cannot upload brand files');
+select pg_temp.expect((public.get_ai_image_generation_workspace() -> 'brand' ->> 'logo')::boolean, 'an Executive sees that the logo is added');
+select pg_temp.act_as(:'other_mgr', '00000000-0000-4000-8000-00000000e004');
+select pg_temp.expect_error(format($q$select public.use_ai_brand_guide(%L, 'x', '', '')$q$, :'guide'), 'BRAND_GUIDE_NOT_READY', 'another dealership cannot use it');
+select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
+select public.use_ai_brand_guide(:'guide', 'AI look, edited', 'AI poster', 'AI policy');
+select pg_temp.expect(public.get_ai_brand_kit() -> 'guidance' ->> 'system_prompt' = 'AI look, edited'
+  and public.get_ai_brand_kit() -> 'versions' -> 0 ->> 'source' = 'BRAND_GUIDE', 'Use this makes the edited words the guidance');
+select v ->> 'id' as old_version from jsonb_array_elements(public.get_ai_brand_kit() -> 'versions') v where v ->> 'system_prompt' = 'Old look' limit 1 \gset
+select public.restore_ai_image_prompt_version(:'old_version');
+select pg_temp.expect(public.get_ai_brand_kit() -> 'guidance' ->> 'system_prompt' = 'Old look'
+  and public.get_ai_brand_kit() -> 'versions' -> 0 ->> 'source' = 'RESTORED', 'an older guidance can be put back');
+insert into public.ai_image_generations (id, organization_id, connected_account_id, prompt, template_key, object_type, style_key,
+  aspect_ratio, output_count, requested_by, add_footer) values
+  ('00000000-0000-4000-8000-0000000b00c1', :'org', '00000000-0000-4000-8000-0000000b00aa', 'A test picture', 'SOCIAL_POST', 'CAR_EXTERIOR',
+   'REALISTIC', '1:1', 1, :'mgr', false);
+select pg_temp.as_service();
+select pg_temp.expect(b -> 'logo' -> 'on_light' ->> 'key' = 'brand/logo.png' and b -> 'footer' = 'null'::jsonb,
+  'a picture gets the logo, and no strip when it is switched off') from public.get_ai_image_brand('00000000-0000-4000-8000-0000000b00c1') b;
+-- A worker that stopped mid-way: Credits come back and the picture is queued again.
+update public.ai_image_generations set status = 'RUNNING', attempts = 1, lease_token = 'L1', started_at = now() - interval '40 minutes'
+where id = '00000000-0000-4000-8000-0000000b00c1';
+insert into public.credit_ledger (organization_id, ledger_kind, transaction_type, amount, feature, source, reference_id, reason)
+values (:'org', 'AI', 'ALLOCATION', 50, 'test', 'test', 'brand-kit-test', 'test');
+select public.reserve_ai_credits(:'org', 1, 'ai_image_generation', 'ai-image:00000000-0000-4000-8000-0000000b00c1:L1') as held \gset
+select app_private.release_stuck_ai_work();
+select pg_temp.expect((select status from public.ai_image_generations where id = '00000000-0000-4000-8000-0000000b00c1') = 'QUEUED'
+  and (select status from public.ai_credit_reservations where id = :'held') = 'REVERSED', 'work left by a stopped worker is queued again and its Credits returned');
+
 rollback;

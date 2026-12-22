@@ -90,6 +90,24 @@ export const approvalKindLabels: Record<string, string> = {
 
 /** Stable codes from the desk's RPCs, in words a marketer can act on. */
 const errorText: Record<string, string> = {
+  BRAND_IMAGE_TYPE: 'Use a PNG, JPEG or WebP picture.',
+  BRAND_IMAGE_TOO_LARGE: 'The picture can be up to 10 MB.',
+  BRAND_PDF_TOO_LARGE: 'The guideline PDF can be up to 20 MB.',
+  ASSET_STORAGE_UNREACHABLE:
+    'The file could not reach file storage. Check your connection and try again; if it keeps failing, tell your admin.',
+  ASSET_UPLOAD_FAILED:
+    'The file could not be uploaded. Try again; if it keeps failing, tell your admin.',
+  BRAND_KIT_CHANGED: 'The brand kit was changed somewhere else. It has been reloaded; try again.',
+  BRAND_LOGO_NOT_FOUND: 'That logo file was not found. Upload it again.',
+  BRAND_KIT_INVALID: 'Check the colour and the length of the footer words.',
+  BRAND_FOOTER_EMPTY: 'Write a name, phone or address for the footer, or switch it off.',
+  BRAND_GUIDE_FILE_NOT_FOUND: 'Upload the guideline as a PDF.',
+  BRAND_SAMPLE_NOT_FOUND: 'A sample poster was not found. Upload it again.',
+  BRAND_GUIDE_AI_NOT_CONNECTED:
+    'Ask your admin to connect OpenRouter or Google AI with a text model. No Credits charged.',
+  BRAND_GUIDE_ALREADY_READING: 'A guideline is already being read. Wait for it to finish.',
+  BRAND_GUIDE_NOT_READY: 'This reading was already used or closed. The page has been refreshed.',
+  BRAND_GUIDANCE_EMPTY: 'Write how pictures should look before using it.',
   MARKETING_LEAD_REQUIRED: 'Only the Digital Marketing Manager can do this.',
   MARKETING_PERMISSION_REQUIRED: 'Your role cannot use the Digital Marketing desk.',
   POST_GROUP_VERSION_CONFLICT:

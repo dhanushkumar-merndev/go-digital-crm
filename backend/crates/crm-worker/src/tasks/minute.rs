@@ -25,6 +25,10 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
     let minute = Utc::now().minute();
     let steps: Vec<(&str, BoxFuture<'_, StepResult>)> = vec![
         ("call_processing", super::ai_call::run(ctx, deps).boxed()),
+        (
+            "brand_guides",
+            super::ai_brand_guide::run(ctx, deps).boxed(),
+        ),
         ("image_generation", super::ai_image::run(ctx, deps).boxed()),
         (
             "voice_escalation",

@@ -34,5 +34,8 @@ uuid.workspace = true
 tokio-rustls = "0.26"
 webpki-roots = "1"
 mail-parser = "0.11"
+# Logo and footer on AI images (brand_image.rs); only the formats the CRM accepts.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+ab_glyph = "0.2"
 rust_xlsxwriter = "0.103"
 async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }

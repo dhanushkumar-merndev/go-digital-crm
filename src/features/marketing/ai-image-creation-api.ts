@@ -1,8 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { createClient } from '@/lib/supabase/client';
 
 type EdgeEnvelope<T> = { ok: boolean; data: T | null; error: { code: string } | null };
 export type AiImageWorkspace = {
   organization_id: string;
+  /** What the Manager's brand kit adds to every picture. */
+  brand: { logo: boolean; footer: boolean; guidance: boolean };
   connections: Array<{ id: string; name: string; provider_key: string; image_model: string }>;
   recent: Array<{
     id: string;
@@ -14,7 +17,12 @@ export type AiImageWorkspace = {
     safe_error_code: string | null;
     created_at: string;
     completed_at: string | null;
-    outputs: Array<{ object_file_id: string; ordinal: number }>;
+    outputs: Array<{
+      object_file_id: string;
+      ordinal: number;
+      idea: string | null;
+      brand_note: 'ADDED' | 'NOT_ADDED' | null;
+    }>;
   }>;
 };
 
@@ -43,6 +51,25 @@ export function queueAiImage(input: Record<string, unknown>) {
 }
 export function getAiImageUrl(objectFileId: string) {
   return invoke<{ download_url: string }>('ai-image-download', { object_file_id: objectFileId });
+}
+
+/** Short-lived links for generated pictures; `presign-download` refuses AI outputs. */
+export function useAiImageUrls(objectFileIds: string[]) {
+  const ids = [...new Set(objectFileIds)].sort().slice(0, 50);
+  return useQuery({
+    queryKey: ['ai-image-urls', ids],
+    queryFn: async () => {
+      const links = await Promise.allSettled(ids.map((id) => getAiImageUrl(id)));
+      return Object.fromEntries(
+        links.flatMap((link, index) =>
+          link.status === 'fulfilled' ? [[ids[index], link.value.download_url] as const] : [],
+        ),
+      ) as Record<string, string>;
+    },
+    enabled: ids.length > 0,
+    staleTime: 3 * 60_000,
+    gcTime: 5 * 60_000,
+  });
 }
 
 export type AiImagePromptSettings = {

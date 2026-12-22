@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::deps::{Deps, Failure};
 
+pub mod ai_brand_guide;
 pub mod ai_call;
 pub mod ai_image;
 pub mod email_account;

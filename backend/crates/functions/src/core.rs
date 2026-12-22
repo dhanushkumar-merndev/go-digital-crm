@@ -1121,6 +1121,12 @@ fn upload_limit(resource_type: &str, mime: &str) -> Option<i64> {
             "video/mp4" => Some(250 * MB),
             _ => None,
         },
+        // The AI image brand kit: the guideline PDF, logos and sample posters.
+        "marketing_brand" => match mime {
+            "application/pdf" => Some(20 * MB),
+            "image/jpeg" | "image/png" | "image/webp" => Some(10 * MB),
+            _ => None,
+        },
         _ => match mime {
             "application/pdf"
             | "application/msword"
@@ -1161,6 +1167,7 @@ const UPLOAD_RESOURCE_TYPES: &[&str] = &[
     "auto_ivr_flow",
     // Images and MP4s for the marketing asset library (social posts, YouTube).
     "marketing_asset",
+    "marketing_brand",
 ];
 
 struct UploadInput {

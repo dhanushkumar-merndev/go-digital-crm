@@ -76,6 +76,40 @@ pub async fn delete_object(
     }
 }
 
+/// Reads one stored object whole, refusing anything over `max_bytes`.
+pub async fn get_object(
+    http: &reqwest::Client,
+    deps: &Deps,
+    bucket: &str,
+    key: &str,
+    max_bytes: usize,
+) -> Result<Vec<u8>, Failure> {
+    let url = deps
+        .storage()?
+        .presign(Method::Get, Some(bucket), key, PRESIGN_SECONDS, &[]);
+    let mut response = http
+        .get(url)
+        .timeout(Duration::from_secs(60))
+        .send_observed("tigris")
+        .await
+        .map_err(|error| format!("storage get: {}", error.without_url()))?;
+    if !response.status().is_success() {
+        return Err(format!("storage get: HTTP {}", response.status().as_u16()));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("storage get: {}", error.without_url()))?
+    {
+        if body.len() + chunk.len() > max_bytes {
+            return Err("storage get: too large".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// Part size of a streamed upload; also the most a stream holds in memory at once.
 pub const PART_SIZE: usize = 8 * 1024 * 1024;
 

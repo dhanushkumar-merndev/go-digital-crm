@@ -33,7 +33,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { PageSpec } from '@/lib/domain';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { cn } from '@/lib/utils';
-import { PromptSettingsCard } from './ai-image-creation-workspace';
+import { BrandKit } from './brand-kit';
 import { CommentRules } from './comment-rules';
 import {
   fetchMarketingSettings,
@@ -47,7 +47,7 @@ import { dateOnly, istDate, useMarketingAction } from './marketing-desk-shared';
 
 // Settings (owner review 2026-12-17), the Digital Marketing Manager's page: quiet-source alerts and
 // approval reminders, the dealership's own launch, event and offer dates (and which festivals show
-// on the calendar), and the guidance every AI image follows. The Executive does not see this page.
+// on the calendar), and the AI brand kit every image follows. The Executive does not see this page.
 
 type SettingsTab = 'alerts' | 'comments' | 'keywords' | 'dates' | 'ai';
 const tabs: Array<{ value: SettingsTab; label: string }> = [
@@ -55,7 +55,7 @@ const tabs: Array<{ value: SettingsTab; label: string }> = [
   { value: 'comments', label: 'Comment replies' },
   { value: 'keywords', label: 'Keyword messages' },
   { value: 'dates', label: 'Dates' },
-  { value: 'ai', label: 'AI guidance' },
+  { value: 'ai', label: 'AI brand kit' },
 ];
 const tableHead = 'h-9 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-heading-soft';
 
@@ -87,6 +87,8 @@ export function MarketingSettingsPage({ spec }: { spec: PageSpec }) {
       />
       {tab === 'comments' || tab === 'keywords' ? (
         <CommentRules tab={tab} />
+      ) : tab === 'ai' ? (
+        <BrandKit />
       ) : (
         <SettingsBody tab={tab} />
       )}
@@ -111,7 +113,6 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
     );
   if (!settings.data) return <Skeleton className="h-64 rounded-xl" />;
   if (tab === 'dates') return <OccasionsCard occasions={settings.data.occasions} />;
-  if (tab === 'ai') return <PromptSettingsCard />;
   return <SettingsForm key={settings.data.version} data={settings.data} />;
 }
 

@@ -30,15 +30,11 @@ async function sha256Base64(buffer: ArrayBuffer) {
   return btoa(binary);
 }
 
-/**
- * Uploads an image or MP4 straight to object storage through a signed URL, then files it
- * in the asset library (add_marketing_asset_upload), where social posts can use it.
- */
-export async function uploadMarketingAsset(file: File) {
-  if (!marketingAssetMimeTypes.includes(file.type) || file.size < 1)
-    throw new MarketingAssetUploadError('ASSET_FILE_TYPE');
-  if (file.size > marketingAssetMaxBytes(file.type))
-    throw new MarketingAssetUploadError('ASSET_FILE_TOO_LARGE');
+/** Sends one file straight to private object storage through a signed URL; returns its id. */
+export async function storeMarketingFile(
+  file: File,
+  resourceType: 'marketing_asset' | 'marketing_brand',
+) {
   const client = createClient();
   const context = await client.rpc('get_access_context');
   const organizationId = (context.data as { organization_id?: string } | null)?.organization_id;
@@ -50,7 +46,7 @@ export async function uploadMarketingAsset(file: File) {
   }>('presign-upload', {
     organization_id: organizationId,
     branch_id: null,
-    resource_type: 'marketing_asset',
+    resource_type: resourceType,
     resource_id: organizationId,
     file_name: file.name,
     mime_type: file.type,
@@ -68,13 +64,26 @@ export async function uploadMarketingAsset(file: File) {
   const finalized = await invoke<{ object_file_id: string }>('object-upload-finalize', {
     upload_intent_id: presign.upload_intent_id,
   });
+  return z.uuid().parse(finalized.object_file_id);
+}
+
+/**
+ * Stores an image or MP4, then files it in the asset library (add_marketing_asset_upload),
+ * where social posts can use it.
+ */
+export async function uploadMarketingAsset(file: File) {
+  if (!marketingAssetMimeTypes.includes(file.type) || file.size < 1)
+    throw new MarketingAssetUploadError('ASSET_FILE_TYPE');
+  if (file.size > marketingAssetMaxBytes(file.type))
+    throw new MarketingAssetUploadError('ASSET_FILE_TOO_LARGE');
+  const objectFileId = await storeMarketingFile(file, 'marketing_asset');
   const name =
     file.name
       .replace(/\.[^.]+$/, '')
       .trim()
       .slice(0, 180) || 'Uploaded asset';
-  const { data, error } = await client.rpc('add_marketing_asset_upload', {
-    target_object_file_id: z.uuid().parse(finalized.object_file_id),
+  const { data, error } = await createClient().rpc('add_marketing_asset_upload', {
+    target_object_file_id: objectFileId,
     target_name: name.length >= 2 ? name : `${name} asset`,
   });
   if (error) throw new MarketingAssetUploadError('ASSET_UPLOAD_FAILED');

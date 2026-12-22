@@ -500,6 +500,18 @@ struct ImageInput {
     style_key: String,
     aspect_ratio: String,
     output_count: i64,
+    /// Place the brand kit's logo and footer strip on the pictures (left out: yes, when set up).
+    add_logo: bool,
+    add_footer: bool,
+}
+
+/// An optional switch that is on unless the request turns it off.
+fn on_unless_off(object: &Map<String, Value>, key: &str) -> Result<bool, Invalid> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(true),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(Invalid),
+    }
 }
 
 fn image_input(body: &Value) -> Result<ImageInput, Invalid> {
@@ -544,6 +556,8 @@ fn image_input(body: &Value) -> Result<ImageInput, Invalid> {
         )?,
         aspect_ratio: check::one_of(object, "aspect_ratio", &["1:1", "16:9", "9:16", "4:5"])?,
         output_count,
+        add_logo: on_unless_off(object, "add_logo")?,
+        add_footer: on_unless_off(object, "add_footer")?,
     })
 }
 
@@ -670,8 +684,8 @@ async fn image_run(state: &FnState, request: &FnRequest) -> Result<Response, Bro
     let generation = sqlx::query(
         "insert into public.ai_image_generations (organization_id, branch_id, \
          connected_account_id, prompt, template_key, object_type, style_key, aspect_ratio, \
-         output_count, requested_by) values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, \
-         $9, $10) returning id::text, status, to_jsonb(created_at)",
+         output_count, requested_by, add_logo, add_footer) values ($1::uuid, $2::uuid, $3::uuid, \
+         $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id::text, status, to_jsonb(created_at)",
     )
     .bind(&input.organization_id)
     .bind(&input.branch_id)
@@ -683,6 +697,8 @@ async fn image_run(state: &FnState, request: &FnRequest) -> Result<Response, Bro
     .bind(&input.aspect_ratio)
     .bind(input.output_count as i16)
     .bind(user.id)
+    .bind(input.add_logo)
+    .bind(input.add_footer)
     .fetch_one(&mut *tx)
     .await?;
     let generation_id: String = generation.get(0);

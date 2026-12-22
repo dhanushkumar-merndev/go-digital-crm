@@ -109,6 +109,22 @@ nothing for the quiet hours (24 by default) alerts the Manager and Executive, on
 (`marketing_source_alerts`). It clears itself when a lead arrives. The same step reminds the
 Manager of approvals waiting longer than the reminder hours.
 
+## AI brand kit (2026-12-22)
+
+Settings → **AI brand kit**, Digital Marketing Manager only; one kit per dealership.
+
+- **Brand guideline**: a PDF (20 MB) and up to 4 sample posters are read by the dealership's own
+  OpenRouter or Google AI text model (`crm-worker/src/tasks/ai_brand_guide.rs`, in the per-minute
+  pass). 2 Credits, returned on failure. The proposal is compared with what is in use, edited, then
+  **Use this** or **Don't use**. A PDF that is not a brand guideline is refused.
+- **Logo and contact strip**: `crm-worker/src/brand_image.rs` places the real files on each finished
+  picture: the light or dark logo by what is behind it, on a small plate when neither would show. Free,
+  and can be switched off per request in AI Studio. A picture that cannot be stamped is kept and says so.
+- **Several images** take the ideas hero car, people, close-up, bold and graphic (`IDEAS` in `ai_image.rs`).
+- Every guidance change is kept in `ai_image_prompt_versions`; the last ten can be put back.
+- Work left by a stopped worker for 30 minutes is queued again and its Credits returned
+  (`app_private.release_stuck_ai_work`). Migration `202612230017_ai_image_brand_kit.sql`.
+
 ## Code
 
 - Migrations `backend/db/migrations/202612210001…5_marketing_*.sql` (0005 is the UI and flow pass of 2026-12-18): foundation (tables, helpers,

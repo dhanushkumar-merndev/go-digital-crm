@@ -1,6 +1,5 @@
 'use client';
 
-import { useObjectImageUrls } from '@/lib/media-urls';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -26,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import type { PageSpec } from '@/lib/domain';
@@ -37,6 +37,7 @@ import {
   queueAiImage,
   saveAiImagePromptSettings,
   saveAiImageAsAsset,
+  useAiImageUrls,
 } from './ai-image-creation-api';
 
 /**
@@ -57,10 +58,11 @@ export function PromptSettingsCard() {
     onSuccess: () => {
       toast.add({
         type: 'success',
-        title: 'Prompt guidance saved',
+        title: 'Guidance saved',
         description: 'It applies to the next image generated.',
       });
       void client.invalidateQueries({ queryKey: aiImagePromptSettingsKey });
+      void client.invalidateQueries({ queryKey: ['marketing-desk', 'brand-kit'] });
     },
     onError: () =>
       toast.add({
@@ -73,14 +75,15 @@ export function PromptSettingsCard() {
   return (
     <Card className="shadow-none">
       <CardHeader>
-        <CardTitle className="text-base">Prompt guidance</CardTitle>
+        <CardTitle className="text-base">What every image follows</CardTitle>
         <CardDescription>
-          Applied to every generation. The policy is added last, after the operator&apos;s own
-          prompt, so a prompt cannot override it.
+          In use now, for the whole dealership. What must never appear is added last, so
+          nobody&apos;s own words can override it.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form
+          key={settings.data.updated_at ?? 'new'}
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
@@ -93,30 +96,30 @@ export function PromptSettingsCard() {
           }}
         >
           <label className="grid gap-1.5 text-sm font-medium">
-            System prompt
+            How pictures should look (system prompt)
             <Textarea
               name="system_prompt"
-              rows={3}
+              rows={5}
               maxLength={4000}
               defaultValue={settings.data.system_prompt}
               placeholder="Produce a polished automobile-dealership marketing visual."
             />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
-            Poster guide
+            Poster layout
             <Textarea
               name="poster_guide"
-              rows={3}
+              rows={5}
               maxLength={4000}
               defaultValue={settings.data.poster_guide}
               placeholder="Leave the upper third clear for a headline. Keep the vehicle centred."
             />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
-            Image policy
+            Never show
             <Textarea
               name="image_policy"
-              rows={3}
+              rows={5}
               maxLength={4000}
               defaultValue={settings.data.image_policy}
               placeholder="Never show competitor badges, number plates, pricing, or invented text."
@@ -234,6 +237,9 @@ const providerNames: Record<string, string> = {
   google_ai: 'Google AI',
   google_gemini: 'Google AI',
 };
+/** The worker's ideas, in the order several pictures take them (ai_image.rs IDEAS). */
+const variationIdeas = ['hero car', 'people', 'close-up', 'bold and graphic'];
+
 const templateNames: Record<string, string> = {
   SOCIAL_POST: 'Social post',
   BANNER: 'Banner',
@@ -284,6 +290,8 @@ export function AiImageCreationWorkspace({
   const [style, setStyle] = useState('REALISTIC');
   const [ratio, setRatio] = useState('1:1');
   const [count, setCount] = useState('1');
+  const [addLogo, setAddLogo] = useState(true);
+  const [addFooter, setAddFooter] = useState(true);
   const selected = connectionId || workspace.data?.connections[0]?.id || '';
   const queue = useMutation({
     meta: { toast: false },
@@ -297,6 +305,8 @@ export function AiImageCreationWorkspace({
         style_key: style,
         aspect_ratio: ratio,
         output_count: Number(count),
+        add_logo: addLogo,
+        add_footer: addFooter,
       }),
     onSuccess: () => {
       toast.add({
@@ -313,7 +323,7 @@ export function AiImageCreationWorkspace({
         description: 'Verify the connected image provider and available Credits, then retry.',
       }),
   });
-  const thumbnails = useObjectImageUrls(
+  const thumbnails = useAiImageUrls(
     (workspace.data?.recent ?? []).flatMap((generation) =>
       generation.outputs.map((output) => output.object_file_id),
     ),
@@ -339,6 +349,7 @@ export function AiImageCreationWorkspace({
       </Alert>
     );
   const connections = workspace.data.connections;
+  const brand = workspace.data.brand;
   const outputs = workspace.data.recent.flatMap((generation) => generation.outputs);
   const latest = workspace.data.recent[0];
   const current = connections.find((item) => item.id === selected);
@@ -452,10 +463,41 @@ export function AiImageCreationWorkspace({
                   <SelectContent>
                     <SelectItem value="1">1 image</SelectItem>
                     <SelectItem value="2">2 images</SelectItem>
+                    <SelectItem value="3">3 images</SelectItem>
                     <SelectItem value="4">4 images</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+              {count !== '1' ? (
+                <p className="text-xs text-muted-foreground">
+                  Each picture gets a different idea:{' '}
+                  {variationIdeas.slice(0, Number(count)).join(', ')}.
+                </p>
+              ) : null}
+              {brand.logo || brand.footer ? (
+                <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2.5">
+                  {brand.logo ? (
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={addLogo}
+                        onCheckedChange={setAddLogo}
+                        aria-label="Our logo"
+                      />
+                      Our logo
+                    </label>
+                  ) : null}
+                  {brand.footer ? (
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={addFooter}
+                        onCheckedChange={setAddFooter}
+                        aria-label="Contact strip"
+                      />
+                      Contact strip
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
               <Button className="w-full" disabled={queue.isPending || !selected}>
                 <Sparkles className="size-4" />
                 {queue.isPending
@@ -487,6 +529,8 @@ export function AiImageCreationWorkspace({
                   objectFileId={output.object_file_id}
                   url={thumbnails.data?.[output.object_file_id] ?? null}
                   ordinal={output.ordinal}
+                  idea={output.idea}
+                  brandMissing={output.brand_note === 'NOT_ADDED'}
                   onPreview={() => image.mutate(output.object_file_id)}
                   onSave={() => setSavingAsset(output.object_file_id)}
                   onUseInPost={onUseInPost}
@@ -570,6 +614,8 @@ function ResultTile({
   objectFileId,
   url,
   ordinal,
+  idea,
+  brandMissing,
   onPreview,
   onSave,
   onUseInPost,
@@ -577,6 +623,8 @@ function ResultTile({
   objectFileId: string;
   url: string | null;
   ordinal: number;
+  idea: string | null;
+  brandMissing: boolean;
   onPreview: () => void;
   onSave: () => void;
   onUseInPost?: (assetId: string) => void;
@@ -612,6 +660,16 @@ function ResultTile({
           <ImagePlus className="size-5" />
         )}
       </button>
+      {idea || brandMissing ? (
+        <p className="px-2 pt-1.5 text-xs text-muted-foreground">
+          {idea}
+          {brandMissing ? (
+            <span className="block text-amber-700">
+              The logo could not be added. Ask your Manager to check the logo file.
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1 p-1.5">
         <Button
           type="button"

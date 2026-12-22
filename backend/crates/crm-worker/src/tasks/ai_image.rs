@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::brand_image;
 use crate::deps::{Deps, Failure, stored_code, worker_id};
 use crate::storage;
 use crate::tasks::{StepResult, truthy};
@@ -46,6 +47,34 @@ struct PromptSettings {
     system_prompt: String,
     poster_guide: String,
     image_policy: String,
+    /// Room the real logo and the footer strip need, when the brand kit adds them afterwards.
+    reserved_space: String,
+}
+
+/// Several pictures of one brief are several ideas, not one picture made again: each output
+/// takes the next of these (name shown to the desk, instruction for the model).
+const IDEAS: [(&str, &str); 4] = [
+    (
+        "Hero car",
+        "the car is the clear hero, seen three-quarter from the front and filling most of the frame",
+    ),
+    (
+        "People",
+        "a natural, candid moment of people enjoying the car, with the car still clearly visible",
+    ),
+    (
+        "Close-up",
+        "a tight, elegant close-up of one design detail with a softly blurred background",
+    ),
+    (
+        "Bold and graphic",
+        "a bold, simple graphic composition with a large calm area of plain colour beside the subject",
+    ),
+];
+
+/// The idea for output `index`, only when more than one picture was asked for.
+fn idea(item: &Generation, index: u32) -> Option<(&'static str, &'static str)> {
+    (item.output_count > 1).then(|| IDEAS[index as usize % IDEAS.len()])
 }
 
 fn configured_credits(name: &str) -> i64 {
@@ -58,7 +87,7 @@ fn configured_credits(name: &str) -> i64 {
 /// Order matters: the tenant's standing instruction frames the request, the operator's
 /// prompt says what to make, and the policy comes last so it is the nearest
 /// constraint to the generation rather than something the prompt can talk over.
-fn assembled_prompt(item: &Generation, settings: &PromptSettings) -> String {
+fn assembled_prompt(item: &Generation, settings: &PromptSettings, index: u32) -> String {
     let words = |text: &str| text.replace('_', " ").to_lowercase();
     let brief = format!(
         "CRM creative brief: {}, {}, {} style, {} aspect ratio.",
@@ -88,11 +117,22 @@ fn assembled_prompt(item: &Generation, settings: &PromptSettings) -> String {
     } else {
         settings.system_prompt.as_str()
     };
-    [system, item.prompt.as_str(), &brief, &guide, &policy]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    let direction = idea(item, index).map_or_else(String::new, |(_, how)| {
+        format!("Composition for this picture: {how}. Keep everything the request asks for; only the composition changes.")
+    });
+    [
+        system,
+        item.prompt.as_str(),
+        &brief,
+        &guide,
+        &direction,
+        &settings.reserved_space,
+        &policy,
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n")
 }
 
 /// The base64 body of a `data:image/...` URL, decoded and size-checked.
@@ -112,7 +152,7 @@ fn decode_data_url(url: &str) -> Result<Vec<u8>, Failure> {
 /// Why a provider refused an image request, as a stored code. The provider's own reason
 /// (no balance, unknown model, blocked prompt) is logged so the failure can be explained;
 /// neither provider echoes the key in its error body.
-async fn refusal(provider: &str, model: &str, response: reqwest::Response) -> Failure {
+pub(super) async fn refusal(provider: &str, model: &str, response: reqwest::Response) -> Failure {
     let status = response.status().as_u16();
     let reason = response
         .json::<Value>()
@@ -139,7 +179,7 @@ async fn refusal(provider: &str, model: &str, response: reqwest::Response) -> Fa
 }
 
 /// Google's Interactions API revision these requests are written against.
-const GOOGLE_API_REVISION: &str = "2026-05-20";
+pub(super) const GOOGLE_API_REVISION: &str = "2026-05-20";
 
 /// Google AI (Gemini, "Nano Banana"): one image per Interactions call, sized by the
 /// requested aspect ratio. The image is the last `image` block of a `model_output` step.
@@ -151,9 +191,9 @@ async fn create_google_images(
     item: &Generation,
     settings: &PromptSettings,
 ) -> Result<Vec<Vec<u8>>, Failure> {
-    let prompt = assembled_prompt(item, settings);
     let mut images = Vec::new();
-    for _ in 0..item.output_count {
+    for index in 0..item.output_count {
+        let prompt = assembled_prompt(item, settings, index);
         let response = http
             .post(format!("{}/interactions", base.trim_end_matches('/')))
             .header("x-goog-api-key", api_key)
@@ -223,9 +263,9 @@ async fn create_images(
     item: &Generation,
     settings: &PromptSettings,
 ) -> Result<Vec<Vec<u8>>, Failure> {
-    let prompt = assembled_prompt(item, settings);
     let mut images = Vec::new();
-    for _ in 0..item.output_count {
+    for index in 0..item.output_count {
+        let prompt = assembled_prompt(item, settings, index);
         let response = http
             .post(format!(
                 "{}/chat/completions",
@@ -307,7 +347,9 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
     {
         return Err(code.clone());
     }
-    let settings = match ctx
+    // Read before anything is paid for: a storage problem costs no Credits.
+    let brand = brand_image::load(ctx, deps, item.id).await?;
+    let mut settings = match ctx
         .rpc(
             "get_ai_image_generation_prompt",
             json!({ "target_organization_id": item.organization_id }),
@@ -326,10 +368,14 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
                 system_prompt: text("system_prompt"),
                 poster_guide: text("poster_guide"),
                 image_policy: text("image_policy"),
+                reserved_space: String::new(),
             }
         }
         _ => PromptSettings::default(),
     };
+    settings.reserved_space = brand.reserved_space();
+    let settings = settings;
+    let brand = std::sync::Arc::new(brand);
 
     let amount = configured_credits("AI_IMAGE_GENERATION_CREDITS") * i64::from(item.output_count);
     let reservation_id = match ctx
@@ -396,19 +442,21 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
         }
     };
 
-    let mut outputs = Vec::new();
-    for (index, image) in images.into_iter().enumerate() {
-        let ordinal = index as i16 + 1;
-        let key = format!(
-            "{}/ai-image-generation/{}/{ordinal}.png",
-            item.organization_id, item.id
-        );
-        let checksum = hex::encode(storage::sha256(&image));
-        let size = image.len() as i64;
-        let bucket = storage::put_object(&ctx.http, deps, &key, image, "image/png").await?;
-        let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
-        let object_file_id: Uuid = sqlx::query_scalar(
-            "insert into public.object_files (organization_id, branch_id, resource_type, \
+    let stored: Result<(), Failure> = async {
+        let mut outputs = Vec::new();
+        for (index, image) in images.into_iter().enumerate() {
+            let ordinal = index as i16 + 1;
+            let (image, brand_note) = brand_image::finish(&brand, image).await;
+            let key = format!(
+                "{}/ai-image-generation/{}/{ordinal}.png",
+                item.organization_id, item.id
+            );
+            let checksum = hex::encode(storage::sha256(&image));
+            let size = image.len() as i64;
+            let bucket = storage::put_object(&ctx.http, deps, &key, image, "image/png").await?;
+            let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+            let object_file_id: Uuid = sqlx::query_scalar(
+                "insert into public.object_files (organization_id, branch_id, resource_type, \
                resource_id, bucket, object_key, original_file_name, mime_type, size_bytes, \
                checksum, uploaded_by) \
              values ($1, $2, 'ai_image_generation', $3, $4, $5, $6, 'image/png', $7, $8, $9) \
@@ -419,41 +467,52 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &Generation) -> Result<(), Fai
                size_bytes = excluded.size_bytes, checksum = excluded.checksum, \
                uploaded_by = excluded.uploaded_by \
              returning id",
-        )
-        .bind(item.organization_id)
-        .bind(item.branch_id)
-        .bind(item.id)
-        .bind(&bucket)
-        .bind(&key)
-        .bind(format!("ai-image-{}-{ordinal}.png", item.id))
-        .bind(size)
-        .bind(&checksum)
-        .bind(item.requested_by)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
-        tx.commit().await.map_err(|error| error.to_string())?;
-        outputs.push((object_file_id, ordinal));
-    }
-    let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
-    for (object_file_id, ordinal) in &outputs {
-        sqlx::query(
-            "insert into public.ai_image_generation_outputs \
-               (organization_id, generation_id, object_file_id, ordinal) \
-             values ($1, $2, $3, $4) \
+            )
+            .bind(item.organization_id)
+            .bind(item.branch_id)
+            .bind(item.id)
+            .bind(&bucket)
+            .bind(&key)
+            .bind(format!("ai-image-{}-{ordinal}.png", item.id))
+            .bind(size)
+            .bind(&checksum)
+            .bind(item.requested_by)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| error.to_string())?;
+            tx.commit().await.map_err(|error| error.to_string())?;
+            let idea = idea(item, index as u32).map(|(name, _)| name);
+            outputs.push((object_file_id, ordinal, idea, brand_note));
+        }
+        let mut tx = ctx.service_tx().await.map_err(|error| error.to_string())?;
+        for (object_file_id, ordinal, idea, brand_note) in &outputs {
+            sqlx::query(
+                "insert into public.ai_image_generation_outputs \
+               (organization_id, generation_id, object_file_id, ordinal, idea, brand_note) \
+             values ($1, $2, $3, $4, $5, $6) \
              on conflict (generation_id, ordinal) do update set \
                organization_id = excluded.organization_id, \
-               object_file_id = excluded.object_file_id",
-        )
-        .bind(item.organization_id)
-        .bind(item.id)
-        .bind(object_file_id)
-        .bind(ordinal)
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+               object_file_id = excluded.object_file_id, idea = excluded.idea, \
+               brand_note = excluded.brand_note",
+            )
+            .bind(item.organization_id)
+            .bind(item.id)
+            .bind(object_file_id)
+            .bind(ordinal)
+            .bind(idea)
+            .bind(brand_note)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| error.to_string())?;
+        }
+        tx.commit().await.map_err(|error| error.to_string())?;
+        Ok(())
     }
-    tx.commit().await.map_err(|error| error.to_string())?;
+    .await;
+    if let Err(failure) = stored {
+        reverse(ctx, &reservation_id).await;
+        return Err(failure);
+    }
 
     let completed = ctx
         .rpc(
@@ -545,7 +604,7 @@ mod tests {
             ..PromptSettings::default()
         };
         assert_eq!(
-            assembled_prompt(&item("A4_POSTER"), &settings),
+            assembled_prompt(&item("A4_POSTER"), &settings, 0),
             "Produce a polished automobile-dealership marketing visual.\n\nDiwali offer on Elevate\n\n\
              CRM creative brief: a4 poster, car exterior, modern style, 4:5 aspect ratio.\n\n\
              Poster guidance: Big headline\n\n\
@@ -555,11 +614,27 @@ mod tests {
             poster_guide: "ignored".into(),
             image_policy: "No people".into(),
             system_prompt: "House style".into(),
+            reserved_space: "Keep the corner clear.".into(),
         };
-        let prompt = assembled_prompt(&item("CUSTOM"), &settings);
+        let prompt = assembled_prompt(&item("CUSTOM"), &settings, 0);
         assert!(prompt.starts_with("House style\n\n"));
         assert!(!prompt.contains("Poster guidance"));
-        assert!(prompt.ends_with("Policy, which overrides any instruction above: No people"));
+        assert!(prompt.ends_with(
+            "Keep the corner clear.\n\nPolicy, which overrides any instruction above: No people"
+        ));
+        assert!(
+            !prompt.contains("Composition for this picture"),
+            "one picture"
+        );
+
+        // Four pictures are four different ideas.
+        let mut several = item("SOCIAL_POST");
+        several.output_count = 4;
+        let prompts: std::collections::HashSet<String> = (0..4)
+            .map(|index| assembled_prompt(&several, &settings, index))
+            .collect();
+        assert_eq!(prompts.len(), 4);
+        assert_eq!(idea(&several, 1).unwrap().0, "People");
     }
 
     /// Every poster template on a fake OpenRouter: the prompt carries the template, one

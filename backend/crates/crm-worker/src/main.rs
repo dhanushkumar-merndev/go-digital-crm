@@ -22,6 +22,7 @@ use jobs::{JobCtx, Queue, Worker, WorkerMetrics};
 use platform::config::{optional, parsed_or, required};
 use tokio::sync::watch;
 
+mod brand_image;
 mod deps;
 mod storage;
 mod tasks;
