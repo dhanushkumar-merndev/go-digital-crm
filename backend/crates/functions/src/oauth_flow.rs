@@ -238,6 +238,28 @@ async fn oauth_start_run(
         existing.get::<String, _>("id")
     } else {
         let mut tx = service_tx(state).await?;
+        // A sign-in left unfinished keeps its AUTHORIZING row, and they piled up in the
+        // Integrations list. Starting a new one removes this person's own abandoned rows for the
+        // provider: past every state's 10-minute life, never given a credential.
+        sqlx::query(
+            "update public.connected_accounts account \
+             set deleted_at = now(), status = 'DISCONNECTED', updated_at = now() \
+             where account.organization_id = $1::uuid and account.provider_key = $2 \
+               and account.created_by = $3 and account.status = 'AUTHORIZING' \
+               and account.deleted_at is null \
+               and account.created_at < now() - interval '15 minutes' \
+               and not exists (select 1 from public.integration_credentials credential \
+                               where credential.connected_account_id = account.id) \
+               and not exists (select 1 from public.integration_oauth_states oauth_state \
+                               where oauth_state.connected_account_id = account.id \
+                                 and oauth_state.used_at is null \
+                                 and oauth_state.expires_at > now())",
+        )
+        .bind(&input.organization_id)
+        .bind(input.provider.key())
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
         let id: String = sqlx::query_scalar(
             "insert into public.connected_accounts \
                (organization_id, provider_key, display_name, scope_mode, status, auth_type, \

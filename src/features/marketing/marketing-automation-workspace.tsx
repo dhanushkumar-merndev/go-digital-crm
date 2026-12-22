@@ -63,7 +63,8 @@ import {
 } from './marketing-automation-api';
 import { SmsFallbackCampaignDialog } from './sms-fallback-campaign-dialog';
 import { DripCampaignEditor } from './drip-campaign-editor';
-import { useWaitingForManager } from './marketing-desk-shared';
+import { ChannelName, useWaitingForManager } from './marketing-desk-shared';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 
 const workspaceKey = ['marketing-automation-workspace'] as const;
 const channels = ['WHATSAPP', 'SMS', 'EMAIL'] as const;
@@ -252,7 +253,7 @@ function CreateReviewRequestDialog({ onComplete }: { onComplete: () => void }) {
                   resetTemplate();
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue placeholder="Select an accessible booking" />
                 </SelectTrigger>
                 <SelectContent>
@@ -279,7 +280,7 @@ function CreateReviewRequestDialog({ onComplete }: { onComplete: () => void }) {
                   resetTemplate();
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -327,7 +328,7 @@ function CreateReviewRequestDialog({ onComplete }: { onComplete: () => void }) {
                     }}
                     disabled={templateOptions.isPending || templates.length === 0}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue
                         placeholder={
                           templateOptions.isPending
@@ -377,7 +378,10 @@ function CreateReviewRequestDialog({ onComplete }: { onComplete: () => void }) {
                           }))
                         }
                       >
-                        <SelectTrigger className="w-40 shrink-0" aria-label="Insert field">
+                        <SelectTrigger
+                          className="w-40 shrink-0 [&>span]:truncate"
+                          aria-label="Insert field"
+                        >
                           <SelectValue placeholder="Insert field" />
                         </SelectTrigger>
                         <SelectContent>
@@ -441,6 +445,7 @@ export function MarketingAutomationWorkspace({
   const tab = initialTab;
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [dripTab, setDripTab] = useState<'ACTIVE' | 'PAUSED' | 'DRAFT' | 'ALL'>('ALL');
   const queryClient = useQueryClient();
   const workspace = useQuery({
     queryKey: [...workspaceKey, ...queryScope],
@@ -463,13 +468,6 @@ export function MarketingAutomationWorkspace({
       workspace.data
         ? [
             {
-              label: 'Campaigns',
-              value: String(workspace.data.drip_kpis.total),
-              helper: 'Drip campaigns you can see',
-              icon: CalendarClock,
-              tone: 'bg-blue-50 text-blue-600',
-            },
-            {
               label: 'Active',
               value: String(workspace.data.drip_kpis.active),
               helper: 'Sending to new leads now',
@@ -479,14 +477,23 @@ export function MarketingAutomationWorkspace({
             {
               label: 'Paused',
               value: String(workspace.data.drip_kpis.paused),
-              helper: 'Stopped; edit and switch on again',
+              helper: 'Stopped; fix and switch on again',
               icon: CirclePause,
               tone: 'bg-amber-50 text-amber-600',
             },
             {
-              label: 'Sequence steps',
+              label: 'Drafts',
+              value: String(
+                workspace.data.campaigns.filter((campaign) => campaign.status === 'DRAFT').length,
+              ),
+              helper: 'Not switched on yet',
+              icon: CalendarClock,
+              tone: 'bg-blue-50 text-blue-600',
+            },
+            {
+              label: 'Messages in the drips',
               value: String(workspace.data.drip_kpis.steps),
-              helper: 'Messages across all drips',
+              helper: `Steps across ${workspace.data.drip_kpis.total} drip${workspace.data.drip_kpis.total === 1 ? '' : 's'}`,
               icon: MessageCircle,
               tone: 'bg-violet-50 text-violet-600',
             },
@@ -546,33 +553,53 @@ export function MarketingAutomationWorkspace({
       </div>
     );
   const data = workspace.data;
+  const shownCampaigns =
+    dripTab === 'ALL'
+      ? data.campaigns
+      : data.campaigns.filter((campaign) => campaign.status === dripTab);
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{
           ...spec,
           title: spec.title || 'Marketing automation',
-          description: spec.description || 'Build compliant nurture sequences and review requests.',
+          description:
+            spec.description || 'A few messages that go out to a lead one after another over days.',
           primaryAction: undefined,
         }}
-      />
-      {tab === 'DRIP' ? (
-        <>
-          {permissions?.canManage ? (
-            <div className="flex flex-wrap justify-end gap-2">
+        actions={
+          tab === 'DRIP' && permissions?.canManage ? (
+            <>
               <SmsFallbackCampaignDialog onComplete={invalidate} />
               <Button onClick={() => setCreating(true)}>
                 <Plus className="size-4" /> Create drip campaign
               </Button>
-            </div>
-          ) : null}
+            </>
+          ) : undefined
+        }
+      />
+      {tab === 'DRIP' ? (
+        <>
+          <UnderlineTabs
+            ariaLabel="Drip campaigns by status"
+            value={dripTab}
+            onValueChange={setDripTab}
+            tabs={[
+              { value: 'ALL', label: 'All', count: data.campaigns.length },
+              ...(['ACTIVE', 'PAUSED', 'DRAFT'] as const).map((status) => ({
+                value: status,
+                label: status === 'ACTIVE' ? 'Active' : status === 'PAUSED' ? 'Paused' : 'Drafts',
+                count: data.campaigns.filter((campaign) => campaign.status === status).length,
+              })),
+            ]}
+          />
           <KpiGrid metrics={dripMetrics} />
           <Card className="shadow-none">
             <CardHeader className="border-b">
               <CardTitle className="text-base">Drip campaigns</CardTitle>
               <CardDescription>
-                Each drip belongs to one showroom or to the whole dealership. HOT leads get each
-                step first; DORMANT leads never get one.
+                Each drip belongs to one showroom or to the whole dealership. Hot leads get each
+                step first; leads marked Do not contact never get one.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -589,8 +616,8 @@ export function MarketingAutomationWorkspace({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {data.campaigns.length ? (
-                      data.campaigns.map((campaign) => (
+                    {shownCampaigns.length ? (
+                      shownCampaigns.map((campaign) => (
                         <TableRow key={campaign.id}>
                           <TableCell>
                             <p className="font-medium">{campaign.name}</p>
@@ -601,10 +628,7 @@ export function MarketingAutomationWorkspace({
                             ) : null}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5">
-                              <ChannelIcon channel={campaign.default_channel} />
-                              {campaign.default_channel}
-                            </span>
+                            <ChannelName channel={campaign.default_channel} />
                           </TableCell>
                           <TableCell>{campaign.step_count}</TableCell>
                           <TableCell>
@@ -633,9 +657,13 @@ export function MarketingAutomationWorkspace({
                     ) : (
                       <TableRow>
                         <TableCell colSpan={6} className="h-44 text-center">
-                          <p className="font-medium">No drip campaigns yet</p>
+                          <p className="font-medium">
+                            {data.campaigns.length ? 'No drips here' : 'No drip campaigns yet'}
+                          </p>
                           <p className="mt-1 text-sm text-muted-foreground">
-                            Create a scoped sequence to begin the review and approval flow.
+                            {data.campaigns.length
+                              ? 'Pick another tab to see the rest.'
+                              : 'A drip sends a few messages to a lead over days, one after another.'}
                           </p>
                         </TableCell>
                       </TableRow>
@@ -709,7 +737,7 @@ export function MarketingAutomationWorkspace({
                               review.status === 'CANCELLED') ? (
                               <p className="mt-1 max-w-56 text-xs text-muted-foreground">
                                 {reviewFailureLabels[review.safe_error_code] ??
-                                  review.safe_error_code.replaceAll('_', ' ').toLowerCase()}
+                                  'It could not be sent. Try again, or ask your admin.'}
                               </p>
                             ) : null}
                           </TableCell>

@@ -1,14 +1,16 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Clock, Heart, ImageIcon, Send, Users } from 'lucide-react';
+import { BadgeCheck, Clock, Heart, ImageIcon, MessageCircle, Send, Users } from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { SectionCard } from '@/components/shared/section-card';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -80,7 +82,10 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
                 value={person ?? 'me'}
                 onValueChange={(value) => setPerson(value === 'me' ? null : String(value))}
               >
-                <SelectTrigger className="h-9 w-56 bg-white text-xs" aria-label="Person">
+                <SelectTrigger
+                  className="h-9 w-56 bg-white text-xs [&>span]:truncate"
+                  aria-label="Person"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -107,17 +112,23 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
           retrying={performance.isFetching}
         />
       ) : !data ? (
-        <Skeleton className="h-80 rounded-xl" />
+        <div className="space-y-4">
+          <div className={cn('grid gap-2.5', kpiGridColumns(6))}>
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-[118px] rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="h-72 rounded-xl" />
+        </div>
       ) : (
         <>
           <KpiGrid
-            className="xl:grid-cols-4"
             metrics={
               [
                 {
                   label: 'Posts published',
                   value: whole(data.kpis.posts_published),
-                  helper: `${whole(data.kpis.post_groups)} ${data.kpis.post_groups === 1 ? 'post' : 'posts'} written · ${label}`,
+                  helper: `${whole(data.kpis.platform_posts)} on platforms · ${whole(data.kpis.post_groups)} written`,
                   icon: Send,
                   tone: 'bg-blue-50 text-blue-700',
                 },
@@ -149,6 +160,13 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
                   icon: ImageIcon,
                   tone: 'bg-cyan-50 text-cyan-700',
                 },
+                {
+                  label: 'Comments replied',
+                  value: whole(data.kpis.comments_replied),
+                  helper: 'Comments and reviews you answered',
+                  icon: MessageCircle,
+                  tone: 'bg-teal-50 text-teal-700',
+                },
                 data.is_lead
                   ? {
                       label: 'Approvals decided',
@@ -173,80 +191,207 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
               ] satisfies Metric[]
             }
           />
-          <SectionCard title="Work by day" description={label}>
-            {data.days.every((day) => day.posts === 0 && day.campaigns === 0) ? (
-              <EmptyState bare title="No posts published or sends in this period" />
-            ) : (
-              <EChart
-                kind="bar"
-                className="h-64"
-                data={data.days.map((day) => ({
-                  name: formatDayMonth(day.date),
-                  value: day.posts,
-                  secondary: day.campaigns,
-                }))}
-                seriesNames={['Posts published', 'Bulk sends']}
-              />
-            )}
-          </SectionCard>
+          <div className="grid gap-4 xl:grid-cols-12">
+            <SectionCard
+              title={data.days.length > 14 ? 'Work by week' : 'Work by day'}
+              description={label}
+              className="xl:col-span-7"
+            >
+              {data.days.every((day) => day.posts === 0 && day.campaigns === 0) ? (
+                <EmptyState bare title="No posts published or sends in this period" />
+              ) : (
+                <EChart
+                  kind="bar"
+                  className="h-64"
+                  data={workBuckets(data.days)}
+                  seriesNames={['Posts published', 'Bulk sends']}
+                />
+              )}
+            </SectionCard>
+            <SectionCard
+              title="Output & approval quality"
+              description="First-time approvals and publish rate"
+              className="xl:col-span-5"
+            >
+              {(() => {
+                const decided = data.kpis.first_time_approved + data.kpis.rejected;
+                const approvalRate =
+                  decided > 0 ? Math.round((data.kpis.first_time_approved / decided) * 100) : null;
+                const publishRate =
+                  data.kpis.post_groups > 0
+                    ? Math.round((data.kpis.post_groups_published / data.kpis.post_groups) * 100)
+                    : null;
+                const perPostEngagement =
+                  data.kpis.posts_published > 0
+                    ? Math.round(data.kpis.engagement / data.kpis.posts_published)
+                    : null;
+                return (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-heading">Approved first time</span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {approvalRate === null
+                            ? 'No decisions yet'
+                            : `${approvalRate}% (${whole(data.kpis.first_time_approved)} / ${whole(decided)})`}
+                        </span>
+                      </div>
+                      <Progress className="h-2 bg-slate-100" value={approvalRate ?? 0} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-heading">Posts published</span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {publishRate === null
+                            ? 'No posts written yet'
+                            : `${whole(data.kpis.post_groups_published)} of ${whole(data.kpis.post_groups)} written`}
+                        </span>
+                      </div>
+                      <Progress
+                        className="h-2 bg-slate-100"
+                        value={Math.min(publishRate ?? 0, 100)}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3 text-xs">
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                        <span className="block text-[11px] text-muted-foreground">
+                          Engagement / post
+                        </span>
+                        <span className="mt-0.5 block text-sm font-semibold tabular-nums text-heading">
+                          {perPostEngagement === null ? '—' : whole(perPostEngagement)}
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                        <span className="block text-[11px] text-muted-foreground">Total views</span>
+                        <span className="mt-0.5 block text-sm font-semibold tabular-nums text-heading">
+                          {whole(data.kpis.views)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </SectionCard>
+          </div>
           {data.is_lead ? (
             <SectionCard
               title="Each person"
               description="Everyone on the Digital Marketing desk in your branches"
               flush
             >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className={cn(tableHead, 'pl-4')}>Person</TableHead>
-                    <TableHead className={cn(tableHead, 'text-right')}>Posts written</TableHead>
-                    <TableHead className={cn(tableHead, 'text-right')}>Published</TableHead>
-                    <TableHead className={cn(tableHead, 'text-right')}>Sent back</TableHead>
-                    <TableHead className={cn(tableHead, 'text-right')}>Waiting now</TableHead>
-                    <TableHead className={cn(tableHead, 'text-right')}>Bulk sends</TableHead>
-                    <TableHead className={cn(tableHead, 'pr-4 text-right')}>AI images</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.people.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="pl-4">
-                        <span className="block font-medium text-heading">{row.name}</span>
-                        <span className="block text-[11px] text-muted-foreground">
-                          {roleNames[row.role ?? ''] ?? '—'}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {whole(row.post_groups)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {whole(row.posts_published)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {whole(row.rejected)}
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          'text-right tabular-nums',
-                          row.waiting > 0 && 'text-amber-700',
-                        )}
-                      >
-                        {whole(row.waiting)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {whole(row.bulk_campaigns)}
-                      </TableCell>
-                      <TableCell className="pr-4 text-right tabular-nums">
-                        {whole(row.ai_images)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              {(() => {
+                const maxPublished = Math.max(
+                  1,
+                  ...data.people.map((personRow) => personRow.posts_published),
+                );
+                return (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className={cn(tableHead, 'pl-4')}>Person</TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>
+                            Posts written
+                          </TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>Published</TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>Sent back</TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>Waiting now</TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>Bulk sends</TableHead>
+                          <TableHead className={cn(tableHead, 'text-right')}>AI images</TableHead>
+                          <TableHead className={cn(tableHead, 'pr-4 text-right')} />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.people.map((row) => {
+                          const viewing =
+                            person === row.id || (!person && row.id === session?.userId);
+                          return (
+                            <TableRow key={row.id} className="hover:bg-slate-50/80">
+                              <TableCell className="pl-4">
+                                <span className="block font-medium text-heading">{row.name}</span>
+                                <span className="block text-[11px] text-muted-foreground">
+                                  {roleNames[row.role ?? ''] ?? '—'}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {whole(row.post_groups)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                <div className="flex items-center justify-end gap-2">
+                                  <Progress
+                                    className="hidden h-1.5 w-14 bg-slate-100 sm:block"
+                                    value={Math.min(
+                                      Math.round((row.posts_published / maxPublished) * 100),
+                                      100,
+                                    )}
+                                  />
+                                  <span>{whole(row.posts_published)}</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {whole(row.rejected)}
+                              </TableCell>
+                              <TableCell
+                                className={cn(
+                                  'text-right tabular-nums',
+                                  row.waiting > 0 && 'text-amber-700',
+                                )}
+                              >
+                                {whole(row.waiting)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {whole(row.bulk_campaigns)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {whole(row.ai_images)}
+                              </TableCell>
+                              <TableCell className="pr-4 text-right">
+                                <Button
+                                  size="sm"
+                                  variant={viewing ? 'secondary' : 'ghost'}
+                                  className="h-7 text-xs"
+                                  onClick={() =>
+                                    setPerson(row.id === session?.userId ? null : row.id)
+                                  }
+                                >
+                                  {viewing ? 'Viewing' : 'View'}
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                );
+              })()}
             </SectionCard>
           ) : null}
         </>
       )}
     </PageShell>
   );
+}
+
+/**
+ * Days for a short range; runs of seven days from the start of the range for a long one, so a
+ * month with a handful of posts reads as a few bars rather than 30 slivers on a 0–1 axis.
+ */
+function workBuckets(days: Array<{ date: string; posts: number; campaigns: number }>) {
+  if (days.length <= 14)
+    return days.map((day) => ({
+      name: formatDayMonth(day.date),
+      value: day.posts,
+      secondary: day.campaigns,
+    }));
+  const weeks: Array<{ name: string; value: number; secondary: number }> = [];
+  for (let index = 0; index < days.length; index += 7) {
+    const slice = days.slice(index, index + 7);
+    weeks.push({
+      name: `From ${formatDayMonth(slice[0].date)}`,
+      value: slice.reduce((sum, day) => sum + day.posts, 0),
+      secondary: slice.reduce((sum, day) => sum + day.campaigns, 0),
+    });
+  }
+  return weeks;
 }

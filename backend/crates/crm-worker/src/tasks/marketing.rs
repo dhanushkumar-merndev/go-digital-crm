@@ -723,10 +723,10 @@ struct SocialRow {
 }
 
 #[derive(Deserialize)]
-struct MetaCredential {
-    access_token: String,
+pub(crate) struct MetaCredential {
+    pub access_token: String,
     #[serde(default)]
-    page_id: Option<String>,
+    pub page_id: Option<String>,
     #[serde(default)]
     instagram_account_id: Option<String>,
 }

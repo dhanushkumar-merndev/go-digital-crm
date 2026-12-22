@@ -28,7 +28,9 @@ const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 const GOOGLE_ADS_SCOPES: &str = "openid email https://www.googleapis.com/auth/adwords";
 const GBP_SCOPES: &str = "openid email https://www.googleapis.com/auth/business.manage";
 /// Upload videos, and read the channel the account owns (channels.list mine=true).
+/// `force-ssl` reads and answers comments.
 const YOUTUBE_SCOPES: &str = "openid email https://www.googleapis.com/auth/youtube.upload \
+                              https://www.googleapis.com/auth/youtube.force-ssl \
                               https://www.googleapis.com/auth/youtube.readonly";
 /// Post, upload images, read the account, and a refresh token (offline.access).
 const X_SCOPES: &str = "tweet.read tweet.write users.read media.write offline.access";

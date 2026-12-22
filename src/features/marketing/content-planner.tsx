@@ -113,7 +113,14 @@ export function ContentPlanner({ spec, role }: { spec: PageSpec; role: string })
   );
   const [anchor, setAnchor] = useState(today);
   const [openGroup, setOpenGroup] = useState<string | null>(searchParams.get('group'));
-  const [composer, setComposer] = useState<ComposerSeed | null>(null);
+  // `?new=post&day=` (the Dashboard's "+ Plan a post") opens the composer on that day.
+  const [composer, setComposer] = useState<ComposerSeed | null>(() => {
+    if (searchParams.get('new') !== 'post') return null;
+    const day = searchParams.get('day');
+    return {
+      date: day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today ? day : addDays(today, 1),
+    };
+  });
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -290,7 +297,6 @@ export function ContentPlanner({ spec, role }: { spec: PageSpec; role: string })
           </h2>
         </div>
         <div className="flex items-center gap-3">
-          <Legend />
           <div
             className="flex rounded-md border border-slate-200 bg-white p-0.5"
             role="tablist"
@@ -356,6 +362,7 @@ export function ContentPlanner({ spec, role }: { spec: PageSpec; role: string })
             Clear filters
           </Button>
         ) : null}
+        <Legend />
       </div>
       {calendar.isError ? (
         <ErrorState
@@ -369,89 +376,95 @@ export function ContentPlanner({ spec, role }: { spec: PageSpec; role: string })
         <Skeleton className="h-[640px] rounded-xl" />
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
-          <div className="grid grid-cols-7 border-b bg-slate-50 text-xs font-semibold uppercase tracking-wide text-heading-soft">
-            {weekdays.map((day) => (
-              <div key={day} className="px-2 py-2">
-                {day}
+          <div className="overflow-x-auto">
+            <div className="min-w-[840px]">
+              <div className="grid grid-cols-7 border-b bg-slate-50 text-xs font-semibold uppercase tracking-wide text-heading-soft">
+                {weekdays.map((day) => (
+                  <div key={day} className="px-2 py-2">
+                    {day}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7">
-            {days.map((day) => {
-              const items = byDay.get(day) ?? [];
-              const outside = mode === 'MONTH' && day.slice(0, 7) !== month;
-              const past = day < today;
-              const shown = mode === 'WEEK' ? items : items.slice(0, 4);
-              return (
-                <div
-                  key={day}
-                  data-day={day}
-                  onDragOver={(event) => {
-                    if (past) return;
-                    event.preventDefault();
-                    setDragOver(day);
-                  }}
-                  onDragLeave={() => setDragOver((current) => (current === day ? null : current))}
-                  onDrop={(event) => drop(day, event)}
-                  className={cn(
-                    'group relative border-b border-r border-slate-100 p-1.5',
-                    mode === 'WEEK' ? 'min-h-[420px]' : 'min-h-[118px]',
-                    outside && 'bg-slate-50/60',
-                    dragOver === day && 'bg-blue-50/70 ring-1 ring-inset ring-blue-300',
-                  )}
-                >
-                  <div className="mb-1 flex items-center justify-between">
-                    <span
+              <div className="grid grid-cols-7">
+                {days.map((day) => {
+                  const items = byDay.get(day) ?? [];
+                  const outside = mode === 'MONTH' && day.slice(0, 7) !== month;
+                  const past = day < today;
+                  const shown = mode === 'WEEK' ? items : items.slice(0, 4);
+                  return (
+                    <div
+                      key={day}
+                      data-day={day}
+                      onDragOver={(event) => {
+                        if (past) return;
+                        event.preventDefault();
+                        setDragOver(day);
+                      }}
+                      onDragLeave={() =>
+                        setDragOver((current) => (current === day ? null : current))
+                      }
+                      onDrop={(event) => drop(day, event)}
                       className={cn(
-                        'grid size-6 place-items-center rounded-full text-xs tabular-nums',
-                        day === today
-                          ? 'bg-blue-600 font-semibold text-white'
-                          : outside
-                            ? 'text-slate-400'
-                            : 'text-heading-soft',
+                        'group relative border-b border-r border-slate-100 p-1.5',
+                        mode === 'WEEK' ? 'min-h-[420px]' : 'min-h-[118px]',
+                        outside && 'bg-slate-50/60',
+                        dragOver === day && 'bg-blue-50/70 ring-1 ring-inset ring-blue-300',
                       )}
                     >
-                      {Number(day.slice(8))}
-                    </span>
-                    {!past ? (
-                      <button
-                        type="button"
-                        aria-label={`New post on ${day}`}
-                        onClick={() => setComposer({ date: day })}
-                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
-                      >
-                        <Plus className="size-3.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="space-y-1">
-                    {shown.map((item) => (
-                      <CalendarChip
-                        key={`${item.kind}:${item.id}`}
-                        item={item}
-                        pictureUrl={
-                          item.picture_file_id ? pictures.data?.[item.picture_file_id] : null
-                        }
-                        draggable={canDrag(item) && !past}
-                        onOpen={() => openItem(item)}
-                      />
-                    ))}
-                    {items.length > shown.length ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAnchor(day);
-                          setView('WEEK');
-                        }}
-                        className="text-xs font-medium text-blue-700 hover:underline"
-                      >
-                        +{items.length - shown.length} more
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
+                      <div className="mb-1 flex items-center justify-between">
+                        <span
+                          className={cn(
+                            'grid size-6 place-items-center rounded-full text-xs tabular-nums',
+                            day === today
+                              ? 'bg-blue-600 font-semibold text-white'
+                              : outside
+                                ? 'text-slate-400'
+                                : 'text-heading-soft',
+                          )}
+                        >
+                          {Number(day.slice(8))}
+                        </span>
+                        {!past ? (
+                          <button
+                            type="button"
+                            aria-label={`New post on ${day}`}
+                            onClick={() => setComposer({ date: day })}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-blue-700"
+                          >
+                            <Plus className="size-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="space-y-1">
+                        {shown.map((item) => (
+                          <CalendarChip
+                            key={`${item.kind}:${item.id}`}
+                            item={item}
+                            pictureUrl={
+                              item.picture_file_id ? pictures.data?.[item.picture_file_id] : null
+                            }
+                            draggable={canDrag(item) && !past}
+                            onOpen={() => openItem(item)}
+                          />
+                        ))}
+                        {items.length > shown.length ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAnchor(day);
+                              setView('WEEK');
+                            }}
+                            className="text-xs font-medium text-blue-700 hover:underline"
+                          >
+                            +{items.length - shown.length} more
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -477,10 +490,14 @@ export function ContentPlanner({ spec, role }: { spec: PageSpec; role: string })
         <PostComposer
           seed={composer}
           isLead={isLead}
-          onClose={() => setComposer(null)}
+          onClose={() => {
+            setComposer(null);
+            if (searchParams.get('new')) router.replace(pathname, { scroll: false });
+          }}
           onSaved={(groupId) => {
             setComposer(null);
             setOpenGroup(groupId);
+            if (searchParams.get('new')) router.replace(pathname, { scroll: false });
           }}
         />
       ) : null}
@@ -565,7 +582,8 @@ function Legend() {
     ['Festival / launch', 'border-dashed border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800'],
   ];
   return (
-    <span className="hidden items-center gap-2 lg:flex">
+    <span className="ml-auto hidden flex-wrap items-center gap-1.5 self-center lg:flex">
+      <span className="text-xs text-muted-foreground">Key</span>
       {rows.map(([label, tone]) => (
         <span key={label} className={cn('rounded border px-1.5 py-0.5 text-xs font-medium', tone)}>
           {label}
@@ -607,7 +625,7 @@ function PlannerFilter({
     <label className="grid gap-1 text-xs font-medium text-label">
       {label}
       <Select value={value} onValueChange={(next) => onChange(String(next))}>
-        <SelectTrigger className="h-8 w-44 bg-white text-xs" aria-label={label}>
+        <SelectTrigger className="h-8 w-44 bg-white text-xs [&>span]:truncate" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

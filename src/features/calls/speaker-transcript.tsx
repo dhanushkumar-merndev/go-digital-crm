@@ -9,6 +9,9 @@ export type SpeakerTurn = {
   text: string;
   /** The words as spoken, when `text` is the English translation. */
   original_text?: string | null;
+  at?: string | null;
+  language?: string | null;
+  interrupted?: boolean | null;
 };
 
 function speakerPresentation(speaker: SpeakerTurn['speaker']) {
@@ -103,6 +106,21 @@ export function SpeakerTranscript({
                   >
                     {showOriginal && turn.original_text ? turn.original_text : turn.text}
                   </p>
+                  {turn.at ? (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {[
+                        new Date(turn.at).toLocaleTimeString('en-IN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        }),
+                        turn.language ? spokenLanguageName(turn.language) : null,
+                        turn.interrupted ? 'interrupted' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             );

@@ -27,9 +27,10 @@ export interface CallSummary {
   /** How the caller behaved, 1-5 stars (1-2: abusive language, flagged). */
   caller_rating: number | null;
   caller_rating_reason: string | null;
-  /** What the organisation was charged, GST included; null until priced. */
-  charge: number | null;
-  charge_pending: boolean;
+  /** What the organisation was charged, GST included; null until priced, absent for a role that
+   * may not see money. */
+  charge?: number | null;
+  charge_pending?: boolean;
   direction: CallDirection;
   handled_by: HandledBy;
   /** The last menu option the caller pressed (inbound). */
@@ -66,8 +67,8 @@ export interface ChargeLine {
   label: string;
   secs: number;
   billed_secs: number;
-  /** Platform fee, ₹ per minute. */
-  rate_per_min: number;
+  /** Platform fee, ₹ per minute. Like `cost` and `fee`, sent to the Super Admin only. */
+  rate_per_min?: number;
   /** Real cost share (phone + AI), ₹ before GST. Missing on calls charged before cost-plus billing. */
   cost?: number;
   /** Platform fee, ₹ before GST. */
@@ -567,8 +568,40 @@ export interface TranscriptLine {
   at: string;
 }
 
+/** What a call cost the platform (₹, before GST unless named). Super Admin only. */
+export interface CallCost {
+  ai: {
+    stt: number;
+    stt_retranscribe: number;
+    stt_staff: number;
+    stt_voicemail: number;
+    tts: number;
+    tts_greeting: number;
+    tts_ivr: number;
+    llm: number;
+    extraction: number;
+    review: number;
+    total: number;
+  };
+  telephony: { call: number | null; billed_secs: number | null; pending: boolean };
+  total_excl_gst: number;
+  total_incl_gst: number;
+  gst_percent: number;
+}
+
+export interface CallUsage {
+  stt_seconds: number;
+  tts_chars: number;
+}
+
 /** `GET /v1/calls/{id}`: the parts the CRM shows. */
-export interface CallDetail extends Omit<CallSummary, 'caller_rating' | 'caller_rating_reason'> {
+export interface CallDetail extends Omit<
+  CallSummary,
+  'caller_rating' | 'caller_rating_reason' | 'charge' | 'charge_pending'
+> {
+  charge?: CallCharge;
+  cost?: CallCost;
+  usage?: CallUsage;
   transcript: TranscriptLine[];
   extracted_fields: Record<string, unknown> | null;
   follow_ups: { topic: string; at: string }[];
@@ -578,6 +611,20 @@ export interface CallDetail extends Omit<CallSummary, 'caller_rating' | 'caller_
   caller_rating_reason: string | null;
   caller_flagged: boolean;
   business_number: string | null;
+  latency?: {
+    turns: number;
+    voice_to_voice_ms: LatencyFigure;
+    stt_final_ms: LatencyFigure;
+    llm_first_token_ms: LatencyFigure;
+    tts_first_byte_ms: LatencyFigure;
+    per_turn: { turn_seq: number; first_audio_sent_ms: number | null }[];
+  };
+}
+
+/** Milliseconds: the usual time, and the slowest 1 in 20. */
+export interface LatencyFigure {
+  p50: number | null;
+  p95: number | null;
 }
 
 /** `GET /v1/settings/sharing`. */

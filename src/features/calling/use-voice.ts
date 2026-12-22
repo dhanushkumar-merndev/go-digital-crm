@@ -8,10 +8,12 @@ import { voiceGet } from './voice-api';
 export function useVoice<T>(
   path: string | null,
   refetchMs?: number | ((data: T | undefined) => number | false),
+  /** Super Admin only: the dealership to read. */
+  organizationId?: string,
 ) {
   return useQuery({
-    queryKey: ['voice', path],
-    queryFn: ({ signal }) => voiceGet<T>(path!, signal),
+    queryKey: organizationId ? ['voice', path, organizationId] : ['voice', path],
+    queryFn: ({ signal }) => voiceGet<T>(path!, signal, organizationId),
     enabled: Boolean(path),
     staleTime: typeof refetchMs === 'number' ? 0 : 60_000,
     refetchInterval:

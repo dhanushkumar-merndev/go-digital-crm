@@ -31,7 +31,9 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use futures::TryStreamExt;
 use platform::crypto::random_base64url;
+use platform::envelope::RequestId;
 use ring::digest::{SHA256, digest};
+use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -73,6 +75,90 @@ impl Access {
             Self::Platform => "super_admin",
             Self::Manage => "org_admin",
             Self::Call | Self::Read => "staff",
+        }
+    }
+}
+
+/// How much of a call's money a role may read. Money is stripped here, not in the browser:
+/// the voice server gives every signed-in person the charge.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Money {
+    /// Telecaller, Sales Consultant, Team Manager: nothing.
+    Hidden,
+    /// Managers and administrators: what the dealership was charged, never what it cost us.
+    Charged,
+    /// Super Admin: the provider cost, the charge and so the margin.
+    Full,
+}
+
+/// What a charge line says about our own cost: the price is cost plus fee, so either part
+/// gives the other away.
+const COST_KEYS: [&str; 12] = [
+    "cost",
+    "cost_paise",
+    "cost_inr",
+    "cost_excl_gst",
+    "cost_incl_gst",
+    "cost_breakdown",
+    "fee",
+    "fee_paise",
+    "rate_per_min",
+    "usage",
+    "error_detail",
+    "telephony_pending",
+];
+const CHARGE_KEYS: [&str; 5] = [
+    "charge",
+    "charge_pending",
+    "charges",
+    "charged",
+    "calls_charged_inr",
+];
+
+impl Money {
+    fn of(role_key: &str) -> Self {
+        match role_key.replace('-', "_").as_str() {
+            "super_admin" => Self::Full,
+            "showroom_manager"
+            | "gm_sales"
+            | "business_owner"
+            | "client_admin"
+            | "system_administrator" => Self::Charged,
+            _ => Self::Hidden,
+        }
+    }
+
+    /// Answers that carry a call's money: the call list, one call, the statistics and the
+    /// agents' totals.
+    fn fences(self, path: &str) -> bool {
+        let part = path.split('/').next().unwrap_or_default();
+        match self {
+            Self::Hidden => matches!(part, "calls" | "stats" | "agents"),
+            Self::Charged => part == "calls",
+            Self::Full => false,
+        }
+    }
+
+    fn redact(self, value: &mut Value) {
+        if self == Self::Full {
+            return;
+        }
+        match value {
+            Value::Object(object) => {
+                object.retain(|key, _| {
+                    !COST_KEYS.contains(&key.as_str())
+                        && (self == Self::Charged || !CHARGE_KEYS.contains(&key.as_str()))
+                });
+                for child in object.values_mut() {
+                    self.redact(child);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    self.redact(item);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -294,10 +380,11 @@ async fn voice(state: FnState, request: FnRequest) -> Response {
         return unauthenticated(&request_id);
     };
     let context = access_context(&state, &request).await;
-    let access = context
+    let role_key = context
         .as_ref()
-        .and_then(|context| text(context, "role_key"))
-        .and_then(Access::of);
+        .and_then(|context| text(context, "role_key"));
+    let money = role_key.map_or(Money::Hidden, Money::of);
+    let access = role_key.and_then(Access::of);
     let Some(access) = access else {
         return fail(
             "VOICE_ACCESS_DENIED",
@@ -411,6 +498,9 @@ async fn voice(state: FnState, request: FnRequest) -> Response {
             forget(user.id);
             continue;
         }
+        if money.fences(&path) {
+            return relay_redacted(response, money, &request_id).await;
+        }
         return relay(response);
     }
     fail(
@@ -419,6 +509,34 @@ async fn voice(state: FnState, request: FnRequest) -> Response {
         StatusCode::BAD_GATEWAY,
         &request_id,
     )
+}
+
+/// A JSON answer with the money this role may not read taken out. Anything that is not JSON
+/// (a recording) passes unchanged; JSON that cannot be read is refused rather than leaked.
+async fn relay_redacted(
+    response: reqwest::Response,
+    money: Money,
+    request_id: &RequestId,
+) -> Response {
+    let is_json = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("json"));
+    if !is_json {
+        return relay(response);
+    }
+    let status = response.status();
+    let Ok(mut body) = response.json::<Value>().await else {
+        return fail(
+            "VOICE_UNAVAILABLE",
+            "The calling server gave an unreadable answer.",
+            StatusCode::BAD_GATEWAY,
+            request_id,
+        );
+    };
+    money.redact(&mut body);
+    (status, [("cache-control", "no-store")], axum::Json(body)).into_response()
 }
 
 fn relay(response: reqwest::Response) -> Response {
@@ -460,6 +578,58 @@ mod tests {
         assert_eq!(Access::of("team_manager"), Some(Access::Read));
         assert_eq!(Access::of("finance_manager"), None);
         assert_eq!(Access::Read.voice_role(), "staff");
+    }
+
+    #[test]
+    fn call_money_follows_the_role() {
+        let call = serde_json::json!({
+            "call_id": "a", "summary": "Wants an Elevate",
+            "usage": { "stt_seconds": 4 }, "cost": { "total_excl_gst": 3.42 }, "cost_inr": 3.42,
+            "charge": { "total": 7.58, "gst": 1.16, "cost": 3.42, "fee": 3.0, "lines": [
+                { "kind": "ai", "label": "AI agent", "secs": 178, "billed_secs": 180,
+                  "amount": 6.42, "cost": 3.42, "fee": 3.0, "rate_per_min": 1.0 }] },
+        });
+        for role in ["telecaller", "sales-consultant", "team-manager", "unknown"] {
+            let mut seen = call.clone();
+            Money::of(role).redact(&mut seen);
+            assert_eq!(
+                seen,
+                serde_json::json!({ "call_id": "a", "summary": "Wants an Elevate" }),
+                "{role}"
+            );
+        }
+        for role in [
+            "showroom-manager",
+            "gm-sales",
+            "business-owner",
+            "client-admin",
+            "system-administrator",
+        ] {
+            let mut seen = call.clone();
+            Money::of(role).redact(&mut seen);
+            assert_eq!(
+                seen["charge"],
+                serde_json::json!({ "total": 7.58, "gst": 1.16, "lines": [
+                    { "kind": "ai", "label": "AI agent", "secs": 178, "billed_secs": 180,
+                      "amount": 6.42 }] }),
+                "{role}"
+            );
+            assert!(seen.get("cost").is_none() && seen.get("cost_inr").is_none());
+        }
+        let mut seen = call.clone();
+        Money::of("super-admin").redact(&mut seen);
+        assert_eq!(seen, call);
+        // List rows and agent totals.
+        let mut rows = serde_json::json!({ "calls": [{ "call_id": "a", "charge": 7.58 }],
+            "agents": [{ "id": "b", "calls_charged_inr": 9 }] });
+        Money::Hidden.redact(&mut rows);
+        assert_eq!(
+            rows,
+            serde_json::json!({ "calls": [{ "call_id": "a" }], "agents": [{ "id": "b" }] })
+        );
+        assert!(Money::Hidden.fences("calls/abc") && Money::Charged.fences("calls"));
+        assert!(Money::Hidden.fences("stats") && !Money::Full.fences("calls"));
+        assert!(!Money::Charged.fences("billing"));
     }
 
     #[test]

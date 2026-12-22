@@ -53,7 +53,13 @@ AI auto calls are placed by the platform organisation (the CRM uses the platform
 they ring from `PLIVO_FROM_NUMBER`. Keep that number for the platform: once the Super Admin gives
 it to a dealership under Calling → Numbers, the platform has no caller ID left and every AI call
 fails with `VOICE_AI_REJECTED` (crm-api logs "this organisation has no phone number yet"). Buy a
-separate number for each dealership's incoming calls and staff calling.
+separate number for each dealership's incoming calls and staff calling. The Super Admin reads what these
+calls cost under Calling → Call costs → **AI agent calls (all dealerships)**.
+
+Everyone who may open the call also sees how the customer behaved, the AI's review of its own call,
+objections, what to send on WhatsApp, and the time and language of each line. **Lead PDF** opens the
+browser's print window; **Call again** rings through the person's calling desk. The Super Admin's cost
+sheet also has the cost per minute and the response time of each answer.
 
 ### 2. Deploy
 

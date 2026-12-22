@@ -348,6 +348,8 @@ services:
     environment:
       <<: *tigris
       DATABASE_URL: postgres://crm_worker:${CRM_WORKER_DB_PASSWORD:?set in prod.env}@${DB_HOST:-db}:5432/postgres
+      # Reads and answers social comments and Google reviews; "off" stops it.
+      SOCIAL_COMMENTS: ${SOCIAL_COMMENTS:-on}
       METRICS_ADDR: 0.0.0.0:9100
       CRM_API_URL: http://crm-api:8080
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?set in prod.env}

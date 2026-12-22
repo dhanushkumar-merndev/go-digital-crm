@@ -81,6 +81,21 @@ export async function uploadMarketingAsset(file: File) {
   return z.object({ id: z.uuid() }).parse(data);
 }
 
+/**
+ * A short-lived link to one library picture or video. Uploads are ordinary object files
+ * (presign-download); a picture saved from AI Studio may only be readable as an AI output,
+ * so that is the fallback.
+ */
+export async function getMarketingAssetUrl(objectFileId: string) {
+  try {
+    return await invoke<{ download_url: string }>('presign-download', {
+      object_file_id: objectFileId,
+    });
+  } catch {
+    return invoke<{ download_url: string }>('ai-image-download', { object_file_id: objectFileId });
+  }
+}
+
 export function marketingAssetUploadMessage(error: unknown) {
   const code = error instanceof MarketingAssetUploadError ? error.code : '';
   if (code === 'ASSET_FILE_TYPE') return 'Upload a JPEG, PNG or WebP image, or an MP4 video.';

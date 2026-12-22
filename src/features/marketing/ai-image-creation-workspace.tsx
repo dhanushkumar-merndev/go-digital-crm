@@ -229,6 +229,38 @@ function imageFailureText(code: string) {
   return 'The image could not be made. Try again; Credits are refunded when it fails.';
 }
 
+const providerNames: Record<string, string> = {
+  openrouter: 'OpenRouter',
+  google_ai: 'Google AI',
+  google_gemini: 'Google AI',
+};
+const templateNames: Record<string, string> = {
+  SOCIAL_POST: 'Social post',
+  BANNER: 'Banner',
+  STORY_REEL: 'Story / reel',
+  WHATSAPP_POST: 'WhatsApp post',
+};
+
+/** "google/gemini-3.1-flash-image" → "Gemini 3.1 Flash Image": the model a person would name. */
+function modelName(model: string) {
+  const last = model.split('/').pop() ?? model;
+  return last
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((part) => (/^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+    .join(' ');
+}
+
+function connectionLabel(item: { provider_key: string; image_model: string }) {
+  const provider = providerNames[item.provider_key] ?? 'AI';
+  return item.image_model ? `${modelName(item.image_model)} · ${provider}` : provider;
+}
+
+/** A failure of the provider account, not of this prompt: every try fails until it is fixed. */
+const accountProblem = (code: string | null) =>
+  code === 'AI_PROVIDER_OUT_OF_CREDIT' ||
+  Boolean(code && (code.includes('CONNECTION') || code.includes('CREDENTIAL')));
+
 export function AiImageCreationWorkspace({
   spec,
   tabs,
@@ -308,6 +340,8 @@ export function AiImageCreationWorkspace({
     );
   const connections = workspace.data.connections;
   const outputs = workspace.data.recent.flatMap((generation) => generation.outputs);
+  const latest = workspace.data.recent[0];
+  const current = connections.find((item) => item.id === selected);
   return (
     <div className="mx-auto w-full space-y-5">
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
@@ -320,14 +354,23 @@ export function AiImageCreationWorkspace({
             and ideas still work.
           </AlertDescription>
         </Alert>
+      ) : accountProblem(latest?.safe_error_code ?? null) ? (
+        <Alert className="border-amber-200 bg-amber-50 text-amber-900">
+          <AlertTitle>Image making is paused</AlertTitle>
+          <AlertDescription>
+            {imageFailureText(latest?.safe_error_code ?? '')} Your Credits were refunded; once it is
+            fixed, Generate works again.
+          </AlertDescription>
+        </Alert>
       ) : null}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card className="shadow-none">
           <CardHeader>
             <CardTitle className="text-base">Create image</CardTitle>
             <CardDescription>
-              Describe the picture you need. Images stay private to your dealership until you save
-              one to the Asset Library or use it in a post.
+              Describe the picture you need. It stays private to your dealership until you save it
+              to the Asset Library or use it in a post.
+              {current ? ` Made with ${connectionLabel(current)}.` : ''}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -339,21 +382,23 @@ export function AiImageCreationWorkspace({
                 queue.mutate(new FormData(event.currentTarget));
               }}
             >
-              <label className="grid gap-1.5 text-sm font-medium">
-                Provider connection
-                <Select value={selected} onValueChange={setConnectionId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Not connected; ask your admin" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {connections.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item.name} · {item.image_model}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
+              {connections.length > 1 ? (
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Image model
+                  <Select value={selected} onValueChange={setConnectionId}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {connections.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {connectionLabel(item)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              ) : null}
               <label className="grid gap-1.5 text-sm font-medium">
                 Template
                 <Select value={template} onValueChange={setTemplate}>
@@ -422,16 +467,18 @@ export function AiImageCreationWorkspace({
         </Card>
         <Card className="shadow-none">
           <CardHeader>
-            <CardTitle className="text-base">Preview & results</CardTitle>
-            <CardDescription>
-              Your newest images show here. Save one to the Asset Library, or use it in a post.
-            </CardDescription>
+            <CardTitle className="text-base">Your images</CardTitle>
+            <CardDescription>Save one to the Asset Library, or use it in a post.</CardDescription>
           </CardHeader>
           <CardContent>
             {outputs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Finished images show here. Describe one and press Generate.
-              </p>
+              <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center">
+                <Sparkles className="size-5 text-blue-600" />
+                <p className="text-sm font-medium text-heading">No images yet</p>
+                <p className="text-xs text-muted-foreground">
+                  Describe a picture and press Generate. It shows here in about a minute.
+                </p>
+              </div>
             ) : null}
             <div className="grid grid-cols-2 gap-3">
               {outputs.map((output) => (
@@ -456,31 +503,61 @@ export function AiImageCreationWorkspace({
             )}
           </CardContent>
         </Card>
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Recent generations</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {workspace.data.recent.length ? (
-              workspace.data.recent.map((item) => (
-                <div key={item.id} className="rounded-lg border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium">{item.template_key.replaceAll('_', ' ')}</p>
-                    <StatusBadge value={item.status} />
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.prompt}</p>
-                  {item.safe_error_code && (
-                    <p className="mt-1 text-xs text-destructive">
-                      {imageFailureText(item.safe_error_code)}
-                    </p>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground">No generation requests yet.</p>
-            )}
-          </CardContent>
-        </Card>
+        {workspace.data.recent.length ? (
+          <Card className="shadow-none xl:col-span-2">
+            <CardHeader className="border-b">
+              <CardTitle className="text-base">History</CardTitle>
+              <CardDescription>What was asked for, newest first.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <ul className="divide-y divide-slate-100">
+                {workspace.data.recent.map((item) => {
+                  const first = item.outputs[0]?.object_file_id;
+                  const url = first ? thumbnails.data?.[first] : null;
+                  return (
+                    <li key={item.id} className="flex items-start gap-3 px-4 py-3">
+                      <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-400">
+                        {url ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
+                          <img src={url} alt="" className="size-full object-cover" />
+                        ) : (
+                          <Sparkles className="size-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium text-heading">
+                            {templateNames[item.template_key] ??
+                              item.template_key.charAt(0) +
+                                item.template_key.slice(1).toLowerCase().replaceAll('_', ' ')}
+                          </p>
+                          <StatusBadge value={item.status} />
+                          <span className="text-xs text-muted-foreground">
+                            {new Intl.DateTimeFormat('en-IN', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            }).format(new Date(item.created_at))}
+                          </span>
+                        </div>
+                        <p
+                          className="mt-0.5 line-clamp-1 text-xs text-muted-foreground"
+                          title={item.prompt}
+                        >
+                          {item.prompt}
+                        </p>
+                        {item.safe_error_code ? (
+                          <p className="mt-0.5 text-xs text-rose-700">
+                            {imageFailureText(item.safe_error_code)}
+                          </p>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
       {savingAsset && (
         <SaveAssetDialog objectFileId={savingAsset} onClose={() => setSavingAsset(null)} />

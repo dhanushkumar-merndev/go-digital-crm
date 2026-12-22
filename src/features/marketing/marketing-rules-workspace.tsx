@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import {
   Table,
@@ -59,6 +61,7 @@ import {
   type MarketingAutomationRule,
   type MarketingAutomationsWorkspace,
 } from './marketing-rules-api';
+import { templateStatusLabel } from './marketing-desk-shared';
 
 const workspaceKey = ['marketing-automations'] as const;
 
@@ -129,12 +132,12 @@ function CheckboxList({
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {values.map((value) => (
-          <label key={value} className="flex items-center gap-2 text-sm">
-            <Input
-              type="checkbox"
-              className="size-4 shrink-0"
+          <label key={value} className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
               checked={selected.includes(value)}
-              onChange={(event) => onChange(toggleValue(selected, value, event.target.checked))}
+              onCheckedChange={(checked) =>
+                onChange(toggleValue(selected, value, checked === true))
+              }
             />
             {value}
           </label>
@@ -228,7 +231,7 @@ function AutomationDialog({
             onSaved={onSaved}
           />
         ) : (
-          <p className="py-8 text-sm text-muted-foreground">Loading…</p>
+          <Skeleton className="h-64 rounded-lg" />
         )}
       </DialogContent>
     </Dialog>
@@ -352,7 +355,7 @@ function AutomationForm({
                 set({ branchId: value === 'organization' ? null : value, dripId: '' })
               }
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -386,7 +389,7 @@ function AutomationForm({
               value={form.eventType}
               onValueChange={(value) => set({ eventType: value as AutomationEvent })}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -448,25 +451,23 @@ function AutomationForm({
 
         <div className="space-y-4 rounded-md border p-4">
           <p className="text-sm font-medium">Then</p>
-          <label className="flex items-center gap-2 text-sm">
-            <Input
-              type="checkbox"
-              className="size-4 shrink-0"
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
               checked={form.startDrip}
-              onChange={(event) => set({ startDrip: event.target.checked })}
+              onCheckedChange={(checked) => set({ startDrip: checked === true })}
             />
             Start a drip campaign
           </label>
           {form.startDrip && (
             <div className="space-y-2 pl-6">
               <Select value={form.dripId} onValueChange={(value) => set({ dripId: value })}>
-                <SelectTrigger aria-label="Drip campaign">
+                <SelectTrigger className="[&>span]:truncate" aria-label="Drip campaign">
                   <SelectValue placeholder="Choose a drip campaign" />
                 </SelectTrigger>
                 <SelectContent>
                   {dripOptions.map((drip) => (
                     <SelectItem key={drip.id} value={drip.id}>
-                      {drip.name} ({drip.status.toLowerCase()})
+                      {drip.name} ({templateStatusLabel(drip.status)})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -478,12 +479,10 @@ function AutomationForm({
               </p>
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm">
-            <Input
-              type="checkbox"
-              className="size-4 shrink-0"
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
               checked={form.notify}
-              onChange={(event) => set({ notify: event.target.checked })}
+              onCheckedChange={(checked) => set({ notify: checked === true })}
             />
             Notify the lead owner in the CRM
           </label>
@@ -504,12 +503,10 @@ function AutomationForm({
                 value={form.notifyMessage}
                 onChange={(event) => set({ notifyMessage: event.target.value })}
               />
-              <label className="flex items-center gap-2 text-sm">
-                <Input
-                  type="checkbox"
-                  className="size-4 shrink-0"
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
                   checked={form.includeTeamManager}
-                  onChange={(event) => set({ includeTeamManager: event.target.checked })}
+                  onCheckedChange={(checked) => set({ includeTeamManager: checked === true })}
                 />
                 Also notify the team manager
               </label>
@@ -639,17 +636,18 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
           ...spec,
           title: spec.title || 'Automations',
           description:
-            'When something happens to a lead, start a drip or alert the team — switch each rule on or off.',
+            spec.description ||
+            'When something happens to a lead, start a drip or alert the lead’s owner.',
           primaryAction: undefined,
         }}
+        actions={
+          data.can_manage ? (
+            <Button onClick={() => setEditing('new')}>
+              <Plus className="size-4" /> Create automation
+            </Button>
+          ) : undefined
+        }
       />
-      {data.can_manage ? (
-        <div className="flex justify-end">
-          <Button onClick={() => setEditing('new')}>
-            <Plus className="size-4" /> Create automation
-          </Button>
-        </div>
-      ) : null}
       <KpiGrid metrics={metrics} />
       <Card className="shadow-none">
         <CardHeader className="border-b">
@@ -742,11 +740,23 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-44 text-center">
-                      <p className="font-medium">No automations yet</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Create one to start a drip or alert the owner when a lead event happens.
-                      </p>
+                    <TableCell colSpan={7} className="py-10 text-center">
+                      <div className="mx-auto flex max-w-md flex-col items-center gap-2">
+                        <span className="flex size-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                          <Workflow className="size-5" />
+                        </span>
+                        <p className="font-medium text-heading">No automations yet</p>
+                        <p className="text-sm text-muted-foreground">
+                          An automation watches for something to happen to a lead (a new lead from
+                          Facebook, a lead going hot, a booking) and then starts a drip or alerts
+                          the lead&apos;s owner.
+                        </p>
+                        {data.can_manage ? (
+                          <Button className="mt-2" onClick={() => setEditing('new')}>
+                            <Plus className="size-4" /> Create automation
+                          </Button>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 )}
@@ -755,55 +765,59 @@ export function MarketingRulesWorkspace({ spec }: { spec: PageSpec }) {
           </div>
         </CardContent>
       </Card>
-      <Card className="shadow-none">
-        <CardHeader className="border-b">
-          <CardTitle className="text-base">Recent runs</CardTitle>
-          <CardDescription>The last 25 events an automation acted on.</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Automation</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Result</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.recent_runs.length ? (
-                  data.recent_runs.map((run) => (
-                    <TableRow key={run.id}>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {formatDate(run.started_at)}
-                      </TableCell>
-                      <TableCell>{run.rule_name}</TableCell>
-                      <TableCell>{run.customer_name ?? '—'}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={run.drip_state === 'CAMPAIGN_NOT_ACTIVE' ? 'warning' : 'success'}
-                        >
-                          {runResult(run)}
-                        </Badge>
+      {data.recent_runs.length ? (
+        <Card className="shadow-none">
+          <CardHeader className="border-b">
+            <CardTitle className="text-base">Recent runs</CardTitle>
+            <CardDescription>The last 25 events an automation acted on.</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Time</TableHead>
+                    <TableHead>Automation</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Result</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.recent_runs.length ? (
+                    data.recent_runs.map((run) => (
+                      <TableRow key={run.id}>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">
+                          {formatDate(run.started_at)}
+                        </TableCell>
+                        <TableCell>{run.rule_name}</TableCell>
+                        <TableCell>{run.customer_name ?? '—'}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              run.drip_state === 'CAMPAIGN_NOT_ACTIVE' ? 'warning' : 'success'
+                            }
+                          >
+                            {runResult(run)}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="h-24 text-center text-sm text-muted-foreground"
+                      >
+                        Nothing has run yet.
                       </TableCell>
                     </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="h-24 text-center text-sm text-muted-foreground"
-                    >
-                      Nothing has run yet.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
       <AutomationDialog
         open={editing !== null}
         rule={editing === 'new' ? null : editing}

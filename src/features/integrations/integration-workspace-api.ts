@@ -116,7 +116,7 @@ export type IntegrationWorkspacePermissions = {
 };
 
 export type IntegrationOptions = {
-  branches: Array<{ id: string; name: string }>;
+  branches: Array<{ id: string; name: string; google_review_url?: string | null }>;
   teams: Array<{ id: string; branch_id: string; name: string }>;
 };
 
@@ -234,7 +234,7 @@ export async function fetchIntegrationWorkspace(query: IntegrationQuery) {
 export async function fetchIntegrationOptions(): Promise<IntegrationOptions> {
   const supabase = createClient();
   const [branches, teams] = await Promise.all([
-    supabase.from('branches').select('id,name').eq('active', true).order('name'),
+    supabase.from('branches').select('id,name,google_review_url').eq('active', true).order('name'),
     supabase.from('teams').select('id,branch_id,name').eq('active', true).order('name'),
   ]);
   if (branches.error) throw branches.error;
@@ -762,6 +762,8 @@ export type ProviderAsset = {
     | 'GBP_LOCATION';
   label: string;
   parent_id?: string;
+  /** A Business Profile location carries its Google write-a-review link here. */
+  metadata?: { review_url?: string | null };
 };
 
 export type ProviderAssetMapping = {
@@ -803,4 +805,19 @@ export function saveProviderAssetMappings(input: {
     parent_asset_id: input.parentAssetId,
     mappings: input.mappings,
   });
+}
+
+/** Puts a mapped Business Profile listing's review link on its showroom, replacing the old one. */
+export async function replaceBranchReviewUrlFromListing(input: {
+  connectionId: string;
+  locationId: string;
+  branchId: string;
+}) {
+  const supabase = createClient();
+  const { error } = await supabase.rpc('replace_branch_review_url_from_gbp', {
+    target_connected_account_id: input.connectionId,
+    target_location_id: input.locationId,
+    target_branch_id: input.branchId,
+  });
+  if (error) throw error;
 }

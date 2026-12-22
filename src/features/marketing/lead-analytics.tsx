@@ -1,18 +1,32 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { BellOff, CalendarDays, CalendarRange, Inbox, PlugZap, TrendingUp } from 'lucide-react';
+import {
+  BadgeCheck,
+  BellOff,
+  CalendarCheck,
+  CalendarDays,
+  CalendarRange,
+  Clock,
+  Inbox,
+  PhoneCall,
+  PlugZap,
+  TrendingUp,
+  TriangleAlert,
+} from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { SectionCard } from '@/components/shared/section-card';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -54,10 +68,20 @@ import {
   type LeadAnalyticsQuality,
   type LeadAnalyticsResponse,
 } from './marketing-desk-api';
-import { dateOnly, dateTime, minutesText, percent, rupees, whole } from './marketing-desk-shared';
+import { MarketingAdFieldMapping } from './marketing-ad-field-mapping';
+import {
+  dateOnly,
+  dateTime,
+  istDate,
+  minutesText,
+  percent,
+  rupees,
+  whole,
+} from './marketing-desk-shared';
 
-// Lead Analytics (owner plan 2026-12-17): how many leads each source sends by day, how good they
-// are, which showroom and car they are for, how fast they are answered, and sources that went quiet.
+// Leads (owner review 2026-12-21; was Lead Analytics + Lead Sources): which sources are worth it,
+// leads by day, which showroom and car they are for, how fast they are answered, and the lead
+// connections with their health, quiet sources and (Manager) form field mapping.
 
 const MAX_DAYS = 365;
 
@@ -70,14 +94,14 @@ function clamp(range: PerformanceDateRange): PerformanceDateRange {
 
 const tableHead = 'h-9 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-heading-soft';
 
-export function LeadAnalytics({ spec }: { spec: PageSpec }) {
+export function LeadAnalytics({ spec, isLead }: { spec: PageSpec; isLead: boolean }) {
   const session = useWorkspaceSession();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const initial = (searchParams.get('tab') ?? 'BY_DAY').toUpperCase() as AnalyticsTab;
+  const initial = (searchParams.get('tab') ?? 'QUALITY').toUpperCase() as AnalyticsTab;
   const [tab, setTab] = useState<AnalyticsTab>(
-    analyticsTabs.includes(initial) ? initial : 'BY_DAY',
+    analyticsTabs.includes(initial) ? initial : 'QUALITY',
   );
   const [range, setRange] = useState(() => performanceRangeForLastDays(30));
   const [sources, setSources] = useState<string[]>([]);
@@ -97,6 +121,15 @@ export function LeadAnalytics({ spec }: { spec: PageSpec }) {
     placeholderData: keepPreviousData,
     retry: retryRpcRead,
   });
+  // Connections now, for the strip on the Sources tab; shares the Connections tab's cache.
+  const today = istDate();
+  const alerts = useQuery({
+    queryKey: ['marketing-desk', 'analytics', ...workspaceQueryScope(session), 'ALERTS', today],
+    queryFn: ({ signal }) =>
+      fetchLeadAnalytics({ tab: 'ALERTS', from: istDate(-29), to: today }, signal),
+    enabled: tab === 'QUALITY',
+    retry: retryRpcRead,
+  });
   const changeTab = (next: AnalyticsTab) => {
     setTab(next);
     setSources([]);
@@ -109,10 +142,14 @@ export function LeadAnalytics({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        actions={<PerformanceDateRangeSelector value={range} onChange={setRange} />}
+        actions={
+          tab === 'ALERTS' ? undefined : (
+            <PerformanceDateRangeSelector value={range} onChange={setRange} />
+          )
+        }
       />
       <UnderlineTabs
-        ariaLabel="Lead analytics"
+        ariaLabel="Leads"
         tabs={analyticsTabs.map((value) => ({ value, label: analyticsTabLabels[value] }))}
         value={tab}
         onValueChange={changeTab}
@@ -125,25 +162,35 @@ export function LeadAnalytics({ spec }: { spec: PageSpec }) {
       ) : null}
       {analytics.isError ? (
         <ErrorState
-          title="Lead analytics could not be loaded"
+          title="Leads could not be loaded"
           description="Try again. If it keeps failing, your lead or marketing permission may have changed."
           reference="GDM-LEAD-ANALYTICS"
           onRetry={() => void analytics.refetch()}
           retrying={analytics.isFetching}
         />
       ) : !data ? (
-        <div className="space-y-3">
-          <Skeleton className="h-[118px] rounded-xl" />
+        <div className="space-y-4">
+          <div className={cn('grid gap-2.5', kpiGridColumns(4))}>
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-[118px] rounded-xl" />
+            ))}
+          </div>
           <Skeleton className="h-80 rounded-xl" />
         </div>
       ) : (
-        <TabBody
-          data={data}
-          sources={sources}
-          onSources={setSources}
-          label={performanceRangeLabel(period)}
-          previousLabel={previousRangeLabel(period.from, period.to)}
-        />
+        <>
+          {tab === 'QUALITY' && alerts.data?.tab === 'ALERTS' ? (
+            <ConnectionStrip data={alerts.data} onOpen={() => changeTab('ALERTS')} />
+          ) : null}
+          <TabBody
+            data={data}
+            isLead={isLead}
+            sources={sources}
+            onSources={setSources}
+            label={performanceRangeLabel(period)}
+            previousLabel={previousRangeLabel(period.from, period.to)}
+          />
+        </>
       )}
     </PageShell>
   );
@@ -151,12 +198,14 @@ export function LeadAnalytics({ spec }: { spec: PageSpec }) {
 
 function TabBody({
   data,
+  isLead,
   sources,
   onSources,
   label,
   previousLabel,
 }: {
   data: LeadAnalytics;
+  isLead: boolean;
   sources: string[];
   onSources: (sources: string[]) => void;
   label: string;
@@ -176,7 +225,7 @@ function TabBody({
     return <Quality data={data} sources={sources} onSources={onSources} label={label} />;
   if (data.tab === 'BRANCH_MODEL') return <BranchModel data={data} label={label} />;
   if (data.tab === 'RESPONSE') return <Response data={data} label={label} />;
-  return <Alerts data={data} />;
+  return <Connections data={data} isLead={isLead} />;
 }
 
 /** The same number of days just before the chosen period, as words. */
@@ -312,107 +361,119 @@ function ByDay({
         description="Today, this week, this month and the chosen period"
         flush
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Today</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Yesterday</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>This week</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>This month</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Period</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4 text-right')}>Change</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.sources.length === 0 ? (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={7}>
-                  <EmptyState bare title="No leads yet" />
-                </TableCell>
+                <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Today</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Yesterday</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>This week</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>This month</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Period</TableHead>
+                <TableHead className={cn(tableHead, 'pr-4 text-right')}>Change</TableHead>
               </TableRow>
-            ) : (
-              data.sources.map((row) => (
-                <TableRow key={row.source}>
-                  <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.today)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.yesterday)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.this_week)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.this_month)}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums text-heading">
-                    {whole(row.period)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'pr-4 text-right text-xs tabular-nums',
-                      row.change_pct === null || row.previous < 10
-                        ? 'text-muted-foreground'
-                        : row.change_pct >= 0
-                          ? 'text-emerald-700'
-                          : 'text-rose-700',
-                    )}
-                  >
-                    {row.previous < 10 || row.change_pct === null ? (
-                      <span title={`${whole(row.previous)} in ${previousLabel}`}>
-                        Too few to compare
-                      </span>
-                    ) : (
-                      <span title={`${whole(row.previous)} in ${previousLabel}`}>
-                        {`${row.change_pct >= 0 ? '+' : ''}${Math.round(row.change_pct)}%`}
-                        <span className="block text-muted-foreground">
-                          from {whole(row.previous)}
-                        </span>
-                      </span>
-                    )}
+            </TableHeader>
+            <TableBody>
+              {data.sources.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7}>
+                    <EmptyState bare title="No leads yet" />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : (
+                data.sources.map((row) => (
+                  <TableRow key={row.source} className="hover:bg-slate-50/80">
+                    <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
+                    <TableCell className="text-right tabular-nums">{whole(row.today)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {whole(row.yesterday)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {whole(row.this_week)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {whole(row.this_month)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-heading">
+                      {whole(row.period)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'pr-4 text-right text-xs tabular-nums',
+                        row.change_pct === null || row.previous < 10
+                          ? 'text-muted-foreground'
+                          : row.change_pct >= 0
+                            ? 'text-emerald-700'
+                            : 'text-rose-700',
+                      )}
+                    >
+                      {row.previous < 10 || row.change_pct === null ? (
+                        <span title={`${whole(row.previous)} in ${previousLabel}`}>
+                          Too few to compare
+                        </span>
+                      ) : (
+                        <span title={`${whole(row.previous)} in ${previousLabel}`}>
+                          {`${row.change_pct >= 0 ? '+' : ''}${Math.round(row.change_pct)}%`}
+                          <span className="block text-muted-foreground">
+                            from {whole(row.previous)}
+                          </span>
+                        </span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
       <SectionCard
         title="Campaigns"
         description="The 25 campaigns that brought the most leads in the period"
         flush
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Campaign</TableHead>
-              <TableHead className={tableHead}>Source</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Qualified</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4 text-right')}>Bookings</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.campaigns.length === 0 ? (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={5}>
-                  <EmptyState bare title="No campaign named on the leads in this period" />
-                </TableCell>
+                <TableHead className={cn(tableHead, 'pl-4')}>Campaign</TableHead>
+                <TableHead className={tableHead}>Source</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Qualified</TableHead>
+                <TableHead className={cn(tableHead, 'pr-4 text-right')}>Bookings</TableHead>
               </TableRow>
-            ) : (
-              data.campaigns.map((row) => (
-                <TableRow key={`${row.source}:${row.campaign}`}>
-                  <TableCell
-                    className="max-w-80 truncate pl-4 font-medium text-heading"
-                    title={row.campaign}
-                  >
-                    {row.campaign}
-                  </TableCell>
-                  <TableCell className="text-xs">{row.source}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.qualified)}</TableCell>
-                  <TableCell className="pr-4 text-right tabular-nums">
-                    {whole(row.bookings)}
+            </TableHeader>
+            <TableBody>
+              {data.campaigns.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5}>
+                    <EmptyState bare title="No campaign named on the leads in this period" />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : (
+                data.campaigns.map((row) => (
+                  <TableRow key={`${row.source}:${row.campaign}`} className="hover:bg-slate-50/80">
+                    <TableCell
+                      className="max-w-80 truncate pl-4 font-medium text-heading"
+                      title={row.campaign}
+                    >
+                      {row.campaign}
+                    </TableCell>
+                    <TableCell className="text-xs">{row.source}</TableCell>
+                    <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {whole(row.qualified)}
+                    </TableCell>
+                    <TableCell className="pr-4 text-right tabular-nums">
+                      {whole(row.bookings)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
     </>
   );
@@ -429,8 +490,59 @@ function Quality({
   onSources: (sources: string[]) => void;
   label: string;
 }) {
+  // A funnel counts the leads that got at least this far, so it can only narrow: a lead that
+  // reached a quotation without a recorded test drive still passed the test-drive step.
+  const funnel = data.funnel.map((stage, index) => ({
+    name: stage.name,
+    value: Math.max(...data.funnel.slice(index).map((later) => later.value)),
+  }));
+  const stage = (name: string) =>
+    data.funnel.find((row) => row.name.toLowerCase().startsWith(name))?.value ?? 0;
+  const leads = data.funnel[0]?.value ?? 0;
+  const share = (value: number) => (leads ? `${Math.round((value / leads) * 100)}% of leads` : '—');
+  const metrics: Metric[] = [
+    {
+      label: 'Leads',
+      value: whole(leads),
+      helper: label,
+      icon: Inbox,
+      tone: 'bg-blue-50 text-blue-700',
+    },
+    {
+      label: 'Contacted',
+      value: whole(funnel[1]?.value ?? stage('contact')),
+      helper: share(funnel[1]?.value ?? stage('contact')),
+      icon: PhoneCall,
+      tone: 'bg-indigo-50 text-indigo-700',
+    },
+    {
+      label: 'Qualified',
+      value: whole(funnel[2]?.value ?? stage('qualif')),
+      helper: share(funnel[2]?.value ?? stage('qualif')),
+      icon: BadgeCheck,
+      tone: 'bg-violet-50 text-violet-700',
+    },
+    {
+      label: 'Bookings',
+      value: whole(stage('book')),
+      helper: leads ? `${percent((stage('book') / leads) * 100)} of leads booked` : '—',
+      icon: CalendarCheck,
+      tone: 'bg-emerald-50 text-emerald-700',
+    },
+  ];
+  const ranked = [...data.sources]
+    .filter((row) => row.leads > 0)
+    .sort(
+      (a, b) =>
+        Number(b.leads >= 10) - Number(a.leads >= 10) ||
+        b.bookings / b.leads - a.bookings / a.leads ||
+        b.leads - a.leads,
+    )
+    .slice(0, 8);
+  const bestRate = Math.max(0.0001, ...ranked.map((row) => row.bookings / row.leads));
   return (
     <>
+      <KpiGrid metrics={metrics} className="xl:grid-cols-4" />
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
           title={
@@ -438,14 +550,17 @@ function Quality({
               ? `${sources[0]}: from lead to booking`
               : 'Every source: from lead to booking'
           }
-          description={label}
+          description={`${label} · each stage counts leads that got at least that far`}
           className="xl:col-span-5"
           action={
             <Select
               value={sources[0] ?? 'all'}
               onValueChange={(value) => onSources(value === 'all' ? [] : [String(value)])}
             >
-              <SelectTrigger className="h-8 w-44 bg-white text-xs" aria-label="Funnel source">
+              <SelectTrigger
+                className="h-8 w-44 bg-white text-xs [&>span]:truncate"
+                aria-label="Funnel source"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -460,29 +575,50 @@ function Quality({
           }
         >
           {data.funnel[0]?.value ? (
-            <PipelineFunnel stages={data.funnel} valueLabel="Leads" />
+            <PipelineFunnel stages={funnel} valueLabel="Leads" />
           ) : (
             <EmptyState bare title="No leads in this period" />
           )}
         </SectionCard>
         <SectionCard
           title="Conversion by source"
-          description="Bookings out of every 100 leads"
+          description="Bookings out of every 100 leads, best first"
           className="xl:col-span-7"
+          flush
         >
-          {data.sources.length === 0 ? (
+          {ranked.length === 0 ? (
             <EmptyState bare title="No leads in this period" />
           ) : (
-            <EChart
-              kind="bar"
-              className="h-72"
-              data={data.sources.slice(0, 10).map((row) => ({
-                name: row.source,
-                value: row.leads,
-                secondary: row.bookings,
-              }))}
-              seriesNames={['Leads', 'Bookings']}
-            />
+            <ul className="divide-y divide-slate-100">
+              {ranked.map((row) => {
+                const rate = row.bookings / row.leads;
+                const few = row.leads < 10;
+                return (
+                  <li
+                    key={row.source}
+                    className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_7rem] items-center gap-3 px-4 py-3"
+                  >
+                    <span className="truncate text-sm font-medium text-heading" title={row.source}>
+                      {row.source}
+                    </span>
+                    <Progress
+                      className={cn('h-2 bg-slate-100', few && 'opacity-50')}
+                      value={Math.round((rate / bestRate) * 100)}
+                    />
+                    <span className="text-right text-xs tabular-nums text-muted-foreground">
+                      <span className="text-sm font-semibold text-heading">
+                        {percent(rate * 100)}
+                      </span>
+                      <span className="block">
+                        {few
+                          ? `${whole(row.leads)} lead${row.leads === 1 ? '' : 's'}: too few`
+                          : `${whole(row.bookings)} of ${whole(row.leads)} leads`}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </SectionCard>
       </div>
@@ -491,57 +627,69 @@ function Quality({
         description="Leads that arrived in the period and what became of them"
         flush
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Contacted</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Qualified</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Test drives</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Bookings</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Conversion</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Duplicates</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Cost / lead</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4')}>Why lost</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.sources.map((row) => (
-              <TableRow key={row.source}>
-                <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
-                <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
-                <TableCell className="text-right tabular-nums">{whole(row.contacted)}</TableCell>
-                <TableCell className="text-right tabular-nums">{whole(row.qualified)}</TableCell>
-                <TableCell className="text-right tabular-nums">{whole(row.test_drives)}</TableCell>
-                <TableCell className="text-right tabular-nums">{whole(row.bookings)}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums text-heading">
-                  {percent(row.conversion)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {percent(row.duplicates_pct)}
-                </TableCell>
-                <TableCell
-                  className="text-right tabular-nums"
-                  title={
-                    row.spend === null
-                      ? 'No ad spend recorded for this source'
-                      : `Spend ${rupees(row.spend)}`
-                  }
-                >
-                  {rupees(row.cost_per_lead)}
-                </TableCell>
-                <TableCell className="max-w-64 truncate pr-4 text-xs text-heading-soft">
-                  {row.lost === 0
-                    ? '—'
-                    : row.lost_reasons
-                        .map((reason) => `${reason.reason} (${reason.count})`)
-                        .join(', ')}
-                </TableCell>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Contacted</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Qualified</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Test drives</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Bookings</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Conversion</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Duplicates</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Cost / lead</TableHead>
+                <TableHead className={cn(tableHead, 'pr-4')}>Why lost</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {data.sources.map((row) => (
+                <TableRow key={row.source} className="hover:bg-slate-50/80">
+                  <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
+                  <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{whole(row.contacted)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{whole(row.qualified)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {whole(row.test_drives)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{whole(row.bookings)}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums text-heading">
+                    <div className="flex items-center justify-end gap-2">
+                      {row.conversion !== null ? (
+                        <Progress
+                          className="hidden h-1.5 w-12 bg-slate-100 sm:block"
+                          value={Math.min(Math.round(row.conversion), 100)}
+                        />
+                      ) : null}
+                      <span>{percent(row.conversion)}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {percent(row.duplicates_pct)}
+                  </TableCell>
+                  <TableCell
+                    className="text-right tabular-nums"
+                    title={
+                      row.spend === null
+                        ? 'No ad spend recorded for this source'
+                        : `Spend ${rupees(row.spend)}`
+                    }
+                  >
+                    {rupees(row.cost_per_lead)}
+                  </TableCell>
+                  <TableCell className="max-w-64 truncate pr-4 text-xs text-heading-soft">
+                    {row.lost === 0
+                      ? '—'
+                      : row.lost_reasons
+                          .map((reason) => `${reason.reason} (${reason.count})`)
+                          .join(', ')}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
     </>
   );
@@ -554,42 +702,44 @@ function BranchModel({ data, label }: { data: LeadAnalyticsBranchModel; label: s
   ) => {
     const keys = [...new Set(rows.map((row) => row.key))];
     return (
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className={cn(tableHead, 'pl-4')}>{keyLabel}</TableHead>
-            <TableHead className={tableHead}>Source</TableHead>
-            <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
-            <TableHead className={cn(tableHead, 'pr-4 text-right')}>Bookings</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {keys.length === 0 ? (
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell colSpan={4}>
-                <EmptyState bare title="No leads in this period" />
-              </TableCell>
+              <TableHead className={cn(tableHead, 'pl-4')}>{keyLabel}</TableHead>
+              <TableHead className={tableHead}>Source</TableHead>
+              <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
+              <TableHead className={cn(tableHead, 'pr-4 text-right')}>Bookings</TableHead>
             </TableRow>
-          ) : (
-            keys.flatMap((key) =>
-              rows
-                .filter((row) => row.key === key)
-                .map((row, index) => (
-                  <TableRow key={`${key}:${row.source}`}>
-                    <TableCell className="pl-4 font-medium text-heading">
-                      {index === 0 ? key : ''}
-                    </TableCell>
-                    <TableCell className="text-xs">{row.source}</TableCell>
-                    <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
-                    <TableCell className="pr-4 text-right tabular-nums">
-                      {whole(row.bookings)}
-                    </TableCell>
-                  </TableRow>
-                )),
-            )
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {keys.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4}>
+                  <EmptyState bare title="No leads in this period" />
+                </TableCell>
+              </TableRow>
+            ) : (
+              keys.flatMap((key) =>
+                rows
+                  .filter((row) => row.key === key)
+                  .map((row, index) => (
+                    <TableRow key={`${key}:${row.source}`} className="hover:bg-slate-50/80">
+                      <TableCell className="pl-4 font-medium text-heading">
+                        {index === 0 ? key : ''}
+                      </TableCell>
+                      <TableCell className="text-xs">{row.source}</TableCell>
+                      <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
+                      <TableCell className="pr-4 text-right tabular-nums">
+                        {whole(row.bookings)}
+                      </TableCell>
+                    </TableRow>
+                  )),
+              )
+            )}
+          </TableBody>
+        </Table>
+      </div>
     );
   };
   return (
@@ -654,60 +804,70 @@ function Response({ data, label }: { data: LeadAnalyticsResponse; label: string 
         description={`${label} · first contact after the lead arrived`}
         flush
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Not contacted</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Median first contact</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Average</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Within SLA</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4 text-right')}>SLA missed</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.sources.length === 0 ? (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={7}>
-                  <EmptyState bare title="No leads in this period" />
-                </TableCell>
+                <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Leads</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Not contacted</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Median first contact</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Average</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Within SLA</TableHead>
+                <TableHead className={cn(tableHead, 'pr-4 text-right')}>SLA missed</TableHead>
               </TableRow>
-            ) : (
-              data.sources.map((row) => (
-                <TableRow key={row.source}>
-                  <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
-                  <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
-                  <TableCell
-                    className={cn(
-                      'text-right tabular-nums',
-                      row.not_contacted > 0 && 'text-amber-700',
-                    )}
-                  >
-                    {whole(row.not_contacted)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {minutesText(row.median_minutes)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {minutesText(row.average_minutes)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {percent(row.within_sla_pct)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'pr-4 text-right tabular-nums',
-                      row.sla_breaches > 0 && 'text-rose-700',
-                    )}
-                  >
-                    {whole(row.sla_breaches)}
+            </TableHeader>
+            <TableBody>
+              {data.sources.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7}>
+                    <EmptyState bare title="No leads in this period" />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : (
+                data.sources.map((row) => (
+                  <TableRow key={row.source} className="hover:bg-slate-50/80">
+                    <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
+                    <TableCell className="text-right tabular-nums">{whole(row.leads)}</TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-right tabular-nums',
+                        row.not_contacted > 0 && 'text-amber-700',
+                      )}
+                    >
+                      {whole(row.not_contacted)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {minutesText(row.median_minutes)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {minutesText(row.average_minutes)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <div className="flex items-center justify-end gap-2">
+                        {row.within_sla_pct !== null ? (
+                          <Progress
+                            className="hidden h-1.5 w-12 bg-slate-100 sm:block"
+                            value={Math.min(Math.round(row.within_sla_pct), 100)}
+                          />
+                        ) : null}
+                        <span>{percent(row.within_sla_pct)}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'pr-4 text-right tabular-nums',
+                        row.sla_breaches > 0 && 'text-rose-700',
+                      )}
+                    >
+                      {whole(row.sla_breaches)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
       <SectionCard
         title="When leads arrive"
@@ -735,124 +895,236 @@ function Response({ data, label }: { data: LeadAnalyticsResponse; label: string 
 const providerNames: Record<string, string> = {
   meta: 'Meta (Facebook / Instagram)',
   google_ads: 'Google Ads',
-  website: 'Website',
-  whatsapp_cloud: 'WhatsApp Business',
-  cardekho: 'CarDekho',
-  carwale: 'CarWale',
+  website: 'Website form',
+  website_chat: 'Website chat',
+  portal_inbox: 'Portal inbox (email)',
   justdial: 'Justdial',
   indiamart: 'IndiaMART',
+  carwale: 'CarWale',
+  cardekho: 'CarDekho',
+  whatsapp_business: 'WhatsApp Business',
+  whatsapp_cloud: 'WhatsApp Business',
 };
 
-function Alerts({ data }: { data: LeadAnalyticsAlerts }) {
-  const failing = data.connections.filter(
-    (row) => row.status !== 'CONNECTED' || row.last_error_code,
+type Connection = LeadAnalyticsAlerts['connections'][number];
+
+/** A sign-in that was started and never finished is not a lead source yet; the admin still
+ * sees it under Integrations. */
+// A sign-in that was cancelled or never finished is not a broken connection; the Ads page
+// hides the same rows.
+const isUnfinished = (row: { status: string; last_error_code?: string | null }) =>
+  row.status === 'AUTHORIZING' ||
+  row.status === 'PENDING' ||
+  (row.status === 'ERROR' && (row.last_error_code ?? '').startsWith('OAUTH_'));
+
+/** The connection's health in words; problems name who can fix them. */
+function health(row: Connection) {
+  if (row.status === 'DISCONNECTED')
+    return { ok: false, text: 'Disconnected. Ask your admin to reconnect it under Integrations.' };
+  const code = row.last_error_code ?? '';
+  if (row.status !== 'CONNECTED' && !code)
+    return {
+      ok: false,
+      text: 'It stopped working. Ask your admin to reconnect it under Integrations.',
+    };
+  if (!code) return { ok: true, text: 'Working' };
+  if (code.startsWith('IMAP_'))
+    return {
+      ok: false,
+      text: 'The lead inbox refused its password. Ask your admin to update it under Integrations.',
+    };
+  if (code.includes('DECRYPT'))
+    return {
+      ok: false,
+      text: 'Its saved login can no longer be read. Ask your admin to reconnect it.',
+    };
+  if (code.includes('CREDENTIAL') || code.includes('TOKEN') || code.includes('AUTH'))
+    return { ok: false, text: 'Its login expired. Ask your admin to reconnect it.' };
+  if (code.includes('MAPPING') || code.includes('FIELD'))
+    return { ok: false, text: 'A form field did not match. Check the field mapping below.' };
+  return { ok: false, text: 'The last read failed; it tries again on the next pass.' };
+}
+
+/** Finished connections, problems first, then by name, so what needs fixing is at the top. */
+function connectionRows(data: LeadAnalyticsAlerts) {
+  return data.connections
+    .filter((row) => !isUnfinished(row))
+    .sort(
+      (left, right) =>
+        Number(health(left).ok) - Number(health(right).ok) ||
+        (left.name ?? '').localeCompare(right.name ?? ''),
+    );
+}
+
+/** One line on the Sources tab: what is broken or quiet, with a way to the Connections tab. */
+function ConnectionStrip({ data, onOpen }: { data: LeadAnalyticsAlerts; onOpen: () => void }) {
+  const problems = connectionRows(data).filter((row) => !health(row).ok).length;
+  const quiet = data.open.length;
+  if (!problems && !quiet) return null;
+  const parts = [
+    problems
+      ? `${whole(problems)} lead connection${problems === 1 ? '' : 's'} need attention`
+      : null,
+    quiet ? `${whole(quiet)} source${quiet === 1 ? '' : 's'} gone quiet` : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+      <TriangleAlert className="size-4 shrink-0" />
+      <span>{parts.join(' · ')}</span>
+      <Button size="sm" variant="outline" className="ml-auto h-8 bg-white" onClick={onOpen}>
+        See connections
+      </Button>
+    </div>
   );
+}
+
+/** The Connections tab: where leads arrive from, which ones went quiet, and the field mapping. */
+function Connections({ data, isLead }: { data: LeadAnalyticsAlerts; isLead: boolean }) {
+  const rows = connectionRows(data);
+  const problems = rows.filter((row) => !health(row).ok).length;
+  const lastLead = rows
+    .map((row) => row.last_lead_at)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
   const metrics: Metric[] = [
+    {
+      label: 'Connections working',
+      value: whole(rows.length - problems),
+      helper: `${whole(rows.length)} connections in all`,
+      icon: PlugZap,
+      tone: 'bg-emerald-50 text-emerald-700',
+    },
+    {
+      label: 'Need attention',
+      value: whole(problems),
+      helper: problems ? 'See the reason in the list' : 'Nothing to fix',
+      icon: TriangleAlert,
+      tone: problems ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-600',
+    },
     {
       label: 'Quiet sources now',
       value: whole(data.open.length),
-      helper: 'No lead for longer than usual',
+      helper: data.open.length ? 'A usual source sent nothing' : 'Every source is sending',
       icon: BellOff,
-      tone: data.open.length > 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600',
+      tone: data.open.length ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600',
     },
     {
-      label: 'Lead connections with a problem',
-      value: whole(failing.length),
-      helper: `${whole(data.connections.length)} connections in all`,
-      icon: PlugZap,
-      tone: failing.length > 0 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700',
+      label: 'Last lead from a connection',
+      value: lastLead ? dateTime(lastLead) : '—',
+      helper: lastLead ? 'Newest across all connections' : 'No lead through a connection yet',
+      icon: Clock,
+      tone: 'bg-blue-50 text-blue-700',
     },
   ];
   return (
     <>
-      <KpiGrid metrics={metrics} className="xl:grid-cols-2" />
+      <KpiGrid metrics={metrics} />
+      <SectionCard
+        title="Lead connections"
+        description="Each place leads arrive from. Your admin connects and reconnects them under Integrations."
+        flush
+      >
+        {rows.length === 0 ? (
+          <EmptyState
+            bare
+            title="No lead connection yet"
+            description="Your admin connects Meta, Google Ads, the website and portal inboxes under Integrations."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={cn(tableHead, 'pl-4')}>Connection</TableHead>
+                  <TableHead className={tableHead}>Health</TableHead>
+                  <TableHead className={tableHead}>Last read</TableHead>
+                  <TableHead className={cn(tableHead, 'pr-4')}>Last lead</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => {
+                  const state = health(row);
+                  return (
+                    <TableRow key={row.id} className="hover:bg-slate-50/80">
+                      <TableCell className="pl-4">
+                        <span className="block font-medium text-heading">
+                          {row.name ?? providerNames[row.provider] ?? row.provider}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {providerNames[row.provider] ?? row.provider}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={state.ok ? 'success' : 'warning'}
+                            className="rounded px-2 py-0 text-xs"
+                          >
+                            {state.ok ? 'Working' : 'Needs attention'}
+                          </Badge>
+                          {!state.ok ? <span className="text-amber-700">{state.text}</span> : null}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {row.last_sync_at ? dateTime(row.last_sync_at) : '—'}
+                      </TableCell>
+                      <TableCell className="pr-4 text-xs">
+                        {row.last_lead_at ? dateTime(row.last_lead_at) : 'None yet'}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </SectionCard>
       <SectionCard
         title="Quiet sources"
         description="A source that usually sends leads has sent none for the hours set in Settings"
         flush
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
-              <TableHead className={tableHead}>Showroom</TableHead>
-              <TableHead className={cn(tableHead, 'text-right')}>Usually a day</TableHead>
-              <TableHead className={tableHead}>Last lead</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4')}>Since</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.open.length === 0 ? (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={5}>
-                  <EmptyState bare title="Every source is sending leads" />
-                </TableCell>
+                <TableHead className={cn(tableHead, 'pl-4')}>Source</TableHead>
+                <TableHead className={tableHead}>Showroom</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Usually a day</TableHead>
+                <TableHead className={tableHead}>Last lead</TableHead>
+                <TableHead className={cn(tableHead, 'pr-4')}>Since</TableHead>
               </TableRow>
-            ) : (
-              data.open.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
-                  <TableCell className="text-xs">{row.branch ?? 'No branch'}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.average_daily}</TableCell>
-                  <TableCell className="text-xs">{dateTime(row.last_lead_at)}</TableCell>
-                  <TableCell className="pr-4 text-xs text-rose-700">
-                    {dateOnly(row.alert_date)}
+            </TableHeader>
+            <TableBody>
+              {data.open.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5}>
+                    <EmptyState bare title="Every source is sending leads" />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : (
+                data.open.map((row) => (
+                  <TableRow key={row.id} className="hover:bg-slate-50/80">
+                    <TableCell className="pl-4 font-medium text-heading">{row.source}</TableCell>
+                    <TableCell className="text-xs">{row.branch ?? 'No branch'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{row.average_daily}</TableCell>
+                    <TableCell className="text-xs">{dateTime(row.last_lead_at)}</TableCell>
+                    <TableCell className="pr-4 text-xs text-rose-700">
+                      {dateOnly(row.alert_date)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
-      <SectionCard
-        title="Lead connections"
-        description="Where leads come in from; your admin fixes a failing one"
-        flush
-      >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className={cn(tableHead, 'pl-4')}>Connection</TableHead>
-              <TableHead className={tableHead}>Status</TableHead>
-              <TableHead className={tableHead}>Last lead</TableHead>
-              <TableHead className={cn(tableHead, 'pr-4')}>Last read</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.connections.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell className="pl-4">
-                  <span className="block font-medium text-heading">
-                    {providerNames[row.provider] ?? row.provider}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">{row.name}</span>
-                </TableCell>
-                <TableCell>
-                  <Badge
-                    variant={
-                      row.status === 'CONNECTED' && !row.last_error_code ? 'success' : 'warning'
-                    }
-                    className="rounded px-2 py-0 text-xs"
-                  >
-                    {row.status === 'CONNECTED'
-                      ? row.last_error_code
-                        ? 'Connected, last read failed'
-                        : 'Working'
-                      : 'Needs attention'}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-xs">{dateTime(row.last_lead_at)}</TableCell>
-                <TableCell className="pr-4 text-xs">{dateTime(row.last_sync_at)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </SectionCard>
-      <SectionCard title="Alert history" description="The last 30 days" flush>
+      <SectionCard title="Quiet-source history" description="The last 30 days" flush>
         <ul className="divide-y divide-slate-100">
           {data.history.length === 0 ? (
             <li>
-              <EmptyState bare title="No alerts in the last 30 days" />
+              <EmptyState bare title="No source went quiet in the last 30 days" />
             </li>
           ) : (
             data.history.map((row) => (
@@ -873,6 +1145,7 @@ function Alerts({ data }: { data: LeadAnalyticsAlerts }) {
           )}
         </ul>
       </SectionCard>
+      {isLead ? <MarketingAdFieldMapping /> : null}
     </>
   );
 }

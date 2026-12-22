@@ -99,6 +99,7 @@ export function PostGroupSheet({
               description="It may have been removed, or it belongs to a branch you cannot see."
               reference="GDM-MARKETING-POST"
               onRetry={() => void detail.refetch()}
+              retrying={detail.isFetching}
             />
           </div>
         ) : !data ? (

@@ -20,6 +20,7 @@ use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use integrations::js;
+use integrations::social_comments::meta_webhook_comments;
 use platform::crypto::{constant_time_eq, hmac_sha256_hex, sha256_base64url};
 use platform::envelope::RequestId;
 use serde_json::{Map, Value, json};
@@ -702,6 +703,59 @@ async fn meta(state: FnState, request: FnRequest) -> Response {
     }
 }
 
+/// Facebook and Instagram comments go straight to the Comments & Reviews list, which keeps a
+/// comment delivered twice once. Returns how many were new and how many had no connection.
+async fn accept_meta_comments(
+    state: &FnState,
+    comments: Vec<(String, Value)>,
+    direct: Option<&MetaDirect>,
+) -> Result<(i64, usize), Broken> {
+    let (mut added, mut unmapped) = (0, 0);
+    for (platform, resource_type) in [
+        ("FACEBOOK", "META_PAGE"),
+        ("INSTAGRAM", "INSTAGRAM_ACCOUNT"),
+    ] {
+        let rows: Vec<&(String, Value)> = comments
+            .iter()
+            .filter(|(_, row)| row["platform"] == platform)
+            .collect();
+        let ids: Vec<String> = rows.iter().map(|(account, _)| account.clone()).collect();
+        let routes = asset_routes(state, "meta", resource_type, &ids).await?;
+        let mut batches: HashMap<(&str, &str), Vec<&Value>> = HashMap::new();
+        let mut unknown = Vec::new();
+        for (account, row) in rows {
+            match routes.get(account) {
+                Some(route)
+                    if direct.is_none_or(|direct| direct.connection_id == route.connection_id) =>
+                {
+                    batches
+                        .entry((&route.organization_id, &route.connection_id))
+                        .or_default()
+                        .push(row);
+                }
+                _ => unknown.push(account.clone()),
+            }
+        }
+        for ((organization_id, connection_id), batch) in batches {
+            let result = kit::service_rpc(
+                state,
+                "ingest_social_comments",
+                json!({
+                    "target_organization_id": organization_id,
+                    "target_connection_id": connection_id,
+                    "target_comments": batch,
+                }),
+            )
+            .await
+            .map_err(|_| Broken)?;
+            added += result["added"].as_i64().unwrap_or(0);
+        }
+        record_unmapped(state, "provider-webhook-meta", resource_type, &unknown).await?;
+        unmapped += unknown.len();
+    }
+    Ok((added, unmapped))
+}
+
 async fn meta_accept(
     state: &FnState,
     raw: &str,
@@ -711,7 +765,8 @@ async fn meta_accept(
     let payload = parse_text_body(raw.as_bytes(), usize::MAX).map_err(|_| Broken)?;
     let events = extract_meta_lead_events(&payload);
     let messages = extract_meta_messages(&payload);
-    let event_count = events.len() + messages.len();
+    let comments = meta_webhook_comments(&payload);
+    let event_count = events.len() + messages.len() + comments.len();
     if event_count > MAX_EVENTS {
         return Ok(too_many_events(request_id));
     }
@@ -732,7 +787,11 @@ async fn meta_accept(
                 direct.instagram_account_id.as_deref() != Some(message.account_id.as_str())
             }
         });
-        if foreign_lead || foreign_message {
+        let foreign_comment = comments.iter().any(|(account, _)| {
+            *account != direct.page_id
+                && direct.instagram_account_id.as_deref() != Some(account.as_str())
+        });
+        if foreign_lead || foreign_message || foreign_comment {
             log_meta_rejection(
                 state,
                 Some(direct),
@@ -747,6 +806,13 @@ async fn meta_accept(
                 request_id,
             ));
         }
+    }
+    let (comments_added, comments_unmapped) = accept_meta_comments(state, comments, direct).await?;
+    if events.is_empty() && messages.is_empty() {
+        return Ok(accepted(
+            json!({ "accepted": true, "queued": comments_added, "unmapped": comments_unmapped }),
+            request_id,
+        ));
     }
     let page_ids: Vec<String> = events
         .iter()

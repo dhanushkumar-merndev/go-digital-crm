@@ -126,13 +126,15 @@ export function notificationDetailHref(
   if (
     resourceType === 'social_post_group' ||
     resourceType === 'marketing_approval' ||
-    resourceType === 'marketing_source_alert'
+    resourceType === 'marketing_source_alert' ||
+    resourceType === 'social_comment'
   ) {
     // Digital Marketing desk notifications: the post on the calendar, the approval, the quiet source.
     if (role !== 'digital-marketing' && role !== 'digital-marketing-executive') return null;
     const id = encodeURIComponent(resourceId);
     if (resourceType === 'social_post_group') return `/${role}/content-planner?group=${id}`;
     if (resourceType === 'marketing_approval') return `/${role}/approvals`;
+    if (resourceType === 'social_comment') return `/${role}/comments?comment=${id}`;
     return `/${role}/lead-analytics?tab=ALERTS`;
   }
   if (resourceType === 'master_data_request') {
@@ -146,7 +148,7 @@ export function notificationDetailHref(
 }
 
 const PUSH_OPEN_PATTERN =
-  /^(lead|customer|followup|stock_order|finance_case|insurance_case|rto_case|delivery_case|exchange_case|customer_care_case|care_call|accessory_job|accessory_order|accessory_sale|social_post_group|marketing_approval|marketing_source_alert):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^(lead|customer|followup|stock_order|finance_case|insurance_case|rto_case|delivery_case|exchange_case|customer_care_case|care_call|accessory_job|accessory_order|accessory_sale|social_post_group|marketing_approval|marketing_source_alert|social_comment):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** A browser push opens `/?open=lead:<uuid>` (crm-worker tasks/push.rs); this is where it lands. */
 export function pushOpenHref(role: string, open: string | null) {

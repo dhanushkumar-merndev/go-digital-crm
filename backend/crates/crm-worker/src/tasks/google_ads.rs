@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::deps::Deps;
 use crate::tasks::StepResult;
 use crate::tasks::marketing::fresh_credential;
+use crate::tasks::meta_ads::save_ads;
 
 /// Days of history re-read each run, so Google's late conversions land.
 const WINDOW_DAYS: i64 = 30;
@@ -166,11 +167,21 @@ async fn sync(ctx: &JobCtx, deps: &Deps, payload: &Payload) -> Result<Value, Str
         .date_naive()
         .to_string();
     let mut rows = Vec::new();
+    // Every account read, with the way it was reached, so its ads are read the same way.
+    let mut read: Vec<(GoogleAdsCall, String)> = Vec::new();
     for customer in &payload.customer_ids {
-        let mut days = google_ads::campaign_days(&ctx.http, &call, customer, &since, &until)
-            .await
-            .map_err(|error| error.safe_code().to_owned())?;
-        rows.append(&mut days);
+        match google_ads::campaign_days(&ctx.http, &call, customer, &since, &until).await {
+            Ok(mut days) => {
+                rows.append(&mut days);
+                read.push((call.clone(), customer.clone()));
+            }
+            Err(error) if error.safe_code() == "GOOGLE_ADS_MANAGER_ACCOUNT" => {
+                rows.append(
+                    &mut manager_days(ctx, &call, customer, &since, &until, &mut read).await?,
+                );
+            }
+            Err(error) => return Err(error.safe_code().to_owned()),
+        }
     }
     let applied = ctx
         .rpc(
@@ -183,5 +194,60 @@ async fn sync(ctx: &JobCtx, deps: &Deps, payload: &Payload) -> Result<Value, Str
         )
         .await
         .map_err(|error| format!("GOOGLE_ADS_SAVE_FAILED: {error}"))?;
-    Ok(json!({ "synced": applied }))
+    // The ads inside each campaign come after the money is saved, so a refusal keeps the numbers.
+    let mut ads = 0;
+    for (call, customer) in &read {
+        let saved = match google_ads::ad_days(&ctx.http, call, customer, &since, &until).await {
+            Ok((found, days)) => {
+                save_ads(
+                    ctx,
+                    payload.organization_id,
+                    payload.connection_id,
+                    &found,
+                    &days,
+                )
+                .await
+            }
+            Err(error) => Err(error.safe_code().to_owned()),
+        };
+        match saved {
+            Ok(count) => ads += count,
+            Err(code) => {
+                tracing::warn!(connection = %payload.connection_id, code, "google ads: ads not read");
+            }
+        }
+    }
+    Ok(json!({ "synced": applied, "ads": ads }))
+}
+
+/// A manager account has no campaigns of its own: read every ad account under it, through the
+/// manager, and file the rows under the manager's id so they land on the branches it was chosen
+/// for. No ad accounts under it reads as nothing spent, not as a failure.
+async fn manager_days(
+    ctx: &JobCtx,
+    call: &GoogleAdsCall,
+    manager: &str,
+    since: &str,
+    until: &str,
+    read: &mut Vec<(GoogleAdsCall, String)>,
+) -> Result<Vec<Value>, String> {
+    let through_manager = GoogleAdsCall {
+        login_customer_id: Some(manager.to_owned()),
+        ..call.clone()
+    };
+    let clients = google_ads::client_accounts(&ctx.http, &through_manager, manager)
+        .await
+        .map_err(|error| error.safe_code().to_owned())?;
+    let mut rows = Vec::new();
+    for client in &clients {
+        let days = google_ads::campaign_days(&ctx.http, &through_manager, client, since, until)
+            .await
+            .map_err(|error| error.safe_code().to_owned())?;
+        rows.extend(days.into_iter().map(|mut row| {
+            row["customer_id"] = json!(manager);
+            row
+        }));
+        read.push((through_manager.clone(), client.clone()));
+    }
+    Ok(rows)
 }

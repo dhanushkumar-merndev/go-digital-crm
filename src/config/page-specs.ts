@@ -699,6 +699,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   backups: 'Database backup history, the next scheduled backup and restore requests.',
   feedback: 'Delivery and service feedback requests, ratings and follow-up on low scores.',
   'complaints-escalations': 'Customer complaints and escalations, their owner and SLA.',
+  comments: 'Comments and Google reviews on your posts and listings, with AI replies.',
   'asset-library': 'Images and files approved for campaigns and social posts.',
   'ai-content-image': 'Generate captions, post variants and images; each generation uses Credits.',
 };

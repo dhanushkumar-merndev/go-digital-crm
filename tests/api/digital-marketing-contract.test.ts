@@ -139,9 +139,9 @@ describe('Web wiring', () => {
       'dashboard',
       'lead-analytics',
       'ads',
-      'lead-sources',
       'content-planner',
       'approvals',
+      'comments',
       'ai-studio',
       'asset-library',
       'bulk-campaigns',
@@ -161,6 +161,10 @@ describe('Web wiring', () => {
     expect(
       roleNavigation['digital-marketing'].items.find((item) => item.slug === 'reviews')?.title,
     ).toBe('Review Results');
+    expect(
+      roleNavigation['digital-marketing'].items.find((item) => item.slug === 'lead-analytics')
+        ?.title,
+    ).toBe('Leads');
   });
   it('the Executive has its own route, not the Manager’s', () => {
     expect(migration('202612210001_')).toContain(
@@ -178,6 +182,9 @@ describe('Web wiring', () => {
     expect(legacyTabbedPageHref('digital-marketing', 'ai-content-image')).toBe(
       '/digital-marketing/ai-studio',
     );
+    expect(legacyTabbedPageHref('digital-marketing', 'lead-sources')).toBe(
+      '/digital-marketing/lead-analytics?tab=ALERTS',
+    );
     expect(legacyTabbedPageHref('digital-marketing', 'content-planner')).toBeNull();
   });
   it('a notification or a push opens the record on the desk', () => {
@@ -188,7 +195,55 @@ describe('Web wiring', () => {
     expect(pushOpenHref('digital-marketing-executive', `marketing_source_alert:${id}`)).toBe(
       '/digital-marketing-executive/lead-analytics?tab=ALERTS',
     );
+    expect(notificationDetailHref('digital-marketing', 'social_comment', id)).toBe(
+      `/digital-marketing/comments?comment=${id}`,
+    );
+    expect(pushOpenHref('digital-marketing-executive', `social_comment:${id}`)).toBe(
+      `/digital-marketing-executive/comments?comment=${id}`,
+    );
+    expect(source('backend/crates/crm-worker/src/tasks/push.rs')).toContain('"social_comment"');
     expect(notificationDetailHref('telecaller', 'marketing_approval', id)).toBeNull();
     expect(source('backend/crates/crm-worker/src/tasks/push.rs')).toContain('"social_post_group"');
+  });
+});
+
+// Owner plan of 2026-12-22: comments with AI replies, the fuller Ads sheet, call cost by role.
+describe('Comments, ad detail and call charges', () => {
+  const later = (name: string) => source(`backend/db/migrations/${name}`);
+  it('a negative comment is never answered without a person', () => {
+    const sql = later('202612230013_social_comments.sql');
+    expect(sql).toContain('NEGATIVE_REPLY_NEEDS_A_PERSON');
+    expect(sql).not.toContain("'40001'");
+    expect(source('src/features/marketing/comment-rules.tsx')).toContain(
+      "value !== 'AUTO' || rule.sentiment !== 'NEGATIVE'",
+    );
+  });
+  it('an AI reply is checked before it goes out and local stacks read no real account', () => {
+    expect(source('backend/crates/integrations/src/social_comments.rs')).toContain(
+      'fn checked_reply',
+    );
+    expect(source('infra/compose/compose.local.yml')).toContain(
+      'SOCIAL_COMMENTS: ${SOCIAL_COMMENTS:-off}',
+    );
+  });
+  it('every reason a reply can fail has words, not a code', () => {
+    const api = source('src/features/marketing/social-comments-api.ts');
+    for (const code of [
+      'SOCIAL_REPLY_UNKNOWN',
+      'SOCIAL_REPLY_PERMISSION_MISSING',
+      'SOCIAL_RECONNECT_REQUIRED',
+      'SOCIAL_COMMENT_GONE',
+      'INSUFFICIENT_CREDITS',
+      'AI_DAILY_LIMIT',
+    ])
+      expect(api).toContain(`case '${code}'`);
+  });
+  it('the server, not the page, hides what a call cost', () => {
+    const bridge = source('backend/crates/functions/src/voice_bridge.rs');
+    for (const level of ['Hidden', 'Charged', 'Full']) expect(bridge).toContain(level);
+    expect(later('202612230011_ai_call_charges_by_role.sql')).toContain('can_see_call_charges');
+    const detail = later('202612230015_ai_call_detail.sql');
+    expect(detail).toContain("'caller_rating_reason'");
+    expect(detail).not.toMatch(/cost_|charge_|paise|'cost|'charge/);
   });
 });

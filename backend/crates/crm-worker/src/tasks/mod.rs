@@ -24,6 +24,7 @@ pub mod recording;
 pub mod report;
 pub mod report_email;
 pub mod retention;
+pub mod social_comments;
 pub mod voice_escalation;
 
 /// One step of a pass: its result, or the failure text reported in its place.

@@ -4,12 +4,13 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { MessageSquareWarning, Send, Star, StarHalf } from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
-import { KpiGrid } from '@/components/shared/kpi-grid';
+import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { SectionCard } from '@/components/shared/section-card';
 import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -103,7 +104,14 @@ export function ReviewResults({ spec }: { spec: PageSpec }) {
           retrying={results.isFetching}
         />
       ) : !data ? (
-        <Skeleton className="h-96 rounded-xl" />
+        <div className="space-y-4">
+          <div className={cn('grid gap-2.5', kpiGridColumns(4))}>
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-[118px] rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="h-72 rounded-xl" />
+        </div>
       ) : (
         <>
           <KpiGrid metrics={metrics} />
@@ -120,20 +128,39 @@ export function ReviewResults({ spec }: { spec: PageSpec }) {
               <div className="grid gap-4 xl:grid-cols-12">
                 <SectionCard
                   title="Stars by showroom"
-                  description="Average stars and how many rated"
+                  description="Average stars, best first, with how many rated"
                   className="xl:col-span-6"
+                  flush
                 >
-                  <EChart
-                    kind="bar"
-                    className="h-64"
-                    data={data.by_branch.map((row) => ({
-                      name: row.name,
-                      value: row.average ?? 0,
-                      secondary: row.reviews,
-                    }))}
-                    seriesNames={['Average stars', 'Ratings']}
-                    secondaryAxis
-                  />
+                  <ul className="divide-y divide-slate-100">
+                    {[...data.by_branch]
+                      .sort((a, b) => (b.average ?? 0) - (a.average ?? 0) || b.reviews - a.reviews)
+                      .map((row) => (
+                        <li
+                          key={row.name}
+                          className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_6.5rem] items-center gap-3 px-4 py-3"
+                        >
+                          <span
+                            className="truncate text-sm font-medium text-heading"
+                            title={row.name}
+                          >
+                            {row.name}
+                          </span>
+                          <Progress
+                            className="h-2 bg-slate-100"
+                            value={Math.round(((row.average ?? 0) / 5) * 100)}
+                          />
+                          <span className="text-right text-xs tabular-nums text-muted-foreground">
+                            <span className="text-sm font-semibold text-heading">
+                              {row.average === null ? '—' : `${row.average.toFixed(1)} ★`}
+                            </span>
+                            <span className="block">
+                              {row.reviews} rating{row.reviews === 1 ? '' : 's'}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
                 </SectionCard>
                 <SectionCard
                   title="Ratings by month"
@@ -160,55 +187,57 @@ export function ReviewResults({ spec }: { spec: PageSpec }) {
                     The 50 most recent in the period, newest first.
                   </p>
                 </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className={cn(tableHead, 'pl-4')}>Customer</TableHead>
-                      <TableHead className={tableHead}>Stars</TableHead>
-                      <TableHead className={tableHead}>What they said</TableHead>
-                      <TableHead className={tableHead}>Google</TableHead>
-                      <TableHead className={cn(tableHead, 'pr-4')}>When</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.latest.map((row) => (
-                      <TableRow key={row.id}>
-                        <TableCell className="pl-4">
-                          <span className="block font-medium text-heading">
-                            {row.customer ?? 'Customer'}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {row.branch ?? '—'}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              row.rating >= 4
-                                ? 'success'
-                                : row.rating === 3
-                                  ? 'warning'
-                                  : 'destructive'
-                            }
-                            className="rounded px-2 py-0 text-xs"
-                          >
-                            {row.rating} ★
-                          </Badge>
-                        </TableCell>
-                        <TableCell
-                          className="max-w-96 truncate text-xs text-heading-soft"
-                          title={row.comments ?? undefined}
-                        >
-                          {row.comments || '—'}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {row.sent_to_google ? 'Opened Google' : '—'}
-                        </TableCell>
-                        <TableCell className="pr-4 text-xs">{dateTime(row.rated_at)}</TableCell>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className={cn(tableHead, 'pl-4')}>Customer</TableHead>
+                        <TableHead className={tableHead}>Stars</TableHead>
+                        <TableHead className={tableHead}>What they said</TableHead>
+                        <TableHead className={tableHead}>Google</TableHead>
+                        <TableHead className={cn(tableHead, 'pr-4')}>When</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {data.latest.map((row) => (
+                        <TableRow key={row.id} className="hover:bg-slate-50/80">
+                          <TableCell className="pl-4">
+                            <span className="block font-medium text-heading">
+                              {row.customer ?? 'Customer'}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {row.branch ?? '—'}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                row.rating >= 4
+                                  ? 'success'
+                                  : row.rating === 3
+                                    ? 'warning'
+                                    : 'destructive'
+                              }
+                              className="rounded px-2 py-0 text-xs"
+                            >
+                              {row.rating} ★
+                            </Badge>
+                          </TableCell>
+                          <TableCell
+                            className="max-w-96 truncate text-xs text-heading-soft"
+                            title={row.comments ?? undefined}
+                          >
+                            {row.comments || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {row.sent_to_google ? 'Opened Google' : '—'}
+                          </TableCell>
+                          <TableCell className="pr-4 text-xs">{dateTime(row.rated_at)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
             </>
           )}

@@ -133,13 +133,23 @@ const pageSchema = z.object({
 export type BulkCampaignsPage = z.infer<typeof pageSchema>;
 
 export async function fetchBulkCampaignsPage(
-  input: { view: BulkView; page: number; pageSize: number },
+  input: {
+    view: BulkView;
+    page: number;
+    pageSize: number;
+    search?: string;
+    channel?: BulkChannel | null;
+    branchId?: string | null;
+  },
   signal?: AbortSignal,
 ) {
   const request = createClient().rpc('get_bulk_campaigns_page', {
     target_view: input.view,
     target_page: input.page,
     target_page_size: input.pageSize,
+    target_search: input.search?.trim() || null,
+    target_channel: input.channel ?? null,
+    target_branch_id: input.branchId ?? null,
   });
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;

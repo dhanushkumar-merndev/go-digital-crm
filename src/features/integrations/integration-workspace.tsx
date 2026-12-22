@@ -122,6 +122,7 @@ import {
   fetchIntegrationWorkspacePermissions,
   fetchProviderAssets,
   isAiIntegrationProvider,
+  replaceBranchReviewUrlFromListing,
   saveProviderAssetMappings,
   startOAuthConnection,
   testAiProviderConnection,
@@ -2700,6 +2701,10 @@ type AssetSelection = { branchIds: string[]; teamId: string };
 // Ad accounts and campaigns may serve several showrooms; a page, profile, number or location
 // belongs to one (the database allows a page or a number on one branch only).
 const MULTI_BRANCH_ASSET_TYPES = new Set(['GOOGLE_ADS_CUSTOMER', 'GOOGLE_ADS_CAMPAIGN']);
+// A mapping's team only routes the leads an asset brings in. These bring no leads (a
+// Business Profile location takes posts and gives the review link; ad accounts give spend),
+// so they get no team choice.
+const NO_LEAD_ASSET_TYPES = new Set(['GBP_LOCATION', 'GOOGLE_ADS_CUSTOMER', 'GOOGLE_ADS_CAMPAIGN']);
 
 function BranchMultiPicker({
   branches,
@@ -2805,6 +2810,8 @@ function ProviderAssetMappingDialog({
   const [selectionOverrides, setSelectionOverrides] = useState<
     Record<string, AssetSelection | null>
   >({});
+  // Listings whose review link should replace the showroom's current one once saved.
+  const [replaceReviewLink, setReplaceReviewLink] = useState<Record<string, boolean>>({});
   const selections = useMemo(() => {
     const next = { ...existingSelections };
     for (const [key, selection] of Object.entries(selectionOverrides)) {
@@ -2814,8 +2821,8 @@ function ProviderAssetMappingDialog({
     return next;
   }, [existingSelections, selectionOverrides]);
   const save = useMutation({
-    mutationFn: () =>
-      saveProviderAssetMappings({
+    mutationFn: async () => {
+      await saveProviderAssetMappings({
         organizationId,
         connectionId: connection.id,
         parentAssetId,
@@ -2830,12 +2837,26 @@ function ProviderAssetMappingDialog({
             team_id: single && selected.teamId !== 'none' ? selected.teamId : null,
           }));
         }),
-      }),
+      });
+      // Replacing a review link needs the mapping saved first: the link is read from it.
+      for (const asset of assets.data?.assets ?? []) {
+        const key = `${asset.type}:${asset.id}`;
+        const branchIds = selections[key]?.branchIds ?? [];
+        if (asset.type !== 'GBP_LOCATION' || !replaceReviewLink[key] || branchIds.length !== 1)
+          continue;
+        await replaceBranchReviewUrlFromListing({
+          connectionId: connection.id,
+          locationId: asset.id,
+          branchId: branchIds[0],
+        });
+      }
+    },
     onSuccess: () => {
       // Reopening the dialog must show what was just saved, not the list cached before it.
       void queryClient.invalidateQueries({
         queryKey: ['integration-provider-assets', organizationId, connection.id],
       });
+      void queryClient.invalidateQueries({ queryKey: ['integration-options', organizationId] });
       onSaved();
       onClose();
     },
@@ -2900,21 +2921,37 @@ function ProviderAssetMappingDialog({
                 const teams = singleBranch
                   ? options.data.teams.filter((team) => team.branch_id === singleBranch)
                   : [];
-                const setBranches = (branchIds: string[]) =>
+                const setBranches = (branchIds: string[]) => {
                   setSelectionOverrides((current) => ({
                     ...current,
                     [key]: branchIds.length ? { branchIds, teamId: 'none' } : null,
                   }));
+                  setReplaceReviewLink((current) => ({ ...current, [key]: false }));
+                };
                 return (
                   <div
                     key={key}
-                    className="grid gap-3 rounded-lg border p-4 lg:grid-cols-[minmax(0,1fr)_180px_180px_auto] lg:items-end"
+                    className="grid gap-3 rounded-lg border p-4 lg:grid-cols-[minmax(0,1fr)_200px_180px_96px] lg:items-end"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{asset.label}</p>
+                      <p className="line-clamp-2 font-medium" title={asset.label}>
+                        {asset.label}
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {asset.type.replaceAll('_', ' ')} · {maskIdentifier(asset.id)}
                       </p>
+                      {asset.type === 'GBP_LOCATION' && (
+                        <ListingReviewLinkNote
+                          listingUrl={asset.metadata?.review_url ?? null}
+                          branch={options.data.branches.find(
+                            (branch) => branch.id === singleBranch,
+                          )}
+                          replace={Boolean(replaceReviewLink[key])}
+                          onReplaceChange={(value) =>
+                            setReplaceReviewLink((current) => ({ ...current, [key]: value }))
+                          }
+                        />
+                      )}
                     </div>
                     {MULTI_BRANCH_ASSET_TYPES.has(asset.type) ? (
                       <div className="grid gap-1 text-xs font-medium">
@@ -2934,7 +2971,7 @@ function ProviderAssetMappingDialog({
                             setBranches(branchId === 'none' ? [] : [branchId])
                           }
                         >
-                          <SelectTrigger className="h-9">
+                          <SelectTrigger className="h-9 w-full min-w-0 [&>span]:truncate [&>span]:text-left">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -2948,33 +2985,44 @@ function ProviderAssetMappingDialog({
                         </Select>
                       </label>
                     )}
-                    <label className="grid gap-1 text-xs font-medium">
-                      Team
-                      <Select
-                        value={singleBranch ? (selected?.teamId ?? 'none') : 'none'}
-                        disabled={!singleBranch}
-                        onValueChange={(teamId) => {
-                          if (!selected) return;
-                          setSelectionOverrides((current) => ({
-                            ...current,
-                            [key]: { ...selected, teamId },
-                          }));
-                        }}
-                      >
-                        <SelectTrigger className="h-9">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">No default team</SelectItem>
-                          {teams.map((team) => (
-                            <SelectItem key={team.id} value={team.id}>
-                              {team.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
-                    <StatusBadge value={selected ? 'Mapped' : 'Not mapped'} />
+                    {NO_LEAD_ASSET_TYPES.has(asset.type) ? (
+                      <div className="grid gap-1 text-xs font-medium">
+                        Team
+                        <p className="flex h-9 items-center text-xs font-normal text-muted-foreground">
+                          Not needed: brings no leads
+                        </p>
+                      </div>
+                    ) : (
+                      <label className="grid gap-1 text-xs font-medium">
+                        Team
+                        <Select
+                          value={singleBranch ? (selected?.teamId ?? 'none') : 'none'}
+                          disabled={!singleBranch}
+                          onValueChange={(teamId) => {
+                            if (!selected) return;
+                            setSelectionOverrides((current) => ({
+                              ...current,
+                              [key]: { ...selected, teamId },
+                            }));
+                          }}
+                        >
+                          <SelectTrigger className="h-9 w-full min-w-0 [&>span]:truncate [&>span]:text-left">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">No default team</SelectItem>
+                            {teams.map((team) => (
+                              <SelectItem key={team.id} value={team.id}>
+                                {team.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    )}
+                    <div className="lg:pb-1.5 lg:text-right">
+                      <StatusBadge value={mappingState(existingSelections[key], selected)} />
+                    </div>
                   </div>
                 );
               })
@@ -3004,6 +3052,80 @@ function ProviderAssetMappingDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A row's badge says what is saved, so a choice not yet saved never reads as done. */
+function mappingState(saved?: AssetSelection, chosen?: AssetSelection) {
+  const same =
+    (saved?.branchIds ?? []).join() === (chosen?.branchIds ?? []).join() &&
+    (saved?.teamId ?? 'none') === (chosen?.teamId ?? 'none');
+  if (same) return saved ? 'Mapped' : 'Not mapped';
+  return chosen ? 'Not saved' : 'Removed on save';
+}
+
+/** What mapping a Business Profile listing does to its showroom's Google review link. */
+function ListingReviewLinkNote({
+  listingUrl,
+  branch,
+  replace,
+  onReplaceChange,
+}: {
+  listingUrl: string | null;
+  branch?: { name: string; google_review_url?: string | null };
+  replace: boolean;
+  onReplaceChange: (value: boolean) => void;
+}) {
+  if (!branch) return null;
+  const current = branch.google_review_url?.trim() || null;
+  if (!listingUrl)
+    return (
+      <p className="mt-2 text-xs text-muted-foreground">
+        Google gives no review link for this listing yet, so {branch.name}&apos;s review link stays
+        as it is.
+      </p>
+    );
+  if (!current)
+    return (
+      <p className="mt-2 text-xs text-emerald-700">
+        Saving sets {branch.name}&apos;s Google review link to this listing.
+      </p>
+    );
+  if (current === listingUrl)
+    return (
+      <p className="mt-2 text-xs text-emerald-700">
+        {branch.name}&apos;s Google review link is this listing.
+      </p>
+    );
+  return (
+    <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <p>
+        {branch.name} already has a different review link:{' '}
+        <a
+          href={current}
+          target="_blank"
+          rel="noreferrer"
+          className="break-all underline underline-offset-2"
+          title={current}
+        >
+          {shortLink(current)}
+        </a>
+      </p>
+      <label className="mt-1.5 flex items-center gap-2 font-medium">
+        <Checkbox checked={replace} onCheckedChange={(value) => onReplaceChange(value === true)} />
+        Replace it with this listing&apos;s review link
+      </label>
+    </div>
+  );
+}
+
+function shortLink(url: string) {
+  try {
+    const parsed = new URL(url);
+    const tail = `${parsed.pathname}${parsed.search}`;
+    return `${parsed.host}${tail.length > 36 ? `${tail.slice(0, 33)}…` : tail}`;
+  } catch {
+    return url.length > 48 ? `${url.slice(0, 45)}…` : url;
+  }
 }
 
 function ConnectionDetailSheet({

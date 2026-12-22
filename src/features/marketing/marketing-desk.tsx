@@ -3,9 +3,9 @@ import { AdsWorkspace } from './ads-workspace';
 import { AiStudio } from './ai-studio';
 import { AssetLibraryWorkspace } from './asset-library-workspace';
 import { BulkCampaignWorkspace } from './bulk-campaign-workspace';
+import { CommentsWorkspace } from './comments-workspace';
 import { ContentPlanner } from './content-planner';
 import { LeadAnalytics } from './lead-analytics';
-import { LeadSourcesPage } from './lead-sources-page';
 import { MarketingApprovals } from './marketing-approvals';
 import { MarketingAutomationWorkspace } from './marketing-automation-workspace';
 import { MarketingDeskDashboard } from './marketing-desk-dashboard';
@@ -22,9 +22,9 @@ export const marketingDeskSlugs = [
   'dashboard',
   'lead-analytics',
   'ads',
-  'lead-sources',
   'content-planner',
   'approvals',
+  'comments',
   'ai-studio',
   'asset-library',
   'bulk-campaigns',
@@ -36,28 +36,26 @@ export const marketingDeskSlugs = [
 ];
 
 const descriptions: Record<string, string> = {
-  dashboard:
-    'Today’s leads, what the ads cost, what waits for approval and sources that went quiet.',
+  dashboard: 'Today’s leads, what the ads cost, what waits for you and what goes out this week.',
   'lead-analytics':
-    'Leads from every source by day, how good they are, which showroom and car, how fast they are answered.',
-  ads: 'Meta and Google campaigns: spend, clicks, the CRM leads and bookings they brought, cost per lead.',
-  'content-planner':
-    'Every post, bulk send and festival on one calendar. Write once for several platforms; drag to move.',
+    'Where leads come from, how many turn into bookings, and how fast they are answered.',
+  ads: 'Meta and Google campaigns: spend, clicks, and the CRM leads and bookings they brought.',
+  'content-planner': 'Every post, bulk send and festival on one calendar. Drag a post to move it.',
   approvals: 'Posts and sends waiting for the Digital Marketing Manager, and what was decided.',
-  'ai-studio':
-    'Posters, captions with hashtags for each platform, and a week of post ideas. Uses Credits.',
+  comments:
+    'What people say on Facebook, Instagram, YouTube and Google. AI answers the happy ones; you answer the rest.',
+  'ai-studio': 'Pictures, captions and a week of post ideas, made with AI. Uses Credits.',
   'my-performance': 'Posts published, engagement, sends, approvals and AI use.',
-  'lead-sources':
-    'Where leads come from: each connection and portal inbox, and how their form fields map to the CRM.',
-  'asset-library': 'Pictures and videos ready for posts and campaigns.',
+  'asset-library': 'Pictures and videos for posts and campaigns.',
   'bulk-campaigns':
-    'One WhatsApp, email or SMS to many leads, now or at a set time. HOT leads go first; DORMANT never.',
-  'drip-campaigns': 'Messages that go out one after another to a lead over days.',
-  automations: 'Rules that send a message or create work when something happens to a lead.',
+    'One WhatsApp, email or SMS to many leads. Hot leads go first; Do not contact leads never get it.',
+  'drip-campaigns': 'A few messages that go out to a lead one after another over days.',
+  automations: 'When something happens to a lead, start a drip or alert the lead’s owner.',
   reviews:
-    'What customers rated and who went on to Google, by showroom and month. Requests are sent by Customer Relationship and Sales.',
-  settings: 'Quiet-source alerts, approval reminders, your own dates and the AI image guidance.',
-  reports: 'Download marketing reports as a file.',
+    'Customer ratings and Google reviews by showroom. Customer Relationship and Sales ask for them.',
+  settings:
+    'Alerts, how comments are answered, keyword messages, your own dates and the AI picture guidance.',
+  reports: 'Marketing reports as a file, built in the background and kept for 30 days.',
 };
 
 export function MarketingDesk({
@@ -76,13 +74,13 @@ export function MarketingDesk({
       : descriptions[slug];
   const page = { ...spec, description: description ?? spec.description };
   if (slug === 'dashboard') return <MarketingDeskDashboard spec={page} role={role} />;
-  if (slug === 'lead-analytics') return <LeadAnalytics spec={page} />;
+  if (slug === 'lead-analytics') return <LeadAnalytics spec={page} isLead={isLead} />;
   if (slug === 'ads') return <AdsWorkspace spec={page} />;
-  if (slug === 'lead-sources') return <LeadSourcesPage spec={page} role={role} />;
   if (slug === 'content-planner') return <ContentPlanner spec={page} role={role} />;
   if (slug === 'approvals') return <MarketingApprovals spec={page} role={role} />;
+  if (slug === 'comments') return <CommentsWorkspace spec={page} role={role} />;
   if (slug === 'ai-studio') return <AiStudio spec={page} isLead={isLead} />;
-  if (slug === 'asset-library') return <AssetLibraryWorkspace spec={page} />;
+  if (slug === 'asset-library') return <AssetLibraryWorkspace spec={page} isLead={isLead} />;
   if (slug === 'bulk-campaigns') return <BulkCampaignWorkspace spec={page} />;
   if (slug === 'drip-campaigns')
     return <MarketingAutomationWorkspace spec={page} initialTab="DRIP" />;

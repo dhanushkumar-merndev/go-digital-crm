@@ -18,12 +18,15 @@ export function VoiceDialButton({
   name,
   className,
   onDialed,
+  label,
 }: {
   phone: string | null | undefined;
   name: string;
   className?: string;
   /** Called after the voice server accepted the call, e.g. to log the contact. */
   onDialed?: () => void;
+  /** Shows a full button with these words instead of the icon alone. */
+  label?: string;
 }) {
   const desk = useVoiceDesk();
   const [pending, setPending] = useState(false);
@@ -63,15 +66,16 @@ export function VoiceDialButton({
   return (
     <Button
       type="button"
-      variant="ghost"
-      size="icon"
-      className={cn('size-7 text-blue-600', className)}
-      aria-label={reason}
+      variant={label ? 'outline' : 'ghost'}
+      size={label ? 'sm' : 'icon'}
+      className={cn(!label && 'size-7 text-blue-600', className)}
+      aria-label={label ?? reason}
       title={reason}
       disabled={blocked || pending}
       onClick={() => void dial()}
     >
       <Headset className="size-3.5" />
+      {label}
     </Button>
   );
 }

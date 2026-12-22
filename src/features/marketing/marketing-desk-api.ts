@@ -128,6 +128,15 @@ const errorText: Record<string, string> = {
   AI_FEATURE_DISABLED: 'Your dealership has turned this AI off.',
   AI_NOT_CONFIGURED: 'AI is not set up on this server. No Credits were used.',
   CAPTION_FAILED: 'AI could not write this just now. No Credit was used.',
+  SOCIAL_COMMENT_VERSION_CONFLICT:
+    'This comment was changed or answered just now. It has been reloaded; look again.',
+  SOCIAL_COMMENT_NOT_FOUND: 'This comment could not be found for your showrooms.',
+  INVALID_SOCIAL_REPLY: 'Write a reply of up to 2,000 characters (1,000 on Instagram).',
+  SOCIAL_RULE_VERSION_CONFLICT: 'This rule was changed just now. It has been reloaded; try again.',
+  NEGATIVE_REPLY_NEEDS_A_PERSON: 'Negative comments are always answered by a person.',
+  INVALID_SOCIAL_REPLY_RULE: 'Say how to reply in 5 to 1,000 characters.',
+  INVALID_KEYWORD_RULE:
+    'Give the rule a name, at least one keyword of 2 letters or more, a message, and a post if you chose posts.',
   AD_CONNECTION_NOT_FOUND: 'That ad account is no longer connected.',
 };
 
@@ -193,7 +202,7 @@ const dashboardSchema = z.object({
   }),
   attention: z.array(
     z.object({
-      kind: z.enum(['APPROVAL', 'QUIET_SOURCE', 'FAILED_POST', 'REJECTED']),
+      kind: z.enum(['APPROVAL', 'QUIET_SOURCE', 'FAILED_POST', 'REJECTED', 'COMMENT']),
       id,
       resource_kind: z.string().optional(),
       resource_id: z.string().nullable().optional(),
@@ -215,14 +224,16 @@ export function fetchMarketingDashboard(signal?: AbortSignal) {
 }
 
 // ------------------------------------------------------------------ lead analytics
-export const analyticsTabs = ['BY_DAY', 'QUALITY', 'BRANCH_MODEL', 'RESPONSE', 'ALERTS'] as const;
+// The Leads page (owner review 2026-12-21): Sources first, Connections last. The values stay the
+// RPC's tab names; only the labels and order are the page's.
+export const analyticsTabs = ['QUALITY', 'BY_DAY', 'BRANCH_MODEL', 'RESPONSE', 'ALERTS'] as const;
 export type AnalyticsTab = (typeof analyticsTabs)[number];
 export const analyticsTabLabels: Record<AnalyticsTab, string> = {
-  BY_DAY: 'By day',
-  QUALITY: 'Quality',
-  BRANCH_MODEL: 'Branch & model',
-  RESPONSE: 'Response',
-  ALERTS: 'Alerts',
+  QUALITY: 'Sources',
+  BY_DAY: 'Trend',
+  BRANCH_MODEL: 'Showrooms & cars',
+  RESPONSE: 'Response speed',
+  ALERTS: 'Connections',
 };
 
 const byDaySchema = z.object({
@@ -428,6 +439,11 @@ const adsSchema = z.object({
     cost_per_lead: nullableNumber,
     cost_per_booking: nullableNumber,
     active_campaigns: count,
+    total_campaigns: count,
+    reach: nullableNumber,
+    results: nullableNumber,
+    cpm: nullableNumber,
+    cost_per_result: nullableNumber,
   }),
   campaigns: z.array(adCampaignSchema),
   dates: z
@@ -458,6 +474,7 @@ const adsSchema = z.object({
       last_attempt_at: nullableString,
       last_error_code: nullableString,
       sync_requested_at: nullableString,
+      account_ids: z.array(z.string()).default([]),
     }),
   ),
 });
@@ -480,6 +497,112 @@ export function fetchAdCampaigns(
   );
 }
 
+export const adActivities = {
+  RUNNING: 'Running now',
+  LAST_7: 'Ran in the last 7 days',
+  LAST_14: 'Ran in the last 14 days',
+  LAST_28: 'Ran in the last 28 days',
+  STOPPED: 'Not running',
+  ANY: 'Any time',
+} as const;
+export type AdActivity = keyof typeof adActivities;
+export const adSorts = {
+  SPENT: 'Most spent',
+  RESULTS: 'Most results',
+  COST_PER_RESULT: 'Lowest cost per result',
+  LAST_ACTIVE: 'Last active',
+} as const;
+export type AdSort = keyof typeof adSorts;
+
+const adListSchema = z.object({
+  activity: z.enum(['RUNNING', 'LAST_7', 'LAST_14', 'LAST_28', 'STOPPED', 'ANY']),
+  total: count,
+  records: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      platform: z.string(),
+      status: z.string(),
+      objective: nullableString,
+      branch: nullableString,
+      spend: nullableNumber,
+      impressions: nullableNumber,
+      clicks: nullableNumber,
+      ctr: nullableNumber,
+      results: nullableNumber,
+      cost_per_result: nullableNumber,
+      crm_leads: count,
+      bookings: count,
+      last_active: nullableString,
+    }),
+  ),
+});
+
+/** `activity` null: running campaigns, or all of them when none runs. */
+export function fetchAdCampaignList(
+  input: {
+    platform: AdPlatform;
+    from: string;
+    to: string;
+    search: string;
+    activity: AdActivity | null;
+    sort: AdSort;
+    page: number;
+    pageSize: number;
+  },
+  signal?: AbortSignal,
+) {
+  return read(
+    'get_ad_campaign_list',
+    {
+      target_platform: input.platform,
+      target_from: input.from,
+      target_to: input.to,
+      target_branch_id: null,
+      target_search: input.search.trim().slice(0, 100),
+      target_activity: input.activity ?? 'AUTO',
+      target_sort: input.sort,
+      target_page: input.page,
+      target_page_size: input.pageSize,
+    },
+    adListSchema,
+    signal,
+  );
+}
+
+/** Meta's OUTCOME_LEADS and Google's PERFORMANCE_MAX in plain words. */
+export function adObjectiveLabel(objective: string | null) {
+  if (!objective) return null;
+  const words = objective
+    .replace(/^OUTCOME_/, '')
+    .replaceAll('_', ' ')
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Running, Paused, In review… from the platform's own delivery status. */
+export function adStatusText(status: string) {
+  const known: Record<string, string> = {
+    ACTIVE: 'Running',
+    ENABLED: 'Running',
+    PAUSED: 'Paused',
+    CAMPAIGN_PAUSED: 'Paused',
+    ADSET_PAUSED: 'Paused',
+    ARCHIVED: 'Ended',
+    REMOVED: 'Ended',
+    DELETED: 'Ended',
+    DRAFT: 'Draft',
+    DISAPPROVED: 'Not approved',
+    PENDING_REVIEW: 'In review',
+    IN_PROCESS: 'In review',
+    WITH_ISSUES: 'Has a problem',
+    PENDING_BILLING_INFO: 'Needs billing details',
+    UNKNOWN: 'Status not sent',
+  };
+  const words = status.replaceAll('_', ' ').toLowerCase();
+  return known[status] ?? words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const adDetailSchema = z.object({
   id,
   name: z.string(),
@@ -488,6 +611,40 @@ const adDetailSchema = z.object({
   external_campaign_id: nullableString,
   budget: nullableNumber,
   currency: z.string(),
+  objective: nullableString,
+  effective_status: nullableString,
+  launched_at: nullableString,
+  daily_budget: nullableNumber,
+  lifetime_budget: nullableNumber,
+  figures: z
+    .object({
+      spend: nullableNumber,
+      impressions: nullableNumber,
+      clicks: nullableNumber,
+      reach: nullableNumber,
+      results: nullableNumber,
+      crm_leads: count,
+      qualified: count,
+      bookings: count,
+    })
+    .nullable(),
+  ads: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      type: nullableString,
+      status: z.string(),
+      thumbnail_url: nullableString,
+      preview_url: nullableString,
+      created_at: nullableString,
+      updated_at: nullableString,
+      spend: nullableNumber,
+      results: nullableNumber,
+      impressions: nullableNumber,
+      clicks: nullableNumber,
+    }),
+  ),
+  ads_total: count,
   days: z.array(
     z.object({
       date: z.string(),
@@ -824,6 +981,8 @@ const performanceSchema = z.object({
     engagement: z.coerce.number(),
     views: z.coerce.number(),
     post_groups: count,
+    post_groups_published: count.default(0),
+    platform_posts: count.default(0),
     first_time_approved: count,
     rejected: count,
     bulk_campaigns: count,
@@ -831,6 +990,7 @@ const performanceSchema = z.object({
     ai_images: count,
     approvals_decided: count,
     waiting_now: count,
+    comments_replied: count,
     average_approval_hours: nullableNumber,
   }),
   days: z

@@ -1,8 +1,9 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { Check, Video } from 'lucide-react';
-import { useObjectImageUrls } from '@/lib/media-urls';
 import { cn } from '@/lib/utils';
+import { getMarketingAssetUrl } from './marketing-asset-upload-api';
 
 export type PickableAsset = {
   id: string;
@@ -10,6 +11,31 @@ export type PickableAsset = {
   object_file_id: string;
   mime_type: string | null;
 };
+
+/**
+ * Short-lived links for Asset Library files, one batch per screen. An uploaded file and a saved AI
+ * image are signed by different functions; `getMarketingAssetUrl` tries both.
+ */
+export function useMarketingAssetUrls(objectFileIds: Array<string | null | undefined>) {
+  const ids = [...new Set(objectFileIds.filter((id): id is string => Boolean(id)))]
+    .sort()
+    .slice(0, 50);
+  return useQuery({
+    queryKey: ['marketing-asset-urls', ids],
+    queryFn: async () => {
+      const entries = await Promise.allSettled(
+        ids.map(async (id) => [id, (await getMarketingAssetUrl(id)).download_url] as const),
+      );
+      const urls: Record<string, string> = {};
+      for (const entry of entries)
+        if (entry.status === 'fulfilled') urls[entry.value[0]] = entry.value[1];
+      return urls;
+    },
+    enabled: ids.length > 0,
+    staleTime: 3 * 60_000,
+    gcTime: 5 * 60_000,
+  });
+}
 
 /**
  * Pick a picture or video by seeing it (owner review 2026-12-17): a grid of the Asset Library's
@@ -24,7 +50,7 @@ export function AssetPicker({
   value: string;
   onChange: (assetId: string) => void;
 }) {
-  const urls = useObjectImageUrls(
+  const urls = useMarketingAssetUrls(
     assets
       .filter((asset) => !asset.mime_type?.startsWith('video/'))
       .map((asset) => asset.object_file_id),

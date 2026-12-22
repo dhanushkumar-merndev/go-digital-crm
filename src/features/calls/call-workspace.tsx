@@ -102,6 +102,8 @@ import {
   type FinalizeManualCallInput,
 } from './call-workspace-api';
 import { CallLeadsCard } from './call-leads-checklist';
+import { AiCallSheet } from '@/features/auto-call/ai-call-sheet';
+import { fetchAiCallMarks, type AiCallMarks } from '@/features/auto-call/auto-call-api';
 import {
   CreateLeadFromCallDialog,
   callerTelHref,
@@ -1201,6 +1203,7 @@ function CallTable({
   query,
   role,
   isFetching,
+  aiCalls,
   onQueryChange,
   onOpen,
   onCreateLead,
@@ -1209,6 +1212,8 @@ function CallTable({
   query: CallQuery;
   role: string;
   isFetching: boolean;
+  /** The AI agent's calls on this page, and for a manager the Credits each one took. */
+  aiCalls: AiCallMarks | undefined;
   onQueryChange: (next: Partial<CallQuery>) => void;
   onOpen: (call: CallRecord) => void;
   /** Present only when the user may create leads. */
@@ -1220,6 +1225,10 @@ function CallTable({
     query.status !== defaultCallQuery.status ||
     query.outcome !== defaultCallQuery.outcome ||
     query.source !== defaultCallQuery.source;
+  const aiCharges = useMemo(
+    () => new Map(aiCalls?.calls.map((call) => [call.id, call.charge]) ?? []),
+    [aiCalls],
+  );
   const columns = useMemo<ColumnDef<CallRecord>[]>(
     () => [
       {
@@ -1287,6 +1296,7 @@ function CallTable({
           <div className="flex items-center gap-2 text-xs font-medium">
             <CallDirectionIcon direction={row.original.direction} />
             {prettyCallValue(row.original.direction)}
+            {aiCharges.has(row.original.id) ? <Badge variant="violet">AI call</Badge> : null}
           </div>
         ),
       },
@@ -1342,6 +1352,19 @@ function CallTable({
             <span className="text-muted-foreground">—</span>
           ),
       },
+      ...(aiCalls?.shows_charges && aiCharges.size
+        ? [
+            {
+              id: 'credits',
+              header: 'Credits',
+              cell: ({ row }) => (
+                <span className="text-xs tabular-nums">
+                  {aiCharges.get(row.original.id)?.toLocaleString('en-IN') ?? '—'}
+                </span>
+              ),
+            } satisfies ColumnDef<CallRecord>,
+          ]
+        : []),
       {
         id: 'action',
         header: 'Action',
@@ -1379,12 +1402,12 @@ function CallTable({
         ),
       },
     ],
-    [expandedId, onCreateLead, onOpen, role],
+    [aiCalls?.shows_charges, aiCharges, expandedId, onCreateLead, onOpen, role],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
-        meta: { sort: { desc: 'started:desc', asc: 'started:asc' } },
+    meta: { sort: { desc: 'started:desc', asc: 'started:asc' } },
     data: data.records,
     columns,
     getCoreRowModel: getCoreRowModel(),
@@ -1612,6 +1635,7 @@ export function CallWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
   const [createOpen, setCreateOpen] = useState(() => searchParams.get('action') === 'create');
   const [manualTimes, setManualTimes] = useState({ startedAt: '', endedAt: '' });
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const [aiCallId, setAiCallId] = useState<string | null>(null);
   const [leadFromCall, setLeadFromCall] = useState<CallRecord | null>(null);
   const canCreateLead = hasWorkspacePermission(workspaceSession, 'lead.create');
   const [detailEndedAt, setDetailEndedAt] = useState('');
@@ -1635,6 +1659,15 @@ export function CallWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
     enabled: Boolean(permissions),
     placeholderData: keepPreviousData,
   });
+  const pageCallIds = useMemo(
+    () => workspace.data?.records.map((record) => record.id) ?? [],
+    [workspace.data],
+  );
+  const aiCalls = useQuery({
+    queryKey: ['ai-call-marks', ...queryScope, pageCallIds],
+    queryFn: ({ signal }) => fetchAiCallMarks(pageCallIds, signal),
+    enabled: pageCallIds.length > 0,
+  });
   useTenantRealtimeInvalidation(permissions?.organizationId, [
     {
       resource: 'communications',
@@ -1653,6 +1686,10 @@ export function CallWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
     salesConsultantCache.invalidate('call.logged', { callId: selectedCallId ?? undefined });
   }, [salesConsultantCache, selectedCallId]);
   const openCall = (call: CallRecord) => {
+    if (aiCalls.data?.calls.some((item) => item.id === call.id)) {
+      setAiCallId(call.id);
+      return;
+    }
     setDetailEndedAt(dateTimeLocal(new Date()));
     setSelectedCallId(call.id);
   };
@@ -1808,11 +1845,15 @@ export function CallWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
           query={query}
           role={role}
           isFetching={workspace.isFetching}
+          aiCalls={aiCalls.data}
           onQueryChange={onQueryChange}
           onOpen={openCall}
           onCreateLead={canCreateLead && !spec.readOnly ? setLeadFromCall : undefined}
         />
       </div>
+      {aiCallId ? (
+        <AiCallSheet callId={aiCallId} role={role} onClose={() => setAiCallId(null)} />
+      ) : null}
       <CreateLeadFromCallDialog
         call={leadFromCall}
         role={role}

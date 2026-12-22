@@ -402,6 +402,101 @@ pub fn insight_rows(rows: &[Value]) -> Vec<Value> {
         .collect()
 }
 
+/// Every ad with its delivery status, picture and preview link, shaped for `apply_marketing_ads`.
+/// The picture is a signed link that expires, so each sync replaces it.
+pub async fn ads(
+    client: &reqwest::Client,
+    graph: &Graph,
+    credential: &MetaAdsCredential,
+) -> Result<Vec<Value>, MetaAdsError> {
+    let rows = all_pages(
+        client,
+        graph,
+        credential,
+        &format!("act_{}/ads", credential.ad_account_id),
+        &[
+            (
+                "fields",
+                "id,name,campaign_id,effective_status,created_time,updated_time,\
+                 preview_shareable_link,creative{thumbnail_url}"
+                    .into(),
+            ),
+            ("limit", "200".into()),
+        ],
+    )
+    .await?;
+    Ok(ad_rows(&rows))
+}
+
+/// The pure part of `ads`, for tests.
+pub fn ad_rows(rows: &[Value]) -> Vec<Value> {
+    rows.iter()
+        .filter_map(|row| {
+            Some(json!({
+                "id": text(row.get("id"))?,
+                "campaign_id": text(row.get("campaign_id"))?,
+                "name": text(row.get("name")),
+                "status": text(row.get("effective_status")),
+                "thumbnail_url": text(row.pointer("/creative/thumbnail_url")),
+                "preview_url": text(row.get("preview_shareable_link")),
+                "created_time": text(row.get("created_time")),
+                "updated_time": text(row.get("updated_time")),
+            }))
+        })
+        .collect()
+}
+
+/// One row per ad per day in [since, until], shaped for `apply_marketing_ads`.
+pub async fn ad_daily_insights(
+    client: &reqwest::Client,
+    graph: &Graph,
+    credential: &MetaAdsCredential,
+    since: &str,
+    until: &str,
+) -> Result<Vec<Value>, MetaAdsError> {
+    let rows = all_pages(
+        client,
+        graph,
+        credential,
+        &format!("act_{}/insights", credential.ad_account_id),
+        &[
+            ("level", "ad".into()),
+            ("time_increment", "1".into()),
+            (
+                "time_range",
+                json!({ "since": since, "until": until }).to_string(),
+            ),
+            (
+                "fields",
+                "ad_id,campaign_id,spend,impressions,clicks,reach,actions,date_start".into(),
+            ),
+            ("limit", "500".into()),
+        ],
+    )
+    .await?;
+    Ok(ad_insight_rows(&rows))
+}
+
+/// The pure part of `ad_daily_insights`, for tests.
+pub fn ad_insight_rows(rows: &[Value]) -> Vec<Value> {
+    rows.iter()
+        .filter_map(|row| {
+            let object = row.as_object()?;
+            let whole = |key: &str| number(object.get(key)).unwrap_or(0.0).max(0.0);
+            Some(json!({
+                "ad_id": text(object.get("ad_id"))?,
+                "campaign_id": text(object.get("campaign_id"))?,
+                "date": text(object.get("date_start"))?,
+                "spend": format!("{:.2}", whole("spend")),
+                "impressions": whole("impressions") as u64,
+                "clicks": whole("clicks") as u64,
+                "reach": whole("reach") as u64,
+                "results": leads(object),
+            }))
+        })
+        .collect()
+}
+
 /// Unique reach for the whole account over [since, until]; daily reach cannot be summed.
 pub async fn account_reach(
     client: &reqwest::Client,
@@ -465,6 +560,28 @@ mod tests {
         assert_eq!(out[0]["link_clicks"], 30);
         assert_eq!(out[1]["leads"], 2);
         assert_eq!(out[1]["impressions"], 0);
+    }
+
+    #[test]
+    fn reads_ads_and_their_days() {
+        let ads = ad_rows(&[
+            json!({ "id": "900", "campaign_id": "120", "name": "Reel 1", "effective_status": "ACTIVE",
+                    "created_time": "2026-12-01T10:00:00+0530", "preview_shareable_link": "https://fb.me/x",
+                    "creative": { "id": "7", "thumbnail_url": "https://scontent.example/t.jpg" } }),
+            json!({ "id": "901", "name": "no campaign" }),
+        ]);
+        assert_eq!(ads.len(), 1);
+        assert_eq!(ads[0]["thumbnail_url"], "https://scontent.example/t.jpg");
+        assert_eq!(ads[0]["status"], "ACTIVE");
+        let days = ad_insight_rows(&[
+            json!({ "ad_id": "900", "campaign_id": "120", "date_start": "2026-12-09", "spend": "50.5",
+                    "impressions": "100", "actions": [{ "action_type": "lead", "value": "2" }] }),
+            json!({ "campaign_id": "120", "date_start": "2026-12-09" }),
+        ]);
+        assert_eq!(days.len(), 1);
+        assert_eq!(days[0]["spend"], "50.50");
+        assert_eq!(days[0]["results"], 2);
+        assert_eq!(days[0]["clicks"], 0);
     }
 
     #[test]

@@ -91,9 +91,23 @@ fn is_date(text: &str) -> bool {
 pub fn campaign_days_query(since: &str, until: &str) -> Option<String> {
     (is_date(since) && is_date(until)).then(|| {
         format!(
-            "SELECT campaign.id, campaign.name, campaign.status, segments.date, \
+            "SELECT campaign.id, campaign.name, campaign.status, \
+             campaign.advertising_channel_type, campaign_budget.amount_micros, segments.date, \
              metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions \
              FROM campaign WHERE segments.date BETWEEN '{since}' AND '{until}'"
+        )
+    })
+}
+
+/// The GAQL for daily metrics of each ad. Performance Max campaigns have no ads to list here.
+pub fn ad_days_query(since: &str, until: &str) -> Option<String> {
+    (is_date(since) && is_date(until)).then(|| {
+        format!(
+            "SELECT campaign.id, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type, \
+             ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, \
+             ad_group_ad.status, segments.date, metrics.cost_micros, metrics.impressions, \
+             metrics.clicks, metrics.conversions \
+             FROM ad_group_ad WHERE segments.date BETWEEN '{since}' AND '{until}'"
         )
     })
 }
@@ -157,6 +171,20 @@ pub fn metric_rows(customer_id: &str, batches: &Value) -> Vec<Value> {
                 "campaign_id": id,
                 "campaign_name": campaign.and_then(|item| item.get("name")).and_then(Value::as_str),
                 "status": campaign.and_then(|item| item.get("status")).and_then(Value::as_str),
+                "channel_type": campaign
+                    .and_then(|item| {
+                        item.get("advertisingChannelType")
+                            .or_else(|| item.get("advertising_channel_type"))
+                    })
+                    .and_then(Value::as_str),
+                "budget_micros": integer(
+                    result
+                        .get("campaignBudget")
+                        .or_else(|| result.get("campaign_budget"))
+                        .and_then(|item| {
+                            item.get("amountMicros").or_else(|| item.get("amount_micros"))
+                        }),
+                ),
                 "date": date,
                 "cost_micros": integer(field("costMicros", "cost_micros")),
                 "impressions": integer(field("impressions", "impressions")),
@@ -166,6 +194,91 @@ pub fn metric_rows(customer_id: &str, batches: &Value) -> Vec<Value> {
         }
     }
     rows
+}
+
+/// The ads and their days, shaped for `apply_marketing_ads`. A search ad has no name of its own, so
+/// its first headline names it.
+pub fn ad_rows(batches: &Value) -> (Vec<Value>, Vec<Value>) {
+    let batches: Vec<&Value> = match batches {
+        Value::Array(items) => items.iter().collect(),
+        other => vec![other],
+    };
+    let digits = |value: Option<&Value>| {
+        match value {
+            Some(Value::String(text)) => Some(text.trim().to_owned()),
+            Some(Value::Number(number)) => Some(number.to_string()),
+            _ => None,
+        }
+        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+    };
+    let either = |item: &Value, camel: &str, snake: &str| -> Option<Value> {
+        item.get(camel).or_else(|| item.get(snake)).cloned()
+    };
+    let mut ads: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut days = Vec::new();
+    for result in batches
+        .into_iter()
+        .filter_map(|batch| batch.get("results").and_then(Value::as_array))
+        .flatten()
+    {
+        let Some(group_ad) = either(result, "adGroupAd", "ad_group_ad") else {
+            continue;
+        };
+        let Some(ad) = group_ad.get("ad") else {
+            continue;
+        };
+        let (Some(campaign_id), Some(ad_id)) =
+            (digits(result.pointer("/campaign/id")), digits(ad.get("id")))
+        else {
+            continue;
+        };
+        let date = result
+            .pointer("/segments/date")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if !is_date(date) {
+            continue;
+        }
+        if seen.insert((campaign_id.clone(), ad_id.clone())) {
+            let headline = either(ad, "responsiveSearchAd", "responsive_search_ad")
+                .as_ref()
+                .and_then(|search| search.pointer("/headlines/0/text"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let name = ad
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .map(str::to_owned)
+                .or(headline);
+            ads.push(json!({
+                "id": ad_id,
+                "campaign_id": campaign_id,
+                "name": name,
+                "type": ad.get("type"),
+                "status": group_ad.get("status"),
+                "preview_url": either(ad, "finalUrls", "final_urls")
+                    .as_ref()
+                    .and_then(|urls| urls.get(0))
+                    .and_then(Value::as_str),
+            }));
+        }
+        let metrics = result.get("metrics").cloned().unwrap_or(Value::Null);
+        days.push(json!({
+            "ad_id": ad_id,
+            "campaign_id": campaign_id,
+            "date": date,
+            "spend": format!(
+                "{:.2}",
+                integer(either(&metrics, "costMicros", "cost_micros").as_ref()) as f64 / 1e6
+            ),
+            "impressions": integer(metrics.get("impressions")),
+            "clicks": integer(metrics.get("clicks")),
+            "results": decimal(metrics.get("conversions")),
+        }));
+    }
+    (ads, days)
 }
 
 fn error_status(body: &Value) -> Option<String> {
@@ -179,22 +292,13 @@ fn error_status(body: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Daily campaign metrics for one customer between two dates.
-pub async fn campaign_days(
+/// Runs one GAQL query against a customer through `googleAds:searchStream`.
+async fn search_stream(
     http: &reqwest::Client,
     call: &GoogleAdsCall,
-    customer_id: &str,
-    since: &str,
-    until: &str,
-) -> Result<Vec<Value>, GoogleAdsError> {
-    let customer = normalize_customer_id(customer_id).ok_or(GoogleAdsError {
-        http_status: 400,
-        status: Some("INVALID_ARGUMENT".into()),
-    })?;
-    let query = campaign_days_query(since, until).ok_or(GoogleAdsError {
-        http_status: 400,
-        status: Some("INVALID_ARGUMENT".into()),
-    })?;
+    customer: &str,
+    query: &str,
+) -> Result<Value, GoogleAdsError> {
     let url = format!(
         "{}/{}/customers/{customer}/googleAds:searchStream",
         call.base.trim_end_matches('/'),
@@ -244,7 +348,104 @@ pub async fn campaign_days(
             status: None,
         });
     }
+    Ok(body)
+}
+
+fn invalid_argument() -> GoogleAdsError {
+    GoogleAdsError {
+        http_status: 400,
+        status: Some("INVALID_ARGUMENT".into()),
+    }
+}
+
+/// Daily campaign metrics for one customer between two dates.
+pub async fn campaign_days(
+    http: &reqwest::Client,
+    call: &GoogleAdsCall,
+    customer_id: &str,
+    since: &str,
+    until: &str,
+) -> Result<Vec<Value>, GoogleAdsError> {
+    let customer = normalize_customer_id(customer_id).ok_or_else(invalid_argument)?;
+    let query = campaign_days_query(since, until).ok_or_else(invalid_argument)?;
+    let body = search_stream(http, call, &customer, &query).await?;
     Ok(metric_rows(&customer, &body))
+}
+
+/// The ads of one customer and their daily metrics between two dates.
+pub async fn ad_days(
+    http: &reqwest::Client,
+    call: &GoogleAdsCall,
+    customer_id: &str,
+    since: &str,
+    until: &str,
+) -> Result<(Vec<Value>, Vec<Value>), GoogleAdsError> {
+    let customer = normalize_customer_id(customer_id).ok_or_else(invalid_argument)?;
+    let query = ad_days_query(since, until).ok_or_else(invalid_argument)?;
+    Ok(ad_rows(
+        &search_stream(http, call, &customer, &query).await?,
+    ))
+}
+
+/// Most ad accounts read under one manager account.
+const MAX_CLIENT_ACCOUNTS: usize = 50;
+
+/// The enabled ad accounts (not managers) anywhere under a manager account, read from
+/// `customer_client`. Send the manager's id as `login_customer_id`. A manager with no ad accounts
+/// under it gives an empty list, which the sync records as read with nothing spent.
+pub async fn client_accounts(
+    http: &reqwest::Client,
+    call: &GoogleAdsCall,
+    manager_id: &str,
+) -> Result<Vec<String>, GoogleAdsError> {
+    let manager = normalize_customer_id(manager_id).ok_or_else(invalid_argument)?;
+    let body = search_stream(
+        http,
+        call,
+        &manager,
+        "SELECT customer_client.id, customer_client.manager, customer_client.status, \
+         customer_client.level FROM customer_client \
+         WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",
+    )
+    .await?;
+    Ok(client_ids(&manager, &body))
+}
+
+/// Client account ids from `customer_client` batches, without the manager itself, managers or
+/// repeats.
+pub fn client_ids(manager: &str, batches: &Value) -> Vec<String> {
+    let batches: Vec<&Value> = match batches {
+        Value::Array(items) => items.iter().collect(),
+        other => vec![other],
+    };
+    let mut ids: Vec<String> = Vec::new();
+    for result in batches
+        .into_iter()
+        .filter_map(|batch| batch.get("results").and_then(Value::as_array))
+        .flatten()
+    {
+        let Some(client) = result
+            .get("customerClient")
+            .or_else(|| result.get("customer_client"))
+        else {
+            continue;
+        };
+        if client.get("manager").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let id = match client.get("id") {
+            Some(Value::String(text)) => normalize_customer_id(text),
+            Some(Value::Number(number)) => normalize_customer_id(&number.to_string()),
+            _ => None,
+        };
+        if let Some(id) = id.filter(|id| id != manager && !ids.contains(id)) {
+            ids.push(id);
+        }
+        if ids.len() >= MAX_CLIENT_ACCOUNTS {
+            break;
+        }
+    }
+    ids
 }
 
 #[cfg(test)]
@@ -276,6 +477,44 @@ mod tests {
         assert_eq!(rows[0]["customer_id"], "1234567890");
         assert_eq!(rows[1]["cost_micros"], 5_000_000_i64);
         assert_eq!(rows[1]["impressions"], 0);
+    }
+
+    #[test]
+    fn reads_client_accounts_under_a_manager() {
+        let body = json!([{ "results": [
+            { "customerClient": { "id": "2692066421", "manager": true, "level": "0" } },
+            { "customerClient": { "id": "1112223333", "manager": false, "level": "1" } },
+            { "customerClient": { "id": 4445556666_i64, "manager": false, "level": "2" } },
+            { "customerClient": { "id": "1112223333", "manager": false, "level": "1" } },
+            { "customerClient": { "id": "7778889999", "manager": true, "level": "1" } }
+        ] }]);
+        assert_eq!(
+            client_ids("2692066421", &body),
+            vec!["1112223333".to_owned(), "4445556666".to_owned()]
+        );
+        assert!(client_ids("2692066421", &json!([{ "results": [] }])).is_empty());
+        assert!(client_ids("2692066421", &json!([{}])).is_empty());
+    }
+
+    #[test]
+    fn reads_ads_and_their_days() {
+        let day = |date: &str, cost: &str| {
+            json!({ "campaign": { "id": "111" }, "segments": { "date": date },
+                "adGroupAd": { "status": "ENABLED", "ad": { "id": "55", "type": "RESPONSIVE_SEARCH_AD",
+                    "finalUrls": ["https://dealer.example/nexon"],
+                    "responsiveSearchAd": { "headlines": [{ "text": "Book a Nexon test drive" }] } } },
+                "metrics": { "costMicros": cost, "impressions": "90", "clicks": "4", "conversions": 1.5 } })
+        };
+        let (ads, days) = ad_rows(&json!([{ "results": [
+            day("2026-12-09", "12340000"), day("2026-12-10", "1000000"),
+            { "campaign": { "id": "111" }, "segments": { "date": "2026-12-09" } }
+        ] }]));
+        assert_eq!(ads.len(), 1);
+        assert_eq!(ads[0]["name"], "Book a Nexon test drive");
+        assert_eq!(ads[0]["preview_url"], "https://dealer.example/nexon");
+        assert_eq!(days.len(), 2);
+        assert_eq!(days[0]["spend"], "12.34");
+        assert_eq!(days[0]["results"], 1.5);
     }
 
     #[test]
@@ -357,6 +596,21 @@ mod tests {
         .await
         .expect("rows");
         assert_eq!(rows.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn lists_ad_accounts_under_a_manager() {
+        let base = serve(
+            StatusCode::OK,
+            json!([{ "results": [
+                { "customerClient": { "id": "1112223333", "manager": false, "level": "1" } }
+            ] }]),
+        )
+        .await;
+        let clients = client_accounts(&reqwest::Client::new(), &call(base), "999-000-1111")
+            .await
+            .expect("clients");
+        assert_eq!(clients, vec!["1112223333".to_owned()]);
     }
 
     #[tokio::test]

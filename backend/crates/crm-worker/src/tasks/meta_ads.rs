@@ -167,5 +167,56 @@ async fn sync(ctx: &JobCtx, deps: &Deps, payload: &Payload) -> Result<Value, (St
         )
         .await
         .map_err(|error| (format!("META_ADS_SAVE_FAILED: {error}"), false))?;
-    Ok(json!({ "synced": applied }))
+
+    // The ads inside each campaign come after the money is saved: a refusal or a limit here must
+    // not lose the campaign numbers, and the next pass reads them again.
+    let ads = match (
+        meta_ads::ads(&ctx.http, &graph, &credential).await,
+        meta_ads::ad_daily_insights(&ctx.http, &graph, &credential, &since, &until).await,
+    ) {
+        (Ok(ads), Ok(days)) => {
+            save_ads(
+                ctx,
+                payload.organization_id,
+                payload.connection_id,
+                &ads,
+                &days,
+            )
+            .await
+        }
+        (Err(error), _) | (_, Err(error)) => Err(error.safe_code().to_owned()),
+    };
+    if let Err(code) = &ads {
+        tracing::warn!(connection = %payload.connection_id, code, "meta ads: ads not read");
+    }
+    Ok(json!({ "synced": applied, "ads": ads.unwrap_or(0) }))
+}
+
+/// Saves ads and their days in parts the database accepts. Returns how many ads there are.
+pub(crate) async fn save_ads(
+    ctx: &JobCtx,
+    organization_id: Uuid,
+    connection_id: Uuid,
+    ads: &[Value],
+    days: &[Value],
+) -> Result<usize, String> {
+    const PART: usize = 5_000;
+    let parts = ads
+        .chunks(PART)
+        .map(|part| (part, &[][..]))
+        .chain(days.chunks(PART).map(|part| (&[][..], part)));
+    for (ads, days) in parts {
+        ctx.rpc(
+            "apply_marketing_ads",
+            json!({
+                "target_organization_id": organization_id,
+                "target_connection_id": connection_id,
+                "target_ads": ads,
+                "target_rows": days,
+            }),
+        )
+        .await
+        .map_err(|error| format!("ADS_SAVE_FAILED: {error}"))?;
+    }
+    Ok(ads.len())
 }

@@ -123,6 +123,11 @@ services:
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
       META_GRAPH_BASE_URL: ${META_GRAPH_BASE_URL:-}
       META_TEMPLATE_LANGUAGE: ${META_TEMPLATE_LANGUAGE:-}
+      # Comments & Reviews reads and answers through real connected accounts, so it is off here
+      # unless switched on together with fake base URLs.
+      SOCIAL_COMMENTS: ${SOCIAL_COMMENTS:-off}
+      YOUTUBE_API_BASE_URL: ${YOUTUBE_API_BASE_URL:-}
+      GBP_API_BASE_URL: ${GBP_API_BASE_URL:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       # Sender of platform email sent in a dealership's name (charged from Credits).
       MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}

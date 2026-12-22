@@ -43,6 +43,8 @@ const statusVariants: Record<string, BadgeVariant> = {
   AWAITING: 'warning',
   REQUIRED: 'warning',
   MANUAL: 'warning',
+  NOT_SAVED: 'warning',
+  REMOVED_ON_SAVE: 'warning',
   DRAFT: 'warning',
   PAUSED: 'warning',
   HOLD: 'warning',

@@ -1457,6 +1457,15 @@ dealerships and CRM fields stays in `backend/crates/integrations/src/voice.rs`; 
 generic.
 Setup is in `docs/voice-ai-rollout.md`.
 
+What a call cost, by role (product decision 2026-12-22), enforced on the server: Telecaller, Sales
+Consultant and Team Manager see no money; Sales Manager, GM, Business Owner, Client Admin and System
+Administrator see the Credits charged; only the Super Admin sees the real cost by part and the
+margin. An AI auto call is placed by the platform's organisation on the voice server, so the
+dealership's charge is the flat AI price in Credits, never the voice server's own figure.
+The AI call page and side panel also show the customer's behaviour, the AI's own review, objections,
+what to send on WhatsApp, the time and language of each line, Lead PDF and Call again
+(`app_private.ai_call_detail`, which must never carry a money figure). Response time is Super Admin only.
+
 ---
 
 ## 20. Credit ledgers
@@ -1876,10 +1885,11 @@ A closed section that holds the current page shows a dot.
 - **System Administrator:** Access · Configuration · Integrations · Monitoring.
 - **Business Owner:** Performance · Insights · Administration.
 - **Super Admin:** Tenants · Commercial · Operations · Governance.
-- **Digital Marketing (Manager and Executive):** Analytics (Dashboard, Lead Analytics, Ads,
-  Lead Sources) · Content (Content Planner, Approvals, AI Studio, Asset Library) · Campaigns
-  (Bulk Campaigns, Drip Campaigns, Automations, Review Results) · Reports · My Performance ·
-  Settings (Manager only). Lead Analytics tabs are `?tab=`, Ads `?platform=`.
+- **Digital Marketing (Manager and Executive):** Analytics (Dashboard, Leads, Ads) · Content
+  (Content Planner, Approvals, Comments & Reviews, AI Studio, Asset Library) · Campaigns (Bulk Campaigns, Drip
+  Campaigns, Automations, Review Results) · Reports · My Performance · Settings (Manager only).
+  Leads tabs are `?tab=` (Sources · Trend · Showrooms & cars · Response speed · Connections), Ads
+  `?platform=`.
 - **Operations desks:** each desk has one case list whose queues are tabs
   (`?status=`), and the KPI row renders once:
   - Finance Cases: Open · Pending documents · Applications · Disbursement ·
@@ -2138,15 +2148,16 @@ page does: `docs/customer-relationship/README.md`.
 Sidebar (product decision 2026-12-17, both Digital Marketing Manager and Digital Marketing Executive;
 the Executive has its own route `/digital-marketing-executive`):
 
-- Analytics: Dashboard · Lead Analytics · Ads · Lead Sources
-- Content: Content Planner · Approvals · AI Studio · Asset Library
+- Analytics: Dashboard · Leads (`lead-analytics`) · Ads
+- Content: Content Planner · Approvals · Comments & Reviews (`comments`) · AI Studio · Asset Library
 - Campaigns: Bulk Campaigns · Drip Campaigns · Automations · Review Results (`reviews`, read-only)
 - Reports
 - My Performance
-- Settings (Manager only: alerts, dates, AI image guidance)
+- Settings (Manager only: alerts, comment replies, keyword messages, dates, AI image guidance)
 
-Social Posts is now the Content Planner, Meta / Ad Campaigns and Performance are Ads, and AI Content
-/ Image is AI Studio; their old slugs redirect. Workflow:
+Social Posts is now the Content Planner, Meta / Ad Campaigns and Performance are Ads, AI Content
+/ Image is AI Studio, and Lead Sources is the Connections tab of Leads (product decision 2026-12-21);
+their old slugs redirect. Workflow:
 
 `Executive writes (one post for many platforms, or a bulk send) -> Send for approval -> Manager approves | not approved (reason) -> scheduled -> published / sent at its time`.
 
@@ -2158,6 +2169,13 @@ again at send time). Google Ads spend and clicks come from the Google Ads API, c
 normally sends leads and goes quiet for the set hours alerts the desk once a day. Provider
 secrets and connections stay with Client Admin / System Administrator. What each page does:
 `docs/digital-marketing/README.md`.
+
+Comments & Reviews (product decision 2026-12-22) reads Facebook, Instagram and YouTube comments and
+Google reviews. The feeling check is free; an AI-written reply costs 1 Credit, refunded on failure.
+A positive one may be answered automatically by the Manager's rule; a negative one is always sent
+by a person (the database refuses otherwise). Both roles reply directly, without approval; only the
+Manager edits reply and keyword rules. A keyword message is one private message per person per post,
+Facebook and Instagram only.
 
 ---
 

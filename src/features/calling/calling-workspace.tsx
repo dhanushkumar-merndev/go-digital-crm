@@ -870,7 +870,7 @@ function CallsTab() {
                   <TableHead>Status</TableHead>
                   <TableHead>Caller</TableHead>
                   <TableHead className="text-right">Length</TableHead>
-                  <TableHead className="text-right">Charge</TableHead>
+                  <TableHead className="text-right">Credits</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -915,7 +915,9 @@ function CallsTab() {
                         {duration(call.duration_secs)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {call.charge_pending ? 'Pending' : inr(call.charge)}
+                        {call.charge_pending
+                          ? 'Pending'
+                          : (call.charge?.toLocaleString('en-IN') ?? '—')}
                       </TableCell>
                     </TableRow>
                   );

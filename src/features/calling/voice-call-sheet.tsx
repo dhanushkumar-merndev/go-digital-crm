@@ -17,6 +17,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/shared/page-states';
 import { cn } from '@/lib/utils';
+import { CallChargeCard, CallRealCostCard } from './call-charge-cards';
 import { CallerStars } from './caller-stars';
 import { voiceErrorMessage, voiceSend } from './voice-api';
 import type { CallDetail } from './voice-types';
@@ -30,7 +31,7 @@ const speaker: Record<CallDetail['transcript'][number]['role'], string> = {
 };
 
 /** A recording link someone outside the CRM can open, for as long as Settings allows. */
-function RecordingLink({ callId }: { callId: string }) {
+function RecordingLink({ callId, organizationId }: { callId: string; organizationId?: string }) {
   const [copied, setCopied] = useState<string | null>(null);
   const create = useMutation({
     meta: { toast: false },
@@ -38,6 +39,8 @@ function RecordingLink({ callId }: { callId: string }) {
       voiceSend<{ url: string; hours: number; expires_at: string }>(
         'POST',
         `calls/${callId}/recording-link`,
+        undefined,
+        organizationId,
       ),
     onSuccess: async (link) => {
       try {
@@ -77,8 +80,17 @@ function fieldValue(value: unknown) {
 }
 
 /** One voice-server call: what was said, how the caller behaved, and its recording. */
-export function VoiceCallSheet({ callId, onClose }: { callId: string; onClose: () => void }) {
-  const call = useVoice<CallDetail>(`calls/${callId}`);
+export function VoiceCallSheet({
+  callId,
+  organizationId,
+  onClose,
+}: {
+  callId: string;
+  /** Super Admin only: the dealership the call belongs to. */
+  organizationId?: string;
+  onClose: () => void;
+}) {
+  const call = useVoice<CallDetail>(`calls/${callId}`, undefined, organizationId);
   const data = call.data;
   const fields = Object.entries(data?.extracted_fields ?? {})
     .map(([key, value]) => [key.replaceAll('_', ' '), fieldValue(value)] as const)
@@ -108,21 +120,6 @@ export function VoiceCallSheet({ callId, onClose }: { callId: string; onClose: (
         ) : data ? (
           <ScrollArea className="h-[calc(100vh-7rem)]">
             <div className="grid gap-4 p-4">
-              <section className="grid gap-1.5">
-                <h3 className="text-sm font-medium">Caller behaviour</h3>
-                <CallerStars rating={data.caller_rating} />
-                {data.caller_rating_reason ? (
-                  <p
-                    className={cn(
-                      'text-sm',
-                      data.caller_flagged ? 'text-destructive' : 'text-muted-foreground',
-                    )}
-                  >
-                    {data.caller_rating_reason}
-                  </p>
-                ) : null}
-              </section>
-
               {data.summary ? (
                 <section className="grid gap-1.5">
                   <h3 className="text-sm font-medium">Summary</h3>
@@ -147,17 +144,35 @@ export function VoiceCallSheet({ callId, onClose }: { callId: string; onClose: (
                 </section>
               ) : null}
 
+              <section className="grid gap-1.5">
+                <h3 className="text-sm font-medium">Caller behaviour</h3>
+                <CallerStars rating={data.caller_rating} />
+                {data.caller_rating_reason ? (
+                  <p
+                    className={cn(
+                      'text-sm',
+                      data.caller_flagged ? 'text-destructive' : 'text-muted-foreground',
+                    )}
+                  >
+                    {data.caller_rating_reason}
+                  </p>
+                ) : null}
+              </section>
+
               <section className="grid gap-2">
                 <h3 className="text-sm font-medium">Recording</h3>
                 {data.recording_url ? (
                   <>
                     <audio controls preload="none" src={data.recording_url} className="w-full" />
-                    <RecordingLink callId={data.call_id} />
+                    <RecordingLink callId={data.call_id} organizationId={organizationId} />
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">No recording for this call.</p>
                 )}
               </section>
+
+              <CallChargeCard charge={data.charge} />
+              <CallRealCostCard cost={data.cost} usage={data.usage} charge={data.charge} />
 
               <Separator />
               <section className="grid gap-2">

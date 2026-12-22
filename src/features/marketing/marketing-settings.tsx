@@ -34,6 +34,7 @@ import type { PageSpec } from '@/lib/domain';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { cn } from '@/lib/utils';
 import { PromptSettingsCard } from './ai-image-creation-workspace';
+import { CommentRules } from './comment-rules';
 import {
   fetchMarketingSettings,
   saveMarketingOccasion,
@@ -48,9 +49,11 @@ import { dateOnly, istDate, useMarketingAction } from './marketing-desk-shared';
 // approval reminders, the dealership's own launch, event and offer dates (and which festivals show
 // on the calendar), and the guidance every AI image follows. The Executive does not see this page.
 
-type SettingsTab = 'alerts' | 'dates' | 'ai';
+type SettingsTab = 'alerts' | 'comments' | 'keywords' | 'dates' | 'ai';
 const tabs: Array<{ value: SettingsTab; label: string }> = [
   { value: 'alerts', label: 'Alerts & approvals' },
+  { value: 'comments', label: 'Comment replies' },
+  { value: 'keywords', label: 'Keyword messages' },
   { value: 'dates', label: 'Dates' },
   { value: 'ai', label: 'AI guidance' },
 ];
@@ -82,7 +85,11 @@ export function MarketingSettingsPage({ spec }: { spec: PageSpec }) {
           router.replace(`${pathname}?${params.toString()}`, { scroll: false });
         }}
       />
-      <SettingsBody tab={tab} />
+      {tab === 'comments' || tab === 'keywords' ? (
+        <CommentRules tab={tab} />
+      ) : (
+        <SettingsBody tab={tab} />
+      )}
     </PageShell>
   );
 }
@@ -99,6 +106,7 @@ function SettingsBody({ tab }: { tab: SettingsTab }) {
         title="Settings could not be loaded"
         reference="GDM-MARKETING-SETTINGS"
         onRetry={() => void settings.refetch()}
+        retrying={settings.isFetching}
       />
     );
   if (!settings.data) return <Skeleton className="h-64 rounded-xl" />;
@@ -112,83 +120,128 @@ function SettingsForm({ data }: { data: MarketingSettings }) {
   const save = useMarketingAction(saveMarketingSettings, 'Settings saved');
   const set = <Key extends keyof typeof form>(key: Key, value: (typeof form)[Key]) =>
     setForm((current) => ({ ...current, [key]: value }));
+  const changed = (Object.keys(form) as Array<keyof typeof form>).some(
+    (key) => form[key] !== data.settings[key],
+  );
   return (
-    <SectionCard title="Settings" description="Defaults for this dealership's marketing desk">
-      <div className="grid gap-4 md:grid-cols-3">
-        <FormDialogField
-          label="Quiet source after (hours)"
-          required
-          hint="No lead for this long from a source that usually sends some raises an alert."
-        >
-          <Input
-            type="number"
-            min={6}
-            max={168}
-            value={form.quiet_source_hours}
-            onChange={(event) => set('quiet_source_hours', Number(event.target.value))}
-            aria-label="Quiet source after (hours)"
-          />
-        </FormDialogField>
-        <FormDialogField
-          label="Only sources that send at least (a day)"
-          required
-          hint="Smaller sources are not watched."
-        >
-          <Input
-            type="number"
-            min={0.5}
-            max={1000}
-            step={0.5}
-            value={form.quiet_source_min_daily}
-            onChange={(event) => set('quiet_source_min_daily', Number(event.target.value))}
-            aria-label="Only sources that send at least"
-          />
-        </FormDialogField>
-        <FormDialogField label="Remind me of approvals after (hours)" required>
-          <Input
-            type="number"
-            min={1}
-            max={72}
-            value={form.approval_reminder_hours}
-            onChange={(event) => set('approval_reminder_hours', Number(event.target.value))}
-            aria-label="Remind me of approvals after (hours)"
-          />
-        </FormDialogField>
-        <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-          <Switch
-            checked={form.quiet_source_alerts}
-            onCheckedChange={(value) => set('quiet_source_alerts', value)}
-            aria-label="Quiet-source alerts"
-          />
-          <span>
-            <span className="block text-sm font-medium text-heading">Quiet-source alerts</span>
-            <span className="block text-xs text-muted-foreground">
-              Tell the desk when a lead source goes quiet.
+    <SectionCard
+      title="Alerts and calendar"
+      description="How the desk is told about quiet sources and waiting approvals"
+      flush
+    >
+      <div className="divide-y divide-slate-100">
+        <section className="grid gap-4 px-4 py-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div>
+            <h3 className="text-sm font-semibold text-heading">Quiet lead sources</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              A source that usually sends leads and goes quiet raises one alert a day.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <label className="flex items-center gap-3">
+              <Switch
+                checked={form.quiet_source_alerts}
+                onCheckedChange={(value) => set('quiet_source_alerts', value)}
+                aria-label="Quiet-source alerts"
+              />
+              <span className="text-sm font-medium text-heading">Tell the desk</span>
+            </label>
+            <div
+              className={cn(
+                'grid gap-4 sm:grid-cols-2',
+                !form.quiet_source_alerts && 'pointer-events-none opacity-50',
+              )}
+            >
+              <FormDialogField
+                label="Quiet after (hours)"
+                required
+                hint="No lead from the source for this long."
+              >
+                <Input
+                  type="number"
+                  min={6}
+                  max={168}
+                  value={form.quiet_source_hours}
+                  disabled={!form.quiet_source_alerts}
+                  onChange={(event) => set('quiet_source_hours', Number(event.target.value))}
+                  aria-label="Quiet after (hours)"
+                />
+              </FormDialogField>
+              <FormDialogField
+                label="Watch sources with at least (leads a day)"
+                required
+                hint="Smaller sources are not watched."
+              >
+                <Input
+                  type="number"
+                  min={0.5}
+                  max={1000}
+                  step={0.5}
+                  value={form.quiet_source_min_daily}
+                  disabled={!form.quiet_source_alerts}
+                  onChange={(event) => set('quiet_source_min_daily', Number(event.target.value))}
+                  aria-label="Watch sources with at least (leads a day)"
+                />
+              </FormDialogField>
+            </div>
+          </div>
+        </section>
+        <section className="grid gap-4 px-4 py-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div>
+            <h3 className="text-sm font-semibold text-heading">Approval reminders</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              When an Executive&apos;s post or send has waited this long, you are reminded.
+            </p>
+          </div>
+          <FormDialogField label="Remind me after (hours)" required className="max-w-xs">
+            <Input
+              type="number"
+              min={1}
+              max={72}
+              value={form.approval_reminder_hours}
+              onChange={(event) => set('approval_reminder_hours', Number(event.target.value))}
+              aria-label="Remind me after (hours)"
+            />
+          </FormDialogField>
+        </section>
+        <section className="grid gap-4 px-4 py-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div>
+            <h3 className="text-sm font-semibold text-heading">Calendar</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              What the Content Planner shows besides your own posts.
+            </p>
+          </div>
+          <label className="flex items-start gap-3">
+            <Switch
+              checked={form.show_festivals}
+              onCheckedChange={(value) => set('show_festivals', value)}
+              aria-label="Festivals on the calendar"
+            />
+            <span>
+              <span className="block text-sm font-medium text-heading">
+                Festivals and national days
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Each comes with a ready post idea.
+              </span>
             </span>
-          </span>
-        </label>
-        <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-          <Switch
-            checked={form.show_festivals}
-            onCheckedChange={(value) => set('show_festivals', value)}
-            aria-label="Festivals on the calendar"
-          />
-          <span>
-            <span className="block text-sm font-medium text-heading">
-              Festivals on the calendar
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              Indian festivals and national days with a ready idea.
-            </span>
-          </span>
-        </label>
+          </label>
+        </section>
       </div>
-      <div className="mt-4 flex justify-end">
+      <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-4 py-3">
+        {changed ? <span className="text-xs text-amber-700">Not saved yet</span> : null}
         <Button
-          disabled={save.isPending}
+          variant="outline"
+          disabled={!changed || save.isPending}
+          onClick={() => setForm(data.settings)}
+        >
+          Undo changes
+        </Button>
+        <Button
+          disabled={!changed || save.isPending}
           onClick={() => save.mutate({ version: data.version, settings: form })}
         >
-          Save settings
+          {save.isPending ? 'Saving…' : 'Save settings'}
         </Button>
       </div>
     </SectionCard>
@@ -227,87 +280,89 @@ function OccasionsCard({ occasions }: { occasions: MarketingOccasion[] }) {
         </Button>
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className={cn(tableHead, 'pl-4')}>Day</TableHead>
-            <TableHead className={tableHead}>Name</TableHead>
-            <TableHead className={tableHead}>Kind</TableHead>
-            <TableHead className={tableHead}>Idea</TableHead>
-            <TableHead className={cn(tableHead, 'pr-4 text-right')} />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="pl-4 text-xs">{dateOnly(row.date)}</TableCell>
-              <TableCell className="font-medium text-heading">
-                {row.name}
-                {row.branch ? (
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {row.branch}
-                  </span>
-                ) : null}
-              </TableCell>
-              <TableCell className="text-xs">
-                {kindLabels[row.kind] ?? row.kind}
-                {!row.own ? (
-                  <span className="block text-xs text-muted-foreground">
-                    {row.hidden ? 'From the CRM · hidden' : 'From the CRM'}
-                  </span>
-                ) : null}
-              </TableCell>
-              <TableCell
-                className="max-w-80 truncate text-xs text-heading-soft"
-                title={row.idea ?? undefined}
-              >
-                {row.idea ?? '—'}
-              </TableCell>
-              <TableCell className="pr-4 text-right">
-                {row.own ? (
-                  <span className="inline-flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>
-                      Edit
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Remove ${row.name}`}
-                      disabled={remove.isPending}
-                      onClick={() =>
-                        remove.mutate({
-                          occasionId: row.id,
-                          version: row.version,
-                          occasion: {
-                            date: row.date,
-                            name: row.name,
-                            kind: row.kind,
-                            idea: row.idea,
-                            branch_id: row.branch_id,
-                          },
-                          remove: true,
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </span>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={hide.isPending}
-                    onClick={() => hide.mutate({ occasionId: row.id, hidden: !row.hidden })}
-                    aria-label={`${row.hidden ? 'Show' : 'Hide'} ${row.name}`}
-                  >
-                    {row.hidden ? 'Show' : 'Hide'}
-                  </Button>
-                )}
-              </TableCell>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={cn(tableHead, 'pl-4')}>Day</TableHead>
+              <TableHead className={tableHead}>Name</TableHead>
+              <TableHead className={tableHead}>Kind</TableHead>
+              <TableHead className={tableHead}>Idea</TableHead>
+              <TableHead className={cn(tableHead, 'pr-4 text-right')} />
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.id} className="hover:bg-slate-50/80">
+                <TableCell className="pl-4 text-xs">{dateOnly(row.date)}</TableCell>
+                <TableCell className="font-medium text-heading">
+                  {row.name}
+                  {row.branch ? (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {row.branch}
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-xs">
+                  {kindLabels[row.kind] ?? row.kind}
+                  {!row.own ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {row.hidden ? 'From the CRM · hidden' : 'From the CRM'}
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell
+                  className="max-w-80 truncate text-xs text-heading-soft"
+                  title={row.idea ?? undefined}
+                >
+                  {row.idea ?? '—'}
+                </TableCell>
+                <TableCell className="pr-4 text-right">
+                  {row.own ? (
+                    <span className="inline-flex gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Remove ${row.name}`}
+                        disabled={remove.isPending}
+                        onClick={() =>
+                          remove.mutate({
+                            occasionId: row.id,
+                            version: row.version,
+                            occasion: {
+                              date: row.date,
+                              name: row.name,
+                              kind: row.kind,
+                              idea: row.idea,
+                              branch_id: row.branch_id,
+                            },
+                            remove: true,
+                          })
+                        }
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={hide.isPending}
+                      onClick={() => hide.mutate({ occasionId: row.id, hidden: !row.hidden })}
+                      aria-label={`${row.hidden ? 'Show' : 'Hide'} ${row.name}`}
+                    >
+                      {row.hidden ? 'Show' : 'Hide'}
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
       {editing ? (
         <OccasionDialog
           occasion={editing === 'new' ? null : editing}
@@ -365,7 +420,7 @@ function OccasionDialog({
         </FormDialogField>
         <FormDialogField label="Kind" required>
           <Select value={kind} onValueChange={(value) => setKind(String(value))}>
-            <SelectTrigger className="w-full bg-white" aria-label="Kind">
+            <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Kind">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

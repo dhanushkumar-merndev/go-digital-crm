@@ -31,6 +31,7 @@ import {
   fetchMarketingAutomationScopeOptions,
   fetchMarketingDripBuilderOptions,
 } from './marketing-automation-api';
+import { templateStatusLabel } from './marketing-desk-shared';
 
 export function SmsFallbackCampaignDialog({ onComplete }: { onComplete: () => void }) {
   const queryScope = workspaceQueryScope(useWorkspaceSession());
@@ -172,7 +173,7 @@ export function SmsFallbackCampaignDialog({ onComplete }: { onComplete: () => vo
                 <SelectContent>
                   {templates.map((t) => (
                     <SelectItem key={t.id} value={t.id}>
-                      {t.name} ({t.status.toLowerCase()})
+                      {t.name} ({templateStatusLabel(t.status)})
                     </SelectItem>
                   ))}
                 </SelectContent>

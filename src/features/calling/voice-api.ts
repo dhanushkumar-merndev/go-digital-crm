@@ -50,11 +50,13 @@ async function request<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  organizationId?: string,
 ): Promise<T> {
   const headers: Record<string, string> = {
     authorization: `Bearer ${await token()}`,
     apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
   };
+  if (organizationId) headers['x-org-id'] = organizationId;
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (method === 'POST') headers['idempotency-key'] = crypto.randomUUID();
   let response: Response;
@@ -73,11 +75,16 @@ async function request<T>(
   return parse<T>(response);
 }
 
-export const voiceGet = <T>(path: string, signal?: AbortSignal) =>
-  request<T>('GET', path, undefined, signal);
+/** `organizationId` picks the dealership; only a Super Admin's is used by the server. */
+export const voiceGet = <T>(path: string, signal?: AbortSignal, organizationId?: string) =>
+  request<T>('GET', path, undefined, signal, organizationId);
 
-export const voiceSend = <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
-  request<T>(method, path, body);
+export const voiceSend = <T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  organizationId?: string,
+) => request<T>(method, path, body, undefined, organizationId);
 
 /** A POST that answers with a file (a voice sample, a recording): the body as a Blob. */
 export async function voiceBlob(path: string, body: unknown, signal?: AbortSignal): Promise<Blob> {

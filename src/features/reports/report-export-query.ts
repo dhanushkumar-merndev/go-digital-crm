@@ -335,7 +335,7 @@ export const reportDescriptions: Partial<Record<ReportKind, string>> = {
   MKT_POSTS:
     'Every post on every platform: status, who wrote and approved it, likes, comments, shares and views',
   MKT_BULK:
-    'Every bulk send: channel, time, people, sent, failed, left out as DORMANT, who asked and approved',
+    'Every bulk send: channel, time, people, sent, failed, left out as Do not contact, who asked and approved',
   MKT_APPROVALS:
     'Everything asked for approval: who asked, who decided, how long it waited and why',
 };

@@ -40,6 +40,7 @@ import {
   type MarketingDripDetail,
   type MarketingDripChannel,
 } from './marketing-automation-api';
+import { templateStatusLabel } from './marketing-desk-shared';
 
 const channelNames = ['WHATSAPP', 'SMS', 'EMAIL'] as const;
 const triggerNames: Record<MarketingDripDetail['trigger_type'], string> = {
@@ -167,7 +168,7 @@ export function DripCampaignEditor({
           <DialogTitle>{creating ? 'Create drip campaign' : 'Drip campaign'}</DialogTitle>
           <DialogDescription>
             {creating
-              ? 'Choose what starts the sequence, then write each step. It is saved as a draft.'
+              ? 'Choose what starts the drip, then write each message. It is saved as a draft.'
               : 'Review the audience, messages and timing for this campaign.'}
           </DialogDescription>
         </DialogHeader>
@@ -510,7 +511,7 @@ function CampaignForm({
                 edit({ ...form, branch_id: id === 'organization' ? null : id })
               }
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -544,7 +545,7 @@ function CampaignForm({
               value={form.trigger_type}
               onValueChange={(value) => changeTrigger(value as MarketingDripDetail['trigger_type'])}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -668,7 +669,7 @@ function CampaignForm({
                 value={String(form.trigger_conditions.email_presence ?? 'ANY')}
                 onValueChange={(value) => condition('email_presence', value)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -714,7 +715,7 @@ function CampaignForm({
         )}
         <div className="space-y-4">
           <p className="text-sm font-medium">
-            Sequence steps{' '}
+            Messages{' '}
             <span className="font-normal text-muted-foreground">
               · delays are from the previous step
             </span>
@@ -768,7 +769,7 @@ function CampaignForm({
                           })
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger className="[&>span]:truncate">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -801,7 +802,7 @@ function CampaignForm({
                           });
                         }}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger className="[&>span]:truncate">
                           <SelectValue placeholder="Choose a template" />
                         </SelectTrigger>
                         <SelectContent>
@@ -810,7 +811,7 @@ function CampaignForm({
                             .filter((t) => t.channel === channel.channel)
                             .map((t) => (
                               <SelectItem key={t.id} value={t.id}>
-                                {t.name} ({t.status.toLowerCase()})
+                                {t.name} ({templateStatusLabel(t.status)})
                               </SelectItem>
                             ))}
                         </SelectContent>
@@ -897,7 +898,7 @@ function CampaignForm({
                             })
                           }
                         >
-                          <SelectTrigger>
+                          <SelectTrigger className="[&>span]:truncate">
                             <SelectValue placeholder="Choose a lead or customer field" />
                           </SelectTrigger>
                           <SelectContent>

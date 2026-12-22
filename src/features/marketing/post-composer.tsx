@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ImageIcon, Sparkles, Video } from 'lucide-react';
+import { Copy, ImageIcon, Sparkles, Video } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { Button } from '@/components/ui/button';
@@ -187,6 +187,13 @@ function ComposerForm({
   const [aiOpen, setAiOpen] = useState(false);
   const invalidate = useInvalidateMarketing();
   const chosen = options.platforms.filter((platform) => drafts[platform.platform]);
+  const notConnected = options.platforms.filter(
+    (platform) => platform.connections.length === 0 && !drafts[platform.platform],
+  );
+  // The tab being edited can be switched off; then edit the first platform still chosen.
+  const shown = chosen.some((platform) => platform.platform === active)
+    ? active
+    : (chosen[0]?.platform ?? active);
   const asset = options.assets.find((item) => item.id === assetId);
   const isVideo = asset?.mime_type?.startsWith('video/') ?? false;
   const pictureUrls = useObjectImageUrls([asset && !isVideo ? asset.object_file_id : null]);
@@ -338,7 +345,7 @@ function ComposerForm({
           </FormDialogField>
           <FormDialogField label="Branch" required>
             <Select value={branchId} onValueChange={(value) => setBranchId(String(value))}>
-              <SelectTrigger className="w-full bg-white" aria-label="Branch">
+              <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Branch">
                 <SelectValue placeholder="Pick" />
               </SelectTrigger>
               <SelectContent>
@@ -367,7 +374,7 @@ function ComposerForm({
               value={occasionId || 'none'}
               onValueChange={(value) => setOccasionId(value === 'none' ? '' : String(value))}
             >
-              <SelectTrigger className="w-full bg-white" aria-label="Occasion">
+              <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Occasion">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -396,30 +403,39 @@ function ComposerForm({
           description="Pick where it goes. Each platform keeps its own text."
         >
           <div className="flex flex-wrap gap-1.5">
-            {options.platforms.map((platform) => {
-              const on = Boolean(drafts[platform.platform]);
-              const connected = platform.connections.length > 0;
-              return (
-                <button
-                  key={platform.platform}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={!connected && !on}
-                  title={connected ? undefined : 'Not connected; ask your admin.'}
-                  onClick={() => toggle(platform.platform)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                    on
-                      ? 'border-blue-300 bg-blue-50 text-blue-700'
-                      : 'border-slate-200 bg-white text-heading-soft hover:bg-slate-50',
-                  )}
-                >
-                  {platform.label}
-                  {!connected ? ' · not connected' : ''}
-                </button>
-              );
-            })}
+            {options.platforms
+              .filter((platform) => platform.connections.length > 0 || drafts[platform.platform])
+              .map((platform) => {
+                const on = Boolean(drafts[platform.platform]);
+                const connected = platform.connections.length > 0;
+                return (
+                  <button
+                    key={platform.platform}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!connected && !on}
+                    title={connected ? undefined : 'Not connected; ask your admin.'}
+                    onClick={() => toggle(platform.platform)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                      on
+                        ? 'border-blue-300 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-white text-heading-soft hover:bg-slate-50',
+                    )}
+                  >
+                    {platform.label}
+                    {!connected ? ' · not connected' : ''}
+                  </button>
+                );
+              })}
           </div>
+          {notConnected.length ? (
+            <p className="text-xs text-muted-foreground">
+              {notConnected.map((platform) => platform.label).join(', ')}{' '}
+              {notConnected.length === 1 ? 'is' : 'are'} not connected. Ask your admin to connect{' '}
+              {notConnected.length === 1 ? 'it' : 'them'} under Integrations.
+            </p>
+          ) : null}
           {chosen.length > 0 ? (
             <div className="rounded-lg border border-slate-200/90">
               <div
@@ -432,11 +448,11 @@ function ComposerForm({
                     key={platform.platform}
                     type="button"
                     role="tab"
-                    aria-selected={active === platform.platform}
+                    aria-selected={shown === platform.platform}
                     onClick={() => setActive(platform.platform)}
                     className={cn(
                       'border-b-2 px-3 py-2 text-xs font-medium',
-                      active === platform.platform
+                      shown === platform.platform
                         ? 'border-blue-600 text-blue-700'
                         : 'border-transparent text-heading-soft',
                     )}
@@ -452,14 +468,21 @@ function ComposerForm({
                 </span>
               </div>
               {chosen
-                .filter((platform) => platform.platform === active)
+                .filter((platform) => platform.platform === shown)
                 .map((platform) => {
                   const draft = drafts[platform.platform];
                   const length = draft.content.trim().length;
+                  // Written once: offer this text to the other platforms still empty, never
+                  // over text already adjusted for them.
+                  const emptyOthers = chosen.filter(
+                    (other) =>
+                      other.platform !== platform.platform &&
+                      !drafts[other.platform]?.content.trim(),
+                  );
                   return (
                     <div
                       key={platform.platform}
-                      className="grid gap-3 p-3 md:grid-cols-[1fr_260px]"
+                      className="grid items-start gap-3 p-3 md:grid-cols-[minmax(0,1fr)_280px]"
                     >
                       <div className="space-y-2">
                         <Select
@@ -472,7 +495,7 @@ function ComposerForm({
                           }
                         >
                           <SelectTrigger
-                            className="h-8 w-full bg-white text-xs"
+                            className="h-8 w-full bg-white text-xs [&>span]:truncate"
                             aria-label={`${platform.label} account`}
                           >
                             <SelectValue placeholder="Post from" />
@@ -496,6 +519,29 @@ function ComposerForm({
                             }))
                           }
                         />
+                        {length > 0 && emptyOthers.length > 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs"
+                            onClick={() =>
+                              setDrafts((current) => {
+                                const next = { ...current };
+                                for (const other of emptyOthers) {
+                                  next[other.platform] = {
+                                    ...current[other.platform],
+                                    content: draft.content,
+                                  };
+                                }
+                                return next;
+                              })
+                            }
+                          >
+                            <Copy className="size-3.5" />
+                            Use this text on {emptyOthers.map((other) => other.label).join(', ')}
+                          </Button>
+                        ) : null}
                         <p
                           className={cn(
                             'text-right text-[11px] tabular-nums',
@@ -587,7 +633,7 @@ function Preview({
 }) {
   return (
     <div
-      className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+      className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 md:sticky md:top-0"
       aria-label={`${platform} preview`}
     >
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -602,7 +648,7 @@ function Preview({
             {media === 'video' ? <Video className="size-6" /> : <ImageIcon className="size-6" />}
           </div>
         ) : null}
-        <p className="line-clamp-[10] whitespace-pre-wrap break-words text-xs text-heading">
+        <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-xs text-heading">
           {text.trim() || 'Your text shows here.'}
         </p>
       </div>

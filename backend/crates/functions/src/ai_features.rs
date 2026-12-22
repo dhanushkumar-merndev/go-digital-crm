@@ -21,6 +21,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::Utc;
 use integrations::ai_provider::{self, chat, reply_content, reply_error};
+use integrations::social_comments::{self, Model as Provider, ReplyBrief};
 use platform::envelope::RequestId;
 use serde_json::{Map, Value, json};
 use sqlx::Row;
@@ -45,13 +46,7 @@ pub fn register(registry: &mut Registry) {
     );
     registry.register("customer-ai-summary", kit::handler(customer_ai_summary));
     registry.register("ai-caption", kit::handler(ai_caption));
-}
-
-/// A chat model and the key that pays for it.
-struct Provider {
-    base_url: String,
-    api_key: String,
-    model: String,
+    registry.register("ai-comment-reply", kit::handler(ai_comment_reply));
 }
 
 /// `connection_config.capabilities.includes('TEXT_GENERATION')`, which also matched a
@@ -125,12 +120,7 @@ async fn organization_text_provider(
 
 /// The platform Groq model, when both settings are present.
 fn platform_groq() -> Option<Provider> {
-    let setting = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    Some(Provider {
-        base_url: ai_provider::base_url("groq"),
-        api_key: setting("GROQ_API_KEY")?,
-        model: setting("GROQ_ANALYSIS_MODEL")?,
-    })
+    Provider::platform()
 }
 
 /// `z.string().trim().min(min).max(max)` on the reply content.
@@ -1745,6 +1735,171 @@ async fn ai_caption(state: FnState, request: FnRequest) -> Response {
     .await;
     result["credits_charged"] = json!(CAPTION_CREDITS);
     ok(result, StatusCode::OK, &request_id)
+}
+
+// ------------------------------------------------------------------ ai-comment-reply
+
+/// "Write it again" on a comment or review: a new draft for one Credit, given back when the AI
+/// fails. Nothing is posted here; the person reads the draft and presses Send.
+async fn ai_comment_reply(state: FnState, request: FnRequest) -> Response {
+    let request_id = request.request_id.clone();
+    if let Some(refused) = post_only(&request, &request_id) {
+        return refused;
+    }
+    let failed =
+        |code: &str, message: &str, status: StatusCode| fail(code, message, status, &request_id);
+    let could_not = || {
+        failed(
+            "CAPTION_FAILED",
+            "AI could not write this just now. No credit was used.",
+            StatusCode::BAD_GATEWAY,
+        )
+    };
+    let body = json_body(&request.body).unwrap_or(Value::Null);
+    let id = |key: &str| {
+        body.get(key)
+            .and_then(Value::as_str)
+            .and_then(|value| uuid::Uuid::parse_str(value).ok())
+    };
+    let (Some(comment_id), Some(draft_id)) = (id("comment_id"), id("request_id")) else {
+        return failed(
+            "INVALID_PAYLOAD",
+            "Choose a comment.",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        );
+    };
+    if kit::verified_user_id(&request).is_none() {
+        return failed(
+            "UNAUTHENTICATED",
+            "Authentication is required.",
+            StatusCode::UNAUTHORIZED,
+        );
+    }
+    // As the person: proves they may answer this comment, and gives what the AI needs.
+    let context = match kit::rpc(
+        &state,
+        &request,
+        "begin_social_comment_draft",
+        json!({ "target_comment_id": comment_id }),
+    )
+    .await
+    {
+        Ok(context) => context,
+        Err(error) if error.message.contains("SOCIAL_COMMENT_VERSION_CONFLICT") => {
+            return failed(
+                "SOCIAL_COMMENT_VERSION_CONFLICT",
+                "This comment was answered just now.",
+                StatusCode::CONFLICT,
+            );
+        }
+        Err(error) if error.message.contains("SOCIAL_COMMENT_NOT_FOUND") => {
+            return failed(
+                "SOCIAL_COMMENT_NOT_FOUND",
+                "This comment could not be found.",
+                StatusCode::NOT_FOUND,
+            );
+        }
+        Err(_) => {
+            return failed(
+                "PERMISSION_DENIED",
+                "Only the Digital Marketing desk answers comments.",
+                StatusCode::FORBIDDEN,
+            );
+        }
+    };
+    let text = |path: &str| context.pointer(path).and_then(Value::as_str);
+    let Some(organization_id) = text("/organization_id") else {
+        return could_not();
+    };
+    let provider = match organization_text_provider(&state, organization_id).await {
+        Ok(Some(provider)) => provider,
+        Ok(None) => match platform_groq() {
+            Some(provider) => provider,
+            None => {
+                return failed(
+                    "AI_NOT_CONFIGURED",
+                    "AI is not set up on this server. No credits charged.",
+                    StatusCode::SERVICE_UNAVAILABLE,
+                );
+            }
+        },
+        Err(_) => return could_not(),
+    };
+    let reservation = match kit::service_rpc(
+        &state,
+        "reserve_ai_credits",
+        json!({
+            "target_organization_id": organization_id,
+            "target_amount": 1,
+            "target_feature": social_comments::CREDIT_FEATURE,
+            "target_reference_id": format!("comment:{comment_id}:{draft_id}"),
+        }),
+    )
+    .await
+    {
+        Ok(reservation) if truthy(&reservation) => reservation,
+        Err(error) if error.message.contains("AI_FEATURE_DISABLED") => {
+            return failed(
+                "AI_FEATURE_DISABLED",
+                "Your dealership has turned this AI off.",
+                StatusCode::CONFLICT,
+            );
+        }
+        Err(error) if error.message.contains("INSUFFICIENT_CREDITS") => {
+            return failed(
+                "INSUFFICIENT_CREDITS",
+                "Your dealership has no Credits left.",
+                StatusCode::CONFLICT,
+            );
+        }
+        _ => return could_not(),
+    };
+    let draft = social_comments::write_reply(
+        &state.http,
+        &provider,
+        &ReplyBrief {
+            platform: text("/platform").unwrap_or(""),
+            dealership: text("/dealership").unwrap_or(""),
+            author_name: text("/author_name"),
+            comment: text("/body").unwrap_or(""),
+            rating: context["rating"].as_i64(),
+            post_text: text("/post_text"),
+            sentiment: text("/sentiment").unwrap_or("NEUTRAL"),
+            instructions: text("/rule/instructions").unwrap_or(""),
+            sign_off: text("/rule/sign_off"),
+        },
+    )
+    .await;
+    let saved = match &draft {
+        Some(draft) => kit::service_rpc(
+            &state,
+            "save_social_comment_draft",
+            json!({ "target_comment_id": comment_id, "target_draft": draft }),
+        )
+        .await
+        .ok()
+        .filter(Value::is_number),
+        None => None,
+    };
+    let finish = if saved.is_some() {
+        "commit_ai_credit_reservation"
+    } else {
+        "reverse_ai_credit_reservation"
+    };
+    let _ = kit::service_rpc(
+        &state,
+        finish,
+        json!({ "target_reservation_id": reservation }),
+    )
+    .await;
+    match saved {
+        Some(version) => ok(
+            json!({ "draft": draft, "version": version, "credits_charged": 1 }),
+            StatusCode::OK,
+            &request_id,
+        ),
+        None => could_not(),
+    }
 }
 
 #[cfg(test)]

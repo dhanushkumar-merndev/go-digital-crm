@@ -19,8 +19,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
-import { SpeakerTranscript } from '@/features/calls/speaker-transcript';
+import { CallChargeCard } from '@/features/calling/call-charge-cards';
+import { useVoice } from '@/features/calling/use-voice';
+import { voiceCallingEnabled } from '@/features/calling/voice-flag';
+import type { CallDetail } from '@/features/calling/voice-types';
 import { leadStageVariant } from '@/features/leads/lead-stage-variant';
+import { VoiceDialButton } from '@/features/calling/voice-dial-button';
+import { AiCallInsights, AiCallTranscript, LeadPdfButton } from './ai-call-detail';
 import { aiCallLanguageLabel } from './ai-call-script-definition';
 import {
   aiCallOutcomeLabels,
@@ -48,7 +53,7 @@ function formatDuration(value: number | null) {
   return `${Math.floor(value / 60)}m ${value % 60}s`;
 }
 
-function RecordingCard({ recordings }: { recordings: AutoCallResult['recordings'] }) {
+export function RecordingPlayer({ recordings }: { recordings: AutoCallResult['recordings'] }) {
   const ready = recordings.find((recording) => recording.object_file_id);
   const [url, setUrl] = useState<string | null>(null);
   const open = useMutation({
@@ -57,6 +62,25 @@ function RecordingCard({ recordings }: { recordings: AutoCallResult['recordings'
     onSuccess: setUrl,
     onError: () => toast.add({ type: 'error', title: 'The recording could not be opened' }),
   });
+  if (!ready?.object_file_id)
+    return (
+      <p className="text-sm text-muted-foreground">
+        {recordings.length ? 'The recording is still being copied.' : 'No recording for this call.'}
+      </p>
+    );
+  if (url) return <audio controls autoPlay src={url} className="w-full" />;
+  return (
+    <Button
+      variant="outline"
+      disabled={open.isPending}
+      onClick={() => open.mutate(ready.object_file_id as string)}
+    >
+      {open.isPending ? 'Opening…' : 'Play recording'}
+    </Button>
+  );
+}
+
+function RecordingCard({ recordings }: { recordings: AutoCallResult['recordings'] }) {
   return (
     <Card>
       <CardHeader>
@@ -65,27 +89,29 @@ function RecordingCard({ recordings }: { recordings: AutoCallResult['recordings'
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {ready?.object_file_id ? (
-          url ? (
-            <audio controls autoPlay src={url} className="w-full" />
-          ) : (
-            <Button
-              variant="outline"
-              disabled={open.isPending}
-              onClick={() => open.mutate(ready.object_file_id as string)}
-            >
-              {open.isPending ? 'Opening…' : 'Play recording'}
-            </Button>
-          )
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {recordings.length
-              ? 'The recording is still being copied.'
-              : 'No recording for this call.'}
-          </p>
-        )}
+        <RecordingPlayer recordings={recordings} />
       </CardContent>
     </Card>
+  );
+}
+
+/** The Credits a call took; nothing for a role the database gives no charges to. */
+export function AiCallCharges({ data }: { data: AutoCallResult }) {
+  const voiceCallId = data.charges?.voice_call_id ?? null;
+  const call = useVoice<CallDetail>(
+    voiceCallingEnabled && voiceCallId ? `calls/${voiceCallId}` : null,
+  );
+  if (!data.charges) return null;
+  if (call.isLoading) return <Skeleton className="h-28 rounded-xl" />;
+  return (
+    <div className="space-y-2">
+      <CallChargeCard charge={call.data?.charge} aiCredits={data.charges.ai_credits} />
+      {call.isError ? (
+        <p className="text-xs text-muted-foreground">
+          The calling server did not answer, so the phone charge is missing here.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -109,16 +135,7 @@ function AiConversationCard({ data }: { data: AutoCallResult }) {
         {data.ai?.summary ? (
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm">{data.ai.summary}</div>
         ) : null}
-        {data.transcript?.length ? (
-          <SpeakerTranscript
-            turns={data.transcript}
-            fallbackText={null}
-            separationMethod="PROVIDER_CHANNEL"
-            compact
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">No transcript for this call.</p>
-        )}
+        <AiCallTranscript data={data} />
       </CardContent>
     </Card>
   );
@@ -325,7 +342,11 @@ export function AutoCallResultWorkspace({ callId, role }: { callId: string; role
             </span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAi && data.call.finalized ? <LeadPdfButton data={data} /> : null}
+          {lead && data.ai?.outcome !== 'DO_NOT_CALL' ? (
+            <VoiceDialButton phone={lead.phone} name={lead.customer_name} label="Call again" />
+          ) : null}
           {lead ? (
             <Button variant="outline" asChild>
               <Link href={`/${role}/leads/${lead.id}`}>
@@ -408,6 +429,8 @@ export function AutoCallResultWorkspace({ callId, role }: { callId: string; role
         )}
         <div className="grid content-start gap-6 lg:col-span-5">
           <RecordingCard recordings={data.recordings} />
+          <AiCallCharges data={data} />
+          <AiCallInsights data={data} />
         </div>
       </div>
 

@@ -547,6 +547,7 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
       case 'ads':
       case 'content-planner':
       case 'approvals':
+      case 'comments':
       case 'my-performance':
         return <MarketingWorkspaceSkeleton />;
       case 'drip-campaigns':

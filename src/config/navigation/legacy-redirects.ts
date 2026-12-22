@@ -36,9 +36,11 @@ export function legacyTabbedPageHref(role: RoleKey, slug: string) {
   if (role === 'accessories-manager' || role === 'accessories-executive')
     return slug === 'stock-check' ? `/${role}/stock?tab=stock` : null;
   // The Digital Marketing desk (2026-12-21): Social Posts is the Content Planner, Meta / Ad
-  // Campaigns and Performance are Ads, AI Content / Image is AI Studio.
+  // Campaigns and Performance are Ads, AI Content / Image is AI Studio, and Lead Sources is the
+  // Connections tab of Leads.
   if (role === 'digital-marketing' || role === 'digital-marketing-executive') {
     if (slug === 'social-posts') return `/${role}/content-planner`;
+    if (slug === 'lead-sources') return `/${role}/lead-analytics?tab=ALERTS`;
     if (slug === 'campaigns' || slug === 'performance') return `/${role}/ads`;
     if (slug === 'ai-content-image') return `/${role}/ai-studio`;
     return null;

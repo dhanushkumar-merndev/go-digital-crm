@@ -486,7 +486,47 @@ const resultSchema = z.object({
       duration_seconds: z.coerce.number().int().nullable(),
     }),
   ),
+  /** From the voice server's record of the call; null when it has none. */
+  detail: z
+    .object({
+      caller_rating: z.number().nullable(),
+      caller_rating_reason: nullableString,
+      review_score: z.number().nullable(),
+      went_well: z.array(z.string()),
+      mistakes: z.array(z.object({ kind: nullableString, what: z.string() })),
+      objections: z.array(z.string()),
+      follow_up_date: nullableString,
+      send_on_whatsapp: z.array(z.string()),
+      turns: z.array(
+        z.object({
+          speaker: z.enum(['AGENT', 'CUSTOMER']),
+          text: z.string(),
+          at: nullableString,
+          language: nullableString,
+          interrupted: z.boolean().nullable(),
+        }),
+      ),
+    })
+    .nullish(),
+  /** Null for a role that may not see what a call cost. */
+  charges: z
+    .object({ voice_call_id: z.uuid().nullable(), ai_credits: z.coerce.number() })
+    .nullish(),
 });
+
+const aiCallMarksSchema = z.object({
+  shows_charges: z.boolean(),
+  calls: z.array(z.object({ id: z.uuid(), charge: z.coerce.number().nullable() })),
+});
+export type AiCallMarks = z.infer<typeof aiCallMarksSchema>;
+
+/** Which of these calls the AI agent made, and (for managers) the Credits each one took. */
+export async function fetchAiCallMarks(callIds: string[], signal?: AbortSignal) {
+  const request = createClient().rpc('get_ai_call_marks', { target_call_ids: callIds });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return aiCallMarksSchema.parse(data);
+}
 
 export type AutoCallResult = z.infer<typeof resultSchema>;
 

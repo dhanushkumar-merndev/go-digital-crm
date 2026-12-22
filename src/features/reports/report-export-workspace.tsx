@@ -497,42 +497,48 @@ export function ReportExportWorkspace({
           )}
         </CardContent>
       </Card>
-      <Card className="sales-consultant-list-card border-slate-200/90 shadow-none">
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[2fr_auto]">
-            <label className="grid min-w-0 gap-1 text-[10px] font-medium text-label">
-              Search
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="h-8 bg-white pl-8 text-[10px]"
-                  value={searchInput}
-                  maxLength={80}
-                  onChange={(event) => {
-                    setSearchInput(event.target.value);
-                    setQuery({ search: event.target.value, page: 1 });
-                  }}
-                  placeholder="Report or status"
-                />
-              </div>
-            </label>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8"
-              disabled={!searchInput}
-              onClick={() => {
-                setSearchInput('');
-                setQuery({ search: '', page: 1 });
-              }}
-            >
-              Clear
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
       <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
         <CardContent className="p-0">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-heading">Your reports</p>
+              <p className="text-xs text-muted-foreground">
+                Each file is kept until the date shown; Download fetches it again.
+              </p>
+            </div>
+            <div className="flex items-end gap-2">
+              <label className="grid w-72 min-w-0 gap-1 text-xs font-medium text-heading-soft">
+                Search
+                <span className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="h-8 bg-white pl-8 text-sm"
+                    value={searchInput}
+                    maxLength={80}
+                    onChange={(event) => {
+                      setSearchInput(event.target.value);
+                      setQuery({ search: event.target.value, page: 1 });
+                    }}
+                    placeholder="Report or status"
+                    aria-label="Search reports"
+                  />
+                </span>
+              </label>
+              {searchInput ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8"
+                  onClick={() => {
+                    setSearchInput('');
+                    setQuery({ search: '', page: 1 });
+                  }}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+          </div>
           <div className={`overflow-x-auto ${page.isFetching ? 'opacity-60' : ''}`}>
             <Table>
               <TableHeader>
@@ -564,7 +570,9 @@ export function ReportExportWorkspace({
                       colSpan={columns.length}
                       className="h-28 text-center text-muted-foreground"
                     >
-                      No reports yet. Request one above.
+                      {searchInput
+                        ? 'No report matches the search.'
+                        : 'No reports yet. Request one above.'}
                     </TableCell>
                   </TableRow>
                 )}

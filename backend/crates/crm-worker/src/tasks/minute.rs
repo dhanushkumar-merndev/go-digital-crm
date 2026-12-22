@@ -38,6 +38,10 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("provider_outbox", super::outbox::run(ctx, deps).boxed()),
         ("voice_calls", tasks::voice_call_sync(ctx).boxed()),
         ("marketing", marketing::dispatch(ctx, deps).boxed()),
+        (
+            "social_comments",
+            tasks::social_comments::dispatch(ctx, deps).boxed(),
+        ),
         ("portal_inbox", super::portal_inbox::due(ctx).boxed()),
         ("meta_ads", super::meta_ads::due(ctx).boxed()),
         ("google_ads", super::google_ads::due(ctx).boxed()),

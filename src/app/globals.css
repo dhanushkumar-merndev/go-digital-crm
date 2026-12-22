@@ -327,6 +327,13 @@ a {
   }
 }
 
+/* Printing a document (Lead PDF): only the document, none of the app around it. */
+@media print {
+  body:has(> [data-print-document]) > :not([data-print-document]) {
+    display: none !important;
+  }
+}
+
 /*
  * The demo login / role preview button floats over the bottom-right corner. While it is on the
  * page, the workspace keeps room under its last row so a Save or Send button there can be reached

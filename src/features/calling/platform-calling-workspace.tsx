@@ -51,6 +51,7 @@ import {
   saveCallingPrice,
   type CallingPrice,
 } from './calling-price';
+import { PlatformCallCosts } from './platform-call-costs';
 import { ProvidersWorkspace } from './voice-providers';
 import type { AdminNumbers, BillingOverview, OrgFeatures, OrgSummary } from './voice-types';
 
@@ -59,7 +60,7 @@ import type { AdminNumbers, BillingOverview, OrgFeatures, OrgSummary } from './v
  * number pool and who each number belongs to, credits, and this month's margin. Every
  * active dealership is listed, registered with the voice server on first view.
  */
-const views = ['dealerships', 'numbers', 'billing', 'providers'] as const;
+const views = ['dealerships', 'numbers', 'billing', 'calls', 'providers'] as const;
 type View = (typeof views)[number];
 
 function useWrite(paths: string[]) {
@@ -578,6 +579,7 @@ const viewLabel: Record<View, string> = {
   dealerships: 'Dealerships',
   numbers: 'Numbers',
   billing: 'Billing',
+  calls: 'Call costs',
   providers: 'Providers',
 };
 
@@ -598,7 +600,7 @@ export function PlatformCallingWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={spec}
-        description="Which dealerships have calling, the number pool, credits, this month's margin and the provider keys and prices."
+        description="Which dealerships have calling, the number pool, credits, this month's margin, what each call cost and the provider keys and prices."
       />
       <Tabs value={view} onValueChange={select}>
         <TabsList>
@@ -616,6 +618,9 @@ export function PlatformCallingWorkspace({ spec }: { spec: PageSpec }) {
         </TabsContent>
         <TabsContent value="billing" className="mt-4">
           {view === 'billing' ? <Billing /> : null}
+        </TabsContent>
+        <TabsContent value="calls" className="mt-4">
+          {view === 'calls' ? <PlatformCallCosts /> : null}
         </TabsContent>
         <TabsContent value="providers" className="mt-4">
           {view === 'providers' ? <ProvidersWorkspace /> : null}

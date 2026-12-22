@@ -1,9 +1,10 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Check, Undo2, X } from 'lucide-react';
+import { CalendarClock, Check, CheckCheck, Hourglass, Undo2, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
@@ -22,7 +23,7 @@ import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
-import type { PageSpec } from '@/lib/domain';
+import type { Metric, PageSpec } from '@/lib/domain';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { cn } from '@/lib/utils';
 import {
@@ -77,7 +78,11 @@ function detailText(row: MarketingApproval) {
   if (row.kind === 'BULK_CAMPAIGN')
     return [
       `${whole(detail.recipients ?? 0)} people`,
-      detail.temperatures.length ? detail.temperatures.join(', ') : 'every temperature',
+      detail.temperatures.length
+        ? detail.temperatures
+            .map((item) => `${item.charAt(0)}${item.slice(1).toLowerCase()}`)
+            .join(', ') + ' leads'
+        : 'every temperature',
       channelLabels[detail.channel ?? ''] ?? detail.channel,
     ]
       .filter(Boolean)
@@ -91,9 +96,8 @@ export function MarketingApprovals({ spec, role }: { spec: PageSpec; role: strin
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const initial = (searchParams.get('view') ?? 'PENDING').toUpperCase() as ApprovalView;
-  const [view, setView] = useState<ApprovalView>(
-    approvalViews.includes(initial) ? initial : 'PENDING',
-  );
+  // The tab lives in the URL, so a KPI tile or a shared link opens the same list.
+  const view: ApprovalView = approvalViews.includes(initial) ? initial : 'PENDING';
   const [rejecting, setRejecting] = useState<MarketingApproval | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const approvals = useQuery({
@@ -107,12 +111,70 @@ export function MarketingApprovals({ spec, role }: { spec: PageSpec; role: strin
   );
   const withdraw = useMarketingAction(withdrawMarketingApproval, 'Taken back');
   const changeView = (next: ApprovalView) => {
-    setView(next);
     const params = new URLSearchParams(searchParams.toString());
     params.set('view', next);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
   const data = approvals.data;
+  // "Asked by me" is the Executive's own list; the Manager approves rather than asks.
+  const views = approvalViews.filter((value) => value !== 'MINE' || data?.is_lead === false);
+  const late = (data?.rows ?? []).filter(
+    (row) =>
+      row.status === 'PENDING' &&
+      row.scheduled_for &&
+      new Date(row.scheduled_for).getTime() < approvals.dataUpdatedAt,
+  ).length;
+  const oldestWaiting = (data?.rows ?? [])
+    .filter((row) => row.status === 'PENDING')
+    .reduce<number | null>((oldest, row) => {
+      const at = new Date(row.requested_at).getTime();
+      return oldest === null || at < oldest ? at : oldest;
+    }, null);
+  const waitingFor = (at: number) => {
+    const hours = Math.max(0, Math.round((approvals.dataUpdatedAt - at) / 3_600_000));
+    return hours < 1
+      ? 'under an hour'
+      : hours < 48
+        ? `${hours} h`
+        : `${Math.round(hours / 24)} days`;
+  };
+  const metrics: Metric[] = data
+    ? [
+        {
+          label: 'Waiting',
+          value: whole(data.counts.PENDING ?? 0),
+          helper: data.is_lead ? 'For you to decide' : 'With the Manager',
+          icon: Hourglass,
+          tone: 'bg-amber-50 text-amber-700',
+          href: `${pathname}?view=PENDING`,
+        },
+        {
+          label: 'Past their time',
+          value: view === 'PENDING' || view === 'ALL' ? whole(late) : '—',
+          helper:
+            view === 'PENDING' || view === 'ALL'
+              ? 'Go out as soon as approved'
+              : 'Open Waiting to see',
+          icon: CalendarClock,
+          tone: late ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600',
+        },
+        {
+          label: 'Waiting longest',
+          value: oldestWaiting === null ? '—' : waitingFor(oldestWaiting),
+          helper: oldestWaiting === null ? 'Nothing waiting on this list' : 'Since it was asked',
+          icon: Hourglass,
+          tone: 'bg-orange-50 text-orange-700',
+        },
+        {
+          label: 'Decided',
+          value: whole(data.counts.DECIDED ?? 0),
+          helper: 'Approved or sent back',
+          icon: CheckCheck,
+          tone: 'bg-emerald-50 text-emerald-700',
+          href: `${pathname}?view=DECIDED`,
+        },
+      ]
+    : [];
   const pictures = useObjectImageUrls(
     (data?.rows ?? []).map((row) => approvalDetail(row).pictureFileId),
   );
@@ -128,7 +190,7 @@ export function MarketingApprovals({ spec, role }: { spec: PageSpec; role: strin
       <PageHeader spec={{ ...spec, primaryAction: undefined }} />
       <UnderlineTabs
         ariaLabel="Approvals"
-        tabs={approvalViews.map((value) => ({
+        tabs={views.map((value) => ({
           value,
           label: viewLabels[value],
           count: data?.counts[value],
@@ -146,156 +208,161 @@ export function MarketingApprovals({ spec, role }: { spec: PageSpec; role: strin
       ) : !data ? (
         <Skeleton className="h-80 rounded-xl" />
       ) : (
-        <div className="sales-consultant-list-card overflow-hidden rounded-xl border border-slate-200/90 bg-white">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className={cn(tableHead, 'pl-4')}>What</TableHead>
-                <TableHead className={tableHead}>Asked by</TableHead>
-                <TableHead className={tableHead}>Goes out</TableHead>
-                <TableHead className={tableHead}>Status</TableHead>
-                <TableHead className={cn(tableHead, 'pr-4 text-right')} />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5}>
-                    <EmptyState
-                      bare
-                      title={view === 'PENDING' ? 'Nothing is waiting' : 'Nothing here'}
-                      description={
-                        view === 'PENDING'
-                          ? data.is_lead
-                            ? 'When an Executive asks to publish or send, it shows here.'
-                            : 'Your requests to the Manager show here.'
-                          : undefined
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data.rows.map((row) => (
-                  <TableRow key={row.id} className="hover:bg-slate-50/80">
-                    <TableCell className="max-w-[34rem] pl-4">
-                      <button
-                        type="button"
-                        onClick={() => open(row)}
-                        className="flex items-start gap-3 text-left"
-                      >
-                        {row.kind === 'POST_GROUP' || row.kind === 'BULK_CAMPAIGN' ? (
-                          <PostPicture
-                            url={(() => {
-                              const file = approvalDetail(row).pictureFileId;
-                              return file ? pictures.data?.[file] : null;
-                            })()}
-                            size={48}
-                            label={row.title}
-                          />
-                        ) : null}
-                        <span className="min-w-0">
-                          <span
-                            className="block truncate font-medium text-heading hover:underline"
-                            title={row.title}
-                          >
-                            {row.title}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {approvalKindLabels[row.kind] ?? row.kind}
-                            {detailText(row) ? ` · ${detailText(row)}` : ''}
-                            {row.branch ? ` · ${row.branch}` : ''}
-                          </span>
-                          {approvalDetail(row).text ? (
-                            <span className="mt-0.5 line-clamp-2 text-xs text-heading-soft">
-                              {approvalDetail(row).text}
-                            </span>
-                          ) : null}
-                          {row.note ? (
-                            <span className="mt-0.5 block text-xs text-heading-soft">
-                              Note: “{row.note}”
-                            </span>
-                          ) : null}
-                        </span>
-                      </button>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <span className="block text-heading">{row.requested_by_name ?? '—'}</span>
-                      <span className="block text-muted-foreground">
-                        {dateTime(row.requested_at)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {row.scheduled_for ? dateTime(row.scheduled_for) : 'As soon as approved'}
-                      {row.status === 'PENDING' &&
-                      row.scheduled_for &&
-                      new Date(row.scheduled_for).getTime() < approvals.dataUpdatedAt ? (
-                        <span className="mt-0.5 block font-medium text-amber-700">
-                          Late: goes out on approval
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={statusTone[row.status] ?? 'secondary'}
-                        className="rounded px-2 py-0 text-xs"
-                      >
-                        {statusLabels[row.status] ?? row.status}
-                      </Badge>
-                      {row.decision_note ? (
-                        <span
-                          className="mt-0.5 block max-w-56 truncate text-xs text-heading-soft"
-                          title={row.decision_note}
-                        >
-                          {row.decision_note}
-                        </span>
-                      ) : row.decided_by_name ? (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          by {row.decided_by_name}
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="pr-4 text-right">
-                      {row.status === 'PENDING' && data.is_lead ? (
-                        <span className="inline-flex gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={decide.isPending}
-                            onClick={() => setRejecting(row)}
-                          >
-                            <X className="size-3.5" />
-                            Not approved
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={decide.isPending}
-                            onClick={() =>
-                              decide.mutate({ approvalId: row.id, approve: true, note: null })
-                            }
-                            aria-label={`Approve ${row.title}`}
-                          >
-                            <Check className="size-3.5" />
-                            Approve
-                          </Button>
-                        </span>
-                      ) : row.status === 'PENDING' && row.requested_by === session?.userId ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={withdraw.isPending}
-                          onClick={() => withdraw.mutate(row.id)}
-                        >
-                          <Undo2 className="size-3.5" />
-                          Take back
-                        </Button>
-                      ) : null}
-                    </TableCell>
+        <>
+          <KpiGrid metrics={metrics} className="xl:grid-cols-4" />
+          <div className="sales-consultant-list-card overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className={cn(tableHead, 'pl-4')}>What</TableHead>
+                    <TableHead className={tableHead}>Asked by</TableHead>
+                    <TableHead className={tableHead}>Goes out</TableHead>
+                    <TableHead className={tableHead}>Status</TableHead>
+                    <TableHead className={cn(tableHead, 'pr-4 text-right')} />
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                </TableHeader>
+                <TableBody>
+                  {data.rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5}>
+                        <EmptyState
+                          bare
+                          title={view === 'PENDING' ? 'Nothing is waiting' : 'Nothing here'}
+                          description={
+                            view === 'PENDING'
+                              ? data.is_lead
+                                ? 'When an Executive asks to publish or send, it shows here.'
+                                : 'Your requests to the Manager show here.'
+                              : undefined
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    data.rows.map((row) => (
+                      <TableRow key={row.id} className="hover:bg-slate-50/80">
+                        <TableCell className="max-w-[34rem] pl-4">
+                          <button
+                            type="button"
+                            onClick={() => open(row)}
+                            className="flex items-start gap-3 text-left"
+                          >
+                            {row.kind === 'POST_GROUP' || row.kind === 'BULK_CAMPAIGN' ? (
+                              <PostPicture
+                                url={(() => {
+                                  const file = approvalDetail(row).pictureFileId;
+                                  return file ? pictures.data?.[file] : null;
+                                })()}
+                                size={48}
+                                label={row.title}
+                              />
+                            ) : null}
+                            <span className="min-w-0">
+                              <span
+                                className="block truncate font-medium text-heading hover:underline"
+                                title={row.title}
+                              >
+                                {row.title}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                {approvalKindLabels[row.kind] ?? row.kind}
+                                {detailText(row) ? ` · ${detailText(row)}` : ''}
+                                {row.branch ? ` · ${row.branch}` : ''}
+                              </span>
+                              {approvalDetail(row).text ? (
+                                <span className="mt-0.5 line-clamp-2 text-xs text-heading-soft">
+                                  {approvalDetail(row).text}
+                                </span>
+                              ) : null}
+                              {row.note ? (
+                                <span className="mt-0.5 block text-xs text-heading-soft">
+                                  Note: “{row.note}”
+                                </span>
+                              ) : null}
+                            </span>
+                          </button>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <span className="block text-heading">{row.requested_by_name ?? '—'}</span>
+                          <span className="block text-muted-foreground">
+                            {dateTime(row.requested_at)}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {row.scheduled_for ? dateTime(row.scheduled_for) : 'As soon as approved'}
+                          {row.status === 'PENDING' &&
+                          row.scheduled_for &&
+                          new Date(row.scheduled_for).getTime() < approvals.dataUpdatedAt ? (
+                            <span className="mt-0.5 block font-medium text-amber-700">
+                              Late: goes out on approval
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={statusTone[row.status] ?? 'secondary'}
+                            className="rounded px-2 py-0 text-xs"
+                          >
+                            {statusLabels[row.status] ?? row.status}
+                          </Badge>
+                          {row.decision_note ? (
+                            <span
+                              className="mt-0.5 block max-w-56 truncate text-xs text-heading-soft"
+                              title={row.decision_note}
+                            >
+                              {row.decision_note}
+                            </span>
+                          ) : row.decided_by_name ? (
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              by {row.decided_by_name}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right">
+                          {row.status === 'PENDING' && data.is_lead ? (
+                            <span className="inline-flex gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={decide.isPending}
+                                onClick={() => setRejecting(row)}
+                              >
+                                <X className="size-3.5" />
+                                Not approved
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={decide.isPending}
+                                onClick={() =>
+                                  decide.mutate({ approvalId: row.id, approve: true, note: null })
+                                }
+                                aria-label={`Approve ${row.title}`}
+                              >
+                                <Check className="size-3.5" />
+                                Approve
+                              </Button>
+                            </span>
+                          ) : row.status === 'PENDING' && row.requested_by === session?.userId ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={withdraw.isPending}
+                              onClick={() => withdraw.mutate(row.id)}
+                            >
+                              <Undo2 className="size-3.5" />
+                              Take back
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </>
       )}
       {rejecting ? (
         <TextDialog

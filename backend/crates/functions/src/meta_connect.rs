@@ -1511,8 +1511,15 @@ async fn meta_connect(
     // Messenger and Instagram Direct ride on the same Page token when Meta granted the
     // messaging permissions; without them the connection stays lead-only.
     let messenger = scopes.contains(&"pages_messaging");
+    let instagram_messages = scopes.contains(&"instagram_manage_messages");
+    // Reading and answering comments needs its own permissions; without them the Comments &
+    // Reviews page asks for a reconnect.
+    let instagram_comments = scopes.contains(&"instagram_manage_comments");
+    let page_comments = ["pages_manage_engagement", "pages_read_user_content"]
+        .iter()
+        .all(|scope| scopes.contains(scope));
     let instagram =
-        if scopes.contains(&"instagram_manage_messages") && scopes.contains(&"instagram_basic") {
+        if (instagram_messages || instagram_comments) && scopes.contains(&"instagram_basic") {
             linked_instagram(state, input, &page_token, &app_proof).await
         } else {
             None
@@ -1537,8 +1544,14 @@ async fn meta_connect(
     if messenger {
         capabilities.push("MESSENGER");
     }
-    if instagram.is_some() {
+    if instagram.is_some() && instagram_messages {
         capabilities.push("INSTAGRAM_DM");
+    }
+    if page_comments {
+        capabilities.push("FACEBOOK_COMMENTS");
+    }
+    if instagram.is_some() && instagram_comments {
+        capabilities.push("INSTAGRAM_COMMENTS");
     }
 
     let label = match page.get("name") {
@@ -1684,11 +1697,13 @@ async fn meta_connect(
         )
         .body(format!(
             "subscribed_fields={}&appsecret_proof={}",
-            // Deliveries and reads drive the ✓✓ and blue ticks on the Page's replies.
-            if messenger {
-                "leadgen,messages,message_deliveries,message_reads"
-            } else {
-                "leadgen"
+            // Deliveries and reads drive the ✓✓ and blue ticks on the Page's replies; `feed`
+            // brings the comments. Instagram's `comments` field is switched on in the Meta app.
+            match (messenger, page_comments) {
+                (true, true) => "leadgen,messages,message_deliveries,message_reads,feed",
+                (true, false) => "leadgen,messages,message_deliveries,message_reads",
+                (false, true) => "leadgen,feed",
+                (false, false) => "leadgen",
             },
             encode_component(&app_proof)
         ))

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
-import { ImageIcon } from 'lucide-react';
+import { ImageIcon, Mail, MessageCircle, MessageSquareText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/components/ui/toast';
 import {
@@ -171,4 +171,49 @@ export function useWaitingForManager() {
     staleTime: 30_000,
   });
   return new Set((approvals.data?.rows ?? []).map((row) => row.resource_id));
+}
+
+const channelNames: Record<string, string> = {
+  WHATSAPP: 'WhatsApp',
+  WHATSAPP_BUSINESS: 'WhatsApp',
+  PERSONAL_WHATSAPP: 'My WhatsApp',
+  SMS: 'SMS',
+  EMAIL: 'Email',
+  MANUAL: 'Sent by hand',
+};
+
+/** A message channel in words ("WHATSAPP" never reaches the screen). */
+export function channelLabel(channel: string | null | undefined) {
+  if (!channel) return '—';
+  return (
+    channelNames[channel.toUpperCase()] ??
+    channel.charAt(0).toUpperCase() + channel.slice(1).toLowerCase().replaceAll('_', ' ')
+  );
+}
+
+/** The channel's icon and name, for tables and sheets. */
+export function ChannelName({ channel }: { channel: string | null | undefined }) {
+  const code = (channel ?? '').toUpperCase();
+  const Icon = code === 'EMAIL' ? Mail : code === 'SMS' ? MessageSquareText : MessageCircle;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <Icon className="size-4 text-muted-foreground" aria-hidden />
+      {channelLabel(channel)}
+    </span>
+  );
+}
+
+const statusWords: Record<string, string> = {
+  APPROVED: 'approved',
+  PENDING: 'waiting for approval',
+  REJECTED: 'not approved',
+  PAUSED: 'paused',
+  DISABLED: 'switched off',
+  ACTIVE: 'active',
+  DRAFT: 'draft',
+  ARCHIVED: 'archived',
+};
+/** A template's or drip's status inside an option label: "approved", never "APPROVED". */
+export function templateStatusLabel(status: string) {
+  return statusWords[status] ?? status.toLowerCase().replaceAll('_', ' ');
 }

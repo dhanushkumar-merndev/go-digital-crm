@@ -29,13 +29,13 @@ const group = (title: string, icon: string, definitions: ItemDefinition[]): NavI
 const marketingDeskItems: Array<ItemDefinition | NavItem[]> = [
   ...group('Analytics', 'ChartNoAxesCombined', [
     ['Dashboard', 'dashboard', 'LayoutDashboard'],
-    ['Lead Analytics', 'lead-analytics', 'ChartNoAxesCombined'],
+    ['Leads', 'lead-analytics', 'ChartNoAxesCombined'],
     ['Ads', 'ads', 'Megaphone'],
-    ['Lead Sources', 'lead-sources', 'Waypoints'],
   ]),
   ...group('Content', 'CalendarDays', [
     ['Content Planner', 'content-planner', 'CalendarDays'],
     ['Approvals', 'approvals', 'BadgeCheck'],
+    ['Comments & Reviews', 'comments', 'MessageSquareMore'],
     ['AI Studio', 'ai-studio', 'Sparkles'],
     ['Asset Library', 'asset-library', 'Images'],
   ]),

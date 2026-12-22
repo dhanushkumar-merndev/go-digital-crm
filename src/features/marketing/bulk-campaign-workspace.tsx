@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, CircleAlert, Plus, Send, Users } from 'lucide-react';
+import { BadgeCheck, CircleAlert, Plus, Search, Send, Users } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
@@ -13,6 +13,7 @@ import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -44,6 +45,7 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { useObjectImageUrls } from '@/lib/media-urls';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { cn } from '@/lib/utils';
 import {
@@ -109,7 +111,11 @@ const temperatureChoices = ['HOT', 'WARM', 'COLD'] as const;
 function audienceText(audience: Record<string, unknown> | null | undefined) {
   const filter = (audience ?? {}) as BulkAudienceFilter;
   const parts = [
-    filter.temperature?.length ? filter.temperature.join(', ') : 'every temperature',
+    filter.temperature?.length
+      ? filter.temperature
+          .map((item) => `${item.charAt(0)}${item.slice(1).toLowerCase()}`)
+          .join(', ') + ' leads'
+      : 'every temperature',
     filter.lifecycle_status?.length ? filter.lifecycle_status.join(', ') : null,
     filter.created_within_days ? `leads from the last ${filter.created_within_days} days` : null,
   ];
@@ -125,14 +131,47 @@ export function BulkCampaignWorkspace({ spec }: { spec: PageSpec }) {
   const [view, setView] = useState<BulkView>(bulkViews.includes(initial) ? initial : 'ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  // Page-local search and filters, all applied on the server (AGENTS §11.2).
+  const [searchInput, setSearchInput] = useState('');
+  const search = useDebouncedValue(searchInput.trim(), 300);
+  const [channel, setChannel] = useState<BulkChannel | 'ALL'>('ALL');
+  const [branchId, setBranchId] = useState('ALL');
+  const filtered = search !== '' || channel !== 'ALL' || branchId !== 'ALL';
+  const options = useQuery({
+    queryKey: ['marketing-desk', 'composer-options'],
+    queryFn: ({ signal }) => fetchComposerOptions(signal),
+    retry: retryRpcRead,
+    staleTime: 300_000,
+  });
+  const branches = options.data?.branches ?? [];
   const [creating, setCreating] = useState<{ day: string } | null>(
     searchParams.get('new') ? { day: searchParams.get('day') ?? '' } : null,
   );
   const [openId, setOpenId] = useState<string | null>(searchParams.get('campaign'));
   const [rejecting, setRejecting] = useState<{ id: string; name: string } | null>(null);
   const workspace = useQuery({
-    queryKey: ['bulk-campaign-workspace', ...workspaceQueryScope(session), view, page, pageSize],
-    queryFn: ({ signal }) => fetchBulkCampaignsPage({ view, page, pageSize }, signal),
+    queryKey: [
+      'bulk-campaign-workspace',
+      ...workspaceQueryScope(session),
+      view,
+      page,
+      pageSize,
+      search,
+      channel,
+      branchId,
+    ],
+    queryFn: ({ signal }) =>
+      fetchBulkCampaignsPage(
+        {
+          view,
+          page,
+          pageSize,
+          search,
+          channel: channel === 'ALL' ? null : channel,
+          branchId: branchId === 'ALL' ? null : branchId,
+        },
+        signal,
+      ),
     placeholderData: keepPreviousData,
     retry: retryRpcRead,
     // Progress moves as the worker sends.
@@ -222,49 +261,137 @@ export function BulkCampaignWorkspace({ spec }: { spec: PageSpec }) {
         <>
           <KpiGrid metrics={metrics} />
           <div className="sales-consultant-list-card overflow-hidden rounded-xl border border-slate-200/90 bg-white">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className={cn(tableHead, 'pl-4')}>Campaign</TableHead>
-                  <TableHead className={tableHead}>When</TableHead>
-                  <TableHead className={tableHead}>People</TableHead>
-                  <TableHead className={tableHead}>Status</TableHead>
-                  <TableHead className={cn(tableHead, 'pr-4 text-right')} />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.records.length === 0 ? (
+            <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 px-4 py-3">
+              <label className="grid min-w-56 flex-1 gap-1 text-xs font-medium text-heading-soft">
+                Search
+                <span className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={searchInput}
+                    maxLength={100}
+                    onChange={(event) => {
+                      setSearchInput(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Campaign name"
+                    className="h-8 bg-white pl-8 text-sm"
+                  />
+                </span>
+              </label>
+              <label className="grid w-40 gap-1 text-xs font-medium text-heading-soft">
+                Channel
+                <Select
+                  value={channel}
+                  onValueChange={(value) => {
+                    setChannel(value as BulkChannel | 'ALL');
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-full bg-white text-sm" aria-label="Channel">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Every channel</SelectItem>
+                    {bulkChannels.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {channelLabels[item] ?? item}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              {branches.length > 1 ? (
+                <label className="grid w-52 gap-1 text-xs font-medium text-heading-soft">
+                  Showroom
+                  <Select
+                    value={branchId}
+                    onValueChange={(value) => {
+                      setBranchId(String(value));
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-8 w-full bg-white text-sm [&>span]:truncate"
+                      aria-label="Showroom"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Every showroom</SelectItem>
+                      {branches.map((branch) => (
+                        <SelectItem key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              ) : null}
+              {filtered ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8"
+                  onClick={() => {
+                    setSearchInput('');
+                    setChannel('ALL');
+                    setBranchId('ALL');
+                    setPage(1);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={5}>
-                      <EmptyState
-                        bare
-                        title="No bulk sends here"
-                        description="Press New bulk send to message many leads at once."
-                      />
-                    </TableCell>
+                    <TableHead className={cn(tableHead, 'pl-4')}>Campaign</TableHead>
+                    <TableHead className={tableHead}>When</TableHead>
+                    <TableHead className={tableHead}>People</TableHead>
+                    <TableHead className={tableHead}>Status</TableHead>
+                    <TableHead className={cn(tableHead, 'pr-4 text-right')} />
                   </TableRow>
-                ) : (
-                  data.records.map((row) => (
-                    <CampaignRow
-                      key={row.id}
-                      row={row}
-                      isLead={isLead}
-                      viewer={data.viewer_id}
-                      busy={decide.isPending || withdraw.isPending}
-                      onOpen={() => {
-                        setOpenId(row.id);
-                        setParam('campaign', row.id);
-                      }}
-                      onApprove={() =>
-                        decide.mutate({ approvalId: row.approval_id!, approve: true, note: null })
-                      }
-                      onReject={() => setRejecting({ id: row.approval_id!, name: row.name })}
-                      onTakeBack={() => withdraw.mutate(row.approval_id!)}
-                    />
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {data.records.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5}>
+                        <EmptyState
+                          bare
+                          title={filtered ? 'No bulk sends match' : 'No bulk sends here'}
+                          description={
+                            filtered
+                              ? 'Change the search or clear the filters.'
+                              : 'Press New bulk send to message many leads at once.'
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    data.records.map((row) => (
+                      <CampaignRow
+                        key={row.id}
+                        row={row}
+                        isLead={isLead}
+                        viewer={data.viewer_id}
+                        busy={decide.isPending || withdraw.isPending}
+                        onOpen={() => {
+                          setOpenId(row.id);
+                          setParam('campaign', row.id);
+                        }}
+                        onApprove={() =>
+                          decide.mutate({ approvalId: row.approval_id!, approve: true, note: null })
+                        }
+                        onReject={() => setRejecting({ id: row.approval_id!, name: row.name })}
+                        onTakeBack={() => withdraw.mutate(row.approval_id!)}
+                      />
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
             <TablePagination
               page={page}
               pageSize={pageSize}
@@ -278,10 +405,6 @@ export function BulkCampaignWorkspace({ spec }: { spec: PageSpec }) {
           </div>
         </>
       )}
-      <p className="text-xs text-muted-foreground">
-        Sending runs in the background, HOT leads first. A customer marked DORMANT is never sent to,
-        even if marked after the campaign was made.
-      </p>
       {creating ? (
         <CreateCampaignDialog
           isLead={isLead}
@@ -395,6 +518,13 @@ function CampaignRow({
           {row.failed ? ` · ${whole(row.failed)} not delivered` : ''}
           {row.pending ? ` · ${whole(row.pending)} to go` : ''}
         </span>
+        {row.recipient_count > 0 &&
+        (row.sent > 0 || row.status === 'RUNNING' || row.status === 'COMPLETED') ? (
+          <Progress
+            className="mt-1 h-1 w-24 bg-slate-100"
+            value={Math.min(Math.round((row.sent / row.recipient_count) * 100), 100)}
+          />
+        ) : null}
       </TableCell>
       <TableCell>
         <PlanStatusBadge status={row.status} />
@@ -476,6 +606,7 @@ function CampaignSheet({ campaignId, onClose }: { campaignId: string; onClose: (
               description="It may belong to a branch you cannot see."
               reference="GDM-MARKETING-BULK-DETAIL"
               onRetry={() => void detail.refetch()}
+              retrying={detail.isFetching}
             />
           ) : !data ? (
             <Skeleton className="h-72 rounded-xl" />
@@ -650,7 +781,7 @@ function CreateCampaignDialog({
       title="New bulk send"
       description={
         isLead
-          ? 'One WhatsApp, email or SMS to many leads. HOT leads go first; DORMANT customers are never included.'
+          ? 'One WhatsApp, email or SMS to many leads. Hot leads go first; leads marked Do not contact never get it.'
           : 'One WhatsApp, email or SMS to many leads. The Digital Marketing Manager approves it before anything is sent.'
       }
       size="lg"
@@ -683,7 +814,7 @@ function CreateCampaignDialog({
           <Input
             value={name}
             maxLength={180}
-            placeholder="Year-end offer to HOT leads"
+            placeholder="Year-end offer to hot leads"
             onChange={(event) => setName(event.target.value)}
             aria-label="Campaign name"
           />
@@ -696,7 +827,7 @@ function CreateCampaignDialog({
               setTemplateId('');
             }}
           >
-            <SelectTrigger className="w-full bg-white" aria-label="Channel">
+            <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Channel">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -718,7 +849,10 @@ function CreateCampaignDialog({
           }
         >
           <Select value={templateId} onValueChange={(value) => setTemplateId(String(value))}>
-            <SelectTrigger className="w-full bg-white" aria-label="Approved template">
+            <SelectTrigger
+              className="w-full bg-white [&>span]:truncate"
+              aria-label="Approved template"
+            >
               <SelectValue placeholder="Pick a template" />
             </SelectTrigger>
             <SelectContent>
@@ -752,7 +886,7 @@ function CreateCampaignDialog({
       <FormDialogSection title="Audience">
         <FormDialogField label="Showroom" required>
           <Select value={branchId} onValueChange={(value) => setBranchId(String(value))}>
-            <SelectTrigger className="w-full bg-white" aria-label="Showroom">
+            <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Showroom">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -767,14 +901,14 @@ function CreateCampaignDialog({
         </FormDialogField>
         <FormDialogField label="Temperature" required>
           <Select value={temperature} onValueChange={(value) => setTemperature(String(value))}>
-            <SelectTrigger className="w-full bg-white" aria-label="Temperature">
+            <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Temperature">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">HOT, WARM and COLD</SelectItem>
+              <SelectItem value="ALL">Hot, warm and cold</SelectItem>
               {temperatureChoices.map((item) => (
                 <SelectItem key={item} value={item}>
-                  {item} only
+                  {item.charAt(0) + item.slice(1).toLowerCase()} only
                 </SelectItem>
               ))}
             </SelectContent>
@@ -782,7 +916,7 @@ function CreateCampaignDialog({
         </FormDialogField>
         <FormDialogField label="Stage" required>
           <Select value={lifecycle} onValueChange={(value) => setLifecycle(String(value))}>
-            <SelectTrigger className="w-full bg-white" aria-label="Stage">
+            <SelectTrigger className="w-full bg-white [&>span]:truncate" aria-label="Stage">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -813,7 +947,7 @@ function CreateCampaignDialog({
         >
           {people === null
             ? 'Counting…'
-            : `About ${whole(people)} people. Each customer once; DORMANT never; no ${channel === 'EMAIL' ? 'email address' : 'phone number'}, no send.`}
+            : `About ${whole(people)} people. Each customer once; never anyone marked Do not contact; no ${channel === 'EMAIL' ? 'email address' : 'phone number'}, no send.`}
         </p>
       </FormDialogSection>
       <FormDialogSection title="When">

@@ -19,6 +19,7 @@ pub mod provider;
 pub mod provider_receipts;
 pub mod sarvam;
 pub mod social;
+pub mod social_comments;
 pub mod turnstile;
 pub mod voice;
 pub mod whatsapp_cloud;
