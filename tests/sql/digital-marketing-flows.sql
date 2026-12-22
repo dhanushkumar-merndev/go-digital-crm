@@ -396,6 +396,14 @@ select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
 select pg_temp.expect((public.get_ad_campaigns_page('GOOGLE_ADS', current_date - 7, current_date) -> 'kpis' ->> 'spend')::numeric >= 2000,
   'the Ads page shows Google spend');
 select pg_temp.expect(public.request_ad_sync(:'gads') ? 'sync_requested_at', '"Sync now" is recorded');
+select pg_temp.expect_error($$select public.finish_marketing_ad_sync(gen_random_uuid(), gen_random_uuid(), 1)$$,
+  'SERVICE_ROLE_REQUIRED', 'only the sync ends a read');
+select pg_temp.as_service();
+select public.finish_marketing_ad_sync(:'org', :'gads', 3) as ended \gset
+select pg_temp.act_as(:'mgr', '00000000-0000-4000-8000-00000000e001');
+select pg_temp.expect((select item ->> 'last_finished_at' is not null and item ->> 'last_campaign_count' = '3'
+  from jsonb_array_elements(public.get_ad_campaigns_page('GOOGLE_ADS', current_date - 7, current_date) -> 'connections') item
+  where item ->> 'id' = :'gads'), 'the page hears that the read ended and what it found');
 
 -- ------------------------------------------------------------------ ads inside a campaign
 select pg_temp.expect_error($$select public.apply_marketing_ads(gen_random_uuid(), gen_random_uuid(), '[]', '[]')$$,

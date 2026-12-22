@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::deps::Deps;
 use crate::tasks::StepResult;
 use crate::tasks::marketing::fresh_credential;
-use crate::tasks::meta_ads::save_ads;
+use crate::tasks::meta_ads::{finish, save_ads};
 
 /// Days of history re-read each run, so Google's late conversions land.
 const WINDOW_DAYS: i64 = 30;
@@ -102,7 +102,16 @@ pub async fn run(ctx: &JobCtx, deps: &Deps, job: &ClaimedJob) -> JobResult {
     let payload = Payload::parse(&job.payload)
         .ok_or_else(|| JobError::permanent("GOOGLE_ADS_PAYLOAD_INVALID"))?;
     match sync(ctx, deps, &payload).await {
-        Ok(result) => Ok(result),
+        Ok(result) => {
+            finish(
+                ctx,
+                payload.organization_id,
+                payload.connection_id,
+                Some(&result),
+            )
+            .await;
+            Ok(result)
+        }
         Err(code) => {
             tracing::warn!(connection = %payload.connection_id, code, "google ads sync failed");
             let recorded = ctx
@@ -118,6 +127,7 @@ pub async fn run(ctx: &JobCtx, deps: &Deps, job: &ClaimedJob) -> JobResult {
             if let Err(error) = recorded {
                 tracing::warn!(?error, "google ads: failure not recorded");
             }
+            finish(ctx, payload.organization_id, payload.connection_id, None).await;
             // The next daily pass retries; a job retry would only spend quota twice.
             Ok(json!({ "failed": code }))
         }

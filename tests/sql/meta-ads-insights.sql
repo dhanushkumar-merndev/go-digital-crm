@@ -149,4 +149,25 @@ $$;
 reset role;
 
 do $$ begin raise notice 'meta ads insights: all passed'; end $$;
+-- Sync now is followed for Meta, and a failing account is not tried every minute (202612230016).
+select pg_temp.as_service();
+update public.connected_accounts set status = 'CONNECTED', last_sync_at = now(), last_error_code = null,
+  connection_config = connection_config - 'sync_claimed_at' where id = (select connection from ctx);
+delete from public.marketing_ad_syncs where connected_account_id = (select connection from ctx);
+select pg_temp.expect(not exists (select 1 from public.claim_due_meta_ad_accounts(50)
+  where connection_id = (select connection from ctx)), 'a fresh account is not read again');
+insert into public.marketing_ad_syncs (connected_account_id, organization_id, provider, sync_requested_at)
+select connection, org, 'META', clock_timestamp() from ctx;
+select pg_temp.expect(exists (select 1 from public.claim_due_meta_ad_accounts(50)
+  where connection_id = (select connection from ctx)), 'Sync now starts a read');
+select public.record_meta_ads_sync_failure(org, connection, 'META_ADS_UNREACHABLE', false) from ctx;
+update public.connected_accounts set last_sync_at = now() - interval '4 hours', updated_at = now() - interval '1 day'
+where id = (select connection from ctx);
+update public.marketing_ad_syncs set sync_requested_at = null where connected_account_id = (select connection from ctx);
+select pg_temp.expect(not exists (select 1 from public.claim_due_meta_ad_accounts(50)
+  where connection_id = (select connection from ctx)), 'a failed read waits before the next try');
+update public.marketing_ad_syncs set last_attempt_at = now() - interval '31 minutes'
+where connected_account_id = (select connection from ctx);
+select pg_temp.expect(exists (select 1 from public.claim_due_meta_ad_accounts(50)
+  where connection_id = (select connection from ctx)), 'and is tried again after half an hour');
 rollback;

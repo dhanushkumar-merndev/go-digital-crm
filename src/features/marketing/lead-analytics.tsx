@@ -956,6 +956,20 @@ function connectionRows(data: LeadAnalyticsAlerts) {
     );
 }
 
+/** Names the source that stopped, so the line explains itself without opening Connections. */
+function quietText(open: LeadAnalyticsAlerts['open']) {
+  const [first] = open;
+  if (open.length === 1 && first) {
+    const place = first.branch ? ` for ${first.branch}` : '';
+    const since = first.last_lead_at ? ` since ${dateTime(first.last_lead_at)}` : '';
+    return `No ${first.source} leads${place}${since}. It usually sends about ${whole(Math.round(first.average_daily))} a day.`;
+  }
+  const names = [...new Set(open.map((row) => row.source))];
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length > 3 ? ` and ${whole(names.length - 3)} more` : '';
+  return `No new leads lately from ${shown}${more}, which usually send${names.length === 1 ? 's' : ''} every day.`;
+}
+
 /** One line on the Sources tab: what is broken or quiet, with a way to the Connections tab. */
 function ConnectionStrip({ data, onOpen }: { data: LeadAnalyticsAlerts; onOpen: () => void }) {
   const problems = connectionRows(data).filter((row) => !health(row).ok).length;
@@ -965,7 +979,7 @@ function ConnectionStrip({ data, onOpen }: { data: LeadAnalyticsAlerts; onOpen: 
     problems
       ? `${whole(problems)} lead connection${problems === 1 ? '' : 's'} need attention`
       : null,
-    quiet ? `${whole(quiet)} source${quiet === 1 ? '' : 's'} gone quiet` : null,
+    quiet ? quietText(data.open) : null,
   ].filter(Boolean);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">

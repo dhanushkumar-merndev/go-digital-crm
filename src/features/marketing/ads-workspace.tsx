@@ -1,6 +1,6 @@
 'use client';
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import {
   CarFront,
   Coins,
@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { KpiGrid, kpiGridColumns } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
@@ -43,6 +43,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toast';
 import {
   Table,
   TableBody,
@@ -68,10 +69,12 @@ import {
   adPlatforms,
   adSorts,
   adStatusText,
+  adSyncPending,
   adSyncText,
   fetchAdCampaignDetail,
   fetchAdCampaignList,
   fetchAdCampaigns,
+  marketingErrorText,
   requestAdSync,
   type AdActivity,
   type AdCampaign,
@@ -85,7 +88,7 @@ import {
   dateTime,
   percent,
   rupees,
-  useMarketingAction,
+  useInvalidateMarketing,
   whole,
 } from './marketing-desk-shared';
 
@@ -119,11 +122,23 @@ export function AdsWorkspace({ spec }: { spec: PageSpec }) {
     queryFn: ({ signal }) => fetchAdCampaigns({ platform, from, to }, signal),
     placeholderData: keepPreviousData,
     retry: retryRpcRead,
+    // While a read someone asked for is running, look for its end.
+    refetchInterval: (query) =>
+      query.state.data?.connections.some((row) => adSyncPending(row)) ? 4_000 : false,
   });
-  const sync = useMarketingAction(
-    requestAdSync,
-    'Asked to read the ad account again; numbers update within a few minutes.',
-  );
+  // No toast on the press: the row shows "Reading now", and the toast comes with the result.
+  const sync = useMutation({
+    meta: { toast: false },
+    mutationFn: requestAdSync,
+    onSuccess: () => void ads.refetch(),
+    onError: (error) =>
+      toast.add({
+        type: 'error',
+        title: 'Could not ask for a read',
+        description: marketingErrorText(error),
+      }),
+  });
+  useSyncResults(ads.data?.connections);
   const changePlatform = (next: AdPlatform) => {
     setPlatform(next);
     const params = new URLSearchParams(searchParams.toString());
@@ -162,7 +177,11 @@ export function AdsWorkspace({ spec }: { spec: PageSpec }) {
         </div>
       ) : (
         <>
-          <Connections data={data} pending={sync.isPending} onSync={(id) => sync.mutate(id)} />
+          <Connections
+            data={data}
+            asking={sync.isPending ? sync.variables : null}
+            onSync={(id) => sync.mutate(id)}
+          />
           <AdsOverview
             data={data}
             label={performanceRangeLabel({ from, to })}
@@ -182,6 +201,7 @@ export function AdsWorkspace({ spec }: { spec: PageSpec }) {
           campaignId={openCampaign}
           from={from}
           to={to}
+          connections={data?.connections ?? []}
           onClose={() => setOpenCampaign(null)}
         />
       ) : null}
@@ -189,13 +209,73 @@ export function AdsWorkspace({ spec }: { spec: PageSpec }) {
   );
 }
 
+type AdConnection = AdsPage['connections'][number];
+
+function connectionTitle(row: AdConnection) {
+  const kind = row.provider === 'google_ads' ? 'Google Ads' : 'Meta ads';
+  if (row.account_ids.length) return `${kind} · ${row.account_ids.map(adAccountId).join(', ')}`;
+  return row.name && !/^(google|meta) ads$/i.test(row.name) ? `${kind} · ${row.name}` : kind;
+}
+
+function connectionProblem(row: AdConnection) {
+  return row.status === 'CONNECTED'
+    ? adSyncText(row.last_error_code)
+    : 'This connection needs your admin: reconnect it under Integrations.';
+}
+
+/** Tells the person how each read they were waiting for ended, and refreshes the numbers. */
+function useSyncResults(connections: AdConnection[] | undefined) {
+  const invalidate = useInvalidateMarketing();
+  const waiting = useRef(new Set<string>());
+  const [, setChecked] = useState(0);
+  const reading = connections?.some((row) => adSyncPending(row)) ?? false;
+  // Unchanged answers do not redraw the page, so the ten-minute limit is checked on a timer.
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => setChecked((count) => count + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [reading]);
+  useEffect(() => {
+    for (const row of connections ?? []) {
+      if (adSyncPending(row)) {
+        waiting.current.add(row.id);
+        continue;
+      }
+      if (!waiting.current.delete(row.id)) continue;
+      const title = connectionTitle(row);
+      const ended =
+        row.last_finished_at !== null &&
+        row.sync_requested_at !== null &&
+        new Date(row.last_finished_at) >= new Date(row.sync_requested_at);
+      const problem = connectionProblem(row);
+      if (!ended)
+        toast.add({
+          type: 'error',
+          title: `${title}: no answer yet`,
+          description: 'The read is taking longer than usual. Try again in a few minutes.',
+        });
+      else if (problem)
+        toast.add({ type: 'error', title: `${title}: not read`, description: problem });
+      else
+        toast.add({
+          type: 'success',
+          title: `${title}: up to date`,
+          description: row.last_campaign_count
+            ? `${whole(row.last_campaign_count)} campaign${row.last_campaign_count === 1 ? '' : 's'} read.`
+            : 'The account answered, but it has no campaigns in the last 30 days.',
+        });
+      invalidate();
+    }
+  }, [connections, invalidate, reading]);
+}
+
 function Connections({
   data,
-  pending,
+  asking,
   onSync,
 }: {
   data: AdsPage;
-  pending: boolean;
+  asking: string | null;
   onSync: (id: string) => void;
 }) {
   if (data.connections.length === 0)
@@ -205,16 +285,18 @@ function Connections({
         Integrations; spend then shows here.
       </p>
     );
-  const rows = data.connections.map((row) => {
-    const broken = row.status !== 'CONNECTED';
-    return {
-      row,
-      broken,
-      problem: broken
-        ? 'This connection needs your admin: reconnect it under Integrations.'
-        : adSyncText(row.last_error_code),
-    };
-  });
+  const rows = data.connections.map((row) => ({
+    row,
+    broken: row.status !== 'CONNECTED',
+    reading: asking === row.id || adSyncPending(row),
+    problem: connectionProblem(row),
+  }));
+  const reading = rows.filter((item) => item.reading).length;
+  const lastRead = data.connections
+    .map((row) => row.last_synced_at)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
   const working = rows.filter((item) => !item.problem).length;
   const needAdmin = rows.length - working;
   // One line for the accounts; details and Sync now in a popover (owner review 2026-12-17).
@@ -222,11 +304,17 @@ function Connections({
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-4 py-2.5 text-sm">
       <span className="font-medium text-heading">Ad accounts</span>
       <span className="text-heading-soft">
-        {working} reading
+        {working} connected
         {needAdmin ? (
           <span className="font-medium text-amber-700"> · {needAdmin} need attention</span>
         ) : null}
+        {lastRead ? ` · last read ${dateTime(lastRead)}` : ''}
       </span>
+      {reading ? (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700">
+          <RefreshCw className="size-3.5 animate-spin" /> Reading now…
+        </span>
+      ) : null}
       <Popover>
         <PopoverTrigger asChild>
           <Button size="sm" variant="outline" className="ml-auto h-8">
@@ -235,38 +323,39 @@ function Connections({
         </PopoverTrigger>
         <PopoverContent align="end" className="w-[26rem] p-0">
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-            {rows.map(({ row, broken, problem }) => (
+            {rows.map(({ row, broken, reading: readingNow, problem }) => (
               <li key={row.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-heading">
-                    {row.provider === 'google_ads' ? 'Google Ads' : 'Meta ads'}
-                    {row.account_ids.length
-                      ? ` · ${row.account_ids.map(adAccountId).join(', ')}`
-                      : row.name && !/^(google|meta) ads$/i.test(row.name)
-                        ? ` · ${row.name}`
-                        : ''}
+                    {connectionTitle(row)}
                   </span>
                   <span
                     className={cn(
                       'block text-xs',
-                      problem ? 'text-amber-700' : 'text-muted-foreground',
+                      readingNow
+                        ? 'text-blue-700'
+                        : problem
+                          ? 'text-amber-700'
+                          : 'text-muted-foreground',
                     )}
                   >
-                    {problem ??
-                      (row.last_synced_at
-                        ? `Read ${dateTime(row.last_synced_at)}`
-                        : 'Not read yet; the first read runs within the day.')}
+                    {readingNow
+                      ? 'Reading now, usually a minute or two. You can keep working.'
+                      : (problem ??
+                        (row.last_synced_at
+                          ? `Read ${dateTime(row.last_synced_at)}`
+                          : 'Not read yet; the first read runs within the day.'))}
                   </span>
                 </span>
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={pending || broken}
+                  disabled={readingNow || broken}
                   onClick={() => onSync(row.id)}
                   aria-label={`Sync ${row.name ?? 'account'} now`}
                 >
-                  <RefreshCw className="size-3.5" />
-                  Sync now
+                  <RefreshCw className={cn('size-3.5', readingNow && 'animate-spin')} />
+                  {readingNow ? 'Reading…' : 'Sync now'}
                 </Button>
               </li>
             ))}
@@ -728,11 +817,13 @@ function CampaignList({
 
 /** Meta's picture links are signed and expire; a dead one shows an icon until the next read. */
 function AdPicture({ url }: { url: string | null }) {
-  const [failed, setFailed] = useState(false);
-  if (!url || failed)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (!url || failedUrl === url)
     return (
-      <span className="grid size-14 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-400">
-        <ImageOff className="size-5" />
+      <span className="grid aspect-square w-full place-items-center border-b border-slate-200 bg-slate-50 text-slate-400">
+        <span className="grid place-items-center gap-1 text-xs">
+          <ImageOff className="size-6" /> No picture
+        </span>
       </span>
     );
   return (
@@ -740,10 +831,64 @@ function AdPicture({ url }: { url: string | null }) {
     <img
       src={url}
       alt=""
+      loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="size-14 shrink-0 rounded-md border border-slate-200 object-cover"
+      onError={() => setFailedUrl(url)}
+      className="aspect-square w-full border-b border-slate-200 bg-slate-50 object-contain"
     />
+  );
+}
+
+/** One ad the way an ad library shows it: picture, words, then what it did in the period. */
+function AdCard({ ad, platform }: { ad: AdCampaignDetail['ads'][number]; platform: string }) {
+  return (
+    <li className="flex flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+      <AdPicture url={ad.thumbnail_url} />
+      <div className="flex flex-1 flex-col gap-2 p-3 text-sm">
+        <div className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words font-medium text-heading">{ad.name}</span>
+          <StatusPill status={ad.status} />
+        </div>
+        {ad.text ? (
+          <p className="line-clamp-3 whitespace-pre-line text-xs text-heading-soft">{ad.text}</p>
+        ) : null}
+        {ad.spend === null ? (
+          <p className="text-xs text-muted-foreground">Not shown in this period</p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+            {(
+              [
+                ['Spent', rupees(ad.spend)],
+                ['Results', whole(ad.results)],
+                ['Impressions', whole(ad.impressions)],
+                ['Clicks', whole(ad.clicks)],
+              ] as const
+            ).map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">{name}</dt>
+                <dd className="font-medium text-heading">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <span className="text-muted-foreground">
+            {ad.created_at ? `Since ${dateOnly(ad.created_at)}` : ''}
+          </span>
+          {ad.preview_url ? (
+            <a
+              href={ad.preview_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline"
+            >
+              {platform === 'META' ? 'Preview on Facebook' : 'Open its page'}
+              <ExternalLink className="size-3" />
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -751,11 +896,13 @@ function CampaignSheet({
   campaignId,
   from,
   to,
+  connections,
   onClose,
 }: {
   campaignId: string;
   from: string;
   to: string;
+  connections: AdConnection[];
   onClose: () => void;
 }) {
   const [showDays, setShowDays] = useState(false);
@@ -766,6 +913,14 @@ function CampaignSheet({
   });
   const data = detail.data;
   const figures = data?.figures;
+  // Every account of this platform failing explains why its ads are missing.
+  const accounts = connections.filter(
+    (row) => (row.provider === 'google_ads' ? 'GOOGLE_ADS' : 'META') === data?.platform,
+  );
+  const accountProblem =
+    accounts.length && accounts.every((row) => connectionProblem(row))
+      ? connectionProblem(accounts[0]!)
+      : null;
   const label = performanceRangeLabel({ from, to });
   const each = (part: number | null | undefined, count: number | null | undefined) =>
     part !== null && part !== undefined && count ? rupees(part / count) : '—';
@@ -883,45 +1038,14 @@ function CampaignSheet({
                     description={
                       data.objective === 'PERFORMANCE_MAX'
                         ? 'Google builds Performance Max ads itself and does not list them.'
-                        : 'They appear after the next read of the ad account.'
+                        : (accountProblem ??
+                          'They appear after the next read. Press Sync now on the Ads page to read it now.')
                     }
                   />
                 ) : (
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="grid gap-3 p-4 sm:grid-cols-2">
                     {data.ads.map((ad) => (
-                      <li key={ad.id} className="flex gap-3 px-4 py-3">
-                        <AdPicture url={ad.thumbnail_url} />
-                        <div className="min-w-0 flex-1 text-sm">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="min-w-0 break-words font-medium text-heading">
-                              {ad.name}
-                            </span>
-                            <StatusPill status={ad.status} />
-                          </div>
-                          {ad.created_at ? (
-                            <p className="text-xs text-muted-foreground">
-                              Uploaded {dateOnly(ad.created_at)}
-                              {ad.updated_at ? ` · edited ${dateOnly(ad.updated_at)}` : ''}
-                            </p>
-                          ) : null}
-                          <p className="mt-1 text-xs tabular-nums text-heading-soft">
-                            {ad.spend === null
-                              ? 'Not shown in this period'
-                              : `${rupees(ad.spend)} spent · ${whole(ad.results)} results · ${whole(ad.impressions)} impressions · ${whole(ad.clicks)} clicks`}
-                          </p>
-                          {ad.preview_url ? (
-                            <a
-                              href={ad.preview_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
-                            >
-                              {data.platform === 'META' ? 'Preview on Facebook' : 'Open its page'}
-                              <ExternalLink className="size-3" />
-                            </a>
-                          ) : null}
-                        </div>
-                      </li>
+                      <AdCard key={ad.id} ad={ad} platform={data.platform} />
                     ))}
                   </ul>
                 )}
@@ -935,7 +1059,15 @@ function CampaignSheet({
                 <ul className="divide-y divide-slate-100">
                   {data.leads.length === 0 ? (
                     <li>
-                      <EmptyState bare title="No CRM lead names this campaign in the period" />
+                      <EmptyState
+                        bare
+                        title="None of its leads are in the CRM"
+                        description={
+                          figures?.results
+                            ? `${platformNames[data.platform] ?? 'The platform'} counted ${whole(figures.results)} results, but no CRM lead carries this campaign's name. Ask your admin to connect the lead form under Integrations.`
+                            : 'Leads that arrive with this campaign name show here.'
+                        }
+                      />
                     </li>
                   ) : (
                     data.leads.map((lead) => (

@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, CircleHelp, ShieldCheck } from 'lucide-react';
 import {
@@ -108,10 +108,13 @@ function NavigationGroup({
   const stored = useUiStore((state) => state.navigationGroups[key]);
   const setGroup = useUiStore((state) => state.setNavigationGroup);
   const open = stored ?? containsActive;
-  // Arriving on a page inside a closed section (a link, a redirect) opens it.
+  // Arriving from another section (a link, a redirect) opens this one. Only the arrival does:
+  // the user can still close the section that holds the current page.
+  const wasActive = useRef(containsActive);
   useEffect(() => {
-    if (containsActive && stored === false) setGroup(key, true);
-  }, [containsActive, key, pathname, setGroup, stored]);
+    if (containsActive && !wasActive.current && !open) setGroup(key, true);
+    wasActive.current = containsActive;
+  }, [containsActive, key, open, setGroup]);
   return (
     <div className="pt-1 first:pt-0">
       <button

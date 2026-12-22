@@ -70,7 +70,16 @@ pub async fn run(ctx: &JobCtx, deps: &Deps, job: &ClaimedJob) -> JobResult {
     let payload = Payload::parse(&job.payload)
         .ok_or_else(|| JobError::permanent("META_ADS_PAYLOAD_INVALID"))?;
     match sync(ctx, deps, &payload).await {
-        Ok(result) => Ok(result),
+        Ok(result) => {
+            finish(
+                ctx,
+                payload.organization_id,
+                payload.connection_id,
+                Some(&result),
+            )
+            .await;
+            Ok(result)
+        }
         Err((code, stop)) => {
             tracing::warn!(connection = %payload.connection_id, code, "meta ads sync failed");
             let recorded = ctx
@@ -87,9 +96,32 @@ pub async fn run(ctx: &JobCtx, deps: &Deps, job: &ClaimedJob) -> JobResult {
             if let Err(error) = recorded {
                 tracing::warn!(?error, "meta ads: failure not recorded");
             }
+            finish(ctx, payload.organization_id, payload.connection_id, None).await;
             // The next due pass retries; a job retry would only spend Meta's rate limit twice.
             Ok(json!({ "failed": code, "stopped": stop }))
         }
+    }
+}
+
+/// Marks a read as ended, worked or not, so whoever pressed Sync now gets an answer.
+pub(crate) async fn finish(
+    ctx: &JobCtx,
+    organization_id: Uuid,
+    connection_id: Uuid,
+    result: Option<&Value>,
+) {
+    let ended = ctx
+        .rpc(
+            "finish_marketing_ad_sync",
+            json!({
+                "target_organization_id": organization_id,
+                "target_connection_id": connection_id,
+                "target_campaigns": result.and_then(|result| result.pointer("/synced/campaigns")),
+            }),
+        )
+        .await;
+    if let Err(error) = ended {
+        tracing::warn!(?error, "ad sync: end not recorded");
     }
 }
 

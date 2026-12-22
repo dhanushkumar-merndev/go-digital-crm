@@ -474,6 +474,8 @@ const adsSchema = z.object({
       last_attempt_at: nullableString,
       last_error_code: nullableString,
       sync_requested_at: nullableString,
+      last_finished_at: nullableString.default(null),
+      last_campaign_count: nullableNumber.default(null),
       account_ids: z.array(z.string()).default([]),
     }),
   ),
@@ -635,6 +637,7 @@ const adDetailSchema = z.object({
       type: nullableString,
       status: z.string(),
       thumbnail_url: nullableString,
+      text: nullableString.default(null),
       preview_url: nullableString,
       created_at: nullableString,
       updated_at: nullableString,
@@ -690,9 +693,29 @@ export function requestAdSync(connectionId: string) {
   );
 }
 
+const SYNC_WAIT_MS = 10 * 60_000;
+
+/** Someone pressed Sync now and the read has not ended. Given up on after ten minutes. */
+export function adSyncPending(row: AdsPage['connections'][number], now = Date.now()) {
+  if (!row.sync_requested_at) return false;
+  const asked = new Date(row.sync_requested_at).getTime();
+  if (now - asked > SYNC_WAIT_MS) return false;
+  return !row.last_finished_at || new Date(row.last_finished_at).getTime() < asked;
+}
+
 /** Why an ad account has no numbers yet, in plain words. */
 export function adSyncText(code: string | null) {
   if (!code) return null;
+  if (code.includes('DECRYPT') || code.includes('CREDENTIAL_MISSING'))
+    return 'The saved login of this ad account can no longer be opened. Ask your admin to reconnect it under Integrations.';
+  if (code.startsWith('META_ADS_')) {
+    if (code.includes('RATE_LIMITED'))
+      return 'Meta is limiting requests right now; it tries again on its own.';
+    if (code.includes('TOKEN_INVALID'))
+      return 'Meta refused the sign-in. Ask your admin to reconnect Meta ads.';
+    if (code.includes('PERMISSION_DENIED') || code.includes('ACCOUNT_NOT_FOUND'))
+      return 'Meta refused access to this ad account. Ask your admin to check its access.';
+  }
   if (code.includes('API_VERSION_MISSING'))
     return 'Waiting for the server to set the Google Ads API version. Ask the platform team.';
   if (code.includes('PROJECT_NOT_APPROVED'))

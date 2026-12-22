@@ -418,26 +418,79 @@ pub async fn ads(
             (
                 "fields",
                 "id,name,campaign_id,effective_status,created_time,updated_time,\
-                 preview_shareable_link,creative{thumbnail_url}"
+                 preview_shareable_link,creative{id,thumbnail_url,image_url,title,body}"
                     .into(),
             ),
             ("limit", "200".into()),
         ],
     )
     .await?;
-    Ok(ad_rows(&rows))
+    let mut ads = ad_rows(&rows);
+    large_pictures(client, graph, credential, &mut ads).await;
+    Ok(ads)
+}
+
+/// Meta answers a 64-pixel picture unless the creative itself is asked for a size, so the ads
+/// without a full image are asked again in groups of 50, running ones first. A refusal keeps
+/// the small picture.
+async fn large_pictures(
+    client: &reqwest::Client,
+    graph: &Graph,
+    credential: &MetaAdsCredential,
+    ads: &mut [Value],
+) {
+    const GROUP: usize = 50;
+    const GROUPS: usize = 6;
+    let mut wanted: Vec<(bool, String)> = ads
+        .iter()
+        .filter(|ad| ad["large_picture"] == json!(false))
+        .filter_map(|ad| Some((ad["status"] != "ACTIVE", text(ad.get("creative_id"))?)))
+        .collect();
+    wanted.sort();
+    wanted.dedup();
+    for group in wanted.chunks(GROUP).take(GROUPS) {
+        let ids: Vec<&str> = group.iter().map(|(_, id)| id.as_str()).collect();
+        let query = [
+            ("ids", ids.join(",")),
+            ("fields", "thumbnail_url".to_owned()),
+            ("thumbnail_width", "600".to_owned()),
+            ("thumbnail_height", "600".to_owned()),
+        ];
+        let Ok(found) = get(client, graph, credential, "", &query).await else {
+            return;
+        };
+        use_large_pictures(ads, &found);
+    }
+}
+
+/// The pure part of `large_pictures`, for tests.
+fn use_large_pictures(ads: &mut [Value], found: &Value) {
+    for ad in ads {
+        let picture = ad["creative_id"]
+            .as_str()
+            .and_then(|id| text(found.get(id).and_then(|row| row.get("thumbnail_url"))));
+        if let Some(picture) = picture {
+            ad["thumbnail_url"] = json!(picture);
+        }
+    }
 }
 
 /// The pure part of `ads`, for tests.
 pub fn ad_rows(rows: &[Value]) -> Vec<Value> {
     rows.iter()
         .filter_map(|row| {
+            let image = text(row.pointer("/creative/image_url"));
             Some(json!({
                 "id": text(row.get("id"))?,
                 "campaign_id": text(row.get("campaign_id"))?,
+                "creative_id": text(row.pointer("/creative/id")),
+                "large_picture": image.is_some(),
+                "text": text(row.pointer("/creative/body"))
+                    .or_else(|| text(row.pointer("/creative/title"))),
                 "name": text(row.get("name")),
                 "status": text(row.get("effective_status")),
-                "thumbnail_url": text(row.pointer("/creative/thumbnail_url")),
+                "thumbnail_url": image
+                    .or_else(|| text(row.pointer("/creative/thumbnail_url"))),
                 "preview_url": text(row.get("preview_shareable_link")),
                 "created_time": text(row.get("created_time")),
                 "updated_time": text(row.get("updated_time")),
@@ -564,15 +617,31 @@ mod tests {
 
     #[test]
     fn reads_ads_and_their_days() {
-        let ads = ad_rows(&[
+        let mut ads = ad_rows(&[
             json!({ "id": "900", "campaign_id": "120", "name": "Reel 1", "effective_status": "ACTIVE",
                     "created_time": "2026-12-01T10:00:00+0530", "preview_shareable_link": "https://fb.me/x",
-                    "creative": { "id": "7", "thumbnail_url": "https://scontent.example/t.jpg" } }),
+                    "creative": { "id": "7", "thumbnail_url": "https://scontent.example/t.jpg",
+                                  "body": "Zero down payment" } }),
             json!({ "id": "901", "name": "no campaign" }),
         ]);
         assert_eq!(ads.len(), 1);
         assert_eq!(ads[0]["thumbnail_url"], "https://scontent.example/t.jpg");
         assert_eq!(ads[0]["status"], "ACTIVE");
+        assert_eq!(ads[0]["text"], "Zero down payment");
+        assert_eq!(ads[0]["large_picture"], false);
+        use_large_pictures(
+            &mut ads,
+            &json!({ "7": { "id": "7", "thumbnail_url": "https://scontent.example/600.jpg" } }),
+        );
+        assert_eq!(ads[0]["thumbnail_url"], "https://scontent.example/600.jpg");
+        let full = ad_rows(&[
+            json!({ "id": "902", "campaign_id": "120", "creative": { "id": "8",
+            "thumbnail_url": "https://scontent.example/s.jpg", "image_url": "https://scontent.example/full.jpg" } }),
+        ]);
+        assert_eq!(
+            full[0]["thumbnail_url"],
+            "https://scontent.example/full.jpg"
+        );
         let days = ad_insight_rows(&[
             json!({ "ad_id": "900", "campaign_id": "120", "date_start": "2026-12-09", "spend": "50.5",
                     "impressions": "100", "actions": [{ "action_type": "lead", "value": "2" }] }),
