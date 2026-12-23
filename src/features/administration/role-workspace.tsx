@@ -652,7 +652,7 @@ function RoleTable({
               value={query.filter}
               onValueChange={(value) => onQueryChange({ filter: value as RoleFilter, page: 1 })}
             >
-              <SelectTrigger className="w-[170px]">
+              <SelectTrigger className="w-[170px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -669,7 +669,7 @@ function RoleTable({
                 onQueryChange({ sort: value as RoleWorkspaceQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[170px]">
+              <SelectTrigger className="w-[170px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -700,7 +700,7 @@ function RoleTable({
             <TableBody>
               {table.getRowModel().rows.length ? (
                 table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} className="hover:bg-slate-50/80">
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

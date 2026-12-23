@@ -14,6 +14,7 @@ import { CustomFieldsSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -143,7 +144,7 @@ function CreateFieldDialog({
             <Label className="grid gap-1.5">
               Module
               <Select value={module} onValueChange={setModule}>
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -170,7 +171,7 @@ function CreateFieldDialog({
                 value={fieldType}
                 onValueChange={(value) => setFieldType(value as CustomFieldType)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -219,12 +220,10 @@ function CreateFieldDialog({
               </span>
             </Label>
           ) : null}
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              className="size-4 rounded border-input accent-primary"
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <Checkbox
               checked={required}
-              onChange={(event) => setRequired(event.target.checked)}
+              onCheckedChange={(checked) => setRequired(checked === true)}
             />
             Required when this field is shown
           </label>
@@ -437,7 +436,7 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
             />
           </div>
           <Select value={status} onValueChange={(value) => setStatus(value as CustomFieldStatus)}>
-            <SelectTrigger className="md:w-40">
+            <SelectTrigger className="md:w-40 [&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -452,7 +451,7 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
             value={String(pageSize)}
             onValueChange={(value) => setPageSize(Number(value) as CustomFieldPageSize)}
           >
-            <SelectTrigger className="md:w-28">
+            <SelectTrigger className="md:w-28 [&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

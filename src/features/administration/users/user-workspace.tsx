@@ -540,7 +540,7 @@ function UserEditorDialog({
             <label className="grid gap-1.5 text-sm font-medium">
               Role
               <Select value={form.roleId} onValueChange={setRole}>
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
@@ -558,7 +558,7 @@ function UserEditorDialog({
                 value={form.dataScope}
                 onValueChange={(value) => setScope(value as UserDataScope)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -611,7 +611,7 @@ function UserEditorDialog({
                   setForm((current) => ({ ...current, scopeBranchId: value, teamIds: [] }));
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue placeholder="Select branch" />
                 </SelectTrigger>
                 <SelectContent>
@@ -991,7 +991,7 @@ function UserTable({
                 onQueryChange({ status: value as UserStatusFilter, page: 1 })
               }
             >
-              <SelectTrigger className="w-[145px]">
+              <SelectTrigger className="w-[145px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1008,7 +1008,7 @@ function UserTable({
                 onQueryChange({ roleId: value === 'all' ? '' : value, page: 1 })
               }
             >
-              <SelectTrigger className="w-[175px]">
+              <SelectTrigger className="w-[175px] [&>span]:truncate">
                 <SelectValue placeholder="All roles" />
               </SelectTrigger>
               <SelectContent>
@@ -1026,7 +1026,7 @@ function UserTable({
                 onQueryChange({ branchId: value === 'all' ? '' : value, page: 1 })
               }
             >
-              <SelectTrigger className="w-[175px]">
+              <SelectTrigger className="w-[175px] [&>span]:truncate">
                 <SelectValue placeholder="All branches" />
               </SelectTrigger>
               <SelectContent>
@@ -1044,7 +1044,7 @@ function UserTable({
                 onQueryChange({ teamId: value === 'all' ? '' : value, page: 1 })
               }
             >
-              <SelectTrigger className="w-[165px]">
+              <SelectTrigger className="w-[165px] [&>span]:truncate">
                 <SelectValue placeholder="All teams" />
               </SelectTrigger>
               <SelectContent>
@@ -1062,7 +1062,7 @@ function UserTable({
                 onQueryChange({ scope: value as UserWorkspaceQuery['scope'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[165px]">
+              <SelectTrigger className="w-[165px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1079,7 +1079,7 @@ function UserTable({
                 onQueryChange({ sort: value as UserWorkspaceQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[155px]">
+              <SelectTrigger className="w-[155px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1111,7 +1111,7 @@ function UserTable({
             <TableBody>
               {table.getRowModel().rows.length ? (
                 table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} className="hover:bg-slate-50/80">
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

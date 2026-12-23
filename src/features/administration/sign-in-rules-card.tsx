@@ -58,7 +58,7 @@ function Choice({
         disabled={disabled}
         onValueChange={(next) => onChange(Number(next))}
       >
-        <SelectTrigger id={id}>
+        <SelectTrigger id={id} className="[&>span]:truncate">
           <SelectValue>{options[value]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -121,6 +121,12 @@ function RulesForm({ rules }: { rules: SignInRules }) {
           Always asked: {always.map((role) => role.name).join(', ')}. Choose the other roles that
           need it too.
         </p>
+        {rules.code_enforced ? null : (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Codes are switched off for everyone right now, so nobody is asked. Your choices here are
+            kept and apply when Go Digital Marketing switches codes on again.
+          </p>
+        )}
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {optional.map((role) => (
             <label
@@ -180,7 +186,7 @@ function RulesForm({ rules }: { rules: SignInRules }) {
             {hours < rules.staff_session_hours
               ? ' Staff who signed in longer ago than that must sign in again.'
               : ''}
-            {added.length
+            {added.length && rules.code_enforced
               ? ` ${added.map((role) => role.name).join(', ')}: the code is asked the next time they open a page. ${
                   toSetUp === 1 ? '1 person must' : `${toSetUp} people must`
                 } first set up an authenticator app, on the website.`
@@ -228,6 +234,7 @@ export function SignInRulesCard({ scopeKey }: { scopeKey: readonly unknown[] }) 
         title="Sign-in rules could not be loaded"
         description="Try again in a moment."
         onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
       />
     );
   return (

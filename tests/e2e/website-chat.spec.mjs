@@ -193,7 +193,7 @@ async function signInAsClientAdmin(page) {
 
 async function openIntegrations(page) {
   await page.goto(`${baseURL}/client-admin/integrations`);
-  await expect(page.getByRole('button', { name: 'Connect provider' })).toBeVisible({
+  await expect(page.getByRole('tab', { name: /Connections/ })).toBeVisible({
     timeout: 60_000,
   });
 }
@@ -224,14 +224,22 @@ test('Client Admin connects the website chat and issues a Lead API key', async (
   await signInAsClientAdmin(page);
   await openIntegrations(page);
 
+  await page.getByRole('tab', { name: /Connections/ }).click();
+  await expect(page.locator('tbody tr').first()).toBeVisible();
   const existing = (await connectionRow(page).count()) > 0;
   if (existing) {
-    await connectionRow(page).getByRole('button', { name: 'Edit settings' }).click();
+    await connectionRow(page)
+      .getByRole('button', { name: /More actions/ })
+      .click();
+    await page.getByRole('menuitem', { name: 'Edit settings' }).click();
   } else {
-    await page.getByRole('button', { name: 'Connect provider' }).click();
+    await page.getByRole('tab', { name: 'Apps' }).click();
+    await page.getByRole('button', { name: /^Website chat widget & Lead API/ }).click();
+    await page
+      .getByRole('region', { name: 'All branches' })
+      .getByRole('button', { name: /Connect|Add another/ })
+      .click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('combobox').first().click();
-    await page.getByRole('option', { name: 'Website chat widget & Lead API' }).click();
     await dialog.getByLabel('Connection name').fill(connectionName);
   }
   const dialog = page.getByRole('dialog');

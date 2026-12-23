@@ -520,7 +520,7 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
                   <div className="space-y-2">
                     <Label htmlFor="fuel-type">Fuel Type</Label>
                     <Select value={fuelType} onValueChange={setFuelType}>
-                      <SelectTrigger id="fuel-type">
+                      <SelectTrigger id="fuel-type" className="[&>span]:truncate">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -535,7 +535,7 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
                   <div className="space-y-2">
                     <Label htmlFor="trans-type">Transmission</Label>
                     <Select value={transmission} onValueChange={setTransmission}>
-                      <SelectTrigger id="trans-type">
+                      <SelectTrigger id="trans-type" className="[&>span]:truncate">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

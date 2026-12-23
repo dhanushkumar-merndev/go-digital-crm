@@ -179,7 +179,7 @@ function AdministrationFilters({
               onQueryChange({ status: value as AdministrationStatus, page: 1 })
             }
           >
-            <SelectTrigger className="w-full xl:w-[145px]">
+            <SelectTrigger className="w-full xl:w-[145px] [&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -193,7 +193,7 @@ function AdministrationFilters({
               value={query.branchId}
               onValueChange={(value) => onQueryChange({ branchId: value, page: 1 })}
             >
-              <SelectTrigger className="w-full xl:w-[180px]">
+              <SelectTrigger className="w-full xl:w-[180px] [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -210,7 +210,7 @@ function AdministrationFilters({
             value={query.sort}
             onValueChange={(value) => onQueryChange({ sort: value as AdministrationSort, page: 1 })}
           >
-            <SelectTrigger className="w-full xl:w-[185px]">
+            <SelectTrigger className="w-full xl:w-[185px] [&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -227,7 +227,7 @@ function AdministrationFilters({
               onQueryChange({ pageSize: Number(value) as AdministrationQuery['pageSize'], page: 1 })
             }
           >
-            <SelectTrigger className="w-full xl:w-[105px]">
+            <SelectTrigger className="w-full xl:w-[105px] [&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -751,6 +751,7 @@ export function BranchTeamWorkspace({
             if (!useWorkspaceBootstrap) void legacyPermissions.refetch();
             void workspace.refetch();
           }}
+          retrying={workspace.isFetching}
         />
       </PageShell>
     );

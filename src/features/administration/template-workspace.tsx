@@ -162,7 +162,7 @@ function CreateTemplateDialog({
               onValueChange={setChannel}
               disabled={Boolean(template)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -515,7 +515,7 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
                 }))
               }
             >
-              <SelectTrigger className="w-44">
+              <SelectTrigger className="w-44 [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -537,7 +537,7 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
                 }))
               }
             >
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40 [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -568,7 +568,7 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
                 records.map((item) => {
                   const Icon = iconForChannel(item.channel);
                   return (
-                    <TableRow key={item.id}>
+                    <TableRow key={item.id} className="hover:bg-slate-50/80">
                       <TableCell>
                         <p className="font-medium">{item.name}</p>
                         <p className="text-xs text-muted-foreground">{item.created_by_name}</p>

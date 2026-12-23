@@ -176,7 +176,7 @@ export function HandoverDialog({
                 disabled={pending}
                 onValueChange={(value) => setChoice(String(value))}
               >
-                <SelectTrigger id="handover-to">
+                <SelectTrigger id="handover-to" className="[&>span]:truncate">
                   <SelectValue>
                     {chosen
                       ? receiverLabel(chosen, work.can_move)

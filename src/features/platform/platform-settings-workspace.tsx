@@ -125,6 +125,81 @@ function NumberSetting({
   );
 }
 
+/** Authenticator codes for every role on the platform, on or off. */
+function AuthenticatorSetting({ settings }: { settings: PlatformSettings['settings'] }) {
+  const invalidate = useInvalidate();
+  const [confirming, setConfirming] = useState(false);
+  const current = settings.authenticator_code_enforced;
+  const enforced = current?.value !== false;
+  const save = useMutation({
+    mutationFn: () => setPlatformSetting('authenticator_code_enforced', !enforced),
+    onSuccess: () => {
+      setConfirming(false);
+      toast.add({
+        type: 'success',
+        title: enforced ? 'Authenticator codes are off' : 'Authenticator codes are on',
+      });
+      void invalidate();
+    },
+    onError: (error) =>
+      toast.add({ type: 'error', title: 'Not saved', description: errorText(error) }),
+  });
+  return (
+    <SectionCard
+      title="Authenticator code"
+      description="A 6-digit code after the password, for admins and the roles a dealership chose."
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor="authenticator-code">Ask for the code</Label>
+          <p className="text-xs text-muted-foreground">
+            {enforced
+              ? 'On. Super Admin, Business Owner, Client Admin, System Administrator and GM are always asked.'
+              : 'Off. Every role on the platform signs in with email and password only.'}
+          </p>
+          {current?.updated_by ? (
+            <p className="text-[11px] text-muted-foreground">
+              Changed by {current.updated_by} · {dateTime.format(new Date(current.updated_at))}
+            </p>
+          ) : null}
+        </div>
+        <Switch
+          id="authenticator-code"
+          checked={enforced}
+          disabled={save.isPending}
+          onCheckedChange={() => setConfirming(true)}
+        />
+      </div>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>
+              {enforced ? 'Turn authenticator codes off?' : 'Turn authenticator codes on?'}
+            </DialogTitle>
+            <DialogDescription>
+              {enforced
+                ? 'Anyone who has an admin password can then sign in, in every dealership and here. Codes already set up are kept.'
+                : 'You and every admin will be asked for the code on the next page. Anyone without an authenticator app sets one up first, on the website.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant={enforced ? 'destructive' : 'default'}
+              disabled={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {enforced ? 'Turn off for everyone' : 'Turn on for everyone'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionCard>
+  );
+}
+
 function GeneralTab({ settings }: { settings: PlatformSettings['settings'] }) {
   const invalidate = useInvalidate();
   const contact = (settings.support_contact?.value ?? {}) as {
@@ -193,6 +268,7 @@ function GeneralTab({ settings }: { settings: PlatformSettings['settings'] }) {
         />
       </SectionCard>
       <div className="grid content-start gap-5">
+        <AuthenticatorSetting settings={settings} />
         <SectionCard
           title="Support contact"
           description="Shown to Business Owners while onboarding is under review."

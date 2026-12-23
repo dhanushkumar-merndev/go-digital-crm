@@ -80,7 +80,33 @@ export async function POST(request: NextRequest) {
   if (completeDemoMfa && !serviceRoleKey)
     return privateJson({ error: 'DEMO_MFA_UNAVAILABLE' }, 503);
 
+  const response = privateJson({ ok: true });
+  const supabase = createServerClient(url, key, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookiesToSet) => {
+        // Password sign-in and demo MFA verification both rotate auth state in
+        // this one request. Keep the request-side view current so the second
+        // write removes/replaces the first cookie shape instead of leaving a
+        // stale AAL1 base cookie beside the final chunked AAL2 cookie.
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        cookiesToSet.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, options),
+        );
+      },
+    },
+  });
+  const { error } = await supabase.auth.signInWithPassword({
+    email: demoEmail,
+    password,
+  });
+  if (error) return privateJson({ error: 'DEMO_LOGIN_REJECTED' }, 401);
+
   if (completeDemoMfa) {
+    // With the platform's authenticator switch off, the password is the whole sign-in.
+    const { data: access } = await supabase.rpc('get_access_context');
+    if ((access as { destination?: string } | null)?.destination !== 'MFA') return response;
+
     const admin = createClient(url, serviceRoleKey!, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
@@ -103,31 +129,12 @@ export async function POST(request: NextRequest) {
       });
       if (deleteError) return privateJson({ error: 'DEMO_MFA_RESET_FAILED' }, 503);
     }
-  }
-
-  const response = privateJson({ ok: true });
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll: (cookiesToSet) => {
-        // Password sign-in and demo MFA verification both rotate auth state in
-        // this one request. Keep the request-side view current so the second
-        // write removes/replaces the first cookie shape instead of leaving a
-        // stale AAL1 base cookie beside the final chunked AAL2 cookie.
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options),
-        );
-      },
-    },
-  });
-  const { data: signIn, error } = await supabase.auth.signInWithPassword({
-    email: demoEmail,
-    password,
-  });
-  if (error) return privateJson({ error: 'DEMO_LOGIN_REJECTED' }, 401);
-
-  if (completeDemoMfa) {
+    // Resetting the factors signed this account out, so sign in again.
+    const { data: signIn, error: signInError } = await supabase.auth.signInWithPassword({
+      email: demoEmail,
+      password,
+    });
+    if (signInError) return privateJson({ error: 'DEMO_LOGIN_REJECTED' }, 401);
     if (!signIn.user || signIn.user.email !== demoEmail)
       return privateJson({ error: 'DEMO_MFA_ACCOUNT_MISMATCH' }, 401);
     const { data: enrollment, error: enrollmentError } = await supabase.auth.mfa.enroll({

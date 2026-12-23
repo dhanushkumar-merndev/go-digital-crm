@@ -10,6 +10,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { PageShell } from '@/components/shared/page-header';
 import { SectionCard } from '@/components/shared/section-card';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { TablePagination, type TablePageSize } from '@/components/shared/table-pagination';
@@ -83,15 +84,18 @@ export function AutomationRuleDetailWorkspace({ ruleId, role }: { ruleId: string
   if (detail.isPending) return <AutomationRuleDetailSkeleton />;
   if (detail.isError)
     return (
-      <ErrorState
-        title="This rule could not be opened"
-        description="It may have been deleted, or belong to a branch you do not manage."
-        onRetry={() => void detail.refetch()}
-      />
+      <PageShell>
+        <ErrorState
+          title="This rule could not be opened"
+          description="It may have been deleted, or belong to a branch you do not manage."
+          onRetry={() => void detail.refetch()}
+          retrying={detail.isFetching}
+        />
+      </PageShell>
     );
   const { rule, runs, total } = detail.data;
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -167,44 +171,48 @@ export function AutomationRuleDetailWorkspace({ ruleId, role }: { ruleId: string
       >
         {runs.length ? (
           <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Branch</TableHead>
-                  <TableHead>Result</TableHead>
-                  <TableHead>What was done</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {formatDateTime(run.started_at)}
-                    </TableCell>
-                    <TableCell className="font-medium text-heading">{run.customer_name}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {run.branch_name}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge value={run.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-normal text-sm">
-                      {run.done.map((item, index) => (
-                        <p key={index}>
-                          {automationActionNames[item.type as AutomationActionType]}:{' '}
-                          {(item.people ?? []).join(', ')}
-                        </p>
-                      ))}
-                      {run.problem ? (
-                        <p className="text-rose-700">{automationProblem(run.problem)}</p>
-                      ) : null}
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>When</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Branch</TableHead>
+                    <TableHead>Result</TableHead>
+                    <TableHead>What was done</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {runs.map((run) => (
+                    <TableRow key={run.id} className="hover:bg-slate-50/80">
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                        {formatDateTime(run.started_at)}
+                      </TableCell>
+                      <TableCell className="font-medium text-heading">
+                        {run.customer_name}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {run.branch_name}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge value={run.status} />
+                      </TableCell>
+                      <TableCell className="whitespace-normal text-sm">
+                        {run.done.map((item, index) => (
+                          <p key={index}>
+                            {automationActionNames[item.type as AutomationActionType]}:{' '}
+                            {(item.people ?? []).join(', ')}
+                          </p>
+                        ))}
+                        {run.problem ? (
+                          <p className="text-rose-700">{automationProblem(run.problem)}</p>
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
             <TablePagination
               page={page}
               pageSize={pageSize}
@@ -249,6 +257,6 @@ export function AutomationRuleDetailWorkspace({ ruleId, role }: { ruleId: string
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

@@ -265,7 +265,7 @@ export function PortalInboxFields({
               )
             }
           >
-            <SelectTrigger>
+            <SelectTrigger className="[&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -299,7 +299,7 @@ export function PortalInboxFields({
                   });
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="[&>span]:truncate">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -329,7 +329,7 @@ export function PortalInboxFields({
                     value={String(draft.imapPort)}
                     onValueChange={(value) => update({ imapPort: value === '143' ? 143 : 993 })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -450,7 +450,7 @@ export function PortalInboxFields({
         <label className="grid gap-1.5 text-sm font-medium">
           Assign to Telecaller team
           <Select value={defaultTeamId} onValueChange={onDefaultTeamIdChange}>
-            <SelectTrigger>
+            <SelectTrigger className="[&>span]:truncate">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

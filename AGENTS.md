@@ -42,7 +42,10 @@
 27. Mobile: **React Native + Expo + Expo Router** for Telecaller and Sales Consultant primary workflows only in MVP.
 28. No native Kotlin unless a required capability cannot be delivered correctly with Expo/React Native. The one approved exception is the Android incoming-call module (full-screen ringing alert and background connection for the voice server).
 29. Authentication primary factor: **email + password**. No phone-number login in MVP.
-30. Privileged roles require **TOTP MFA** before access.
+30. Privileged roles require **TOTP MFA** before access. Switched **off for every role** while clients test
+    (owner decision 2026-12-23): Super Admin → Platform Settings → Authenticator code
+    (`platform_settings.authenticator_code_enforced`, read only through `app_private.mfa_enforced()`). Never
+    remove the MFA checks; a missing setting means on.
 31. Code formatting: **Prettier**. TypeScript strict mode is mandatory.
 32. Automated testing scope for MVP: **API/backend/integration tests only**. UI is manually verified against approved screenshots and acceptance flows; do not add Playwright/Cypress/component test suites unless explicitly requested later.
 33. Never hard-delete business data from ordinary product actions. Use soft deletion, then controlled scheduled purge when policy allows.
@@ -1818,6 +1821,10 @@ an all-branches System Administrator.
 
 What each rule does and where it is enforced: `docs/system-administrator/README.md`. These rules
 override §54.8 where they differ.
+
+Integrations (Client Admin and System Administrator, product decision 2026-12-23) has three tabs: Apps
+(one card per provider; pressing it shows each branch with its own Connect button), Connections (the
+list) and Auto call. A connection always starts from a card, with its branch already chosen.
 
 ### 24.8 Business Owner — Web only
 

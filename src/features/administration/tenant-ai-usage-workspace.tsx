@@ -171,6 +171,7 @@ function FeatureSwitches({ data }: { data: TenantAiUsage }) {
 export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
   const [days, setDays] = useState<AiUsagePeriod>(30);
+  const [hoveredUserIndex, setHoveredUserIndex] = useState<number | null>(null);
   const query = useQuery({
     queryKey: ['tenant-ai-usage', ...workspaceQueryScope(session), days],
     queryFn: ({ signal }) => fetchTenantAiUsage(days, signal),
@@ -187,6 +188,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           title="AI usage is unavailable"
           description="This page needs organization-wide access with permission to view Credits."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       </PageShell>
     );
@@ -332,14 +334,63 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         </SectionCard>
         <SectionCard title="By feature" description="Share of Credits" className="xl:col-span-4">
           {data.by_feature.length ? (
-            <EChart
-              kind="donut"
-              data={data.by_feature.map((entry) => ({
-                name: name(entry.name),
-                value: entry.value,
-              }))}
-              className="h-[300px]"
-            />
+            (() => {
+              const featurePalette = [
+                '#2563eb',
+                '#0ea5e9',
+                '#14b8a6',
+                '#f59e0b',
+                '#8b5cf6',
+                '#ef4444',
+                '#22c55e',
+                '#ec4899',
+              ];
+              const sorted = [...data.by_feature].sort((a, b) => b.value - a.value);
+              const total = sorted.reduce((sum, entry) => sum + entry.value, 0);
+              const maxVal = Math.max(1, ...sorted.map((entry) => entry.value));
+              const sliceColors = sorted.map(
+                (_, index) => featurePalette[index % featurePalette.length],
+              );
+              return (
+                <div>
+                  <EChart
+                    kind="donut"
+                    hideLegend
+                    colors={sliceColors}
+                    data={sorted.map((entry) => ({
+                      name: name(entry.name),
+                      value: entry.value,
+                    }))}
+                    className="h-[190px]"
+                  />
+                  <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                    {sorted.map((entry, index) => (
+                      <li key={entry.name} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2 text-heading">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: sliceColors[index] }}
+                            />
+                            <span className="truncate font-medium">{name(entry.name)}</span>
+                          </span>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">
+                            <span className="font-medium text-heading">
+                              {formatNumber(entry.value)}
+                            </span>{' '}
+                            · {total ? Math.round((entry.value / total) * 100) : 0}%
+                          </span>
+                        </div>
+                        <Progress
+                          className="h-1 bg-slate-100"
+                          value={Math.min(Math.round((entry.value / maxVal) * 100), 100)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()
           ) : (
             <EmptyState bare title="Nothing to show yet" />
           )}
@@ -352,13 +403,29 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           className="xl:col-span-5"
         >
           {data.by_user.length ? (
-            <EChart
-              kind="bar"
-              data={data.by_user
-                .slice(0, 10)
-                .map((user) => ({ name: user.full_name, value: user.credits_used }))}
-              className="h-[300px]"
-            />
+            (() => {
+              const topUsers = data.by_user.slice(0, 10);
+              const hoveredUser =
+                hoveredUserIndex === null ? null : (topUsers[hoveredUserIndex] ?? null);
+              return (
+                <>
+                  <EChart
+                    kind="bar"
+                    data={topUsers.map((user) => ({
+                      name: user.full_name,
+                      value: user.credits_used,
+                    }))}
+                    onHoverIndex={setHoveredUserIndex}
+                    className="h-[275px]"
+                  />
+                  <p className="mt-1.5 text-center text-[11px] tabular-nums text-muted-foreground">
+                    {hoveredUser
+                      ? `${hoveredUser.full_name}: ${formatNumber(hoveredUser.credits_used)} Credits`
+                      : 'Point at a bar to see Credits used'}
+                  </p>
+                </>
+              );
+            })()
           ) : (
             <EmptyState bare title="No user has used AI in this period" />
           )}
@@ -384,7 +451,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
             </TableHeader>
             <TableBody>
               {data.by_user.map((user) => (
-                <TableRow key={user.user_id}>
+                <TableRow key={user.user_id} className="hover:bg-slate-50/80">
                   <TableCell className="font-medium">{user.full_name}</TableCell>
                   <TableCell className="text-sm">{user.role_name ?? '—'}</TableCell>
                   <TableCell className="text-sm">{user.branch_name ?? '—'}</TableCell>

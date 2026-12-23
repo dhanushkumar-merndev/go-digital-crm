@@ -291,7 +291,7 @@ export function BranchEditorDialog({
           <div className="space-y-2">
             <Label>Timezone</Label>
             <Select value={timezone} onValueChange={setTimezone}>
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -447,7 +447,7 @@ export function TeamEditorDialog({
               }}
               disabled={Boolean(record)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue placeholder="Select branch" />
               </SelectTrigger>
               <SelectContent>
@@ -471,7 +471,7 @@ export function TeamEditorDialog({
           <div className="space-y-2 sm:col-span-2">
             <Label>Team manager</Label>
             <Select value={managerId} onValueChange={setManagerId}>
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue placeholder="No manager assigned" />
               </SelectTrigger>
               <SelectContent>
@@ -490,7 +490,7 @@ export function TeamEditorDialog({
               value={freshMode}
               onValueChange={(value) => setFreshMode(value as typeof freshMode)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -508,7 +508,7 @@ export function TeamEditorDialog({
               value={qualifiedMode}
               onValueChange={(value) => setQualifiedMode(value as typeof qualifiedMode)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -632,7 +632,7 @@ export function TeamMembersDialog({
               setMoveExisting(false);
             }}
           >
-            <SelectTrigger>
+            <SelectTrigger className="[&>span]:truncate">
               <SelectValue placeholder="Select an eligible user" />
             </SelectTrigger>
             <SelectContent>

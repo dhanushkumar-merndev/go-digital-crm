@@ -164,7 +164,10 @@ function ModuleAccessSheet({
                             })
                           }
                         >
-                          <SelectTrigger className="h-8" aria-label={`${role.name} access`}>
+                          <SelectTrigger
+                            className="h-8 [&>span]:truncate"
+                            aria-label={`${role.name} access`}
+                          >
                             <SelectValue placeholder={levelText.PARTIAL} />
                           </SelectTrigger>
                           <SelectContent>
@@ -257,6 +260,7 @@ export function TenantModuleEntitlementsWorkspace({ spec }: { spec: PageSpec }) 
           title="Module access is unavailable"
           description="This page needs organization-wide Client Admin access with MFA."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       </PageShell>
     );

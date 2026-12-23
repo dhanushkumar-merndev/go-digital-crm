@@ -97,6 +97,7 @@ export function TenantHealthPanel({
         title="Background work could not be loaded"
         description={query.error.message}
         onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
       />
     );
 

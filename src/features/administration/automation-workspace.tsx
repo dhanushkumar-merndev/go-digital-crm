@@ -9,7 +9,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { TablePagination, type TablePageSize } from '@/components/shared/table-pagination';
@@ -100,19 +100,20 @@ export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
   if (query.isPending) return <AutomationWorkspaceSkeleton />;
   if (query.isError)
     return (
-      <div className="space-y-5">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Automation rules could not be loaded"
           description="Try again in a moment."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
-      </div>
+      </PageShell>
     );
   const { records, kpis, total } = query.data;
   const filtered = Boolean(search) || status !== 'ALL';
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         actions={
@@ -167,7 +168,7 @@ export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
               setPage(1);
             }}
           >
-            <SelectTrigger className="w-44" aria-label="Status">
+            <SelectTrigger className="w-44 [&>span]:truncate" aria-label="Status">
               <SelectValue>{statusNames[status]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -178,99 +179,115 @@ export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
               ))}
             </SelectContent>
           </Select>
+          {searchInput || status !== 'ALL' ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchInput('');
+                setStatus('ALL');
+                setPage(1);
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
         </div>
         {records.length ? (
           <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rule</TableHead>
-                  <TableHead>When</TableHead>
-                  <TableHead>Then</TableHead>
-                  <TableHead>Last run</TableHead>
-                  <TableHead>On</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {records.map((rule) => (
-                  <TableRow key={rule.id}>
-                    <TableCell className="whitespace-normal">
-                      <Link
-                        href={`/system-administrator/automation-rules/${rule.id}`}
-                        className="font-medium text-blue-700 hover:underline"
-                      >
-                        {rule.name}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {rule.branch_name ?? 'All branches'}
-                      </p>
-                    </TableCell>
-                    {rule.needs_setup ? (
-                      <TableCell
-                        colSpan={2}
-                        className="whitespace-normal text-xs text-muted-foreground"
-                      >
-                        <Badge variant="warning">Set up again</Badge> It was typed as text and never
-                        ran: {rule.old_text}
-                      </TableCell>
-                    ) : (
-                      <>
-                        <TableCell className="whitespace-normal">
-                          <p className="text-sm">
-                            {automationEvents[rule.event_type as AutomationEvent]}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{conditionText(rule)}</p>
-                        </TableCell>
-                        <TableCell className="whitespace-normal text-sm">
-                          {rule.actions.map((action, index) => (
-                            <p key={index}>{actionText(action, query.data.roles)}</p>
-                          ))}
-                        </TableCell>
-                      </>
-                    )}
-                    <TableCell className="text-xs text-muted-foreground">
-                      {rule.last_run_at ? (
-                        <>
-                          <StatusBadge value={rule.last_status ?? ''} />
-                          <p className="mt-1">{formatDateTime(rule.last_run_at)}</p>
-                          <p>
-                            {rule.runs_30d.toLocaleString('en-IN')} done
-                            {rule.failed_30d ? `, ${rule.failed_30d} failed` : ''} in 30 days
-                          </p>
-                        </>
-                      ) : (
-                        'Not yet'
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Switch
-                        checked={rule.enabled}
-                        aria-label={`${rule.name} on or off`}
-                        disabled={!rule.can_edit || rule.needs_setup || toggle.isPending}
-                        onCheckedChange={(on) =>
-                          toggle.mutate({
-                            id: rule.id,
-                            version: rule.version,
-                            state: on ? 'ON' : 'OFF',
-                          })
-                        }
-                      />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {rule.can_edit ? (
-                        <Button size="sm" variant="outline" onClick={() => setEditing(rule)}>
-                          {rule.needs_setup ? <Wrench /> : null}
-                          {rule.needs_setup ? 'Set up' : 'Edit'}
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">View only</span>
-                      )}
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Rule</TableHead>
+                    <TableHead>When</TableHead>
+                    <TableHead>Then</TableHead>
+                    <TableHead>Last run</TableHead>
+                    <TableHead>On</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {records.map((rule) => (
+                    <TableRow key={rule.id} className="hover:bg-slate-50/80">
+                      <TableCell className="whitespace-normal">
+                        <Link
+                          href={`/system-administrator/automation-rules/${rule.id}`}
+                          className="font-medium text-blue-700 hover:underline"
+                        >
+                          {rule.name}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          {rule.branch_name ?? 'All branches'}
+                        </p>
+                      </TableCell>
+                      {rule.needs_setup ? (
+                        <TableCell
+                          colSpan={2}
+                          className="whitespace-normal text-xs text-muted-foreground"
+                        >
+                          <Badge variant="warning">Set up again</Badge> It was typed as text and
+                          never ran: {rule.old_text}
+                        </TableCell>
+                      ) : (
+                        <>
+                          <TableCell className="whitespace-normal">
+                            <p className="text-sm">
+                              {automationEvents[rule.event_type as AutomationEvent]}
+                            </p>
+                            <p className="text-xs text-muted-foreground">{conditionText(rule)}</p>
+                          </TableCell>
+                          <TableCell className="whitespace-normal text-sm">
+                            {rule.actions.map((action, index) => (
+                              <p key={index}>{actionText(action, query.data.roles)}</p>
+                            ))}
+                          </TableCell>
+                        </>
+                      )}
+                      <TableCell className="text-xs text-muted-foreground">
+                        {rule.last_run_at ? (
+                          <>
+                            <StatusBadge value={rule.last_status ?? ''} />
+                            <p className="mt-1">{formatDateTime(rule.last_run_at)}</p>
+                            <p>
+                              {rule.runs_30d.toLocaleString('en-IN')} done
+                              {rule.failed_30d ? `, ${rule.failed_30d} failed` : ''} in 30 days
+                            </p>
+                          </>
+                        ) : (
+                          'Not yet'
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={rule.enabled}
+                          aria-label={`${rule.name} on or off`}
+                          disabled={!rule.can_edit || rule.needs_setup || toggle.isPending}
+                          onCheckedChange={(on) =>
+                            toggle.mutate({
+                              id: rule.id,
+                              version: rule.version,
+                              state: on ? 'ON' : 'OFF',
+                            })
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {rule.can_edit ? (
+                          <Button size="sm" variant="outline" onClick={() => setEditing(rule)}>
+                            {rule.needs_setup ? <Wrench /> : null}
+                            {rule.needs_setup ? 'Set up' : 'Edit'}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">View only</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
             <TablePagination
               page={page}
               pageSize={pageSize}
@@ -303,6 +320,6 @@ export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
           onSaved={refresh}
         />
       ) : null}
-    </div>
+    </PageShell>
   );
 }

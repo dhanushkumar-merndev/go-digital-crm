@@ -92,6 +92,7 @@ export function FailedEventsCard({ scopeKey }: { scopeKey: readonly unknown[] })
         title="Failed events could not be loaded"
         description="Try again in a moment."
         onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
       />
     );
 
@@ -112,7 +113,7 @@ export function FailedEventsCard({ scopeKey }: { scopeKey: readonly unknown[] })
                 setPage(1);
               }}
             >
-              <SelectTrigger className="w-56" aria-label="Connection">
+              <SelectTrigger className="w-56 [&>span]:truncate" aria-label="Connection">
                 <SelectValue>{chosen?.name ?? 'All connections'}</SelectValue>
               </SelectTrigger>
               <SelectContent>

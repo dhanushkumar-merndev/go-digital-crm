@@ -121,7 +121,7 @@ export function WhatsappLatencyCard() {
           </CardDescription>
         </div>
         <Select value={String(days)} onValueChange={(value) => setDays(Number(value))}>
-          <SelectTrigger className="w-32" aria-label="Period">
+          <SelectTrigger className="w-32 [&>span]:truncate" aria-label="Period">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

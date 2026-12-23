@@ -44,6 +44,7 @@ export function TenantBackupCard() {
         title="Backup status could not be loaded"
         description={query.error.message}
         onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
       />
     );
   const data = query.data;

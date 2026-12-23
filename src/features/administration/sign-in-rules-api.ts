@@ -8,6 +8,7 @@ const rulesSchema = z.object({
   updated_at: z.string().nullable(),
   updated_by_name: z.string().nullable(),
   can_edit: z.boolean(),
+  code_enforced: z.boolean().default(true),
   roles: z.array(
     z.object({
       key: z.string(),

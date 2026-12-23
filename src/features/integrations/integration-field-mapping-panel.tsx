@@ -164,7 +164,10 @@ function FieldMappingEditor({
                 )
               }
             >
-              <SelectTrigger className="w-56" aria-label={`CRM field ${index + 1}`}>
+              <SelectTrigger
+                className="w-56 [&>span]:truncate"
+                aria-label={`CRM field ${index + 1}`}
+              >
                 <SelectValue placeholder="CRM field" />
               </SelectTrigger>
               <SelectContent>

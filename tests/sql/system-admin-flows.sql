@@ -281,6 +281,8 @@ select pg_temp.expect_error('select app_private.comparison_organization()', 'VEH
 select pg_temp.expect((public.get_report_email_settings() ->> 'can_edit') = 'false', 'nor sets report emails');
 
 -- ------------------------------------------------------------------ MFA
+-- These checks are about the code being asked, so the platform switch is on whatever it is set to here.
+update public.platform_settings set value = 'true' where key = 'authenticator_code_enforced';
 select pg_temp.act_as(:'sa', 'aal1');
 select pg_temp.expect_error(format($$select public.save_builtin_role_permissions(%L, pg_temp.ver(%L), array['lead.view'], 'Trying this')$$, :'r_tc', :'r_tc'),
   'ROLE_ADMINISTRATION_ACCESS_REQUIRED', 'without the authenticator code nothing changes');

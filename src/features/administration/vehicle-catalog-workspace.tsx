@@ -266,7 +266,7 @@ export function VehicleCatalogWorkspace({ spec, preset }: { spec: PageSpec; pres
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="w-52" aria-label="Status">
+                <SelectTrigger className="w-52 [&>span]:truncate" aria-label="Status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -293,6 +293,7 @@ export function VehicleCatalogWorkspace({ spec, preset }: { spec: PageSpec; pres
               title="The vehicle catalog could not be loaded"
               reference="GDM-VEHICLE-CATALOG"
               onRetry={() => void list.refetch()}
+              retrying={list.isFetching}
             />
           ) : records.length === 0 ? (
             <EmptyState
@@ -588,6 +589,7 @@ function CatalogEntrySheet({
             title="This vehicle could not be loaded"
             reference="GDM-VEHICLE-CATALOG-ENTRY"
             onRetry={() => void entry.refetch()}
+            retrying={entry.isFetching}
           />
         ) : (
           <ScrollArea className="h-[calc(100vh-9rem)]">

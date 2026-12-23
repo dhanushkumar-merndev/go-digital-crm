@@ -139,7 +139,7 @@ function ActionFields({
             onChange({ ...next, text: action.text });
           }}
         >
-          <SelectTrigger aria-label={`Action ${number}`}>
+          <SelectTrigger className="[&>span]:truncate" aria-label={`Action ${number}`}>
             <SelectValue>{automationActionNames[action.type]}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -171,7 +171,7 @@ function ActionFields({
             });
           }}
         >
-          <SelectTrigger aria-label={`Who gets action ${number}`}>
+          <SelectTrigger className="[&>span]:truncate" aria-label={`Who gets action ${number}`}>
             <SelectValue>{giveToLabel}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -206,7 +206,10 @@ function ActionFields({
               value={String(action.due_minutes)}
               onValueChange={(value) => onChange({ ...action, due_minutes: Number(value) })}
             >
-              <SelectTrigger aria-label={`When action ${number} is due`}>
+              <SelectTrigger
+                className="[&>span]:truncate"
+                aria-label={`When action ${number} is due`}
+              >
                 <SelectValue>{dueLabel(action.due_minutes ?? 60)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -223,7 +226,10 @@ function ActionFields({
               value={action.priority ?? 'NORMAL'}
               onValueChange={(value) => onChange({ ...action, priority: String(value) })}
             >
-              <SelectTrigger aria-label={`Priority of action ${number}`}>
+              <SelectTrigger
+                className="[&>span]:truncate"
+                aria-label={`Priority of action ${number}`}
+              >
                 <SelectValue>
                   {priorities[(action.priority ?? 'NORMAL') as keyof typeof priorities]}
                 </SelectValue>
@@ -359,7 +365,7 @@ export function AutomationRuleDialog({
         </FormDialogField>
         <FormDialogField label="Branch" required>
           <Select value={branch} onValueChange={(value) => change(setBranch)(String(value))}>
-            <SelectTrigger aria-label="Branch">
+            <SelectTrigger className="[&>span]:truncate" aria-label="Branch">
               <SelectValue>
                 {branch === allBranches
                   ? 'All branches'
@@ -383,7 +389,7 @@ export function AutomationRuleDialog({
             value={event}
             onValueChange={(value) => change(setEvent)(value as AutomationEvent)}
           >
-            <SelectTrigger aria-label="When this happens">
+            <SelectTrigger className="[&>span]:truncate" aria-label="When this happens">
               <SelectValue>{automationEvents[event]}</SelectValue>
             </SelectTrigger>
             <SelectContent>

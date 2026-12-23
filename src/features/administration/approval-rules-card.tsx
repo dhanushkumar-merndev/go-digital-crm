@@ -102,63 +102,66 @@ export function ApprovalRulesCard() {
           title="Approval rules are unavailable"
           description="They need an organization-wide Client Admin or Business Owner session."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Applies to</TableHead>
-              <TableHead>Approval needed above</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Last changed</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!organizationRule ? (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell className="font-medium">All branches</TableCell>
-                <TableCell>{formatPercent(data.default_percent)} discount</TableCell>
-                <TableCell>
-                  <StatusBadge value="Default" />
-                </TableCell>
-                <TableCell className="text-muted-foreground">CRM default</TableCell>
-                <TableCell className="text-right text-xs text-muted-foreground">
-                  Add a rule to change it
-                </TableCell>
+                <TableHead>Applies to</TableHead>
+                <TableHead>Approval needed above</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Last changed</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
-            ) : null}
-            {data.rules.map((rule) => (
-              <TableRow key={rule.id}>
-                <TableCell className="font-medium">
-                  {rule.branch_id ? (rule.branch_name ?? 'Branch') : 'All branches'}
-                </TableCell>
-                <TableCell>{formatPercent(rule.max_discount_percent)} discount</TableCell>
-                <TableCell>
-                  <StatusBadge value={rule.active ? 'Active' : 'Inactive'} />
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {formatDateTime(rule.updated_at)}
-                  {rule.updated_by_name ? ` · ${rule.updated_by_name}` : ''}
-                </TableCell>
-                <TableCell className="text-right">
-                  {data.can_manage ? (
-                    <Button variant="ghost" size="sm" onClick={() => setEditing({ rule })}>
-                      <Pencil className="size-3.5" /> Edit
-                    </Button>
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ))}
-            {!data.rules.length && !data.can_manage ? (
-              <TableRow>
-                <TableCell colSpan={5} className="p-0">
-                  <EmptyState bare title="No custom approval rules yet" />
-                </TableCell>
-              </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {!organizationRule ? (
+                <TableRow className="hover:bg-slate-50/80">
+                  <TableCell className="font-medium">All branches</TableCell>
+                  <TableCell>{formatPercent(data.default_percent)} discount</TableCell>
+                  <TableCell>
+                    <StatusBadge value="Default" />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">CRM default</TableCell>
+                  <TableCell className="text-right text-xs text-muted-foreground">
+                    Add a rule to change it
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {data.rules.map((rule) => (
+                <TableRow key={rule.id} className="hover:bg-slate-50/80">
+                  <TableCell className="font-medium">
+                    {rule.branch_id ? (rule.branch_name ?? 'Branch') : 'All branches'}
+                  </TableCell>
+                  <TableCell>{formatPercent(rule.max_discount_percent)} discount</TableCell>
+                  <TableCell>
+                    <StatusBadge value={rule.active ? 'Active' : 'Inactive'} />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {formatDateTime(rule.updated_at)}
+                    {rule.updated_by_name ? ` · ${rule.updated_by_name}` : ''}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {data.can_manage ? (
+                      <Button variant="ghost" size="sm" onClick={() => setEditing({ rule })}>
+                        <Pencil className="size-3.5" /> Edit
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!data.rules.length && !data.can_manage ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="p-0">
+                    <EmptyState bare title="No custom approval rules yet" />
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+        </div>
       )}
       {editing && data ? (
         <ApprovalRuleDialog
@@ -246,7 +249,7 @@ function ApprovalRuleDialog({
           <div className="grid gap-1.5">
             <Label htmlFor="approval-rule-scope">Applies to</Label>
             <Select value={scope} onValueChange={setScope} disabled={Boolean(rule)}>
-              <SelectTrigger id="approval-rule-scope">
+              <SelectTrigger id="approval-rule-scope" className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

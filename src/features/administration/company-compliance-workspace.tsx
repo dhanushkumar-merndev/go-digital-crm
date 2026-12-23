@@ -70,6 +70,7 @@ export function CompanyComplianceWorkspace({ spec }: { spec: PageSpec }) {
           title="Company compliance is unavailable"
           description="This read-only record requires an MFA-assured, organization-wide Business Owner or Client Admin session."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       </PageShell>
     );

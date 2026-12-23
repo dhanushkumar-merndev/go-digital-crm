@@ -55,6 +55,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
         <ErrorState
           description="System health signals are unavailable. Confirm your System Administrator role, MFA assurance, and the deployed health workspace migration."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       </PageShell>
     );
@@ -62,7 +63,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
   const data = query.data;
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Provider connections, the background work they cause, errors, storage and the platform backup for your dealership."
@@ -92,7 +93,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
               Connection status and recorded sync activity for the last 7 days.
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="overflow-x-auto p-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -104,7 +105,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
               </TableHeader>
               <TableBody>
                 {data.provider_summary.map((provider) => (
-                  <TableRow key={provider.provider_key}>
+                  <TableRow key={provider.provider_key} className="hover:bg-slate-50/80">
                     <TableCell className="font-medium">{provider.provider_key}</TableCell>
                     <TableCell>{provider.connections.toLocaleString('en-IN')}</TableCell>
                     <TableCell>
@@ -137,7 +138,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
               Credentials, payloads, and unscoped tenant errors are never shown.
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="overflow-x-auto p-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -149,7 +150,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
               </TableHeader>
               <TableBody>
                 {data.attention_connections.map((connection) => (
-                  <TableRow key={connection.id}>
+                  <TableRow key={connection.id} className="hover:bg-slate-50/80">
                     <TableCell>
                       <p className="font-medium">{connection.display_name}</p>
                       <p className="text-xs text-muted-foreground">{connection.provider_key}</p>
@@ -197,7 +198,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
             Most recent 25 sync runs for provider connections visible to you.
           </CardDescription>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="overflow-x-auto p-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -211,7 +212,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
             </TableHeader>
             <TableBody>
               {data.recent_sync_runs.map((syncRun) => (
-                <TableRow key={syncRun.id}>
+                <TableRow key={syncRun.id} className="hover:bg-slate-50/80">
                   <TableCell>
                     <p className="font-medium">{syncRun.display_name}</p>
                     <p className="text-xs text-muted-foreground">{syncRun.provider_key}</p>
@@ -243,6 +244,6 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
           </Table>
         </CardContent>
       </Card>
-    </div>
+    </PageShell>
   );
 }

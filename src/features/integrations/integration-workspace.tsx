@@ -4,27 +4,51 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
+  Activity,
+  AlertTriangle,
   Cable,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
   Eye,
   Link2,
+  MoreHorizontal,
   RefreshCw,
   Search,
   Settings2,
+  X,
 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
+import {
+  IntegrationAppCards,
+  IntegrationAppSheet,
+  type ConnectStart,
+} from './integration-app-cards';
+import {
+  maskIdentifier,
+  metaForProvider,
+  providerCategoryLabels,
+} from './integration-provider-meta';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
 import { IntegrationWorkspaceSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { toast } from '@/components/ui/toast';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   Dialog,
@@ -191,6 +215,7 @@ const scopeLabels: Record<IntegrationScopeMode, string> = {
 };
 
 function providerLabel(value: string) {
+  if (value === 'voice_ai') return 'AI calling';
   if (value === 'whatsapp_personal_baileys') return 'Personal WhatsApp (pilot)';
   if (value === 'indiamart') return 'IndiaMART Seller Leads';
   if (value === 'carwale') return 'CarWale Dealer Leads';
@@ -207,23 +232,35 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
-function maskIdentifier(value: string | null) {
-  if (!value) return 'Account pending';
-  if (value.length < 9) return 'Configured';
-  return `${value.slice(0, 4)}…${value.slice(-4)}`;
-}
-
 function toMetrics(kpis: Awaited<ReturnType<typeof fetchIntegrationWorkspace>>['kpis']): Metric[] {
   return [
-    { label: 'Connected', value: kpis.connected.toLocaleString('en-IN') },
-    { label: 'Healthy', value: kpis.healthy.toLocaleString('en-IN'), helper: 'No active error' },
+    {
+      label: 'Connected',
+      value: kpis.connected.toLocaleString('en-IN'),
+      icon: Cable,
+      tone: 'bg-blue-50 text-blue-700',
+    },
+    {
+      label: 'Healthy',
+      value: kpis.healthy.toLocaleString('en-IN'),
+      helper: 'No active error',
+      icon: CheckCircle2,
+      tone: 'bg-emerald-50 text-emerald-700',
+    },
     {
       label: 'Needs attention',
       value: kpis.attention.toLocaleString('en-IN'),
-      helper: 'Reconnect or review',
+      helper: kpis.attention ? 'Reconnect or review' : 'Everything working',
+      icon: AlertTriangle,
+      tone: kpis.attention ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600',
       trend: kpis.attention ? 'down' : 'neutral',
     },
-    { label: 'Events today', value: kpis.events_today.toLocaleString('en-IN') },
+    {
+      label: 'Events today',
+      value: kpis.events_today.toLocaleString('en-IN'),
+      icon: Activity,
+      tone: 'bg-violet-50 text-violet-700',
+    },
   ];
 }
 
@@ -260,7 +297,7 @@ function BranchScopeFields({
             );
           }}
         >
-          <SelectTrigger>
+          <SelectTrigger className="[&>span]:truncate">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -447,6 +484,7 @@ function ProviderConnectionDialog({
   role,
   canUseAllBranches,
   existing,
+  start,
   onClose,
   onConnected,
 }: {
@@ -454,6 +492,8 @@ function ProviderConnectionDialog({
   role: string;
   canUseAllBranches: boolean;
   existing: IntegrationRecord | null;
+  /** A new connection: the card and branches it was started from. */
+  start?: ConnectStart;
   onClose: () => void;
   onConnected: () => void;
 }) {
@@ -462,35 +502,21 @@ function ProviderConnectionDialog({
     queryKey: ['integration-options', organizationId],
     queryFn: fetchIntegrationOptions,
   });
-  const [providerKey, setProviderKey] = useState<AdminIntegrationProviderKey>(
-    [
-      'whatsapp_cloud',
-      'openrouter',
-      'google_ai',
-      'groq',
-      'telecmi',
-      'indiamart',
-      'carwale',
-      'cardekho',
-      'justdial',
-      'msg91',
-      'digitaladd',
-      'brevo',
-      'meta_ads',
-      'website',
-    ].includes(existing?.provider_key ?? '')
-      ? (existing?.provider_key as AdminIntegrationProviderKey)
-      : 'meta',
-  );
+  const providerKey = (existing?.provider_key ??
+    start?.providerKey ??
+    'meta') as AdminIntegrationProviderKey;
   // Meta Ads: reuse the WhatsApp Business connection's system user token (new connections only).
   const [reuseWhatsappToken, setReuseWhatsappToken] = useState(!existing);
   const [displayName, setDisplayName] = useState(
-    existing?.display_name ?? (existing ? '' : providerLabel(providerKey)),
+    existing?.display_name ??
+      [providerLabel(providerKey), start?.branchName].filter(Boolean).join(' - ').slice(0, 120),
   );
   const [scopeMode, setScopeMode] = useState<IntegrationScopeMode>(
-    existing?.scope_mode ?? (canUseAllBranches ? 'ALL_BRANCHES' : 'ONE_BRANCH'),
+    existing?.scope_mode ?? start?.scopeMode ?? (canUseAllBranches ? 'ALL_BRANCHES' : 'ONE_BRANCH'),
   );
-  const [selectedBranchIds, setSelectedBranchIds] = useState(existing?.mapped_branch_ids ?? []);
+  const [selectedBranchIds, setSelectedBranchIds] = useState(
+    existing?.mapped_branch_ids ?? start?.branchIds ?? [],
+  );
   const [defaultInboundBranchId, setDefaultInboundBranchId] = useState(
     existing?.default_inbound_branch_id ?? '',
   );
@@ -959,7 +985,7 @@ function ProviderConnectionDialog({
                 : existing.provider_key === 'website'
                   ? 'Edit website chat & Lead API'
                   : `Replace ${providerLabel(existing.provider_key)} credential`
-              : 'Connect provider'}
+              : `Connect ${providerLabel(providerKey)}`}
           </DialogTitle>
           <DialogDescription>
             Keys go straight to the CRM server, are stored encrypted, and are never shown again, not
@@ -1164,43 +1190,6 @@ function ProviderConnectionDialog({
             }}
           >
             <label className="grid gap-1.5 text-sm font-medium">
-              Provider
-              <Select
-                value={providerKey}
-                disabled={Boolean(existing)}
-                onValueChange={(value) => {
-                  const next = value as AdminIntegrationProviderKey;
-                  setProviderKey(next);
-                  if (!existing) {
-                    setDisplayName(providerLabel(next));
-                  }
-                  if (next === 'meta') setMetaConnectionMode('MANUAL_API');
-                  if ((portalInboxProviderKeys as readonly string[]).includes(next)) {
-                    setPortalDraft(initialPortalInboxDraft(next as PortalInboxProviderKey, null));
-                    setPortalFormError(null);
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {providerOptions
-                    .filter(
-                      (provider) =>
-                        provider.value !== 'telecmi' ||
-                        // TeleCMI is replaced by the built-in voice server where it runs.
-                        (role === 'client-admin' && !voiceCallingEnabled),
-                    )
-                    .map((provider) => (
-                      <SelectItem key={provider.value} value={provider.value}>
-                        {provider.label}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
               Connection name
               <Input
                 name="displayName"
@@ -1229,7 +1218,7 @@ function ProviderConnectionDialog({
                   value={portalMethod}
                   onValueChange={(value) => setPortalMethod(value as typeof portalMethod)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="[&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1331,7 +1320,7 @@ function ProviderConnectionDialog({
                       setMetaConnectionMode(value as 'MANUAL_API' | 'OAUTH')
                     }
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1430,7 +1419,7 @@ function ProviderConnectionDialog({
                           setDefaultTeamId('none');
                         }}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger className="[&>span]:truncate">
                           <SelectValue placeholder="Select branch" />
                         </SelectTrigger>
                         <SelectContent>
@@ -1445,7 +1434,7 @@ function ProviderConnectionDialog({
                     <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                       Assign to Telecaller team
                       <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                        <SelectTrigger>
+                        <SelectTrigger className="[&>span]:truncate">
                           <SelectValue placeholder="Select team" />
                         </SelectTrigger>
                         <SelectContent>
@@ -1483,7 +1472,7 @@ function ProviderConnectionDialog({
                       setDefaultTeamId('none');
                     }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue placeholder="Select branch" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1498,7 +1487,7 @@ function ProviderConnectionDialog({
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Default team <span className="font-normal text-muted-foreground">(optional)</span>
                   <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1722,7 +1711,7 @@ function ProviderConnectionDialog({
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Assign to Telecaller Team
                   <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue placeholder="Auto-round robin across all active telecallers" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2051,7 +2040,7 @@ function ProviderConnectionDialog({
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Assign to Telecaller Team
                   <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue placeholder="Auto-round robin across all active telecallers" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2138,7 +2127,7 @@ function ProviderConnectionDialog({
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Assign to Telecaller Team
                   <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue placeholder="Auto-round robin across all active telecallers" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2226,7 +2215,7 @@ function ProviderConnectionDialog({
                 <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
                   Assign to Telecaller Team
                   <Select value={defaultTeamId} onValueChange={setDefaultTeamId}>
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue placeholder="Auto-round robin across all active telecallers" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2333,7 +2322,7 @@ function ProviderConnectionDialog({
                     value={outboundCallMode}
                     onValueChange={(value) => setOutboundCallMode(value as typeof outboundCallMode)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -2357,7 +2346,7 @@ function ProviderConnectionDialog({
                     value={inboundRoute}
                     onValueChange={(value) => setInboundRoute(value as typeof inboundRoute)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="[&>span]:truncate">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -2881,7 +2870,7 @@ function ProviderAssetMappingDialog({
               value={parentAssetId ?? 'none'}
               onValueChange={(value) => setParentAssetId(value === 'none' ? undefined : value)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -3158,14 +3147,31 @@ function ConnectionDetailSheet({
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="flex w-full flex-col sm:w-[520px]">
-        <SheetHeader>
-          <SheetTitle>{connection.display_name}</SheetTitle>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="border-b px-6 py-4 pr-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <SheetTitle>{connection.display_name}</SheetTitle>
+            <StatusBadge value={connection.status} />
+          </div>
           <SheetDescription>
             {providerLabel(connection.provider_key)} · {scopeLabels[connection.scope_mode]}
           </SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto border-y p-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/40 px-6 py-5">
+          {connection.last_error_code ? (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
+              <span className="font-semibold">Next:</span> Connection error recorded. Run{' '}
+              <span className="font-medium">Test connection</span> or update the credentials below.
+            </div>
+          ) : isOAuth &&
+            connection.status === 'CONNECTED' &&
+            connection.connection_config.connection_type !== 'META_DIRECT' ? (
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900">
+              <span className="font-semibold">Tip:</span> Use{' '}
+              <span className="font-medium">Map assets</span> below to assign pages, forms, or ad
+              accounts to CRM branches.
+            </div>
+          ) : null}
           <section className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -3382,14 +3388,28 @@ function IntegrationTable({
       {
         accessorKey: 'provider_key',
         header: 'Provider',
-        cell: ({ row }) => (
-          <div>
-            <p className="font-medium">{providerLabel(row.original.provider_key)}</p>
-            <p className="text-xs text-muted-foreground">
-              {maskIdentifier(row.original.external_account_id)}
-            </p>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const meta = metaForProvider(row.original.provider_key);
+          const Icon = meta.icon;
+          return (
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
+                <Icon className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-medium text-heading">
+                  {providerLabel(row.original.provider_key)}
+                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <Badge variant="secondary" className="rounded px-1.5 py-0 text-[10px]">
+                    {providerCategoryLabels[meta.category]}
+                  </Badge>
+                  <span>{maskIdentifier(row.original.external_account_id)}</span>
+                </div>
+              </div>
+            </div>
+          );
+        },
       },
       { accessorKey: 'display_name', header: 'Connection' },
       {
@@ -3425,112 +3445,100 @@ function IntegrationTable({
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: '',
         cell: ({ row }) => {
           const record = row.original;
-          if (!canManage)
-            return (
-              <Button size="sm" variant="outline" onClick={() => onView(record)}>
-                <Eye className="size-3.5" />
-                View
-              </Button>
-            );
           const oauth = oauthProviderKeys.includes(record.provider_key);
           const aiProvider = isAiIntegrationProvider(record.provider_key);
+          const canTest =
+            canManage &&
+            ((oauth && record.status === 'CONNECTED') ||
+              aiProvider ||
+              ['digitaladd', 'indiamart', 'carwale', 'cardekho', 'justdial'].includes(
+                record.provider_key,
+              ));
+          const canMap =
+            canManage &&
+            oauth &&
+            record.status === 'CONNECTED' &&
+            record.connection_config.connection_type !== 'META_DIRECT';
+          const canReplace =
+            canManage &&
+            (record.provider_key !== 'telecmi' || canManageTelecmi) &&
+            [
+              'whatsapp_cloud',
+              'telecmi',
+              'msg91',
+              'digitaladd',
+              'brevo',
+              'meta_ads',
+              'openrouter',
+              'google_ai',
+              'groq',
+              'indiamart',
+              'carwale',
+              'cardekho',
+              'justdial',
+              'website',
+              ...(record.connection_config.connection_type === 'META_DIRECT' ? ['meta'] : []),
+            ].includes(record.provider_key);
+          const replaceText =
+            record.provider_key === 'website'
+              ? 'Edit settings'
+              : aiProvider
+                ? 'Replace key'
+                : 'Replace credential';
+          const hasMenu = canTest || canMap || canReplace;
           return (
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => onView(record)}>
+            <div
+              className="flex items-center justify-end gap-1.5"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Button
+                size="sm"
+                variant={record.last_error_code ? 'outline' : 'ghost'}
+                className={record.last_error_code ? 'border-rose-200 text-rose-700' : undefined}
+                onClick={() => onView(record)}
+              >
                 <Eye className="size-3.5" />
-                View
+                {record.last_error_code ? 'Fix' : 'Open'}
               </Button>
-              {oauth && record.status === 'CONNECTED' && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === record.id}
-                    onClick={() => onTest(record)}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Test
-                  </Button>
-                  {record.connection_config.connection_type !== 'META_DIRECT' ? (
-                    <Button size="sm" variant="outline" onClick={() => onMap(record)}>
-                      <Settings2 className="size-3.5" />
-                      Map assets
+              {hasMenu ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-8"
+                      aria-label={`More actions for ${record.display_name}`}
+                    >
+                      <MoreHorizontal className="size-4" />
                     </Button>
-                  ) : null}
-                </>
-              )}
-              {record.provider_key === 'whatsapp_cloud' && (
-                <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                  Replace credential
-                </Button>
-              )}
-              {record.provider_key === 'meta' &&
-                record.connection_config.connection_type === 'META_DIRECT' && (
-                  <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                    Replace credential
-                  </Button>
-                )}
-              {record.provider_key === 'telecmi' && canManageTelecmi && (
-                <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                  Replace credential
-                </Button>
-              )}
-              {record.provider_key === 'website' && (
-                <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                  Edit settings
-                </Button>
-              )}
-              {record.provider_key === 'digitaladd' && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === record.id}
-                    onClick={() => onTest(record)}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Test
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                    Replace credential
-                  </Button>
-                </>
-              )}
-              {['indiamart', 'carwale', 'cardekho', 'justdial'].includes(record.provider_key) && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === record.id}
-                    onClick={() => onTest(record)}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Test
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                    Replace credential
-                  </Button>
-                </>
-              )}
-              {aiProvider && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === record.id}
-                    onClick={() => onTest(record)}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Test
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onReplace(record)}>
-                    Replace key
-                  </Button>
-                </>
-              )}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {canTest ? (
+                      <DropdownMenuItem
+                        disabled={testingId === record.id}
+                        onClick={() => onTest(record)}
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Test connection
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canMap ? (
+                      <DropdownMenuItem onClick={() => onMap(record)}>
+                        <Settings2 className="size-3.5" />
+                        Map assets
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canReplace ? (
+                      <DropdownMenuItem onClick={() => onReplace(record)}>
+                        {replaceText}
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
             </div>
           );
         },
@@ -3542,44 +3550,58 @@ function IntegrationTable({
   const table = useReactTable({ data: records, columns, getCoreRowModel: getCoreRowModel() });
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="gap-4 border-b p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full lg:max-w-sm">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="gap-3 border-b p-4">
+        <UnderlineTabs
+          ariaLabel="Connection status filter"
+          value={query.status}
+          onValueChange={(value) =>
+            onQueryChange({ status: value as IntegrationStatusFilter, page: 1 })
+          }
+          tabs={integrationStatusValues.map((status) => ({
+            value: status,
+            label: statusLabels[status],
+          }))}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative min-w-56 flex-1 lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
-              placeholder="Search this integration list"
+              className="bg-white pl-9 pr-8"
+              placeholder="Search connections or providers"
               maxLength={80}
             />
+            {query.search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => onQueryChange({ search: '', page: 1 })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={query.status}
-              onValueChange={(value) =>
-                onQueryChange({ status: value as IntegrationStatusFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {integrationStatusValues.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {statusLabels[status]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            {query.search || query.status !== 'all' ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onQueryChange({ search: '', status: 'all', page: 1 })}
+              >
+                Clear filters
+              </Button>
+            ) : null}
             <Select
               value={query.sort}
               onValueChange={(value) =>
                 onQueryChange({ sort: value as IntegrationQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[170px]">
+              <SelectTrigger className="w-[170px] bg-white [&>span]:truncate" aria-label="Sort">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -3611,7 +3633,11 @@ function IntegrationTable({
             <TableBody>
               {table.getRowModel().rows.length ? (
                 table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer hover:bg-slate-50/80"
+                    onClick={() => onView(row.original)}
+                  >
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -3641,17 +3667,43 @@ function IntegrationTable({
   );
 }
 
+type IntegrationView = 'apps' | 'connections' | 'auto-call';
+
+const allConnectionsQuery: IntegrationQuery = {
+  page: 1,
+  pageSize: 100,
+  status: 'all',
+  sort: 'updated:desc',
+  search: '',
+};
+
+/** A saved link with list filters still opens the list. */
+function initialView(parameters: URLSearchParams): IntegrationView {
+  const value = parameters.get('view');
+  if (value === 'connections' || value === 'auto-call') return value;
+  return !value && ['status', 'q', 'sort', 'page'].some((key) => parameters.has(key))
+    ? 'connections'
+    : 'apps';
+}
+
+function viewQueryString(view: IntegrationView, query: IntegrationQuery) {
+  if (view === 'apps') return '';
+  if (view === 'auto-call') return 'view=auto-call';
+  return ['view=connections', toIntegrationQueryString(query)].filter(Boolean).join('&');
+}
+
 export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const workspaceSession = useWorkspaceSession();
   const [query, setQuery] = useState<IntegrationQuery>(() => parseIntegrationQuery(searchParams));
-  const [connectOpen, setConnectOpen] = useState(false);
+  const [view, setView] = useState<IntegrationView>(() => initialView(searchParams));
+  const [openApp, setOpenApp] = useState<string | null>(null);
+  const [connectStart, setConnectStart] = useState<ConnectStart | null>(null);
   const [replaceConnection, setReplaceConnection] = useState<IntegrationRecord | null>(null);
   const [mappingConnection, setMappingConnection] = useState<IntegrationRecord | null>(null);
   const [detailConnection, setDetailConnection] = useState<IntegrationRecord | null>(null);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const permissionQuery = useQuery({
     queryKey: ['integration-workspace-permissions', ...workspaceQueryScope(workspaceSession)],
     queryFn: fetchIntegrationWorkspacePermissions,
@@ -3687,73 +3739,97 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
   const workspace = useQuery({
     queryKey: ['integration-workspace', ...queryScope, requestQuery],
     queryFn: () => fetchIntegrationWorkspace(requestQuery),
-    enabled: Boolean(permissions.data),
+    enabled: Boolean(permissions.data) && view === 'connections',
     placeholderData: keepPreviousData,
+  });
+  // The cards show every connection of an app at once, so they do not follow the list filters.
+  const apps = useQuery({
+    queryKey: ['integration-workspace', ...queryScope, 'apps'],
+    queryFn: () => fetchIntegrationWorkspace(allConnectionsQuery),
+    enabled: Boolean(permissions.data),
+  });
+  const options = useQuery({
+    queryKey: ['integration-options', permissions.data?.organizationId],
+    queryFn: fetchIntegrationOptions,
+    enabled: Boolean(permissions.data),
   });
   const testConnection = useMutation({
     mutationFn: (record: IntegrationRecord) =>
       isAiIntegrationProvider(record.provider_key)
         ? testAiProviderConnection(record.organization_id, record.id)
         : testIntegrationConnection(record.organization_id, record.id),
-    onSuccess: () => {
-      setActionMessage('Connection test succeeded.');
+    onSuccess: (_result, record) => {
+      toast.add({
+        type: 'success',
+        title: 'Connection test passed',
+        description: `${record.display_name} is working cleanly.`,
+      });
       void queryClient.invalidateQueries({ queryKey: ['integration-workspace'] });
+    },
+    onError: () => {
+      toast.add({
+        type: 'error',
+        title: 'Connection test failed',
+        description: 'Reconnect or replace the credential, then try again.',
+      });
     },
   });
   const changeQuery = useCallback(
     (next: Partial<IntegrationQuery>) => {
       setQuery((current) => {
         const updated = { ...current, ...next };
-        replaceQueryString(pathname, toIntegrationQueryString(updated));
+        replaceQueryString(pathname, viewQueryString('connections', updated));
         return updated;
       });
     },
     [pathname],
   );
+  const changeView = (next: IntegrationView) => {
+    setView(next);
+    replaceQueryString(pathname, viewQueryString(next, query));
+  };
   const refresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['integration-workspace'] });
   }, [queryClient]);
 
-  if (permissions.isPending || (workspace.isPending && permissions.data))
+  if (permissions.isPending || ((apps.isPending || options.isPending) && permissions.data))
     return <IntegrationWorkspaceSkeleton />;
-  if (permissions.isError || workspace.isError || !permissions.data || !workspace.data)
+  if (permissions.isError || !permissions.data || !apps.data || !options.data)
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Card className="shadow-none">
-          <CardContent className="p-8 text-center">
-            <p className="font-semibold">Integrations are unavailable</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Confirm tenant access, the integration permission, and deployed provider migrations.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <ErrorState
+          title="Integrations could not be loaded"
+          description="Confirm tenant access, the integration permission, and deployed provider migrations."
+          onRetry={() => {
+            void apps.refetch();
+            void options.refetch();
+          }}
+          retrying={apps.isFetching || options.isFetching}
+        />
+      </PageShell>
     );
 
   const callbackStatus = searchParams.get('integration');
+  const canSetUpAutoCall = permissions.data.canManage && permissions.data.canUseAllBranches;
+  const visibleProviders = providerOptions.filter(
+    (provider) =>
+      provider.value !== 'telecmi' ||
+      // TeleCMI is replaced by the built-in voice server where it runs.
+      (role === 'client-admin' && !voiceCallingEnabled),
+  );
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        actions={
-          <>
-            {permissions.data.canManage && (
-              <div className="shrink-0">
-                <Button onClick={() => setConnectOpen(true)}>
-                  <Cable className="size-4" />
-                  Connect provider
-                </Button>
-              </div>
-            )}
-          </>
-        }
+        description="Connect WhatsApp, Meta, Google and other apps, for all branches or one at a time."
       />
       {callbackStatus === 'connected' && (
         <Alert>
           <AlertTitle>Provider connected</AlertTitle>
           <AlertDescription>
-            Test the connection, then map its external assets to CRM branches and teams.
+            Open its card below, press Open next to it, then Map assets to choose which page, form
+            or account belongs to which branch.
           </AlertDescription>
         </Alert>
       )}
@@ -3765,49 +3841,79 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           </AlertDescription>
         </Alert>
       )}
-      {actionMessage && (
-        <Alert>
-          <AlertTitle>{actionMessage}</AlertTitle>
-          <AlertDescription>The latest health state is being refreshed.</AlertDescription>
-        </Alert>
-      )}
-      {testConnection.isError && (
-        <Alert>
-          <AlertTitle>Connection test failed</AlertTitle>
-          <AlertDescription>Reconnect or replace the credential, then test again.</AlertDescription>
-        </Alert>
-      )}
-      <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
-      {/* One auto-call setup serves every branch. */}
-      {permissions.data.canManage && permissions.data.canUseAllBranches ? (
-        <AutoCallSettingsCard organizationId={permissions.data.organizationId} role={role} />
-      ) : null}
-      <IntegrationTable
-        records={workspace.data.records}
-        total={workspace.data.total}
-        query={query}
-        isFetching={workspace.isFetching}
-        canManage={permissions.data.canManage}
-        canManageTelecmi={
-          !voiceCallingEnabled && permissions.data.canManage && role === 'client-admin'
-        }
-        testingId={testConnection.isPending ? (testConnection.variables?.id ?? null) : null}
-        onQueryChange={changeQuery}
-        onTest={(record) => {
-          setActionMessage(null);
-          testConnection.mutate(record);
-        }}
-        onView={setDetailConnection}
-        onMap={setMappingConnection}
-        onReplace={setReplaceConnection}
+      <KpiGrid metrics={toMetrics(apps.data.kpis)} />
+      <UnderlineTabs
+        ariaLabel="Integration views"
+        value={view}
+        onValueChange={changeView}
+        tabs={[
+          { value: 'apps', label: 'Apps' },
+          { value: 'connections', label: 'Connections', count: apps.data.total },
+          ...(canSetUpAutoCall ? [{ value: 'auto-call' as const, label: 'Auto call' }] : []),
+        ]}
       />
-      {connectOpen && (
+      {view === 'apps' ? (
+        <IntegrationAppCards
+          providers={visibleProviders}
+          records={apps.data.records}
+          branches={options.data.branches}
+          onOpen={setOpenApp}
+        />
+      ) : view === 'auto-call' && canSetUpAutoCall ? (
+        // One auto-call setup serves every branch.
+        <AutoCallSettingsCard organizationId={permissions.data.organizationId} role={role} />
+      ) : workspace.isError ? (
+        <ErrorState
+          title="Connections could not be loaded"
+          description="Try again in a moment."
+          onRetry={() => void workspace.refetch()}
+          retrying={workspace.isFetching}
+        />
+      ) : (
+        <IntegrationTable
+          records={workspace.data?.records ?? []}
+          total={workspace.data?.total ?? 0}
+          query={query}
+          isFetching={workspace.isFetching}
+          canManage={permissions.data.canManage}
+          canManageTelecmi={
+            !voiceCallingEnabled && permissions.data.canManage && role === 'client-admin'
+          }
+          testingId={testConnection.isPending ? (testConnection.variables?.id ?? null) : null}
+          onQueryChange={changeQuery}
+          onTest={(record) => testConnection.mutate(record)}
+          onView={setDetailConnection}
+          onMap={setMappingConnection}
+          onReplace={setReplaceConnection}
+        />
+      )}
+      {openApp && (
+        <IntegrationAppSheet
+          providerKey={openApp}
+          label={providerLabel(openApp)}
+          records={apps.data.records.filter((record) => record.provider_key === openApp)}
+          branches={options.data.branches}
+          canManage={permissions.data.canManage}
+          canUseAllBranches={permissions.data.canUseAllBranches}
+          onClose={() => setOpenApp(null)}
+          onOpenConnection={(record) => {
+            setOpenApp(null);
+            setDetailConnection(record);
+          }}
+          onConnect={(start) => {
+            setOpenApp(null);
+            setConnectStart(start);
+          }}
+        />
+      )}
+      {connectStart && (
         <ProviderConnectionDialog
           organizationId={permissions.data.organizationId}
           role={role}
           canUseAllBranches={permissions.data.canUseAllBranches}
           existing={null}
-          onClose={() => setConnectOpen(false)}
+          start={connectStart}
+          onClose={() => setConnectStart(null)}
           onConnected={refresh}
         />
       )}
@@ -3838,10 +3944,7 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           }
           testing={testConnection.isPending && testConnection.variables?.id === detailConnection.id}
           onClose={() => setDetailConnection(null)}
-          onTest={() => {
-            setActionMessage(null);
-            testConnection.mutate(detailConnection);
-          }}
+          onTest={() => testConnection.mutate(detailConnection)}
           onMap={() => {
             setDetailConnection(null);
             setMappingConnection(detailConnection);
@@ -3852,6 +3955,6 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           }}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

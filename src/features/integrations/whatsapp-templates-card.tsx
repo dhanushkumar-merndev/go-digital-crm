@@ -174,7 +174,7 @@ function ReviewTemplateSetting({
         }
         disabled={setting.isPending || save.isPending}
       >
-        <SelectTrigger aria-label="Review link template">
+        <SelectTrigger className="[&>span]:truncate" aria-label="Review link template">
           <SelectValue placeholder="Choose a template" />
         </SelectTrigger>
         <SelectContent>
@@ -210,7 +210,7 @@ function ReviewTemplateSetting({
             }
           >
             <SelectTrigger
-              className="w-40 shrink-0"
+              className="w-40 shrink-0 [&>span]:truncate"
               aria-label={`Insert a field into ${fieldLabel(field)}`}
             >
               <SelectValue placeholder="Insert field" />

@@ -5,7 +5,8 @@ import { TenantSecurityPanel } from './tenant-security-panel';
 import { UserSessionsCard } from './user-sessions-card';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { humanizeEnum } from '@/lib/format';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
 import { useQuery } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -55,16 +56,21 @@ export function SecurityWorkspace({
   if (query.isPending) return <SecurityWorkspaceSkeleton />;
   if (query.isError || !query.data)
     return (
-      <Card className="shadow-none">
-        <CardContent className="p-10 text-center text-sm text-muted-foreground">
-          Security posture could not be loaded for this authenticated session.
-        </CardContent>
-      </Card>
+      <PageShell>
+        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        <ErrorState
+          title="Security posture could not be loaded"
+          description="Confirm your role and MFA assurance, then try again."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      </PageShell>
     );
   const { context, assurance } = query.data;
   const mfaVerified = context.mfa_satisfied && assurance.currentLevel === 'aal2';
+  const codeOff = !mfaVerified && !context.mfa_required;
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description={
@@ -84,10 +90,10 @@ export function SecurityWorkspace({
         metrics={[
           {
             label: 'MFA assurance',
-            value: mfaVerified ? 'Verified' : 'Needs attention',
+            value: mfaVerified ? 'Verified' : codeOff ? 'Not required' : 'Needs attention',
             helper: `Current session: ${assurance.currentLevel.toUpperCase()}`,
             icon: ShieldCheck,
-            tone: mfaVerified ? 'emerald' : 'rose',
+            tone: mfaVerified ? 'emerald' : codeOff ? 'blue' : 'rose',
           },
           {
             label: 'Role',
@@ -130,7 +136,7 @@ export function SecurityWorkspace({
               {
                 label: 'MFA session level',
                 value: assurance.currentLevel.toUpperCase(),
-                ok: assurance.currentLevel === 'aal2',
+                ok: assurance.currentLevel === 'aal2' || codeOff,
               },
               {
                 label: 'Support maintenance controller',
@@ -189,6 +195,6 @@ export function SecurityWorkspace({
         </Card>
       </div>
       <UserSessionsCard scopeKey={workspaceQueryScope(session)} />
-    </div>
+    </PageShell>
   );
 }

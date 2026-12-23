@@ -202,6 +202,7 @@ export function TenantSecurityPanel({ scopeKey }: { scopeKey: readonly unknown[]
         title="Dealership security could not be loaded"
         description={query.error.message}
         onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
       />
     );
 

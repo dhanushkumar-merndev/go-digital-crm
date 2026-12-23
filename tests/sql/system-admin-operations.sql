@@ -418,6 +418,8 @@ select pg_temp.act_as(:'tc');
 select pg_temp.expect_error('select public.get_admin_incidents()', 'ADMIN_ALERT_PERMISSION_REQUIRED', 'staff cannot open system alerts');
 
 -- ------------------------------------------------------------------ sign-in rules
+-- These checks are about the code being asked, so the platform switch is on whatever it is set to here.
+update public.platform_settings set value = 'true' where key = 'authenticator_code_enforced';
 delete from public.organization_security_settings where organization_id = :'org';
 select id as sam from public.profiles where email = 'telecaller-bdc-2@demo.go-digital.invalid' \gset
 insert into auth.sessions (id, user_id, aal, created_at, updated_at)
@@ -460,6 +462,40 @@ select pg_temp.expect(not app_private.has_permission(:'org', 'lead.view'), 'an e
 select pg_temp.act_as(:'sa');
 select pg_temp.expect(app_private.current_session_expires_at(:'org') = (select created_at + interval '3 hours' from auth.sessions
   where id = (auth.jwt() ->> 'session_id')::uuid), 'admins still have 3 hours');
+
+-- ------------------------------------------------------------------ authenticator switch
+select user_id as su from public.user_role_assignments a join public.roles r on r.id = a.role_id
+where r.role_key = 'super_admin' and a.active and a.organization_id is null limit 1 \gset
+insert into auth.sessions (id, user_id, aal, created_at, updated_at) values
+  ('00000000-0000-4000-8000-00000000cc02', :'su', 'aal1', now(), now()),
+  ('00000000-0000-4000-8000-00000000cc03', :'ca', 'aal1', now(), now());
+create function pg_temp.with_password_only(session uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', (select user_id from auth.sessions where id = session),
+    'role', 'authenticated', 'aal', 'aal1', 'session_id', session)::text, true);
+$$;
+select pg_temp.with_password_only('00000000-0000-4000-8000-00000000cc03');
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'MFA', 'switch on: the Client Admin is asked for a code');
+select pg_temp.expect_error($q$select public.set_platform_setting('authenticator_code_enforced', 'false')$q$, 'PLATFORM_ADMIN_REQUIRED', 'a Client Admin cannot turn the code off');
+select pg_temp.with_password_only('00000000-0000-4000-8000-00000000cc02');
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'MFA', 'switch on: the Super Admin is asked for a code');
+select pg_temp.expect_error($q$select public.set_platform_setting('authenticator_code_enforced', 'false')$q$, 'PLATFORM_ADMIN_REQUIRED', 'a password alone cannot turn the code off');
+update public.platform_settings set value = 'false' where key = 'authenticator_code_enforced';
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'CRM' and (public.get_access_context() ->> 'mfa_satisfied')::boolean
+  and not (public.get_access_context() ->> 'mfa_required')::boolean, 'switch off: the Super Admin gets in with a password');
+select pg_temp.expect(public.get_access_context() ->> 'session_policy' = 'SENSITIVE_3_HOURS', 'and still has 3 hours');
+select pg_temp.expect(public.get_platform_settings() is not null, 'and can open platform pages');
+select pg_temp.with_password_only('00000000-0000-4000-8000-00000000cc03');
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'CRM' and (public.get_access_context() ->> 'mfa_satisfied')::boolean, 'switch off: the Client Admin gets in with a password');
+select pg_temp.expect(app_private.has_permission(:'org', 'user.manage'), 'and can work');
+select pg_temp.expect((public.get_tenant_security_overview() #>> '{kpis,mfa_missing}')::int = 0, 'nobody is shown as missing a code');
+select pg_temp.as_sam('aal1', 1);
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'CRM', 'switch off: a role chosen in the sign-in rules is not asked either');
+select pg_temp.with_password_only('00000000-0000-4000-8000-00000000cc02');
+select pg_temp.expect_error($q$select public.set_platform_setting('authenticator_code_enforced', '"no"')$q$, 'INVALID_PLATFORM_SETTING', 'the switch is only on or off');
+select public.set_platform_setting('authenticator_code_enforced', 'true');
+select pg_temp.expect(public.get_access_context() ->> 'destination' = 'MFA', 'the Super Admin turns it on and is asked at once');
+delete from public.platform_settings where key = 'authenticator_code_enforced';
+select pg_temp.expect(app_private.mfa_enforced(), 'a missing setting means the code is asked');
 
 -- NEXT SECTION
 rollback;

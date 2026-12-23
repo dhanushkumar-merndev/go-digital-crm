@@ -17,6 +17,4 @@ export async function exchangeMobileLink(url: string) {
     type: 'email',
   });
   if (verificationError) throw verificationError;
-  const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  return { mfaRequired: assurance?.nextLevel === 'aal2' && assurance.currentLevel !== 'aal2' };
 }

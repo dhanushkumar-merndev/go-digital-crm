@@ -25,11 +25,12 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { AuditLogWorkspaceSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
@@ -198,6 +199,7 @@ function AuditEventSheet({ id, onClose }: { id: string; onClose: () => void }) {
             title="This event could not be loaded"
             description="It may be outside your branch scope."
             onRetry={() => void query.refetch()}
+            retrying={query.isFetching}
           />
         ) : null}
         {event ? (
@@ -292,7 +294,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
   const filtered = filterKey !== JSON.stringify(emptyFilters);
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Who changed what, when, across your authorized scope. Records cannot be edited."
@@ -313,7 +315,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             value={input.module || 'all'}
             onValueChange={(value) => update({ module: value === 'all' ? '' : value })}
           >
-            <SelectTrigger aria-label="Filter by module">
+            <SelectTrigger className="[&>span]:truncate" aria-label="Filter by module">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -329,7 +331,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             value={input.result}
             onValueChange={(value) => update({ result: value as AuditResult })}
           >
-            <SelectTrigger aria-label="Filter by result">
+            <SelectTrigger className="[&>span]:truncate" aria-label="Filter by result">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -345,7 +347,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             disabled={!branches.data?.length}
             onValueChange={(value) => update({ branchId: value === 'all' ? '' : value })}
           >
-            <SelectTrigger aria-label="Filter by branch">
+            <SelectTrigger className="[&>span]:truncate" aria-label="Filter by branch">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -377,13 +379,16 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             onApply={(range) => update({ from: range.from, to: range.to })}
           />
           {filtered ? (
-            <button
-              type="button"
-              className="text-left text-xs text-primary underline-offset-4 hover:underline md:col-span-2 xl:col-span-4"
-              onClick={() => setInput(emptyFilters)}
-            >
-              Clear filters
-            </button>
+            <div className="flex items-center md:col-span-2 xl:col-span-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setInput(emptyFilters)}
+              >
+                Clear filters
+              </Button>
+            </div>
           ) : null}
         </CardContent>
       </Card>
@@ -393,6 +398,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
           title="Audit records could not be loaded"
           description="Viewing the audit log needs the audit permission and MFA."
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
         />
       ) : null}
       {query.data ? (
@@ -424,7 +430,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
                 {query.data.rows.map((record) => (
                   <TableRow
                     key={record.id}
-                    className="cursor-pointer"
+                    className="cursor-pointer hover:bg-slate-50/80"
                     tabIndex={0}
                     onClick={() => setOpenEvent(record.id)}
                     onKeyDown={(event) => {
@@ -506,6 +512,6 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
         </Card>
       ) : null}
       {openEvent ? <AuditEventSheet id={openEvent} onClose={() => setOpenEvent(null)} /> : null}
-    </div>
+    </PageShell>
   );
 }

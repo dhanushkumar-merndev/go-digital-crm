@@ -23,6 +23,11 @@ Spec: AGENTS.md §54.10 (page PRD), §24.9 and §24.10 (navigation), §31 (suppo
 | Conflicts return HTTP 409.                                                                                 | `PT409`, never `40001` (crm-api retries 40001 until it times out).                                                                                                                                                                |
 | No hidden impersonation.                                                                                   | A Super Admin works inside a tenant only through an accepted support session (section 5).                                                                                                                                         |
 
+**Authenticator switch** (Platform Settings → General): `authenticator_code_enforced` turns the code on or
+off for every role on the platform. Off since 2026-12-23 while clients test. Off means "satisfied"
+everywhere; codes already set up and the 3-hour sign-in stay. Turning it on asks every admin, including
+the Super Admin, on their next page.
+
 Seat and scope rules: nobody can disable their own Super Admin account or the last active one
 (`CANNOT_CHANGE_SELF`, `LAST_PLATFORM_ADMIN`). Adding a Super Admin requires typing
 `ADD SUPER ADMIN` and giving a reason.

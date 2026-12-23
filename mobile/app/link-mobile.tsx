@@ -34,9 +34,9 @@ export default function LinkMobile() {
     setPhase('verifying');
     setError(undefined);
     try {
-      const result = await exchangeMobileLink(data);
+      await exchangeMobileLink(data);
       setPhase('linked');
-      const next = result.mfaRequired ? '/mfa' : await routeForCurrentSession();
+      const next = await routeForCurrentSession();
       setTimeout(() => router.replace(next), 600);
     } catch (scanError) {
       setError(

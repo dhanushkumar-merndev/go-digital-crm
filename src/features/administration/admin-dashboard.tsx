@@ -395,7 +395,7 @@ function AdminDashboardView({
         description="Pick what to see. Each line has its own scale, so a busy day does not flatten the rest."
         action={
           <Tabs value={current.key} onValueChange={(value) => setSeries(value as ActivityKey)}>
-            <TabsList>
+            <TabsList className="h-auto flex-wrap">
               {visibleSeries.map((entry) => (
                 <TabsTrigger key={entry.key} value={entry.key} className="gap-1.5">
                   <span className="size-2 rounded-full" style={{ background: entry.color }} />
@@ -427,11 +427,58 @@ function AdminDashboardView({
           actionHref={pageHref(role, 'users')}
           actionLabel="Users"
         >
-          {data.roles.length ? (
-            <EChart kind="donut" data={roleGroups(data.roles)} className="h-[280px]" />
-          ) : (
-            <EmptyState bare title="No users in your scope yet" />
-          )}
+          {(() => {
+            const grouped = roleGroups(data.roles);
+            if (!grouped.length) return <EmptyState bare title="No users in your scope yet" />;
+            const rolePalette = [
+              '#2563eb',
+              '#0ea5e9',
+              '#14b8a6',
+              '#f59e0b',
+              '#8b5cf6',
+              '#ef4444',
+              '#22c55e',
+            ];
+            const roleColors = grouped.map((_, index) => rolePalette[index % rolePalette.length]);
+            const totalUsers = grouped.reduce((sum, item) => sum + item.value, 0);
+            const maxGroup = Math.max(1, ...grouped.map((item) => item.value));
+            return (
+              <div>
+                <EChart
+                  kind="donut"
+                  hideLegend
+                  colors={roleColors}
+                  data={roleGroups(data.roles)}
+                  className="h-[195px]"
+                />
+                <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                  {grouped.map((item, index) => (
+                    <li key={item.name} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2 text-heading">
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: roleColors[index] }}
+                          />
+                          <span className="truncate font-medium">{item.name}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          <span className="font-medium text-heading">
+                            {formatNumber(item.value)}
+                          </span>{' '}
+                          · {totalUsers ? Math.round((item.value / totalUsers) * 100) : 0}%
+                        </span>
+                      </div>
+                      <Progress
+                        className="h-1 bg-slate-100"
+                        value={Math.min(Math.round((item.value / maxGroup) * 100), 100)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
         </SectionCard>
         <SectionCard
           title="Branches side by side"

@@ -215,7 +215,7 @@ export function TenantTargetConfigurationWorkspace({
                   setPage(1);
                 }}
               >
-                <SelectTrigger className="w-64" aria-label="Target branch">
+                <SelectTrigger className="w-64 [&>span]:truncate" aria-label="Target branch">
                   <SelectValue placeholder="Select branch" />
                 </SelectTrigger>
                 <SelectContent>
