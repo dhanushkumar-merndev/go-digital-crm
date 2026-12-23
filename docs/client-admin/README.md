@@ -11,15 +11,15 @@ wallet), §31 (support sessions).
 
 ## 1. Security model
 
-| Rule                                                                                    | Where it is enforced                                                                                                                                                                  |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every configuration RPC needs MFA (AAL2), organization-wide scope and `role.manage`.    | `app_private.assert_tenant_configuration_admin()` (modules, AI switches) and `app_private.assert_custom_field_manager()` (custom fields). Fail with `42501`.                          |
-| A user can only be managed inside the administrator's scope and below their authority.  | `app_private.can_administer_tenant_user(actor, target, mode)`; every user action calls `assert_can_administer_user`. `unlock_user_login` now uses it too (it used to allow any user). |
-| Built-in role presets never change.                                                     | The `validate_role_permission_write` trigger, plus `SYSTEM_ROLE_IMMUTABLE` / `SYSTEM_ROLE_PERMISSIONS_IMMUTABLE` in the RPCs. Clone a preset to change it.                            |
-| A role can only grant permissions its author holds, and only to roles below the author. | `set_role_module_access` refuses with `PERMISSION_DELEGATION_CEILING_EXCEEDED` / `ROLE_PERMISSION_AUTHORITY_CEILING_EXCEEDED`.                                                        |
-| Every write is audited with the reason given.                                           | `audit_logs` rows such as `role.archived`, `role.module_access_changed`, `module.tenant_disabled`, `ai.feature_disabled`, `custom_field.updated`, `security.mfa_reset`.               |
-| Conflicts return HTTP 409.                                                              | `PT409` (`STALE_CUSTOM_FIELD_VERSION`, `ROLE_STILL_ASSIGNED`), never `40001`.                                                                                                         |
-| The Client Admin never sees a password, TOTP secret or provider secret.                 | Access emails are one-time links sent by crm-api; MFA reset deletes factors, it never reads them.                                                                                     |
+| Rule                                                                                    | Where it is enforced                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every configuration RPC needs MFA (AAL2), organization-wide scope and `role.manage`.    | `app_private.assert_tenant_configuration_admin()` (modules, AI switches) and `app_private.assert_custom_field_manager()` (custom fields). Fail with `42501`.                                                               |
+| A user can only be managed inside the administrator's scope and below their authority.  | `app_private.can_administer_tenant_user(actor, target, mode)`; every user action calls `assert_can_administer_user`. `unlock_user_login` now uses it too (it used to allow any user).                                      |
+| Built-in roles change only through the role RPCs, for one dealership, and can be reset. | `save_builtin_role_permissions` / `reset_builtin_role_permissions` / `set_role_module_access`; triggers refuse direct writes. Business Owner and Client Admin roles are locked. See `docs/system-administrator/README.md`. |
+| A role can only grant permissions its author holds, and only to roles below the author. | `set_role_module_access` refuses with `PERMISSION_DELEGATION_CEILING_EXCEEDED` / `ROLE_PERMISSION_AUTHORITY_CEILING_EXCEEDED`.                                                                                             |
+| Every write is audited with the reason given.                                           | `audit_logs` rows such as `role.archived`, `role.module_access_changed`, `module.tenant_disabled`, `ai.feature_disabled`, `custom_field.updated`, `security.mfa_reset`.                                                    |
+| Conflicts return HTTP 409.                                                              | `PT409` (`STALE_CUSTOM_FIELD_VERSION`, `ROLE_STILL_ASSIGNED`), never `40001`.                                                                                                                                              |
+| The Client Admin never sees a password, TOTP secret or provider secret.                 | Access emails are one-time links sent by crm-api; MFA reset deletes factors, it never reads them.                                                                                                                          |
 
 ---
 
@@ -58,6 +58,7 @@ One RPC, `get_admin_overview`, extended by `app_private.admin_overview_extras` (
 ### Roles & Permissions (`/client-admin/roles-permissions`)
 
 - Create and edit custom roles (existing `save_delegated_role`).
+- Change a built-in role's permissions for this dealership, with a reason, and reset it to the default.
 - **Clone as custom role** starts a new role from any role's permissions. Permissions the caller cannot grant are left out, and the dialog says which.
 - **Archive / Restore** (`set_custom_role_archived`, migration `202612070015`): custom roles only, and only when nobody holds the role. An archived role keeps its history and cannot be given to anyone (`assert_tenant_user_assignment` refuses it).
 

@@ -306,10 +306,26 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
         return <AdminUsersSkeleton />;
       case 'roles-permissions':
         return <RolesPermissionsSkeleton />;
-      case 'branches-access':
+      case 'branches':
+      case 'teams':
+      case 'lead-assignment-settings':
         return <BranchTeamSkeleton />;
-      case 'master-data':
+      case 'custom-fields':
+        return <CustomFieldsSkeleton />;
+      case 'crm-configuration':
         return <MasterDataSkeleton />;
+      case 'competitor-catalog':
+        return <CompetitorCatalogSkeleton />;
+      case 'modules-access':
+        return <TenantModuleEntitlementsSkeleton />;
+      case 'targets-approval-rules':
+        return <TenantTargetConfigurationSkeleton />;
+      case 'ai-usage':
+        return <OwnerAiBusinessSummarySkeleton />;
+      case 'company-compliance':
+        return <CompanyComplianceSkeleton />;
+      case 'branch-performance':
+        return <TeamManagerPerformanceSkeleton />;
       case 'integrations':
         return <IntegrationWorkspaceSkeleton />;
       case 'automation-rules':

@@ -253,19 +253,51 @@ function initialEditorState(
       : options?.branches.length
         ? 'ONE_BRANCH'
         : 'ORGANIZATION';
+  // The highest role is first in the list, so an admin picks a role instead of starting on it.
+  const firstRole = mode === 'CLIENT_ADMIN_BOOTSTRAP' ? options?.roles[0] : undefined;
   return {
     email: '',
     fullName: '',
     phone: '',
     employeeId: '',
-    roleId: options?.roles[0]?.id ?? '',
+    roleId: firstRole?.id ?? '',
     dataScope: defaultScope,
     scopeBranchId: defaultScope === 'ONE_BRANCH' ? (options?.branches[0]?.id ?? '') : '',
     selectedBranchIds: [],
     teamIds: [],
     active: true,
-    mfaRequired: options?.roles[0]?.mfa_required ?? false,
+    mfaRequired: firstRole?.mfa_required ?? false,
   };
+}
+
+/** The scopes the form offers for a role; the server checks the same rules again. */
+function scopesForRole(
+  roleKey: string | undefined,
+  options: UserAdministrationOptions,
+  mode: UserAdministrationMode,
+  record: UserAdministrationRecord | null,
+) {
+  // A user keeps the scope they already have, even one this admin could not hand out.
+  const current = record && record.role_key === roleKey ? record.data_scope : null;
+  if (mode === 'USER_ADMIN' && (roleKey === 'system_administrator' || roleKey === 'client_admin')) {
+    // "Organization" and "All branches" reach the same branches: show one of them.
+    const all: UserDataScope = current === 'ORGANIZATION' ? 'ORGANIZATION' : 'ALL_BRANCHES';
+    const values: UserDataScope[] =
+      roleKey === 'client_admin' ? [all] : ['ONE_BRANCH', 'SELECTED_BRANCHES', all];
+    return values.map((value) => ({
+      value,
+      label: value === all ? scopeLabels.ALL_BRANCHES : scopeLabels[value],
+    }));
+  }
+  const allowed = options.data_scopes.filter(({ value }) => {
+    if (mode === 'CLIENT_ADMIN_BOOTSTRAP') return !['OWN_RECORDS', 'OWN_TEAM'].includes(value);
+    if (roleKey === 'team_manager') return value !== 'OWN_RECORDS';
+    if (['sales_consultant', 'telecaller_bdc'].includes(roleKey ?? '')) return value !== 'OWN_TEAM';
+    return !['OWN_RECORDS', 'OWN_TEAM'].includes(value);
+  });
+  return current && !allowed.some(({ value }) => value === current)
+    ? [...allowed, { value: current, label: scopeLabels[current] }]
+    : allowed;
 }
 
 function UserEditorDialog({
@@ -288,13 +320,20 @@ function UserEditorDialog({
     selectedRole?.role_key ?? '',
   );
   const requiresSingleTeam = selectedRole?.role_key === 'sales_consultant';
-  const availableScopes = options.data_scopes.filter(({ value }) => {
-    if (mode === 'CLIENT_ADMIN_BOOTSTRAP') return !['OWN_RECORDS', 'OWN_TEAM'].includes(value);
-    if (selectedRole?.role_key === 'team_manager') return value !== 'OWN_RECORDS';
-    if (['sales_consultant', 'telecaller_bdc'].includes(selectedRole?.role_key ?? ''))
-      return value !== 'OWN_TEAM';
-    return !['OWN_RECORDS', 'OWN_TEAM'].includes(value);
-  });
+  const isSystemAdmin = selectedRole?.role_key === 'system_administrator';
+  const availableScopes = scopesForRole(selectedRole?.role_key, options, mode, record);
+  // One System Administrator per branch, plus one for all branches. Their own places stay free.
+  const coverage = options.system_admin_coverage.filter((entry) => entry.user_id !== record?.id);
+  const allBranchesHolder = coverage.find((entry) => entry.all_branches)?.full_name;
+  const takenBranches = coverage.filter((entry) => !entry.all_branches && entry.branch_id);
+  const freeBranches = options.branches.filter(
+    (branch) => !takenBranches.some((entry) => entry.branch_id === branch.id),
+  );
+  const offeredBranches = isSystemAdmin ? freeBranches : options.branches;
+  const allBranchesTaken =
+    isSystemAdmin &&
+    Boolean(allBranchesHolder) &&
+    ['ALL_BRANCHES', 'ORGANIZATION'].includes(form.dataScope);
   const targetBranchIds =
     form.dataScope === 'ONE_BRANCH'
       ? [form.scopeBranchId]
@@ -308,7 +347,7 @@ function UserEditorDialog({
   const scopeShapeValid =
     (form.dataScope === 'ONE_BRANCH' && Boolean(form.scopeBranchId)) ||
     (form.dataScope === 'SELECTED_BRANCHES' && form.selectedBranchIds.length > 0) ||
-    !['ONE_BRANCH', 'SELECTED_BRANCHES'].includes(form.dataScope);
+    (!['ONE_BRANCH', 'SELECTED_BRANCHES'].includes(form.dataScope) && !allBranchesTaken);
   const teamShapeValid =
     (!['OWN_RECORDS', 'OWN_TEAM'].includes(form.dataScope) || form.teamIds.length > 0) &&
     (!requiresSingleTeam || form.teamIds.length <= 1);
@@ -366,10 +405,38 @@ function UserEditorDialog({
       ...current,
       dataScope: value,
       scopeBranchId:
-        value === 'ONE_BRANCH' ? current.scopeBranchId || options.branches[0]?.id || '' : '',
+        value === 'ONE_BRANCH' ? current.scopeBranchId || offeredBranches[0]?.id || '' : '',
       selectedBranchIds: value === 'SELECTED_BRANCHES' ? current.selectedBranchIds : [],
       teamIds: ['OWN_RECORDS', 'OWN_TEAM'].includes(value) ? current.teamIds : [],
     }));
+  };
+
+  const setRole = (roleId: string) => {
+    const role = options.roles.find((option) => option.id === roleId);
+    const scopes = scopesForRole(role?.role_key, options, mode, record);
+    const branches = role?.role_key === 'system_administrator' ? freeBranches : options.branches;
+    const offered = (id: string) => branches.some((branch) => branch.id === id);
+    setRequestId('');
+    setForm((current) => {
+      const dataScope = scopes.some(({ value }) => value === current.dataScope)
+        ? current.dataScope
+        : (scopes[0]?.value ?? current.dataScope);
+      return {
+        ...current,
+        roleId,
+        dataScope,
+        scopeBranchId:
+          dataScope !== 'ONE_BRANCH'
+            ? ''
+            : offered(current.scopeBranchId)
+              ? current.scopeBranchId
+              : (branches[0]?.id ?? ''),
+        selectedBranchIds:
+          dataScope === 'SELECTED_BRANCHES' ? current.selectedBranchIds.filter(offered) : [],
+        teamIds: [],
+        mfaRequired: current.mfaRequired || Boolean(role?.mfa_required),
+      };
+    });
   };
 
   return (
@@ -380,14 +447,14 @@ function UserEditorDialog({
             {record
               ? mode === 'CLIENT_ADMIN_BOOTSTRAP'
                 ? 'Manage Client Admin'
-                : 'Edit tenant user'
+                : 'Edit user'
               : mode === 'CLIENT_ADMIN_BOOTSTRAP'
                 ? 'Invite Client Admin'
-                : 'Invite tenant user'}
+                : 'Invite user'}
           </DialogTitle>
           <DialogDescription>
-            Role, permission and branch scope cannot exceed your current delegation ceiling.
-            Deactivation retains the profile, assignments and audit history.
+            You can give roles below your own, in the branches you work in. Disabling an account
+            keeps its history.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -455,19 +522,7 @@ function UserEditorDialog({
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
               Role
-              <Select
-                value={form.roleId}
-                onValueChange={(value) => {
-                  const role = options.roles.find((option) => option.id === value);
-                  setRequestId('');
-                  setForm((current) => ({
-                    ...current,
-                    roleId: value,
-                    teamIds: [],
-                    mfaRequired: current.mfaRequired || Boolean(role?.mfa_required),
-                  }));
-                }}
-              >
+              <Select value={form.roleId} onValueChange={setRole}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
@@ -481,7 +536,7 @@ function UserEditorDialog({
               </Select>
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
-              Data scope
+              Branches they work in
               <Select
                 value={form.dataScope}
                 onValueChange={(value) => setScope(value as UserDataScope)}
@@ -491,7 +546,15 @@ function UserEditorDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {availableScopes.map((scope) => (
-                    <SelectItem key={scope.value} value={scope.value}>
+                    <SelectItem
+                      key={scope.value}
+                      value={scope.value}
+                      disabled={
+                        isSystemAdmin &&
+                        Boolean(allBranchesHolder) &&
+                        ['ALL_BRANCHES', 'ORGANIZATION'].includes(scope.value)
+                      }
+                    >
                       {scope.label}
                     </SelectItem>
                   ))}
@@ -499,6 +562,27 @@ function UserEditorDialog({
               </Select>
             </label>
           </div>
+
+          {isSystemAdmin && (allBranchesHolder || takenBranches.length > 0) && (
+            <Alert>
+              <AlertTitle>Each branch has one System Administrator</AlertTitle>
+              <AlertDescription>
+                <ul className="space-y-0.5">
+                  {allBranchesHolder && <li>All branches: {allBranchesHolder}</li>}
+                  {takenBranches.map((entry) => (
+                    <li key={entry.branch_id}>
+                      {options.branches.find((branch) => branch.id === entry.branch_id)?.name ??
+                        'Another branch'}
+                      : {entry.full_name}
+                    </li>
+                  ))}
+                </ul>
+                {freeBranches.length === 0
+                  ? 'Every branch is taken. Disable or move one of them first.'
+                  : 'These are not offered below.'}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {form.dataScope === 'ONE_BRANCH' && (
             <label className="grid gap-1.5 text-sm font-medium">
@@ -514,7 +598,7 @@ function UserEditorDialog({
                   <SelectValue placeholder="Select branch" />
                 </SelectTrigger>
                 <SelectContent>
-                  {options.branches.map((branch) => (
+                  {offeredBranches.map((branch) => (
                     <SelectItem key={branch.id} value={branch.id}>
                       {branch.name}
                     </SelectItem>
@@ -528,7 +612,7 @@ function UserEditorDialog({
             <div className="space-y-2">
               <p className="text-sm font-medium">Selected branches</p>
               <div className="grid max-h-48 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2">
-                {options.branches.map((branch) => {
+                {offeredBranches.map((branch) => {
                   const selected = form.selectedBranchIds.includes(branch.id);
                   return (
                     <Button
@@ -791,7 +875,7 @@ function UserTable({
       },
       {
         accessorKey: 'data_scope',
-        header: 'Data scope',
+        header: 'Scope',
         cell: ({ row }) => <Badge variant="outline">{scopeLabels[row.original.data_scope]}</Badge>,
       },
       {

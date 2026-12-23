@@ -8,6 +8,14 @@ type ItemDefinition = [string, string, string, NavigationCapability?];
 const calling = (definition: ItemDefinition): ItemDefinition[] =>
   voiceCallingEnabled ? [definition] : [];
 
+// A page about settings every branch shares.
+const allBranches = (title: string, slug: string, icon: string): ItemDefinition => [
+  title,
+  slug,
+  icon,
+  NAVIGATION_CAPABILITIES.ALL_BRANCHES,
+];
+
 const items = (definitions: Array<ItemDefinition | NavItem[]>) =>
   definitions.flatMap((definition): NavItem[] => {
     if (!isItemDefinition(definition)) return definition;
@@ -227,6 +235,8 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ['Reports', 'reports', 'FileChartColumn'],
     ]),
   },
+  // Every Client Admin page plus the technical ones (product decision 2026-12-23). Pages that
+  // change something every branch shares need an all-branches System Administrator.
   'system-administrator': {
     label: 'System Administrator',
     shortLabel: 'System Admin',
@@ -234,25 +244,39 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Administration',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ...group('Access', 'ShieldCheck', [
+      ['Branch Performance', 'branch-performance', 'ChartNoAxesCombined'],
+      ...group('Organization', 'Building2', [
+        ['Branches', 'branches', 'Building2'],
+        ['Teams', 'teams', 'UsersRound'],
         ['Users', 'users', 'UserCog'],
         ['Roles & Permissions', 'roles-permissions', 'ShieldCheck'],
-        ['Branches & Access', 'branches-access', 'Building2'],
-        ['Security', 'security', 'LockKeyhole'],
       ]),
-      ...group('Configuration', 'Settings2', [
-        ['Master Data', 'master-data', 'Database'],
+      ...group('Sales Setup', 'SlidersHorizontal', [
+        ['Lead & Assignment Settings', 'lead-assignment-settings', 'SlidersHorizontal'],
+        allBranches('Targets & Approval Rules', 'targets-approval-rules', 'Goal'),
+        allBranches('CRM Configuration', 'crm-configuration', 'Settings2'),
+        allBranches('Custom Fields', 'custom-fields', 'Rows3'),
         ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
+      ]),
+      ...group('Competitors', 'GitCompareArrows', [
+        allBranches('Competitor Catalog', 'competitor-catalog', 'GitCompareArrows'),
+        allBranches('Competitor Compare', 'competitor-compare', 'GitCompareArrows'),
+      ]),
+      ...group('Platform', 'Cable', [
+        ['Integrations', 'integrations', 'Cable'],
+        ...calling(['Calling', 'calling', 'PhoneCall']),
+        allBranches('Modules & Access', 'modules-access', 'Blocks'),
+        allBranches('Credits & Usage', 'ai-usage', 'Coins'),
         ['Templates', 'templates', 'PanelsTopLeft'],
         ['Automation Rules', 'automation-rules', 'Workflow'],
-        ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
       ]),
-      ['Integrations', 'integrations', 'Cable'],
-      ...calling(['Calling', 'calling', 'PhoneCall']),
       ...group('Monitoring', 'Activity', [
+        ['Security', 'security', 'LockKeyhole'],
         ['System Health', 'system-health', 'Activity'],
-        ['Audit Logs', 'audit-logs', 'ScrollText'],
         ['Backup & Data Management', 'backup-data', 'ArchiveRestore'],
+        ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
+        ['Audit Logs', 'audit-logs', 'ScrollText'],
+        allBranches('Company & Compliance', 'company-compliance', 'Landmark'),
       ]),
       ['Reports', 'reports', 'FileChartColumn'],
     ]),

@@ -87,6 +87,17 @@ const optionsSchema = z.object({
   branches: z.array(branchSchema),
   teams: z.array(teamSchema.omit({ member_type: true })),
   data_scopes: z.array(z.object({ value: dataScopeSchema, label: z.string() })),
+  // Which branches already have a System Administrator; filled only for a Client Admin.
+  system_admin_coverage: z
+    .array(
+      z.object({
+        user_id: z.uuid(),
+        full_name: z.string(),
+        all_branches: z.boolean(),
+        branch_id: z.uuid().nullable(),
+      }),
+    )
+    .default([]),
 });
 
 export type UserAdministrationRecord = z.infer<typeof userRecordSchema>;

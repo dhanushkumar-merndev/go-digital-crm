@@ -4,7 +4,17 @@ import { PermissionMatrix } from './permission-matrix';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Archive, Copy, MoreHorizontal, Pencil, Plus, Search, ShieldCheck } from 'lucide-react';
+import {
+  Archive,
+  Copy,
+  Eye,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -34,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import {
   Select,
@@ -57,7 +68,10 @@ import { ReasonDialog } from '@/features/platform/reason-dialog';
 import {
   fetchDelegablePermissions,
   fetchRoleWorkspace,
-  isRoleVersionConflict,
+  MAX_ROLE_PERMISSIONS,
+  resetBuiltinRolePermissions,
+  roleErrorMessage,
+  saveBuiltinRolePermissions,
   saveDelegatedRole,
   setCustomRoleArchived,
   type RoleAdministrationRecord,
@@ -74,7 +88,7 @@ import {
 
 const filterLabels: Record<RoleFilter, string> = {
   all: 'All roles',
-  system: 'System presets',
+  system: 'Built-in roles',
   custom: 'Custom roles',
   mfa: 'MFA required',
 };
@@ -87,21 +101,21 @@ function formatDate(value: string) {
 
 function toMetrics(kpis: RoleWorkspaceResult['kpis']): Metric[] {
   return [
-    { label: 'Role presets', value: kpis.total_roles.toLocaleString('en-IN') },
+    { label: 'All roles', value: kpis.total_roles.toLocaleString('en-IN') },
     {
       label: 'Custom roles',
       value: kpis.custom_roles.toLocaleString('en-IN'),
-      helper: 'Delegated below your ceiling',
+      helper: 'Made by your dealership',
     },
     {
       label: 'MFA roles',
       value: kpis.mfa_roles.toLocaleString('en-IN'),
-      helper: 'Additional assurance required',
+      helper: 'Sign in with an authenticator code',
     },
     {
-      label: 'Active assignments',
+      label: 'People with a role',
       value: kpis.assigned_users.toLocaleString('en-IN'),
-      helper: 'Role-to-user assignments',
+      helper: 'Active users',
     },
   ];
 }
@@ -111,6 +125,51 @@ function RoleRealtimeBridge({ organizationId }: { organizationId: string }) {
     { resource: 'administration', queryKeys: [['role-administration']] },
   ]);
   return null;
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** What a role can do, by area, for a role the viewer cannot change. */
+function RolePermissionsDialog({
+  record,
+  onClose,
+}: {
+  record: RoleAdministrationRecord;
+  onClose: () => void;
+}) {
+  const modules = Map.groupBy([...record.permissions].sort(), (key) => key.split('.')[0]);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{record.name}</DialogTitle>
+          <DialogDescription>
+            {plural(record.permissions.length, 'permission')} · held by{' '}
+            {plural(record.assigned_users, 'user')}
+          </DialogDescription>
+        </DialogHeader>
+        <dl className="max-h-[60vh] divide-y overflow-y-auto rounded-lg border">
+          {[...modules].map(([module, keys]) => (
+            <div key={module} className="grid gap-2 px-3 py-2.5 sm:grid-cols-[160px_1fr]">
+              <dt className="text-sm font-medium capitalize">{module.replaceAll('_', ' ')}</dt>
+              <dd className="flex flex-wrap gap-1">
+                {keys.map((key) => (
+                  <Badge key={key} variant="outline">
+                    {key.slice(module.length + 1).replaceAll('_', ' ')}
+                  </Badge>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function RoleEditorDialog({
@@ -164,22 +223,56 @@ function RoleEditorDialog({
       permission.description.toLowerCase().includes(normalizedPermissionSearch),
   );
   const roleKey = record?.role_key ?? toCustomRoleKey(name);
+  // A built-in role keeps its name, level and MFA rule; only its permissions change.
+  const builtin = record?.system_role ? record : null;
+  const [reason, setReason] = useState('');
+  const selectedDelegablePermissions = selectedPermissions.filter((key) => delegableKeys.has(key));
+  const added = builtin
+    ? selectedDelegablePermissions.filter((key) => !builtin.permissions.includes(key))
+    : [];
+  const removed = builtin
+    ? builtin.permissions.filter(
+        (key) => delegableKeys.has(key) && !selectedPermissions.includes(key),
+      )
+    : [];
   const mutation = useMutation({
-    mutationFn: saveDelegatedRole,
+    mutationFn: async () => {
+      if (builtin)
+        await saveBuiltinRolePermissions({
+          roleId: builtin.id,
+          expectedUpdatedAt: builtin.updated_at,
+          permissionKeys: [...selectedDelegablePermissions, ...outsideCeiling],
+          reason,
+        });
+      else
+        await saveDelegatedRole({
+          roleId: record?.id,
+          expectedUpdatedAt: record?.updated_at,
+          name,
+          roleKey,
+          authorityLevel,
+          requireMfa,
+          permissionKeys: selectedDelegablePermissions,
+        });
+    },
     onSuccess: () => {
       onSaved();
       onClose();
     },
   });
-  const selectedDelegablePermissions = selectedPermissions.filter((key) => delegableKeys.has(key));
-  const valid =
+  const customValid =
     name.trim().length >= 2 &&
     name.trim().length <= 100 &&
     !name.toLowerCase().includes('team leader') &&
     authorityLevel >= 1 &&
     authorityLevel < authorityCeiling &&
     selectedDelegablePermissions.length > 0 &&
-    selectedDelegablePermissions.length <= 50;
+    selectedDelegablePermissions.length <= MAX_ROLE_PERMISSIONS;
+  const valid = builtin
+    ? added.length + removed.length > 0 &&
+      selectedDelegablePermissions.length + outsideCeiling.length > 0 &&
+      reason.trim().length >= 5
+    : customValid;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -187,81 +280,76 @@ function RoleEditorDialog({
         <DialogHeader>
           <DialogTitle>
             {record
-              ? 'Edit custom role'
+              ? `Edit ${record.name}`
               : cloneFrom
                 ? `Clone ${cloneFrom.name}`
                 : 'Create custom role'}
           </DialogTitle>
           <DialogDescription>
-            Custom authority and permissions must remain strictly below your own delegation ceiling.
-            System role presets are immutable.
+            {builtin
+              ? `This changes what ${plural(builtin.assigned_users, 'user')} with this role can do, in your dealership only. You can put the default back at any time.`
+              : 'You can give this role only what your own role has, at a level below yours.'}
           </DialogDescription>
         </DialogHeader>
         <form
           className="mt-4 space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!valid) return;
-            mutation.mutate({
-              roleId: record?.id,
-              expectedUpdatedAt: record?.updated_at,
-              name,
-              roleKey,
-              authorityLevel,
-              requireMfa,
-              permissionKeys: selectedDelegablePermissions,
-            });
+            if (valid) mutation.mutate();
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Role name
-              <Input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                minLength={2}
-                maxLength={100}
-                required
-                placeholder="Regional lead reviewer"
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Stable role key
-              <Input value={roleKey} disabled className="font-mono text-xs" />
-            </label>
-            <label className="grid gap-1.5 text-sm font-medium">
-              Authority level
-              <Input
-                type="number"
-                value={authorityLevel}
-                min={1}
-                max={authorityCeiling - 1}
-                onChange={(event) => setAuthorityLevel(Number(event.target.value))}
-                required
-              />
-              <span className="text-xs font-normal text-muted-foreground">
-                Allowed range: 1–{authorityCeiling - 1}
-              </span>
-            </label>
-            <div className="grid gap-1.5 text-sm font-medium">
-              Privileged assurance
-              <Button
-                type="button"
-                variant={requireMfa ? 'secondary' : 'outline'}
-                aria-pressed={requireMfa}
-                onClick={() => setRequireMfa((current) => !current)}
-              >
-                <ShieldCheck className="size-4" />
-                {requireMfa ? 'TOTP MFA required' : 'Require TOTP MFA'}
-              </Button>
+          {!builtin && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-medium">
+                Role name
+                <Input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  minLength={2}
+                  maxLength={100}
+                  required
+                  placeholder="Regional lead reviewer"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Role key
+                <Input value={roleKey} disabled className="font-mono text-xs" />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Authority level
+                <Input
+                  type="number"
+                  value={authorityLevel}
+                  min={1}
+                  max={authorityCeiling - 1}
+                  onChange={(event) => setAuthorityLevel(Number(event.target.value))}
+                  required
+                />
+                <span className="text-xs font-normal text-muted-foreground">
+                  Allowed range: 1–{authorityCeiling - 1}
+                </span>
+              </label>
+              <div className="grid gap-1.5 text-sm font-medium">
+                Sign-in
+                <Button
+                  type="button"
+                  variant={requireMfa ? 'secondary' : 'outline'}
+                  aria-pressed={requireMfa}
+                  onClick={() => setRequireMfa((current) => !current)}
+                >
+                  <ShieldCheck className="size-4" />
+                  {requireMfa ? 'Authenticator code required' : 'Require authenticator code'}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           {outsideCeiling.length > 0 && (
             <Alert>
-              <AlertTitle>Existing permissions outside your ceiling</AlertTitle>
+              <AlertTitle>Some permissions are not yours to give</AlertTitle>
               <AlertDescription>
-                Saving leaves out these keys you cannot grant: {outsideCeiling.join(', ')}.
+                {builtin ? 'These stay on the role as they are: ' : 'These are left out: '}
+                {outsideCeiling.join(', ')}.
               </AlertDescription>
             </Alert>
           )}
@@ -269,7 +357,7 @@ function RoleEditorDialog({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-medium" htmlFor="role-permission-search">
-                Permissions ({selectedDelegablePermissions.length}/50)
+                Permissions ({selectedDelegablePermissions.length} on)
               </label>
               <Input
                 id="role-permission-search"
@@ -277,27 +365,28 @@ function RoleEditorDialog({
                 onChange={(event) => setPermissionSearch(event.target.value)}
                 className="h-8 w-full sm:w-60"
                 maxLength={80}
-                placeholder="Filter your permission ceiling"
+                placeholder="Search permissions"
               />
             </div>
             {permissions.data && permissions.data.length > 0 && (
               <PermissionMatrix
                 permissions={permissions.data}
                 selected={selectedDelegablePermissions}
-                limitReached={selectedDelegablePermissions.length >= 50}
+                limitReached={selectedDelegablePermissions.length >= MAX_ROLE_PERMISSIONS}
                 onChange={setSelectedPermissions}
               />
             )}
             <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border p-3">
               {permissions.isPending && (
-                <p className="text-sm text-muted-foreground">Loading delegable permissions…</p>
+                <p className="text-sm text-muted-foreground">Loading permissions…</p>
               )}
               {permissions.isError && (
-                <p className="text-sm text-destructive">Permission catalog is unavailable.</p>
+                <p className="text-sm text-destructive">The permission list could not be loaded.</p>
               )}
               {filteredPermissions.map((permission) => {
                 const selected = selectedPermissions.includes(permission.permission_key);
-                const atLimit = selectedDelegablePermissions.length >= 50 && !selected;
+                const atLimit =
+                  selectedDelegablePermissions.length >= MAX_ROLE_PERMISSIONS && !selected;
                 return (
                   <Button
                     key={permission.permission_key}
@@ -327,18 +416,43 @@ function RoleEditorDialog({
             </div>
           </div>
 
+          {builtin && added.length + removed.length > 0 && (
+            <div className="space-y-3 rounded-lg border p-3">
+              <p className="text-sm font-medium">
+                What changes for {plural(builtin.assigned_users, 'user')}
+              </p>
+              {[
+                { label: 'Can now', keys: added, variant: 'success' as const },
+                { label: 'Can no longer', keys: removed, variant: 'destructive' as const },
+              ].map((change) =>
+                change.keys.length ? (
+                  <div key={change.label} className="flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-xs text-muted-foreground">{change.label}</span>
+                    {change.keys.map((key) => (
+                      <Badge key={key} variant={change.variant}>
+                        {key}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null,
+              )}
+              <label className="grid gap-1.5 text-sm font-medium">
+                Reason
+                <Textarea
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  maxLength={500}
+                  rows={2}
+                  placeholder="Kept in the audit log"
+                />
+              </label>
+            </div>
+          )}
+
           {mutation.isError && (
             <Alert variant="destructive">
-              <AlertTitle>
-                {isRoleVersionConflict(mutation.error)
-                  ? 'This role changed in another session'
-                  : 'Role not saved'}
-              </AlertTitle>
-              <AlertDescription>
-                {isRoleVersionConflict(mutation.error)
-                  ? 'Close this dialog, refresh the role list, and review the latest values.'
-                  : 'Review your authority level and permission ceiling, then try again.'}
-              </AlertDescription>
+              <AlertTitle>Role not saved</AlertTitle>
+              <AlertDescription>{roleErrorMessage(mutation.error)}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>
@@ -346,7 +460,7 @@ function RoleEditorDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!valid || mutation.isPending || permissions.isError}>
-              {mutation.isPending ? 'Saving…' : 'Save custom role'}
+              {mutation.isPending ? 'Saving…' : 'Save role'}
             </Button>
           </DialogFooter>
         </form>
@@ -361,17 +475,22 @@ function RoleTable({
   isFetching,
   onQueryChange,
   onEdit,
+  onView,
   onClone,
   onArchive,
+  onReset,
 }: {
   data: RoleWorkspaceResult;
   query: RoleWorkspaceQuery;
   isFetching: boolean;
   onQueryChange: (next: Partial<RoleWorkspaceQuery>) => void;
   onEdit: (record: RoleAdministrationRecord) => void;
+  onView: (record: RoleAdministrationRecord) => void;
+  onReset: (record: RoleAdministrationRecord) => void;
   onClone: (record: RoleAdministrationRecord) => void;
   onArchive: (record: RoleAdministrationRecord) => void;
 }) {
+  const canManage = data.viewer.can_manage;
   const mostPermissions = Math.max(1, ...data.records.map((record) => record.permissions.length));
   const columns = useMemo<ColumnDef<RoleAdministrationRecord>[]>(
     () => [
@@ -387,7 +506,7 @@ function RoleTable({
       },
       {
         accessorKey: 'authority_level',
-        header: 'Authority',
+        header: 'Level',
         cell: ({ row }) => row.original.authority_level.toLocaleString('en-IN'),
       },
       {
@@ -396,8 +515,13 @@ function RoleTable({
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
             <Badge variant={row.original.system_role ? 'secondary' : 'outline'}>
-              {row.original.system_role ? 'System preset' : 'Custom'}
+              {row.original.system_role ? 'Built-in' : 'Custom'}
             </Badge>
+            {Object.keys(row.original.overrides).length ? (
+              <Badge variant="warning" title="Different from the default for this role">
+                Changed
+              </Badge>
+            ) : null}
             {row.original.archived ? <Badge variant="destructive">Archived</Badge> : null}
           </div>
         ),
@@ -437,7 +561,7 @@ function RoleTable({
         header: 'MFA',
         cell: ({ row }) => (
           <Badge variant={row.original.mfa_required ? 'success' : 'outline'}>
-            {row.original.mfa_required ? 'Required' : 'Policy default'}
+            {row.original.mfa_required ? 'Required' : 'Optional'}
           </Badge>
         ),
       },
@@ -470,10 +594,21 @@ function RoleTable({
                 <DropdownMenuItem onSelect={() => onEdit(row.original)}>
                   <Pencil className="size-4" /> Edit permissions
                 </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => onView(row.original)}>
+                  <Eye className="size-4" /> View permissions
+                </DropdownMenuItem>
+              )}
+              {row.original.can_edit && Object.keys(row.original.overrides).length ? (
+                <DropdownMenuItem onSelect={() => onReset(row.original)}>
+                  <RotateCcw className="size-4" /> Reset to default
+                </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onSelect={() => onClone(row.original)}>
-                <Copy className="size-4" /> Clone as custom role
-              </DropdownMenuItem>
+              {canManage ? (
+                <DropdownMenuItem onSelect={() => onClone(row.original)}>
+                  <Copy className="size-4" /> Copy as custom role
+                </DropdownMenuItem>
+              ) : null}
               {row.original.can_edit && !row.original.system_role ? (
                 <DropdownMenuItem onSelect={() => onArchive(row.original)}>
                   <Archive className="size-4" />
@@ -485,7 +620,7 @@ function RoleTable({
         ),
       },
     ],
-    [mostPermissions, onArchive, onClone, onEdit],
+    [canManage, mostPermissions, onArchive, onClone, onEdit, onReset, onView],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -509,7 +644,7 @@ function RoleTable({
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
               className="pl-9"
               maxLength={100}
-              placeholder="Search this role catalog"
+              placeholder="Search roles"
             />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -538,7 +673,7 @@ function RoleTable({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="authority_desc">Highest authority</SelectItem>
+                <SelectItem value="authority_desc">Highest level</SelectItem>
                 <SelectItem value="name_asc">Role A–Z</SelectItem>
                 <SelectItem value="created_desc">Newest custom</SelectItem>
               </SelectContent>
@@ -578,7 +713,7 @@ function RoleTable({
                   <TableCell colSpan={columns.length} className="h-36 text-center">
                     <p className="font-medium">No role matches this view</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Change the page-local search or role filter.
+                      Change the search or the filter.
                     </p>
                   </TableCell>
                 </TableRow>
@@ -611,6 +746,9 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   const [cloneRecord, setCloneRecord] = useState<RoleAdministrationRecord | null>(null);
   const [archiveRecord, setArchiveRecord] = useState<RoleAdministrationRecord | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [viewRecord, setViewRecord] = useState<RoleAdministrationRecord | null>(null);
+  const [resetRecord, setResetRecord] = useState<RoleAdministrationRecord | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
@@ -632,22 +770,26 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
     },
     [pathname],
   );
-  const refresh = useCallback(() => {
-    setSavedMessage('Custom role saved');
-    void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
-    void queryClient.invalidateQueries({ queryKey: ['delegable-role-permissions'] });
-  }, [queryClient]);
+  const refresh = useCallback(
+    (message = 'Role saved') => {
+      setSavedMessage(message);
+      void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
+      void queryClient.invalidateQueries({ queryKey: ['delegable-role-permissions'] });
+    },
+    [queryClient],
+  );
 
   if (workspace.isPending) return <RolesPermissionsSkeleton />;
-  if (workspace.isError || !workspace.data || !workspace.data.viewer.can_manage)
+  if (workspace.isError || !workspace.data)
     return (
       <div className="space-y-6">
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <Card className="shadow-none">
           <CardContent className="p-8 text-center">
-            <p className="font-semibold">Role administration is unavailable</p>
+            <p className="font-semibold">Roles could not be loaded</p>
             <p className="mt-2 text-sm text-muted-foreground">
-              A current MFA session and role.manage authority are required.
+              Sign in again with your authenticator code. If it still does not open, ask your Client
+              Admin to check your role.
             </p>
           </CardContent>
         </Card>
@@ -660,26 +802,34 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         actions={
-          <>
-            <div className="shrink-0">
-              <Button
-                onClick={() => {
-                  setEditRecord(null);
-                  setEditorOpen(true);
-                }}
-              >
-                <Plus className="size-4" />
-                Create custom role
-              </Button>
-            </div>
-          </>
+          workspace.data.viewer.can_manage ? (
+            <Button
+              className="shrink-0"
+              onClick={() => {
+                setEditRecord(null);
+                setEditorOpen(true);
+              }}
+            >
+              <Plus className="size-4" />
+              Create custom role
+            </Button>
+          ) : undefined
         }
       />
+      {!workspace.data.viewer.can_manage && (
+        <Alert>
+          <AlertTitle>You can see roles and give them to users in your branches</AlertTitle>
+          <AlertDescription>
+            Roles are shared by every branch, so only your Client Admin or the all-branches System
+            Administrator can change them.
+          </AlertDescription>
+        </Alert>
+      )}
       {savedMessage && (
         <Alert variant="success">
           <AlertTitle>{savedMessage}</AlertTitle>
           <AlertDescription>
-            The role catalog and eligible user options are refreshing.
+            People with this role get the change the next time a page loads.
           </AlertDescription>
         </Alert>
       )}
@@ -703,7 +853,49 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
           setArchiveError(null);
           setArchiveRecord(record);
         }}
+        onView={setViewRecord}
+        onReset={(record) => {
+          setResetError(null);
+          setResetRecord(record);
+        }}
       />
+      {viewRecord ? (
+        <RolePermissionsDialog record={viewRecord} onClose={() => setViewRecord(null)} />
+      ) : null}
+      {resetRecord ? (
+        <ReasonDialog
+          open
+          onOpenChange={(open) => !open && setResetRecord(null)}
+          title={`Reset ${resetRecord.name} to default`}
+          description={`${plural(resetRecord.assigned_users, 'user')} with this role get the default permissions back.`}
+          confirmLabel="Reset to default"
+          error={resetError}
+          onConfirm={async (reason) => {
+            try {
+              await resetBuiltinRolePermissions({
+                roleId: resetRecord.id,
+                expectedUpdatedAt: resetRecord.updated_at,
+                reason,
+              });
+              setResetRecord(null);
+              refresh('Role is back to its default');
+            } catch (caught) {
+              setResetError(roleErrorMessage(caught));
+            }
+          }}
+        >
+          <ul className="space-y-1 text-sm">
+            {Object.entries(resetRecord.overrides).map(([key, change]) => (
+              <li key={key} className="flex items-center gap-2">
+                <Badge variant={change === 'REVOKED' ? 'success' : 'destructive'}>
+                  {change === 'REVOKED' ? 'Comes back' : 'Goes away'}
+                </Badge>
+                {key}
+              </li>
+            ))}
+          </ul>
+        </ReasonDialog>
+      ) : null}
       {archiveRecord ? (
         <ReasonDialog
           open

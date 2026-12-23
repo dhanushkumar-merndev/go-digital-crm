@@ -3,7 +3,6 @@ import { isVersionConflictCode } from '../../lib/supabase/version-conflict';
 export type AdministrationPageSize = (typeof administrationPageSizes)[number];
 
 export type AdministrationKind = 'branches' | 'teams';
-export type BranchWorkspacePreset = 'MANAGE' | 'ACCESS';
 export type AdministrationStatus = 'ALL' | 'ACTIVE' | 'INACTIVE';
 export type AdministrationSort =
   | 'updated:desc'

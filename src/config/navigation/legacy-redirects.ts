@@ -25,6 +25,12 @@ const deliveryLegacyViews: Record<string, string> = {
 };
 
 export function legacyTabbedPageHref(role: RoleKey, slug: string) {
+  // System Administrator uses the Client Admin pages since 2026-12-23.
+  if (role === 'system-administrator') {
+    if (slug === 'branches-access') return '/system-administrator/branches';
+    if (slug === 'master-data') return '/system-administrator/crm-configuration';
+    return null;
+  }
   // The Delivery desk (2026-12-17) made the planner a page again; the other old delivery
   // pages are tabs of Deliveries.
   if (role === 'delivery' || role === 'delivery-executive') {

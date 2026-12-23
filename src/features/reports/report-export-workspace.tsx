@@ -108,11 +108,10 @@ function metrics(page: Awaited<ReturnType<typeof fetchReportExports>>): Metric[]
 }
 
 /**
- * FULL is the one Reports page most roles have. A System Administrator also has
- * Backup & Data Management, so the two split the page: REQUEST asks for a
- * report, QUEUE watches the export queue's health.
+ * FULL is the Reports page. QUEUE is the System Administrator's Backup & Data
+ * Management, which watches the export queue's health.
  */
-export type ReportExportPreset = 'FULL' | 'REQUEST' | 'QUEUE';
+export type ReportExportPreset = 'FULL' | 'QUEUE';
 
 const reportIcons: Record<ReportKind, [LucideIcon, string]> = {
   LEADS: [Inbox, 'bg-blue-50 text-blue-600'],
@@ -384,7 +383,7 @@ export function ReportExportWorkspace({
         primaryActionHref="#request-export"
       />
       {intro}
-      {preset !== 'REQUEST' ? <KpiGrid metrics={metrics(page.data)} /> : null}
+      <KpiGrid metrics={metrics(page.data)} />
       <Card
         id="request-export"
         className={

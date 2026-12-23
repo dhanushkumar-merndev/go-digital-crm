@@ -101,9 +101,8 @@ function formatDate(value: string | null) {
 }
 
 /**
- * Which roles reach one module, and at what level. Built-in roles are read-only: their
- * presets are fixed so every dealership's Telecaller means the same thing. To change one,
- * clone it on Roles & Permissions and give the copy different access.
+ * Which roles reach one module, and at what level. Changing a built-in role changes it for
+ * this dealership only; Roles & Permissions shows the difference and resets it.
  */
 function ModuleAccessSheet({
   module,
@@ -150,7 +149,7 @@ function ModuleAccessSheet({
                     <TableCell>
                       <p className="text-sm font-medium">{role.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {role.system_role ? 'Built-in preset' : 'Custom role'}
+                        {role.system_role ? 'Built-in role' : 'Custom role'}
                       </p>
                     </TableCell>
                     <TableCell>
@@ -189,8 +188,8 @@ function ModuleAccessSheet({
           </Table>
         </div>
         <p className="text-xs text-muted-foreground">
-          Built-in roles cannot be changed here. Clone one on Roles &amp; Permissions to give it
-          different access.
+          A change to a built-in role is for your dealership only. Reset it to the default on Roles
+          &amp; Permissions.
         </p>
       </SheetContent>
       {pending ? (

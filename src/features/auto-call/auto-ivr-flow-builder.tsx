@@ -487,7 +487,7 @@ function QuestionCard({
   );
 }
 
-export function AutoIvrFlowBuilder({ flowId }: { flowId: string }) {
+export function AutoIvrFlowBuilder({ flowId, role }: { flowId: string; role: string }) {
   const flow = useQuery({
     queryKey: autoIvrFlowKey(flowId),
     queryFn: ({ signal }) => fetchAutoIvrFlow(flowId, signal),
@@ -510,10 +510,10 @@ export function AutoIvrFlowBuilder({ flowId }: { flowId: string }) {
         <Skeleton className="h-64 w-full" />
       </div>
     );
-  return <FlowEditor key={flow.data.id} flow={flow.data} />;
+  return <FlowEditor key={flow.data.id} flow={flow.data} role={role} />;
 }
 
-function FlowEditor({ flow }: { flow: AutoIvrFlowRecord }) {
+function FlowEditor({ flow, role }: { flow: AutoIvrFlowRecord; role: string }) {
   const queryClient = useQueryClient();
   const flowId = flow.id;
   const [name, setName] = useState(flow.name);
@@ -574,7 +574,7 @@ function FlowEditor({ flow }: { flow: AutoIvrFlowRecord }) {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div className="grid gap-2">
           <Link
-            href="/client-admin/integrations"
+            href={`/${role}/integrations`}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-3" /> Integrations

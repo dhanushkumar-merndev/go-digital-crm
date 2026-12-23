@@ -161,6 +161,8 @@ export default async function RolePage({ params }: Props) {
   const { role, slug } = await params;
   if (!isRoleKey(role)) notFound();
   if (!slug?.length) redirect(`/${role}/dashboard`);
+  // The System Administrator works on the same pages as the Client Admin.
+  const isTenantAdmin = role === 'client-admin' || role === 'system-administrator';
   if (
     slug.length === 3 &&
     slug[0] === 'calls' &&
@@ -178,14 +180,14 @@ export default async function RolePage({ params }: Props) {
   )
     return <AutoCallResultWorkspace callId={slug[1]} role={role} />;
   if (
-    role === 'client-admin' &&
+    isTenantAdmin &&
     slug.length === 3 &&
     slug[0] === 'integrations' &&
     slug[1] === 'auto-ivr' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(slug[2]) &&
     !isLocalPreviewMode()
   )
-    return <AutoIvrFlowBuilder flowId={slug[2]} />;
+    return <AutoIvrFlowBuilder flowId={slug[2]} role={role} />;
   if (
     role === 'system-administrator' &&
     slug.length === 2 &&
@@ -236,11 +238,7 @@ export default async function RolePage({ params }: Props) {
     return <OnboardingReviewWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'vehicle-catalog' && !isLocalPreviewMode())
     return <VehicleCatalogWorkspace spec={spec} preset="PLATFORM" />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'vehicle-catalog' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'vehicle-catalog' && !isLocalPreviewMode())
     return <VehicleCatalogWorkspace spec={spec} preset="DEALERSHIP" />;
   if (role === 'super-admin' && slug[0] === 'backups' && !isLocalPreviewMode())
     return <BackupWorkspace spec={spec} />;
@@ -297,34 +295,30 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <UserWorkspace spec={spec} mode="USER_ADMIN" />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'dashboard' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return <AdminDashboard spec={spec} role={role} />;
-  if (role === 'client-admin' && slug[0] === 'branches' && !isLocalPreviewMode())
-    return <BranchTeamWorkspace kind="branches" preset="MANAGE" role={role} spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'teams' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'branches' && !isLocalPreviewMode())
+    return <BranchTeamWorkspace kind="branches" role={role} spec={spec} />;
+  if (isTenantAdmin && slug[0] === 'teams' && !isLocalPreviewMode())
     return <BranchTeamWorkspace kind="teams" role={role} spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'lead-assignment-settings' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'lead-assignment-settings' && !isLocalPreviewMode())
     return <BranchTeamWorkspace kind="teams" teamPreset="ASSIGNMENT" role={role} spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'custom-fields' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'custom-fields' && !isLocalPreviewMode())
     return <CustomFieldWorkspace spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'crm-configuration' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'crm-configuration' && !isLocalPreviewMode())
     return (
       <>
         <CustomerImportCard />
         <MasterDataWorkspace spec={spec} />
       </>
     );
-  if (role === 'client-admin' && slug[0] === 'competitor-catalog' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'competitor-catalog' && !isLocalPreviewMode())
     return <CompetitorCatalogWorkspace spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'modules-access' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'modules-access' && !isLocalPreviewMode())
     return <TenantModuleEntitlementsWorkspace spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'company-compliance' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'company-compliance' && !isLocalPreviewMode())
     return <CompanyComplianceWorkspace spec={spec} />;
-  if (role === 'client-admin' && slug[0] === 'targets-approval-rules' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'targets-approval-rules' && !isLocalPreviewMode())
     return (
       <div className="mx-auto w-full space-y-5">
         <TenantTargetConfigurationWorkspace spec={spec} />
@@ -332,37 +326,17 @@ export default async function RolePage({ params }: Props) {
         <ApprovalRulesCard />
       </div>
     );
-  if (role === 'client-admin' && slug[0] === 'branch-performance' && !isLocalPreviewMode())
-    return <ClientAdminBranchPerformance spec={spec} />;
-  if (role === 'system-administrator' && slug[0] === 'branches-access' && !isLocalPreviewMode())
-    return <BranchTeamWorkspace kind="branches" preset="ACCESS" role={role} spec={spec} />;
-  if (role === 'system-administrator' && slug[0] === 'master-data' && !isLocalPreviewMode())
-    return <MasterDataWorkspace spec={spec} />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'integrations' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'branch-performance' && !isLocalPreviewMode())
+    return <ClientAdminBranchPerformance spec={spec} role={role} />;
+  if (isTenantAdmin && slug[0] === 'integrations' && !isLocalPreviewMode())
     return <IntegrationWorkspace spec={spec} role={role} />;
-  if (role === 'client-admin' && slug[0] === 'ai-usage' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'ai-usage' && !isLocalPreviewMode())
     return <TenantAiUsageWorkspace spec={spec} />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'roles-permissions' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'roles-permissions' && !isLocalPreviewMode())
     return <RoleWorkspace spec={spec} />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'audit-logs' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'audit-logs' && !isLocalPreviewMode())
     return <AuditLogWorkspace spec={spec} />;
-  if (
-    (role === 'client-admin' || role === 'system-administrator') &&
-    slug[0] === 'alerts-notifications' &&
-    !isLocalPreviewMode()
-  )
+  if (isTenantAdmin && slug[0] === 'alerts-notifications' && !isLocalPreviewMode())
     return <NotificationWorkspace spec={spec} />;
   if (role === 'system-administrator' && slug[0] === 'security' && !isLocalPreviewMode())
     return <SecurityWorkspace spec={spec} tenantOverview />;
@@ -487,14 +461,9 @@ export default async function RolePage({ params }: Props) {
     return (
       <ReportExportWorkspace
         spec={spec}
-        preset={role === 'system-administrator' ? 'REQUEST' : 'FULL'}
-        intro={
-          role === 'client-admin' || role === 'business-owner' ? (
-            <ReportEmailSettingsCard />
-          ) : undefined
-        }
+        intro={isTenantAdmin || role === 'business-owner' ? <ReportEmailSettingsCard /> : undefined}
         kinds={
-          role === 'client-admin' || role === 'system-administrator'
+          isTenantAdmin
             ? adminReportKinds
             : role === 'inventory' || role === 'inventory-executive'
               ? inventoryReportKinds
@@ -544,7 +513,7 @@ export default async function RolePage({ params }: Props) {
   )
     return <SalesConsultantActivityTimeline spec={spec} role={role} />;
   if (
-    ['sales-consultant', 'business-owner', 'client-admin'].includes(role) &&
+    (isTenantAdmin || role === 'sales-consultant' || role === 'business-owner') &&
     slug[0] === 'competitor-compare' &&
     !isLocalPreviewMode()
   )
@@ -601,8 +570,7 @@ export default async function RolePage({ params }: Props) {
     return <LeadAssignmentWorkspace spec={spec} audience="SHOWROOM_MANAGER" />;
   // The built-in voice server's pages (backend/voice), present only where it runs.
   if (voiceCallingEnabled && !isLocalPreviewMode() && slug[0] === 'calling') {
-    if (role === 'client-admin' || role === 'system-administrator')
-      return <CallingWorkspace spec={spec} />;
+    if (isTenantAdmin) return <CallingWorkspace spec={spec} />;
     if (role === 'super-admin') return <PlatformCallingWorkspace spec={spec} />;
   }
   if (

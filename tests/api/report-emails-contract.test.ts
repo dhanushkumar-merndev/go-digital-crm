@@ -56,9 +56,9 @@ describe('Report emails', () => {
       'super::report_email::run(ctx, deps)',
     );
   });
-  it('the card sits on the Client Admin and Business Owner Reports pages', () => {
+  it('the card sits on the Client Admin, System Admin and Business Owner Reports pages', () => {
     expect(source('src/app/[role]/[[...slug]]/page.tsx')).toMatch(
-      /role === 'client-admin' \|\| role === 'business-owner' \? \(\s*<ReportEmailSettingsCard \/>/,
+      /isTenantAdmin \|\| role === 'business-owner' \? <ReportEmailSettingsCard \/>/,
     );
     expect(source('src/features/reports/report-email-settings-card.tsx')).toContain('sandbox=""');
   });

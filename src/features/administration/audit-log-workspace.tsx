@@ -130,6 +130,15 @@ function auditChanges(metadata: AuditLogRecord['metadata']) {
       )
       .join('; ');
   }
+  // A built-in role change names the permissions it gave and took away.
+  if (Array.isArray(metadata.added) && Array.isArray(metadata.removed)) {
+    return [
+      metadata.added.length ? `added ${metadata.added.join(', ')}` : '',
+      metadata.removed.length ? `removed ${metadata.removed.join(', ')}` : '',
+    ]
+      .filter(Boolean)
+      .join('; ');
+  }
   if ('from' in metadata || 'to' in metadata) {
     return `${auditValue(metadata.from)} → ${auditValue(metadata.to)}`;
   }

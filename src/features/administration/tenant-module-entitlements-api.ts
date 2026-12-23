@@ -49,8 +49,6 @@ export async function fetchTenantModuleAccess(signal?: AbortSignal) {
 const errors: Record<string, string> = {
   MODULE_NOT_ENTITLED:
     'This module is not part of your plan. Ask Go Digital Marketing to enable it.',
-  SYSTEM_ROLE_PERMISSIONS_IMMUTABLE:
-    'Built-in roles keep their preset permissions. Clone the role as a custom role and change that.',
   ROLE_PERMISSION_AUTHORITY_CEILING_EXCEEDED: 'You can only change roles below your own authority.',
   PERMISSION_DELEGATION_CEILING_EXCEEDED:
     'That level includes permissions you do not hold yourself, so you cannot grant them.',

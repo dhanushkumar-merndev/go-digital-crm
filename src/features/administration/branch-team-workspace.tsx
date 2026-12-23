@@ -80,7 +80,6 @@ import {
   type AdministrationQuery,
   type AdministrationSort,
   type AdministrationStatus,
-  type BranchWorkspacePreset,
 } from './branch-team-query';
 
 function formatDate(value: string) {
@@ -248,7 +247,6 @@ function AdministrationFilters({
 function BranchTable({
   result,
   query,
-  preset,
   permissions,
   isFetching,
   onQueryChange,
@@ -258,7 +256,6 @@ function BranchTable({
 }: {
   result: BranchAdministrationWorkspace;
   query: AdministrationQuery;
-  preset: BranchWorkspacePreset;
   permissions: BranchTeamPermissions;
   isFetching: boolean;
   onQueryChange: (next: Partial<AdministrationQuery>) => void;
@@ -319,15 +316,13 @@ function BranchTable({
       },
       {
         id: 'connections',
-        header: preset === 'ACCESS' ? 'Access / integrations' : 'Integrations',
+        header: 'Integrations / access',
         cell: ({ row }) => (
           <div className="min-w-28">
             <p>{row.original.integration_count} connected</p>
-            {preset === 'ACCESS' && (
-              <p className="text-xs text-muted-foreground">
-                {row.original.explicit_access_count} explicit grants
-              </p>
-            )}
+            <p className="text-xs text-muted-foreground">
+              {row.original.explicit_access_count} given extra access
+            </p>
           </div>
         ),
       },
@@ -347,7 +342,7 @@ function BranchTable({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {preset === 'MANAGE' && permissions.canManageBranches && (
+              {permissions.canManageBranches && (
                 <DropdownMenuItem onSelect={() => onEdit(row.original)}>
                   <Pencil className="size-4" />
                   Edit configuration
@@ -359,7 +354,7 @@ function BranchTable({
                   Manage branch access
                 </DropdownMenuItem>
               )}
-              {preset === 'MANAGE' && permissions.canManageBranches && (
+              {permissions.canManageBranches && (
                 <DropdownMenuItem onSelect={() => onBranding(row.original)}>
                   <Palette className="size-4" />
                   Feedback page
@@ -370,14 +365,7 @@ function BranchTable({
         ),
       },
     ],
-    [
-      onAccess,
-      onBranding,
-      onEdit,
-      permissions.canManageBranches,
-      permissions.canManageUsers,
-      preset,
-    ],
+    [onAccess, onBranding, onEdit, permissions.canManageBranches, permissions.canManageUsers],
   );
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -651,13 +639,11 @@ function TeamTable({
 
 export function BranchTeamWorkspace({
   kind,
-  preset = 'MANAGE',
   teamPreset = 'STRUCTURE',
   role,
   spec,
 }: {
   kind: AdministrationKind;
-  preset?: BranchWorkspacePreset;
   /** Teams lists who is in a team; Lead & Assignment Settings lists how it routes leads. */
   teamPreset?: TeamWorkspacePreset;
   role: string;
@@ -715,10 +701,10 @@ export function BranchTeamWorkspace({
     },
   ]);
   const workspace = useQuery<BranchAdministrationWorkspace | TeamAdministrationWorkspace>({
-    queryKey: ['branch-team-workspace', ...queryScope, kind, preset, requestQuery],
+    queryKey: ['branch-team-workspace', ...queryScope, kind, requestQuery],
     queryFn: () =>
       kind === 'branches'
-        ? fetchBranchAdministrationWorkspace(requestQuery, preset)
+        ? fetchBranchAdministrationWorkspace(requestQuery)
         : fetchTeamAdministrationWorkspace(requestQuery),
     enabled: Boolean(
       permissions &&
@@ -773,8 +759,7 @@ export function BranchTeamWorkspace({
   const teamResult = !isBranchResult ? (workspace.data as TeamAdministrationWorkspace) : null;
   const canCreate =
     kind === 'branches'
-      ? preset === 'MANAGE' &&
-        ['ALL_BRANCHES', 'ORGANIZATION'].includes(permissions.dataScope) &&
+      ? ['ALL_BRANCHES', 'ORGANIZATION'].includes(permissions.dataScope) &&
         permissions.canManageBranches
       : teamPreset === 'STRUCTURE' && permissions.canManageTeams;
   return (
@@ -811,7 +796,6 @@ export function BranchTeamWorkspace({
           <BranchTable
             result={branchResult}
             query={query}
-            preset={preset}
             permissions={permissions}
             isFetching={workspace.isFetching}
             onQueryChange={onQueryChange}

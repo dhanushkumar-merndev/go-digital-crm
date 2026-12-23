@@ -686,7 +686,13 @@ function SettingsForm({ workspace }: { workspace: AutoCallAdminWorkspace }) {
   );
 }
 
-export function AutoCallSettingsCard({ organizationId }: { organizationId: string }) {
+export function AutoCallSettingsCard({
+  organizationId,
+  role,
+}: {
+  organizationId: string;
+  role: string;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [connectionDialog, setConnectionDialog] = useState<
@@ -707,7 +713,7 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
         definition: starterDefinition(),
         expectedVersion: null,
       }),
-    onSuccess: (flow) => router.push(`/client-admin/integrations/auto-ivr/${flow.id}`),
+    onSuccess: (flow) => router.push(`/${role}/integrations/auto-ivr/${flow.id}`),
     onError: () => toast.add({ type: 'error', title: 'The flow could not be created' }),
   });
   const archive = useMutation({
@@ -886,7 +892,7 @@ export function AutoCallSettingsCard({ organizationId }: { organizationId: strin
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
                               <Button size="sm" variant="outline" asChild>
-                                <Link href={`/client-admin/integrations/auto-ivr/${flow.id}`}>
+                                <Link href={`/${role}/integrations/auto-ivr/${flow.id}`}>
                                   <SquarePen className="size-4" /> Edit
                                 </Link>
                               </Button>

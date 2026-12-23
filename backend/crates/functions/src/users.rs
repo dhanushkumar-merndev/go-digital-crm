@@ -98,6 +98,10 @@ fn replayed(value: Option<Value>, action: &str) -> Option<Value> {
     prior.remove("result").filter(truthy)
 }
 
+/// Shown when the database refuses a second System Administrator without naming the branch.
+pub(crate) const SYSTEM_ADMIN_TAKEN: &str =
+    "One of these branches already has a System Administrator.";
+
 /// `mappedFailure(message, details)`.
 fn update_failure(
     message: &str,
@@ -110,6 +114,22 @@ fn update_failure(
         return fail(
             "ROLE_SEAT_LIMIT_REACHED",
             &format!("{detail} Ask Go Digital Marketing to raise the limit."),
+            conflict,
+            request_id,
+        );
+    }
+    if message.contains("SYSTEM_ADMIN_BRANCH_TAKEN") {
+        return fail(
+            "SYSTEM_ADMIN_BRANCH_TAKEN",
+            details.unwrap_or(SYSTEM_ADMIN_TAKEN),
+            conflict,
+            request_id,
+        );
+    }
+    if message.contains("LAST_CLIENT_ADMIN") {
+        return fail(
+            "LAST_CLIENT_ADMIN",
+            "This is the dealership's only active Client Admin. Add another one first.",
             conflict,
             request_id,
         );
@@ -285,6 +305,34 @@ mod tests {
             "CLIENT_ADMIN_BOOTSTRAP"
         ));
         assert!(!authorized_for_mode(None, "USER_ADMIN"));
+    }
+
+    #[tokio::test]
+    async fn admin_rules_are_explained() {
+        let id = platform::envelope::RequestId("r".into());
+        for (message, details, code, words) in [
+            (
+                "SYSTEM_ADMIN_BRANCH_TAKEN",
+                Some("Whitefield already has a System Administrator: Ravi."),
+                "SYSTEM_ADMIN_BRANCH_TAKEN",
+                "Whitefield already has a System Administrator: Ravi.",
+            ),
+            (
+                "LAST_CLIENT_ADMIN",
+                None,
+                "LAST_CLIENT_ADMIN",
+                "This is the dealership's only active Client Admin. Add another one first.",
+            ),
+        ] {
+            let response = update_failure(message, details, &id);
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["error"]["code"], code);
+            assert_eq!(body["error"]["message"], words);
+        }
     }
 
     #[test]

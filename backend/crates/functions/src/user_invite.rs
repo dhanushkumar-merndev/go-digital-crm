@@ -87,6 +87,10 @@ fn invite_input(body: &Value) -> Checked<InviteInput> {
 
 /// `seatLimitMessage`: the readable refusal when the database refused a full role.
 fn seat_limit_message(message: &str, details: Option<&str>) -> Option<String> {
+    if message.contains("SYSTEM_ADMIN_BRANCH_TAKEN") {
+        // The dealership's own rule: no limit for the platform to raise.
+        return Some(details.unwrap_or(crate::users::SYSTEM_ADMIN_TAKEN).into());
+    }
     message.contains("ROLE_SEAT_LIMIT_REACHED").then(|| {
         format!(
             "{} {SEAT_LIMIT_SUFFIX}",
@@ -240,6 +244,14 @@ async fn tenant_user_invite(state: FnState, request: FnRequest) -> Response {
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("This role has no free seats.");
+            if seat.get("code").and_then(Value::as_str) == Some("SYSTEM_ADMIN_BRANCH_TAKEN") {
+                return fail(
+                    "SYSTEM_ADMIN_BRANCH_TAKEN",
+                    message,
+                    StatusCode::CONFLICT,
+                    &request_id,
+                );
+            }
             return fail(
                 "ROLE_SEAT_LIMIT_REACHED",
                 &format!("{message} {SEAT_LIMIT_SUFFIX}"),
@@ -349,6 +361,13 @@ async fn tenant_user_invite(state: FnState, request: FnRequest) -> Response {
                     StatusCode::CONFLICT,
                     &request_id,
                 ),
+                // The database refused the choice itself; the login is already removed.
+                None if matches!(error.code.as_str(), "22023" | "42501") => fail(
+                    "USER_INVITE_REFUSED",
+                    "This role cannot be given with these branches or teams. Choose them again.",
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    &request_id,
+                ),
                 None => provision_failed(&request_id),
             }
         }
@@ -403,6 +422,10 @@ mod tests {
         assert_eq!(
             seat_limit_message("ROLE_SEAT_LIMIT_REACHED", Some("Telecaller has 5 of 5.")),
             Some(format!("Telecaller has 5 of 5. {SEAT_LIMIT_SUFFIX}"))
+        );
+        assert_eq!(
+            seat_limit_message("SYSTEM_ADMIN_BRANCH_TAKEN", Some("Whitefield is taken.")),
+            Some("Whitefield is taken.".into())
         );
         assert_eq!(
             seat_limit_message("x ROLE_SEAT_LIMIT_REACHED y", None),

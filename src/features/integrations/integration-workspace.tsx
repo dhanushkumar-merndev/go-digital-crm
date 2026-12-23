@@ -3778,8 +3778,9 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
         </Alert>
       )}
       <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
-      {permissions.data.canManage && role === 'client-admin' ? (
-        <AutoCallSettingsCard organizationId={permissions.data.organizationId} />
+      {/* One auto-call setup serves every branch. */}
+      {permissions.data.canManage && permissions.data.canUseAllBranches ? (
+        <AutoCallSettingsCard organizationId={permissions.data.organizationId} role={role} />
       ) : null}
       <IntegrationTable
         records={workspace.data.records}

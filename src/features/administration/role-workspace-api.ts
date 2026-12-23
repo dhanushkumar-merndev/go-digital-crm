@@ -13,6 +13,8 @@ const roleRecordSchema = z.object({
   permissions: z.array(z.string()),
   assigned_users: z.coerce.number().int().nonnegative(),
   can_edit: z.boolean(),
+  /** How this dealership's built-in role differs from the default. */
+  overrides: z.record(z.string(), z.enum(['GRANTED', 'REVOKED'])).default({}),
   archived: z.boolean().optional(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -90,9 +92,65 @@ export function isRoleVersionConflict(error: unknown) {
   return isVersionConflictCode(candidate.code) || candidate.message === 'ROLE_VERSION_CONFLICT';
 }
 
+/** The most permissions one custom role can hold; the database checks the same number. */
+export const MAX_ROLE_PERMISSIONS = 200;
+
+const roleErrors: Record<string, string> = {
+  ROLE_VERSION_CONFLICT:
+    'Someone else changed this role. Close this window and open it again to see the latest.',
+  BUILTIN_ROLE_LOCKED: 'This role cannot be changed from your account.',
+  ROLE_ADMINISTRATION_ACCESS_REQUIRED:
+    'Only a Client Admin or an all-branches System Administrator can change roles.',
+  PERMISSION_DELEGATION_CEILING_EXCEEDED:
+    'This includes a permission your own role does not have, so you cannot give it.',
+  AUTHORITY_CEILING_EXCEEDED: 'The level must be below your own.',
+  TELECALLER_APPOINTMENT_PERMISSION_NOT_ALLOWED:
+    'Appointment permissions cannot be given to the Telecaller role.',
+  ROLE_NEEDS_ONE_PERMISSION: 'Leave at least one permission on the role.',
+  REASON_REQUIRED: 'Give a reason of at least 5 characters.',
+};
+
+export function roleErrorMessage(error: unknown) {
+  const message =
+    error && typeof error === 'object'
+      ? String((error as { message?: unknown }).message ?? '')
+      : '';
+  if (isRoleVersionConflict(error)) return roleErrors.ROLE_VERSION_CONFLICT;
+  return roleErrors[message] ?? 'The role could not be saved. Check it and try again.';
+}
+
+/** Changes what a built-in role can do, for this dealership only. */
+export async function saveBuiltinRolePermissions(input: {
+  roleId: string;
+  expectedUpdatedAt: string;
+  permissionKeys: string[];
+  reason: string;
+}) {
+  const { error } = await createClient().rpc('save_builtin_role_permissions', {
+    target_role_id: input.roleId,
+    expected_updated_at: input.expectedUpdatedAt,
+    target_permission_keys: input.permissionKeys,
+    target_reason: input.reason.trim(),
+  });
+  if (error) throw error;
+}
+
+export async function resetBuiltinRolePermissions(input: {
+  roleId: string;
+  expectedUpdatedAt: string;
+  reason: string;
+}) {
+  const { error } = await createClient().rpc('reset_builtin_role_permissions', {
+    target_role_id: input.roleId,
+    expected_updated_at: input.expectedUpdatedAt,
+    target_reason: input.reason.trim(),
+  });
+  if (error) throw error;
+}
+
 const archiveErrors: Record<string, string> = {
   ROLE_STILL_ASSIGNED: 'Move every user off this role before archiving it.',
-  SYSTEM_ROLE_IMMUTABLE: 'System role presets cannot be archived.',
+  SYSTEM_ROLE_IMMUTABLE: 'Built-in roles cannot be archived.',
   REASON_REQUIRED: 'Give a reason of at least 5 characters.',
 };
 

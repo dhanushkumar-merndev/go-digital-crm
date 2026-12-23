@@ -358,7 +358,7 @@ const familyConfig: Record<
     primaryAction: 'Generate report',
   },
   users: {
-    description: 'Manage users only within the role and data-scope delegation ceiling.',
+    description: 'Invite people, give them a role and choose the branches they work in.',
     columns: columns(
       ['owner', 'User'],
       ['email', 'Email'],
@@ -378,8 +378,7 @@ const familyConfig: Record<
     primaryAction: 'Create user',
   },
   access: {
-    description:
-      'Configure role permissions independently from branch and record-level data scope.',
+    description: 'What each role can do. The branches a person works in are set on the Users page.',
     columns: columns(
       ['role', 'Role'],
       ['module', 'Module'],

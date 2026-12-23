@@ -48,7 +48,7 @@ function pageHref(role: RoleKey, slug: string, query = '') {
  */
 function metrics(data: AdminOverview, role: RoleKey): Metric[] {
   const { kpis } = data;
-  const branchesHref = pageHref(role, 'branches') ?? pageHref(role, 'branches-access');
+  const branchesHref = pageHref(role, 'branches');
   const list: Metric[] = [
     {
       label: 'Branches',
@@ -224,7 +224,7 @@ function attention(data: AdminOverview, role: RoleKey) {
       title: `${plural(kpis.branches - kpis.active_branches, 'branch is', 'branches are')} inactive`,
       detail: 'Inactive branches receive no leads and their users cannot be assigned work.',
       severity: 'low' as const,
-      href: pageHref(role, 'branches') ?? pageHref(role, 'branches-access'),
+      href: pageHref(role, 'branches'),
     });
   if (data.organization_wide && kpis.integrations_connected === 0)
     items.push({

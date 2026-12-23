@@ -30,7 +30,7 @@ export type RoleKey =
   | 'digital-marketing'
   | 'digital-marketing-executive';
 
-export type NavigationCapability = 'users.manage.delegated';
+export type NavigationCapability = 'users.manage.delegated' | 'scope.all-branches';
 
 export type NavItem = {
   title: string;

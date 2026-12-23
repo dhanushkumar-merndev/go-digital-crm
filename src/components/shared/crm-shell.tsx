@@ -18,6 +18,7 @@ import { VoiceDeskProvider } from '@/features/calling/voice-desk-provider';
 import { SupportSessionBanner } from '@/features/platform/support/support-session-banner';
 import { cn } from '@/lib/utils';
 import { ComplaintReplyHost } from '@/features/customer-relationship/complaint-reply-host';
+import { AllBranchesGate } from './all-branches-gate';
 import { AppHeader } from './app-header';
 import { AppSidebar } from './app-sidebar';
 
@@ -25,8 +26,16 @@ import { AppSidebar } from './app-sidebar';
 // optional Sales Manager / GM "Users" item needs `user.manage`; nothing passed
 // this in before, so the item never appeared even for a delegated manager.
 function navigationAccessFor(session: WorkspaceSession | null): NavigationAccess {
-  if (!session?.permissions.includes('user.manage')) return EMPTY_NAVIGATION_ACCESS;
-  return { capabilities: [NAVIGATION_CAPABILITIES.MANAGE_DELEGATED_USERS] };
+  if (!session) return { capabilities: [NAVIGATION_CAPABILITIES.ALL_BRANCHES] };
+  const capabilities = [
+    ...(session.permissions.includes('user.manage')
+      ? [NAVIGATION_CAPABILITIES.MANAGE_DELEGATED_USERS]
+      : []),
+    ...(['ALL_BRANCHES', 'ORGANIZATION'].includes(session.dataScope ?? '')
+      ? [NAVIGATION_CAPABILITIES.ALL_BRANCHES]
+      : []),
+  ];
+  return capabilities.length ? { capabilities } : EMPTY_NAVIGATION_ACCESS;
 }
 
 export function CrmShell({
@@ -61,7 +70,11 @@ export function CrmShell({
         <AppHeader role={role} previewMode={previewMode} />
         {role === 'super-admin' && !previewMode ? <SupportSessionBanner /> : null}
         <main className={cn('px-4 py-5 md:px-6 lg:ml-[252px] lg:px-8', desk && 'pb-20')}>
-          <div className="mx-auto w-full max-w-[1604px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1604px]">
+            <AllBranchesGate role={role} access={access}>
+              {children}
+            </AllBranchesGate>
+          </div>
         </main>
         {/* A complaint the Customer Relationship desk sent to this user's department. */}
         {previewMode ? null : (

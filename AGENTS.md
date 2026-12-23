@@ -77,7 +77,7 @@ Before implementing a provider integration, read the **current official provider
 
 - **Business Owner**: organization-wide executive visibility, company/compliance, Client Admin management, credits/usage visibility, support-session approval.
 - **Client Admin**: primary dealership CRM/business configuration authority.
-- **System Administrator**: delegated technical administrator within assigned scope.
+- **System Administrator**: the Client Admin's full helper, for one, selected or all branches. Only the Client Admin creates one; a branch has at most one of its own, plus one for all branches.
 
 ### 2.3 Sales hierarchy
 
@@ -492,7 +492,8 @@ Never store `ALL_BRANCHES` together with explicit selected branches.
 
 ### 8.3 Scope ceiling
 
-A user who can create/manage another user may not grant a broader scope or higher delegated authority than allowed by their own role/permission ceiling.
+A user who can create/manage another user may not grant a broader scope or higher delegated authority than allowed by their own role/permission ceiling. One exception: an all-branches System Administrator manages
+Client Admin users (§24.7).
 
 ### 8.4 Client Admin customer visibility
 
@@ -1790,22 +1791,28 @@ behind it: `docs/client-admin/README.md`.
 
 ### 24.7 System Administrator — Web only
 
-1. Dashboard
-2. Users
-3. Roles & Permissions
-4. Branches & Access
-5. Master Data
-6. Integrations
-7. Automation Rules
-8. Templates
-9. Alerts & Notifications
-10. System Health
-11. Audit Logs
-12. Backup & Data Management
-13. Security
-14. Reports
+Every Client Admin page except Support & Maintenance, plus (product decision 2026-12-23):
 
-System Administrator actions are delegated by Client Admin and cannot exceed assigned scope.
+- Templates
+- Automation Rules
+- Security
+- System Health
+- Backup & Data Management
+
+Branches & Access and Master Data are the Branches and CRM Configuration pages; old links redirect.
+Pages about settings every branch shares (Targets & Approval Rules, CRM Configuration, Custom Fields,
+Competitor Catalog and Compare, Modules & Access, Credits & Usage, Company & Compliance) are only for
+an all-branches System Administrator.
+
+- An all-branches System Administrator creates and manages Client Admin users, and changes custom and
+  built-in roles for the dealership. One of one or selected branches only reads roles and gives them
+  to users in their branches.
+- A change to a built-in role is for that dealership only, needs a reason and can be reset. Business
+  Owner and Client Admin roles are locked; only the Client Admin changes the System Administrator role.
+- The last active Client Admin cannot be disabled or given another role.
+
+What each rule does and where it is enforced: `docs/system-administrator/README.md`. These rules
+override §54.8 where they differ.
 
 ### 24.8 Business Owner — Web only
 
@@ -1882,7 +1889,7 @@ A closed section that holds the current page shows a dot.
   (`/gm-sales/sales-performance?view=…`).
 - **Client Admin:** Organization · Sales Setup · Competitors · Platform ·
   Governance.
-- **System Administrator:** Access · Configuration · Integrations · Monitoring.
+- **System Administrator:** Organization · Sales Setup · Competitors · Platform · Monitoring.
 - **Business Owner:** Performance · Insights · Administration.
 - **Super Admin:** Tenants · Commercial · Operations · Governance.
 - **Digital Marketing (Manager and Executive):** Analytics (Dashboard, Leads, Ads) · Content
@@ -15991,6 +15998,9 @@ This is the version I would **freeze as the final Operational Departments PRD**.
 
 
 ### 54.8 System Administrator — detailed page PRD
+
+> **Superseded in part (2026-12-23):** §24.7 and `docs/system-administrator/README.md` win on pages,
+> who creates whom, and role changes.
 
 ##### SYSTEM ADMINISTRATOR — FINAL WEB PRD
 

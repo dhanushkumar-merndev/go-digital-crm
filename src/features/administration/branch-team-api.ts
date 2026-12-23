@@ -4,7 +4,6 @@ import {
   AdministrationVersionConflictError,
   type AdministrationKind,
   type AdministrationQuery,
-  type BranchWorkspacePreset,
 } from './branch-team-query';
 import { isVersionConflictCode } from '../../lib/supabase/version-conflict';
 import { assignmentModes, type AssignmentMode } from '../leads/assignment-mode';
@@ -78,7 +77,6 @@ const branchWorkspaceSchema = z.object({
     inactive: z.coerce.number().int().nonnegative(),
     users_assigned: z.coerce.number().int().nonnegative(),
   }),
-  preset: z.enum(['MANAGE', 'ACCESS']),
 });
 
 const teamWorkspaceSchema = z.object({
@@ -150,17 +148,14 @@ function nullableUuid(value: string) {
   return value === 'all' ? null : value;
 }
 
-export async function fetchBranchAdministrationWorkspace(
-  query: AdministrationQuery,
-  preset: BranchWorkspacePreset,
-) {
+export async function fetchBranchAdministrationWorkspace(query: AdministrationQuery) {
   const { data, error } = await createClient().rpc('get_branch_administration_page', {
     target_search: query.search,
     target_status: query.status,
     target_page: query.page,
     target_page_size: query.pageSize,
     target_sort: query.sort,
-    target_preset: preset,
+    target_preset: 'MANAGE',
   });
   if (error) throw error;
   return branchWorkspaceSchema.parse(data);
