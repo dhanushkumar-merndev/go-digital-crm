@@ -47,6 +47,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from '@/components/ui/toast';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -3869,10 +3870,12 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           onRetry={() => void workspace.refetch()}
           retrying={workspace.isFetching}
         />
+      ) : workspace.isPending ? (
+        <Skeleton className="h-96 w-full" />
       ) : (
         <IntegrationTable
-          records={workspace.data?.records ?? []}
-          total={workspace.data?.total ?? 0}
+          records={workspace.data.records}
+          total={workspace.data.total}
           query={query}
           isFetching={workspace.isFetching}
           canManage={permissions.data.canManage}

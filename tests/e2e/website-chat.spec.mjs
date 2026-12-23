@@ -446,7 +446,8 @@ test('a key revoked in the CRM stops working immediately', async ({ page }) => {
   test.skip(!apiKey, 'needs the key from the first test');
   await signInAsClientAdmin(page);
   await openIntegrations(page);
-  await connectionRow(page).getByRole('button', { name: 'View' }).click();
+  await page.getByRole('tab', { name: /Connections/ }).click();
+  await connectionRow(page).getByRole('button', { name: 'Open' }).click();
   const sheet = page.getByRole('dialog', { name: connectionName });
   const keyRow = sheet.getByRole('row', { name: new RegExp(apiKeyName) });
   await keyRow.getByRole('button', { name: 'Revoke' }).click();
