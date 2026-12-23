@@ -64,6 +64,8 @@ export function notificationDetailHref(
       return `/${role}/vehicle-inventory?view=orders`;
     return null;
   }
+  // Connection, Credits, backup and other system alerts are listed with their fix link.
+  if (resourceType === 'admin_incident') return `/${role}/alerts-notifications`;
   if (resourceType === 'finance_case') {
     // Finance desk notifications open the case on the right of the Finance Cases list.
     if (role === 'finance' || role === 'finance-executive')

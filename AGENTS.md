@@ -1810,6 +1810,11 @@ an all-branches System Administrator.
 - A change to a built-in role is for that dealership only, needs a reason and can be reset. Business
   Owner and Client Admin roles are locked; only the Client Admin changes the System Administrator role.
 - The last active Client Admin cannot be disabled or given another role.
+- Automation Rules create follow-ups, tasks and notifications only: no customer messages, no lead
+  assignment. Disabling or moving someone offers a handover of their open work.
+- System alerts tell the admins of the branch when something breaks (bell; email when serious).
+- Sign-in rules (Security, all-branches only) override the fixed times: idle sign-out, longest staff
+  sign-in, authenticator code by role. Owner, admins and GM always need the code and keep 3 hours.
 
 What each rule does and where it is enforced: `docs/system-administrator/README.md`. These rules
 override §54.8 where they differ.

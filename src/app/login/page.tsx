@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import Link from 'next/link';
+import { useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -24,7 +25,20 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
+const signOutNotes: Record<string, string> = {
+  idle: 'You were signed out because nobody used the CRM for a while. Sign in to carry on.',
+  'session-expired': 'Your sign-in ended. Sign in again to carry on.',
+};
+const noSubscription = () => () => {};
+
 export default function LoginPage() {
+  // Read in the browser only, so the page stays static.
+  const reason = useSyncExternalStore(
+    noSubscription,
+    () => new URLSearchParams(window.location.search).get('reason'),
+    () => null,
+  );
+  const note = reason ? signOutNotes[reason] : undefined;
   const router = useRouter();
   const queryClient = useQueryClient();
   const form = useForm<FormValues>({
@@ -71,6 +85,11 @@ export default function LoginPage() {
           <CardDescription>Sign in with your verified work email.</CardDescription>
         </CardHeader>
         <CardContent>
+          {note ? (
+            <p role="status" className="mb-4 rounded-lg border bg-muted/50 p-3 text-sm">
+              {note}
+            </p>
+          ) : null}
           <form className="space-y-4" onSubmit={onSubmit}>
             <div className="space-y-2">
               <div className="flex h-5 items-center">

@@ -70,6 +70,9 @@ import {
   type UserWorkspaceQuery,
   userScopes,
 } from './user-workspace-query';
+import { fetchOpenWork } from './handover-api';
+import { HandoverDialog } from './handover-dialog';
+import { WorkWithoutOwnerCard } from './work-without-owner-card';
 import {
   UserAccessActionDialog,
   UserRowActions,
@@ -306,12 +309,14 @@ function UserEditorDialog({
   options,
   onClose,
   onSaved,
+  onAccessChanged,
 }: {
   record: UserAdministrationRecord | null;
   mode: UserAdministrationMode;
   options: UserAdministrationOptions;
   onClose: () => void;
   onSaved: (message: string) => void;
+  onAccessChanged: (record: UserAdministrationRecord) => void;
 }) {
   const [form, setForm] = useState(() => initialEditorState(record, options, mode));
   const [requestId, setRequestId] = useState('');
@@ -388,6 +393,18 @@ function UserEditorDialog({
       const telecmi = !record
         ? describeInviteTelecmiOutcome((result as { telecmi?: InviteTelecmiOutcome }).telecmi)
         : null;
+      // A new role, branch or team can leave open work behind that they may no longer touch.
+      if (
+        record &&
+        mode === 'USER_ADMIN' &&
+        ((record.active && !form.active) ||
+          form.roleId !== record.role_id ||
+          form.dataScope !== record.data_scope ||
+          (form.dataScope === 'ONE_BRANCH' && form.scopeBranchId !== record.scope_branch_id) ||
+          record.selected_branch_ids.some((id) => !form.selectedBranchIds.includes(id)) ||
+          record.teams.some((team) => !supportsTeams || !form.teamIds.includes(team.id)))
+      )
+        onAccessChanged(record);
       onSaved(
         record
           ? 'User access updated'
@@ -1137,6 +1154,7 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<UserAdministrationRecord | null>(null);
+  const [handover, setHandover] = useState<{ id: string; name: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<{
     record: UserAdministrationRecord;
     action: UserAccessAction;
@@ -1230,6 +1248,9 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
           </AlertDescription>
         </Alert>
       )}
+      {mode === 'USER_ADMIN' ? (
+        <WorkWithoutOwnerCard scopeKey={workspaceQueryScope(session)} onDone={refresh} />
+      ) : null}
       <UserSummary
         kpis={workspace.data.kpis}
         mode={mode}
@@ -1272,8 +1293,28 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
             setEditRecord(null);
           }}
           onSaved={refresh}
+          onAccessChanged={(record) =>
+            void fetchOpenWork(record.id, true)
+              .then((work) => {
+                if (work.total) setHandover({ id: record.id, name: record.full_name });
+              })
+              // The Users page lists the same work, so a failed look-up loses nothing.
+              .catch(() => undefined)
+          }
         />
       )}
+      {handover ? (
+        <HandoverDialog
+          userId={handover.id}
+          userName={handover.name}
+          onlyOutOfReach
+          onClose={() => setHandover(null)}
+          onDone={(message) => {
+            setHandover(null);
+            refresh(message);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -437,9 +437,10 @@ select pg_temp.expect(pg_temp.status(:'case2') = 'CANCELLED', 'cancelling the bo
 -- A car that is ready to hand over, whose booking has an accepted exchange still to come in.
 select c.id as ready_case, c.booking_id as ready_booking from public.delivery_cases c
 where c.organization_id = :'org' and c.status = 'READY' and c.deleted_at is null
+  and c.branch_id = (select a.scope_branch_id from public.user_role_assignments a where a.user_id = :'dlv' and a.active)
   and not exists (select 1 from public.exchange_cases e where e.booking_id = c.booking_id
                     and e.status not in ('CANCELLED', 'REJECTED', 'COMPLETED', 'PICKED_UP'))
-limit 1 \gset
+order by c.id limit 1 \gset
 insert into public.exchange_cases (organization_id, branch_id, booking_id, customer_id, status, accepted_value,
   offered_value, decided_at, created_by, requested_by)
 select organization_id, branch_id, id, customer_id, 'ACCEPTED', 100000, 100000, now(), assigned_user_id, assigned_user_id

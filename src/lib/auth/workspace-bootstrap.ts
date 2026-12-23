@@ -21,6 +21,7 @@ export const workspaceBootstrapSchema = z.object({
   organization_name: z.string().nullable().optional(),
   workspace_name: z.string().nullable().optional(),
   session_expires_at: z.string().datetime({ offset: true }).nullable().optional(),
+  idle_minutes: z.coerce.number().int().nonnegative().nullable().optional(),
   session_policy: z.enum(['STANDARD_7_DAYS', 'SENSITIVE_3_HOURS']).nullable().optional(),
 });
 
@@ -57,6 +58,7 @@ export function toWorkspaceSession(context: WorkspaceBootstrap): WorkspaceSessio
     organizationName: context.organization_name ?? null,
     workspaceName: context.workspace_name ?? context.organization_name ?? null,
     sessionExpiresAt: context.session_expires_at ?? null,
+    idleMinutes: context.idle_minutes ?? 0,
     sessionPolicy: context.session_policy ?? null,
   };
 }

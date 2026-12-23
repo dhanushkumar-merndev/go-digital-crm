@@ -36,6 +36,7 @@ import {
   DASHBOARD_QUERY_STALE_TIME_MS,
 } from '@/lib/query/cache-policy';
 import { cn } from '@/lib/utils';
+import { fetchWorkWithoutOwner, workWithoutOwnerKey } from './users/handover-api';
 import { adminOverviewKey, fetchAdminOverview, type AdminOverview } from './admin-overview-api';
 
 function pageHref(role: RoleKey, slug: string, query = '') {
@@ -165,7 +166,11 @@ function plural(count: number, one: string, many = `${one}s`) {
   return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }
 
-function attention(data: AdminOverview, role: RoleKey) {
+function attention(
+  data: AdminOverview,
+  role: RoleKey,
+  withoutOwner: { leads: number; other: number; people: unknown[] } | undefined,
+) {
   const { kpis } = data;
   const items = [];
   if (kpis.integration_issues)
@@ -175,13 +180,20 @@ function attention(data: AdminOverview, role: RoleKey) {
       severity: 'high' as const,
       href: pageHref(role, 'integrations'),
     });
+  if (withoutOwner?.people.length)
+    items.push({
+      title: `${plural(withoutOwner.leads + withoutOwner.other, 'open item')} without a working owner`,
+      detail: `${plural(withoutOwner.people.length, 'person is', 'people are')} disabled or left the team. Hand their work over from Users.`,
+      severity: 'high' as const,
+      href: pageHref(role, 'users'),
+    });
   if (kpis.lead_mapping_errors_7d)
     items.push({
       title: `${plural(kpis.lead_mapping_errors_7d, 'incoming event')} could not be mapped or failed`,
       detail:
         'Provider events from the last 7 days that did not become leads. Check field mapping.',
       severity: 'high' as const,
-      href: pageHref(role, 'integrations'),
+      href: pageHref(role, role === 'system-administrator' ? 'system-health' : 'integrations'),
     });
   if (kpis.locked_users)
     items.push({
@@ -324,6 +336,12 @@ function AdminDashboardView({
   header: ReactNode;
 }) {
   const [series, setSeries] = useState<ActivityKey>('leads');
+  const session = useWorkspaceSession();
+  const withoutOwner = useQuery({
+    queryKey: [...workWithoutOwnerKey, ...workspaceQueryScope(session)],
+    queryFn: ({ signal }) => fetchWorkWithoutOwner(signal),
+    staleTime: 60_000,
+  });
   const meters = healthMeters(data, role);
   const scored = meters.filter((meter) => meter.whole > 0);
   const score = scored.length
@@ -370,7 +388,7 @@ function AdminDashboardView({
             </div>
           </div>
         </SectionCard>
-        <AttentionList items={attention(data, role)} className="xl:col-span-7" />
+        <AttentionList items={attention(data, role, withoutOwner.data)} className="xl:col-span-7" />
       </div>
       <SectionCard
         title="Activity, last 30 days"

@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ReasonDialog } from '@/features/platform/reason-dialog';
+import { HandoverDialog } from './handover-dialog';
 import {
   resetUserMfa,
   revokeUserSessions,
@@ -162,6 +163,14 @@ const errorText: Record<string, string> = {
   STALE_USER_VERSION: 'Someone changed this user meanwhile. Refresh and try again.',
 };
 
+function describeError(error: unknown) {
+  const code = error instanceof UserAdministrationError ? error.code : '';
+  return (
+    errorText[code] ??
+    (error instanceof Error && error.message ? error.message : 'The action failed. Try again.')
+  );
+}
+
 export function UserAccessActionDialog({
   action,
   record,
@@ -230,13 +239,7 @@ export function UserAccessActionDialog({
     try {
       onDone(await run(reason));
     } catch (caught) {
-      const code = caught instanceof UserAdministrationError ? caught.code : '';
-      setError(
-        errorText[code] ??
-          (caught instanceof Error && caught.message
-            ? caught.message
-            : 'The action failed. Try again.'),
-      );
+      setError(describeError(caught));
     } finally {
       setPending(false);
     }
@@ -257,6 +260,18 @@ export function UserAccessActionDialog({
         destructive
         error={error}
         onConfirm={confirm}
+      />
+    );
+  // Disabling someone first asks who takes over their open work. Client Admins hold none.
+  if (action === 'disable' && mode === 'USER_ADMIN')
+    return (
+      <HandoverDialog
+        userId={record.id}
+        userName={record.full_name}
+        disable={() => run('')}
+        errorMessage={describeError}
+        onClose={onClose}
+        onDone={onDone}
       />
     );
   return (

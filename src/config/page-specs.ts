@@ -684,7 +684,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   'master-data':
     'Vehicle catalogue, lead sources, reasons, lenders, insurers and other shared lists.',
   templates: 'Approved WhatsApp, SMS and email templates and the variables they use.',
-  'automation-rules': 'When-if-then rules that route leads and send notifications.',
+  'automation-rules': 'When something happens, create a follow-up or task, or tell someone.',
   automations: 'When-if-then rules that route leads and send notifications.',
   'alerts-notifications': 'Internal alerts, who receives them and how often they repeat.',
   'backup-data': 'Backup status and data export requests for this dealership.',

@@ -19,6 +19,8 @@ export type WorkspaceSession = {
   organizationName: string | null;
   workspaceName: string | null;
   sessionExpiresAt: string | null;
+  /** Minutes without use after which the website signs out; 0 is off. */
+  idleMinutes?: number;
   sessionPolicy: 'STANDARD_7_DAYS' | 'SENSITIVE_3_HOURS' | null;
 };
 
@@ -50,4 +52,10 @@ export function workspaceQueryScope(session: WorkspaceSession | null) {
     session?.userId ?? 'no-user',
     session?.scopeKey ?? 'no-scope',
   ] as const;
+}
+
+/** Settings every branch shares are view only for an admin of one or selected branches. */
+export function useHasAllBranches() {
+  const scope = useWorkspaceSession()?.dataScope;
+  return scope === 'ALL_BRANCHES' || scope === 'ORGANIZATION';
 }

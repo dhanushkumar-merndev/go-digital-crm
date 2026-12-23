@@ -35,19 +35,36 @@ fn failure_code(failure: SendFailure) -> (&'static str, bool) {
     }
 }
 
+/// One kind of our own platform mail: the RPCs that hand it out and take the result back.
+pub(super) struct Queue {
+    pub claim: &'static str,
+    pub complete: &'static str,
+    pub id_arg: &'static str,
+    pub sender_name: &'static str,
+    pub tag: &'static str,
+}
+
+const REPORTS: Queue = Queue {
+    claim: "claim_report_emails",
+    complete: "complete_report_email",
+    id_arg: "target_run_id",
+    sender_name: "Go Digital CRM reports",
+    tag: "report-email",
+};
+
+/// The Brevo key and sender address, when platform mail is switched on.
+pub(super) fn sender(deps: &Deps) -> Option<(&str, &str)> {
+    let key = deps.brevo_api_key.as_deref().map(str::trim)?;
+    let from = deps.mail_from_email.as_deref().map(str::trim)?;
+    (!key.is_empty() && brevo::valid_email(from)).then_some((key, from))
+}
+
 pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
-    let api_key = deps.brevo_api_key.as_deref().map(str::trim).unwrap_or("");
-    let sender = deps
-        .mail_from_email
-        .as_deref()
-        .map(str::trim)
-        .filter(|from| brevo::valid_email(from));
-    let (false, Some(sender)) = (api_key.is_empty(), sender) else {
+    if sender(deps).is_none() {
         return Ok(json!("skipped"));
-    };
-    let minute = Utc::now().minute();
+    }
     let mut queued = Value::Null;
-    if minute % 10 == 7 {
+    if Utc::now().minute() % 10 == 7 {
         queued = ctx
             .rpc("queue_due_report_emails", json!({}))
             .await
@@ -56,9 +73,18 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
             .await
             .map_err(|error| error.to_string())?;
     }
+    let sent = send_queue(ctx, deps, &REPORTS).await?;
+    Ok(json!({ "queued": queued, "mail": sent }))
+}
+
+/// Claims a batch, sends it from the platform account and records each result.
+pub(super) async fn send_queue(ctx: &JobCtx, deps: &Arc<Deps>, queue: &Queue) -> StepResult {
+    let Some((api_key, from)) = sender(deps) else {
+        return Ok(json!("skipped"));
+    };
     let claimed = ctx
         .rpc(
-            "claim_report_emails",
+            queue.claim,
             json!({ "target_batch_size": 20, "target_app_base_url": deps.app_base_url }),
         )
         .await
@@ -75,15 +101,15 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
     let outcomes: Vec<(Uuid, Result<String, SendFailure>)> = stream::iter(sends)
         .map(
             |(id, recipient, subject, html): (Uuid, String, String, String)| async move {
-                let key = format!("report-email-{id}");
+                let key = format!("{}-{id}", queue.tag);
                 let email = HtmlEmail {
                     api_key,
                     recipient: &recipient,
-                    sender_email: sender,
-                    sender_name: "Go Digital CRM reports",
+                    sender_email: from,
+                    sender_name: queue.sender_name,
                     subject: &subject,
                     html: &html,
-                    tags: &["go-digital-crm", "report-email"],
+                    tags: &["go-digital-crm", queue.tag],
                     idempotency_key: &key,
                 };
                 (
@@ -99,24 +125,25 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> StepResult {
     let mut sent = 0;
     let mut failed = Vec::new();
     for (id, outcome) in outcomes {
-        let args = match outcome {
+        let mut args = match outcome {
             Ok(message_id) => {
                 sent += 1;
-                json!({ "target_run_id": id, "target_message_id": message_id })
+                json!({ "target_message_id": message_id })
             }
             Err(failure) => {
                 let (code, retryable) = failure_code(failure);
                 failed.push(code);
-                json!({ "target_run_id": id, "target_error": code, "target_retryable": retryable })
+                json!({ "target_error": code, "target_retryable": retryable })
             }
         };
-        ctx.rpc("complete_report_email", args)
+        args[queue.id_arg] = json!(id);
+        ctx.rpc(queue.complete, args)
             .await
             .map_err(|error| error.to_string())?;
     }
     failed.sort_unstable();
     failed.dedup();
-    Ok(json!({ "queued": queued, "claimed": claimed_count, "sent": sent, "failures": failed }))
+    Ok(json!({ "claimed": claimed_count, "sent": sent, "failures": failed }))
 }
 
 #[cfg(test)]

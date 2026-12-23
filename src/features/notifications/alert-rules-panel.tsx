@@ -70,11 +70,11 @@ function errorMessage(error: unknown) {
   return 'The rule could not be saved. Please try again in a moment.';
 }
 
-function emptyRule(): AlertRuleInput {
+function emptyRule(branchId: string | null): AlertRuleInput {
   return {
     name: '',
     event_type: 'LEAD_CREATED',
-    branch_id: null,
+    branch_id: branchId,
     severity: 'INFO',
     notify_owner: true,
     notify_owner_manager: false,
@@ -114,7 +114,7 @@ function RuleDialog({
           recipient_role_keys: editing.recipient_role_keys,
           enabled: editing.enabled,
         }
-      : emptyRule(),
+      : emptyRule(workspace.can_use_all_branches ? null : (workspace.branches[0]?.id ?? null)),
   );
   const hasRecipient =
     form.notify_owner || form.notify_owner_manager || form.recipient_role_keys.length > 0;
@@ -199,7 +199,9 @@ function RuleDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={allBranches}>All branches</SelectItem>
+                  {workspace.can_use_all_branches ? (
+                    <SelectItem value={allBranches}>All branches</SelectItem>
+                  ) : null}
                   {workspace.branches.map((branch) => (
                     <SelectItem key={branch.id} value={branch.id}>
                       {branch.name}
@@ -398,28 +400,34 @@ export function AlertRulesPanel() {
                   <TableCell>
                     <Switch
                       checked={rule.enabled}
-                      disabled={toggle.isPending}
+                      disabled={toggle.isPending || !rule.can_edit}
                       aria-label={rule.enabled ? 'Turn rule off' : 'Turn rule on'}
                       onCheckedChange={() => toggle.mutate(rule)}
                     />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Edit rule"
-                      onClick={() => setEditing(rule)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Remove rule"
-                      onClick={() => setRemoving(rule)}
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
+                    {rule.can_edit ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Edit rule"
+                          onClick={() => setEditing(rule)}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Remove rule"
+                          onClick={() => setRemoving(rule)}
+                        >
+                          <Trash2 className="size-3.5 text-destructive" />
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">View only</span>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

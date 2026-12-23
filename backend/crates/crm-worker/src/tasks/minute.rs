@@ -42,6 +42,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("provider_outbox", super::outbox::run(ctx, deps).boxed()),
         ("voice_calls", tasks::voice_call_sync(ctx).boxed()),
         ("marketing", marketing::dispatch(ctx, deps).boxed()),
+        ("admin_automations", tasks::admin_automations(ctx).boxed()),
         (
             "social_comments",
             tasks::social_comments::dispatch(ctx, deps).boxed(),
@@ -80,6 +81,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("report_export", super::report::run(ctx, deps).boxed()),
         ("web_push", super::push::run(ctx, deps).boxed()),
         ("report_email", super::report_email::run(ctx, deps).boxed()),
+        ("admin_alerts", super::admin_alerts::run(ctx, deps).boxed()),
         (
             "stock_order_reminders",
             if minute % 30 == 11 {

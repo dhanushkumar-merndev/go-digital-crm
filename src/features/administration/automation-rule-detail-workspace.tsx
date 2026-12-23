@@ -1,252 +1,254 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Activity,
-  ArrowLeft,
-  CheckCircle2,
-  CircleAlert,
-  Clock3,
-  Pause,
-  Play,
-  Workflow,
-} from 'lucide-react';
+import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Pause, Play, Trash2, Workflow } from 'lucide-react';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
-import { AutomationRuleDetailSkeleton } from '@/components/skeletons';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { SectionCard } from '@/components/shared/section-card';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { TablePagination, type TablePageSize } from '@/components/shared/table-pagination';
+import { AutomationRuleDetailSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
-import { fetchAutomationRuleDetail, setAutomationRuleEnabled } from './automation-workspace-api';
-
-function formatDate(value: string | null) {
-  if (!value) return 'No executions yet';
-  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(value),
-  );
-}
-
-function readable(value: string) {
-  return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function asText(value: unknown) {
-  if (!value) return 'Not configured';
-  if (typeof value === 'string') return value;
-  return JSON.stringify(value);
-}
+import { platformErrorText } from '@/features/platform/reason-dialog';
+import { formatDateTime } from '@/lib/format';
+import {
+  actionText,
+  automationActionNames,
+  automationErrors,
+  automationEvents,
+  automationKey,
+  automationProblem,
+  conditionText,
+  fetchAutomation,
+  setAutomationState,
+  type AutomationActionType,
+  type AutomationEvent,
+} from './automation-workspace-api';
 
 export function AutomationRuleDetailWorkspace({ ruleId, role }: { ruleId: string; role: string }) {
   const session = useWorkspaceSession();
   const client = useQueryClient();
+  const router = useRouter();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<TablePageSize>(25);
+  const [deleting, setDeleting] = useState(false);
+  const backHref = `/${role}/automation-rules`;
   const detail = useQuery({
-    queryKey: ['automation-rule-detail', ...workspaceQueryScope(session), ruleId],
-    queryFn: ({ signal }) => fetchAutomationRuleDetail(ruleId, signal),
+    queryKey: [...automationKey, ...workspaceQueryScope(session), 'rule', ruleId, page, pageSize],
+    queryFn: ({ signal }) => fetchAutomation(ruleId, page, pageSize, signal),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
-  const toggle = useMutation({
+  const change = useMutation({
     meta: { toast: false },
-    mutationFn: (enabled: boolean) => setAutomationRuleEnabled(ruleId, enabled),
-    onSuccess: (_, enabled) => {
+    mutationFn: setAutomationState,
+    onSuccess: (_, { state }) => {
       toast.add({
         type: 'success',
-        title: enabled ? 'Automation enabled' : 'Automation paused',
-        description: 'The server-side dispatcher will use the updated state for future events.',
+        title: { ON: 'Rule switched on', OFF: 'Rule switched off', DELETED: 'Rule deleted' }[state],
       });
-      client.invalidateQueries({ queryKey: ['automation-rule-detail', ruleId] });
-      client.invalidateQueries({ queryKey: ['automation-workspace'] });
+      if (state === 'DELETED') router.push(backHref);
+      else void client.invalidateQueries({ queryKey: automationKey });
     },
-    onError: () =>
+    onError: (error) =>
       toast.add({
         type: 'error',
-        title: 'Automation could not be updated',
-        description: 'Check your administrator access and retry.',
+        title: 'Rule not changed',
+        description: platformErrorText(error, automationErrors),
       }),
   });
   if (detail.isPending) return <AutomationRuleDetailSkeleton />;
-  if (detail.isError || !detail.data)
+  if (detail.isError)
     return (
-      <div className="p-6 text-sm text-destructive">Automation rule detail is unavailable.</div>
+      <ErrorState
+        title="This rule could not be opened"
+        description="It may have been deleted, or belong to a branch you do not manage."
+        onRetry={() => void detail.refetch()}
+      />
     );
-  const { rule, statistics, runs } = detail.data;
-  const action = rule.actions as { type?: string; summary?: string } | null;
-  const condition = rule.conditions.summary;
-  const backHref = `/${role}/automation-rules`;
-  const successRate = statistics.total
-    ? Math.round((statistics.succeeded / statistics.total) * 100)
-    : 0;
+  const { rule, runs, total } = detail.data;
   return (
-    <div className="mx-auto w-full space-y-5 p-5">
+    <div className="mx-auto w-full space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm text-muted-foreground">Administration / Automation rules</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-heading">
-            Automation Rule Details
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-heading">{rule.name}</h1>
+            <StatusBadge
+              value={rule.needs_setup ? 'Set up again' : rule.enabled ? 'Active' : 'Inactive'}
+            />
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            View the approved configuration and recent server-side executions.
+            {rule.branch_name ?? 'All branches'} · Last changed {formatDateTime(rule.updated_at)}
+            {rule.updated_by_name ? ` by ${rule.updated_by_name}` : ''}
           </p>
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline">
             <Link href={backHref}>
-              <ArrowLeft /> Back to rules
+              <ArrowLeft /> All rules
             </Link>
           </Button>
-          <Button disabled={toggle.isPending} onClick={() => toggle.mutate(!rule.enabled)}>
-            {rule.enabled ? <Pause /> : <Play />}
-            {rule.enabled ? 'Pause rule' : 'Enable rule'}
-          </Button>
-        </div>
-      </div>
-      <Card className="shadow-none">
-        <CardContent className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold">{rule.name}</h2>
-              <StatusBadge value={rule.enabled ? 'Active' : 'Draft'} />
-            </div>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              This rule listens for{' '}
-              <span className="font-medium text-foreground">{readable(rule.event_type)}</span> and
-              applies the configured action only through the server-side automation dispatcher.
-            </p>
-          </div>
-          <div className="grid gap-1 text-sm text-muted-foreground lg:text-right">
-            <p>Created by {rule.created_by_name}</p>
-            <p>Last updated {formatDate(rule.updated_at)}</p>
-            <p className="font-mono text-xs">Rule ID {rule.id.slice(0, 8).toUpperCase()}</p>
-          </div>
-        </CardContent>
-      </Card>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_360px]">
-        <div className="space-y-5">
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Workflow className="size-4 text-blue-600" />
-                Rule flow
-              </CardTitle>
-              <CardDescription>
-                The exact configured sequence—no client-side execution is performed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg border p-4">
-                <p className="text-xs font-semibold uppercase text-muted-foreground">1. Trigger</p>
-                <p className="mt-2 font-semibold">{readable(rule.event_type)}</p>
-                <p className="mt-1 text-sm text-muted-foreground">When this CRM event occurs</p>
-              </div>
-              <div className="rounded-lg border p-4">
-                <p className="text-xs font-semibold uppercase text-muted-foreground">
-                  2. Conditions
-                </p>
-                <p className="mt-2 font-semibold">{asText(condition)}</p>
-                <p className="mt-1 text-sm text-muted-foreground">Applied before dispatch</p>
-              </div>
-              <div className="rounded-lg border p-4">
-                <p className="text-xs font-semibold uppercase text-muted-foreground">3. Action</p>
-                <p className="mt-2 font-semibold">{readable(action?.type ?? 'ACTION')}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {action?.summary ?? 'No action detail'}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base">Recent execution activity</CardTitle>
-              <CardDescription>Most recent 25 persisted automation runs.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-0">
-              {runs.length ? (
-                runs.map((run, index) => (
-                  <div key={run.id}>
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div className="flex items-center gap-3">
-                        <Activity className="size-4 text-blue-600" />
-                        <div>
-                          <p className="text-sm font-medium">{readable(run.status)}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatDate(run.started_at)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <StatusBadge value={run.status} />
-                        <p className="mt-1 max-w-72 truncate text-xs text-muted-foreground">
-                          {asText(run.result)}
-                        </p>
-                      </div>
-                    </div>
-                    {index < runs.length - 1 && <Separator />}
-                  </div>
-                ))
-              ) : (
-                <p className="py-12 text-center text-sm text-muted-foreground">
-                  No persisted execution runs yet.
-                </p>
+          {rule.can_edit ? (
+            <>
+              <Button variant="outline" onClick={() => setDeleting(true)}>
+                <Trash2 /> Delete
+              </Button>
+              {rule.needs_setup ? null : (
+                <Button
+                  disabled={change.isPending}
+                  onClick={() =>
+                    change.mutate({
+                      id: rule.id,
+                      version: rule.version,
+                      state: rule.enabled ? 'OFF' : 'ON',
+                    })
+                  }
+                >
+                  {rule.enabled ? <Pause /> : <Play />}
+                  {rule.enabled ? 'Switch off' : 'Switch on'}
+                </Button>
               )}
-            </CardContent>
-          </Card>
-        </div>
-        <div className="space-y-5">
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base">Performance</CardTitle>
-              <CardDescription>Actual runs in the current tenant.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              <div className="rounded-lg bg-blue-50 p-4">
-                <p className="text-xl font-bold text-blue-700">
-                  {statistics.total.toLocaleString('en-IN')}
-                </p>
-                <p className="text-xs text-muted-foreground">Total executions</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-lg bg-emerald-50 p-3">
-                  <p className="font-bold text-emerald-700">{statistics.succeeded}</p>
-                  <p className="text-xs text-muted-foreground">Succeeded</p>
-                </div>
-                <div className="rounded-lg bg-red-50 p-3">
-                  <p className="font-bold text-red-700">{statistics.failed}</p>
-                  <p className="text-xs text-muted-foreground">Failed</p>
-                </div>
-              </div>
-              <div className="rounded-lg border p-3">
-                <p className="text-sm font-medium">{successRate}% success rate</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {statistics.pending} queued or running · Last run{' '}
-                  {formatDate(statistics.last_execution_at)}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Clock3 className="size-4 text-amber-600" />
-                Safeguards
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
-              <p className="flex gap-2">
-                <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                Pausing stops future dispatches; it never deletes existing CRM records.
-              </p>
-              <p className="flex gap-2">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                State changes and executions remain auditable.
-              </p>
-            </CardContent>
-          </Card>
+            </>
+          ) : null}
         </div>
       </div>
+      {rule.needs_setup ? (
+        <SectionCard title="Set this rule up again" className="h-auto">
+          <p className="text-sm text-muted-foreground">
+            It was typed as text and never ran: {rule.old_text}. Open it from the list with Set up.
+          </p>
+        </SectionCard>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <SectionCard title="When">
+            <p className="text-sm">{automationEvents[rule.event_type as AutomationEvent]}</p>
+          </SectionCard>
+          <SectionCard title="Only if">
+            <p className="text-sm">{conditionText(rule)}</p>
+          </SectionCard>
+          <SectionCard title="Then">
+            {rule.actions.map((action, index) => (
+              <div key={index} className="text-sm [&+div]:mt-2">
+                <p>{actionText(action)}</p>
+                <p className="text-xs text-muted-foreground">“{action.text}”</p>
+              </div>
+            ))}
+          </SectionCard>
+        </div>
+      )}
+      <SectionCard
+        flush
+        className="h-auto"
+        title="What it did"
+        description={`Last 30 days: ${rule.runs_30d.toLocaleString('en-IN')} done, ${rule.failed_30d.toLocaleString('en-IN')} failed, ${rule.skipped_30d.toLocaleString('en-IN')} skipped at the limit of 200 an hour.`}
+      >
+        {runs.length ? (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Branch</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead>What was done</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {runs.map((run) => (
+                  <TableRow key={run.id}>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {formatDateTime(run.started_at)}
+                    </TableCell>
+                    <TableCell className="font-medium text-heading">{run.customer_name}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {run.branch_name}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge value={run.status} />
+                    </TableCell>
+                    <TableCell className="whitespace-normal text-sm">
+                      {run.done.map((item, index) => (
+                        <p key={index}>
+                          {automationActionNames[item.type as AutomationActionType]}:{' '}
+                          {(item.people ?? []).join(', ')}
+                        </p>
+                      ))}
+                      {run.problem ? (
+                        <p className="text-rose-700">{automationProblem(run.problem)}</p>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <TablePagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </>
+        ) : (
+          <EmptyState
+            bare
+            icon={Workflow}
+            title="It has not run yet"
+            description="Each time it acts, the customer and the result are listed here."
+          />
+        )}
+      </SectionCard>
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Delete this rule?</DialogTitle>
+            <DialogDescription>
+              It stops at once and leaves the list. Follow-ups and tasks it created stay.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={change.isPending}
+              onClick={() =>
+                change.mutate({ id: rule.id, version: rule.version, state: 'DELETED' })
+              }
+            >
+              Delete rule
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

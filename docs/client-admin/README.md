@@ -211,8 +211,13 @@ Where they are used:
 ### Unchanged pages
 
 Branches, Teams, Lead & Assignment Settings, CRM Configuration, Integrations, Targets &
-Approval Rules, Vehicle and Competitor catalogs, Company & Compliance, and Alerts keep their
-existing workspaces.
+Approval Rules, Vehicle and Competitor catalogs, and Company & Compliance keep their existing
+workspaces.
+
+### Shared with the System Administrator (2026-12-23)
+
+Handover of open work (Dashboard, Users) and System alerts (Alerts & Notifications) are described in
+`docs/system-administrator/README.md`.
 
 ---
 

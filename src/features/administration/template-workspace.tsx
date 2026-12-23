@@ -17,6 +17,7 @@ import { useState } from 'react';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
+  useHasAllBranches,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
@@ -426,6 +427,7 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
+  const canEdit = useHasAllBranches();
   const archive = useMutation({
     meta: { toast: false },
     mutationFn: archiveTemplate,
@@ -475,13 +477,19 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         actions={
-          <>
+          canEdit ? (
             <Button onClick={() => setOpen(true)}>
               <Plus /> Create template
             </Button>
-          </>
+          ) : null
         }
       />
+      {canEdit ? null : (
+        <p className="text-sm text-muted-foreground">
+          Templates are shared by every branch, so they are view only here. Ask your Client Admin or
+          the all-branches System Administrator to change one.
+        </p>
+      )}
       <KpiGrid metrics={metrics} />
       <Card className="shadow-none">
         <CardHeader className="border-b p-4">
@@ -585,7 +593,7 @@ export function TemplateWorkspace({ spec }: { spec: PageSpec }) {
                       </TableCell>
                       <TableCell>{formatDate(item.updated_at)}</TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
+                        <div className={canEdit ? 'flex justify-end gap-2' : 'hidden'}>
                           {item.channel === 'WHATSAPP_PERSONAL' && (
                             <Button size="sm" variant="outline" onClick={() => setEditing(item)}>
                               Edit

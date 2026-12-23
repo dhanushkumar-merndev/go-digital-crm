@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::deps::{Deps, Failure};
 
+pub mod admin_alerts;
 pub mod ai_brand_guide;
 pub mod ai_call;
 pub mod ai_image;
@@ -247,6 +248,13 @@ pub async fn care_calls(ctx: &JobCtx) -> StepResult {
 /// Customer Relationship: cases past their deadline go to the Manager, then the Sales Manager.
 pub async fn care_deadlines(ctx: &JobCtx) -> StepResult {
     ctx.rpc("run_customer_care_deadlines", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Automation Rules set up by the dealership's admins: follow-ups, tasks and notifications.
+pub async fn admin_automations(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("run_admin_automations", json!({ "target_limit": 500 }))
         .await
         .map_err(|error| error.to_string())
 }

@@ -37,10 +37,13 @@ const alertRuleSchema = z.object({
   updated_at: z.string(),
   version: z.number().int().positive(),
   sent_last_7_days: z.number().int().nonnegative(),
+  /** False for a dealership-wide rule seen by an admin of one or selected branches. */
+  can_edit: z.boolean().default(true),
 });
 
 const alertRulesWorkspaceSchema = z.object({
   rules: z.array(alertRuleSchema),
+  can_use_all_branches: z.boolean().default(true),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   roles: z.array(z.object({ key: z.string(), name: z.string() })),
 });

@@ -43,6 +43,53 @@ Spec: AGENTS.md §24.7 (navigation), §54.8 (page PRD). The shared pages are des
 - A role's sidebar is fixed in code: a permission change affects its data and buttons, not which
   pages are listed.
 
+## Handover
+
+- Disabling someone, or moving them to another role or branch, first shows their open work and offers
+  one person, an equal share across the team, or "Leave for now". Finished work stays with them.
+- Dashboard and Users show "open items without a working owner", with the same handover.
+
+## Automation Rules
+
+- When (lead created, stage or temperature changed, test drive completed, quotation sent, booking
+  confirmed, vehicle delivered), only if (branch, source, stage, temperature), then (follow-up, task,
+  notification). No customer messages and no lead assignment.
+- `run_admin_automations` runs in the worker's minute pass: once per rule and event, 200 an hour per
+  rule, and a record made by a rule never starts another. **Test** shows what would have matched.
+- A new lead without an owner waits 10 minutes for one.
+
+## System alerts
+
+- `detect_admin_incidents` runs every 5 minutes: one alert when a problem opens, one when it is fixed.
+- Serious (bell and email): connection failed, events failing, Credits finished, backup overdue.
+  Warning (bell only): token ending, Credits low, user locked, rule failing.
+- Client Admin and System Administrator are told for their own branches; problems of the whole
+  dealership go to all-branches admins. The email is our own notice and is never charged.
+
+## Failed events
+
+System Health lists events that could not be used, with a plain reason. Retry, Retry all, or Ignore
+with a reason. Customer details and secrets are never shown.
+
+## Sign-in rules
+
+On the Security page, changed only by an all-branches admin, with a reason (`security.sign_in_rules_changed`).
+
+- **Sign out when idle:** Off by default, 15 minutes to 4 hours. Watched in the browser across tabs
+  (`src/features/auth/session-expiry-guard.tsx`) with a 1-minute warning, never during a call. The
+  mobile app does not use it.
+- **Longest sign-in for staff:** 12 hours, 1, 3 or 7 days (default). Enforced by
+  `app_private.current_session_expires_at`. Owner, admins and GM keep 3 hours
+  (`app_private.sensitive_session`).
+- **Authenticator code by role:** staff keep the staff length. Setup is on the website; the mobile app
+  then asks for the code.
+- No row in `organization_security_settings` means the defaults.
+
+## One or selected branches
+
+Automation and alert rules: own branches only, dealership-wide ones view only. Templates, the
+first-call alert, the alert email switch and the sign-in rules: view only.
+
 ## Safety
 
 - The last active Client Admin of a dealership cannot be disabled or given another role
@@ -55,4 +102,5 @@ Spec: AGENTS.md §24.7 (navigation), §54.8 (page PRD). The shared pages are des
 
 ## Test
 
-`npm run test:system-admin:sql` runs every rule above as the demo users and rolls back.
+`npm run test:system-admin:sql` (people and roles) and `npm run test:system-admin-operations:sql`
+(handover, rules, alerts, events, sign-in) run as the demo users and roll back.

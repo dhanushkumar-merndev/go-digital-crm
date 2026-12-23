@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useHasAllBranches } from '@/components/providers/workspace-session-provider';
 import { createClient } from '@/lib/supabase/client';
 
 const settingsSchema = z.object({
@@ -84,7 +85,8 @@ function MinutesSetting({
   });
   const value = draft ?? String(current);
   const minutes = Number(value);
-  const valid = Number.isInteger(minutes) && minutes >= min && minutes <= max;
+  const canEdit = useHasAllBranches();
+  const valid = canEdit && Number.isInteger(minutes) && minutes >= min && minutes <= max;
 
   return (
     <form
@@ -102,6 +104,7 @@ function MinutesSetting({
         <div className="grid gap-2">
           <Label htmlFor={id}>Minutes</Label>
           <Input
+            disabled={!canEdit}
             id={id}
             className="w-40"
             type="number"
@@ -135,6 +138,7 @@ function MinutesSetting({
  * lead SLA Risk.
  */
 export function FirstCallAlertCard() {
+  const canEdit = useHasAllBranches();
   const settings = useQuery({ queryKey, queryFn: ({ signal }) => fetchSettings(signal) });
 
   return (
@@ -144,6 +148,7 @@ export function FirstCallAlertCard() {
         <p className="text-sm text-muted-foreground">
           How quickly a new lead must be called. The lead&apos;s owner and their Team Manager are
           notified once when a limit passes.
+          {canEdit ? '' : ' Shared by every branch, so it is view only here.'}
         </p>
       </CardHeader>
       <CardContent>

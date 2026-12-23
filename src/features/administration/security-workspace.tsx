@@ -1,5 +1,6 @@
 'use client';
 
+import { SignInRulesCard } from './sign-in-rules-card';
 import { TenantSecurityPanel } from './tenant-security-panel';
 import { UserSessionsCard } from './user-sessions-card';
 import { KpiGrid } from '@/components/shared/kpi-grid';
@@ -75,6 +76,7 @@ export function SecurityWorkspace({
       {tenantOverview ? (
         <>
           <TenantSecurityPanel scopeKey={workspaceQueryScope(session)} />
+          <SignInRulesCard scopeKey={workspaceQueryScope(session)} />
           <h2 className="pt-2 text-base font-semibold">Your session</h2>
         </>
       ) : null}

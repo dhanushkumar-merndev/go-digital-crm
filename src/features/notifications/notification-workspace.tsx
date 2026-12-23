@@ -32,6 +32,7 @@ import { useWorkspaceSession } from '@/components/providers/workspace-session-pr
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { PageSpec } from '@/lib/domain';
 import { AlertRulesPanel } from './alert-rules-panel';
+import { SystemAlertsCard } from './system-alerts-card';
 import { markHeaderNotificationRead, headerNotificationsKey } from './notification-api';
 import {
   fetchNotificationPage,
@@ -56,7 +57,8 @@ function formatDate(value: string) {
 }
 
 function eventLabel(value: string) {
-  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
+  const words = value.replace(/[._-]+/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function NotificationWorkspace({ spec }: { spec: PageSpec }) {
@@ -117,6 +119,8 @@ export function NotificationWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="Notification rules for your dealership, and the updates addressed to you."
       />
+
+      {workspaceSession ? <SystemAlertsCard role={workspaceSession.roleKey} /> : null}
 
       <AlertRulesPanel />
 

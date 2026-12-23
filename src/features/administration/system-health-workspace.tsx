@@ -20,6 +20,7 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import type { PageSpec } from '@/lib/domain';
+import { FailedEventsCard } from './failed-events-card';
 import { fetchSystemHealthWorkspace } from './system-health-workspace-api';
 import { TenantHealthPanel } from './tenant-health-panel';
 import { WhatsappLatencyCard } from './whatsapp-latency-card';
@@ -80,6 +81,8 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
         connections={data.kpis.visible_connections}
         attentionConnections={data.kpis.attention_connections}
       />
+
+      <FailedEventsCard scopeKey={workspaceQueryScope(session)} />
 
       <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
         <Card className="overflow-hidden shadow-none">
