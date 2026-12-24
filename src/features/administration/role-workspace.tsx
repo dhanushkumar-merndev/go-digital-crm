@@ -14,18 +14,23 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  UsersRound,
+  X,
 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { RolesPermissionsSkeleton } from '@/components/skeletons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { toast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -101,21 +106,32 @@ function formatDate(value: string) {
 
 function toMetrics(kpis: RoleWorkspaceResult['kpis']): Metric[] {
   return [
-    { label: 'All roles', value: kpis.total_roles.toLocaleString('en-IN') },
+    {
+      label: 'All roles',
+      value: kpis.total_roles.toLocaleString('en-IN'),
+      icon: ShieldCheck,
+      tone: 'bg-blue-50 text-blue-700',
+    },
     {
       label: 'Custom roles',
       value: kpis.custom_roles.toLocaleString('en-IN'),
       helper: 'Made by your dealership',
+      icon: Copy,
+      tone: 'bg-violet-50 text-violet-700',
     },
     {
       label: 'MFA roles',
       value: kpis.mfa_roles.toLocaleString('en-IN'),
       helper: 'Sign in with an authenticator code',
+      icon: ShieldCheck,
+      tone: 'bg-emerald-50 text-emerald-700',
     },
     {
       label: 'People with a role',
       value: kpis.assigned_users.toLocaleString('en-IN'),
       helper: 'Active users',
+      icon: UsersRound,
+      tone: 'bg-amber-50 text-amber-700',
     },
   ];
 }
@@ -633,43 +649,61 @@ function RoleTable({
     rowCount: data.total,
   });
 
+  const hasFilters =
+    Boolean(query.search) || query.filter !== 'all' || query.sort !== 'authority_desc';
   return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="gap-3 border-b p-4">
+        <UnderlineTabs
+          ariaLabel="Role filter"
+          value={query.filter}
+          onValueChange={(value) => onQueryChange({ filter: value as RoleFilter, page: 1 })}
+          tabs={roleFilterValues.map((filter) => ({
+            value: filter,
+            label: filterLabels[filter],
+          }))}
+        />
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
+              className="bg-white pl-9 pr-8"
               maxLength={100}
               placeholder="Search roles"
             />
+            {query.search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => onQueryChange({ search: '', page: 1 })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={query.filter}
-              onValueChange={(value) => onQueryChange({ filter: value as RoleFilter, page: 1 })}
-            >
-              <SelectTrigger className="w-[170px] [&>span]:truncate">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {roleFilterValues.map((filter) => (
-                  <SelectItem key={filter} value={filter}>
-                    {filterLabels[filter]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onQueryChange({ search: '', filter: 'all', sort: 'authority_desc', page: 1 })
+                }
+              >
+                Clear filters
+              </Button>
+            ) : null}
             <Select
               value={query.sort}
               onValueChange={(value) =>
                 onQueryChange({ sort: value as RoleWorkspaceQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[170px] [&>span]:truncate">
+              <SelectTrigger className="w-[170px] bg-white [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -749,7 +783,6 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   const [viewRecord, setViewRecord] = useState<RoleAdministrationRecord | null>(null);
   const [resetRecord, setResetRecord] = useState<RoleAdministrationRecord | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
     () => ({ ...query, search: debouncedSearch }),
@@ -772,7 +805,11 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   );
   const refresh = useCallback(
     (message = 'Role saved') => {
-      setSavedMessage(message);
+      toast.add({
+        type: 'success',
+        title: message,
+        description: 'People with this role get the change the next time a page loads.',
+      });
       void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
       void queryClient.invalidateQueries({ queryKey: ['delegable-role-permissions'] });
     },
@@ -782,22 +819,19 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   if (workspace.isPending) return <RolesPermissionsSkeleton />;
   if (workspace.isError || !workspace.data)
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Card className="shadow-none">
-          <CardContent className="p-8 text-center">
-            <p className="font-semibold">Roles could not be loaded</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Sign in again with your authenticator code. If it still does not open, ask your Client
-              Admin to check your role.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <ErrorState
+          title="Roles could not be loaded"
+          description="Sign in again with your authenticator code. If it still does not open, ask your Client Admin to check your role."
+          onRetry={() => void workspace.refetch()}
+          retrying={workspace.isFetching}
+        />
+      </PageShell>
     );
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <RoleRealtimeBridge organizationId={workspace.data.viewer.organization_id} />
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
@@ -822,14 +856,6 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
           <AlertDescription>
             Roles are shared by every branch, so only your Client Admin or the all-branches System
             Administrator can change them.
-          </AlertDescription>
-        </Alert>
-      )}
-      {savedMessage && (
-        <Alert variant="success">
-          <AlertTitle>{savedMessage}</AlertTitle>
-          <AlertDescription>
-            People with this role get the change the next time a page loads.
           </AlertDescription>
         </Alert>
       )}
@@ -917,8 +943,7 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
                 reason,
               });
               setArchiveRecord(null);
-              setSavedMessage(archiveRecord.archived ? 'Role restored' : 'Role archived');
-              void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
+              refresh(archiveRecord.archived ? 'Role restored' : 'Role archived');
               void queryClient.invalidateQueries({
                 queryKey: ['tenant-user-administration-options'],
               });
@@ -944,6 +969,6 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
           onSaved={refresh}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

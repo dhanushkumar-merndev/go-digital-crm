@@ -715,7 +715,19 @@ function CallDetailSheet({
     },
   });
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<{ recordingId: string; url: string } | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [recordingFile, setRecordingFile] = useState<File | null>(null);
+  const play = useMutation({
+    meta: { toast: false },
+    mutationFn: (recording: { id: string; objectFileId: string }) =>
+      createCallRecordingDownload(recording.objectFileId),
+    onSuccess: (result, recording) => {
+      setOpeningId(null);
+      setPlaying({ recordingId: recording.id, url: result.download_url });
+    },
+    onError: () => setOpeningId(null),
+  });
   const download = useMutation({
     mutationFn: createCallRecordingDownload,
     onSuccess: (result) => {
@@ -904,47 +916,74 @@ function CallDetailSheet({
               <CardContent className="space-y-3">
                 {data.recordings.length ? (
                   data.recordings.map((recording) => (
-                    <div
-                      key={recording.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border p-3 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="grid size-9 place-items-center rounded-md bg-muted">
-                          <FileAudio className="size-4" />
+                    <div key={recording.id} className="space-y-3 rounded-lg border p-3">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="flex items-center gap-3">
+                          <div className="grid size-9 place-items-center rounded-md bg-muted">
+                            <FileAudio className="size-4" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium">
+                              {recording.source.replaceAll('_', ' ')}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {recording.mime_type ?? 'Private audio'} · {recording.status}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm font-medium">
-                            {recording.source.replaceAll('_', ' ')}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {recording.mime_type ?? 'Private audio'} · {recording.status}
-                          </p>
-                        </div>
+                        {canDownload && recording.object_file_id ? (
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={openingId === recording.id}
+                              onClick={() => {
+                                setOpeningId(recording.id);
+                                play.mutate({
+                                  id: recording.id,
+                                  objectFileId: recording.object_file_id as string,
+                                });
+                              }}
+                            >
+                              <Play className="size-3.5" />
+                              {openingId === recording.id ? 'Opening…' : 'Play'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={downloadingId === recording.id}
+                              onClick={() => {
+                                setDownloadingId(recording.id);
+                                download.mutate(recording.object_file_id as string);
+                              }}
+                            >
+                              <Download className="size-3.5" />
+                              {downloadingId === recording.id ? 'Authorizing…' : 'Download'}
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {recording.object_file_id
+                              ? 'Download permission required'
+                              : 'Not ready'}
+                          </span>
+                        )}
                       </div>
-                      {canDownload && recording.object_file_id ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={downloadingId === recording.id}
-                          onClick={() => {
-                            setDownloadingId(recording.id);
-                            download.mutate(recording.object_file_id as string);
-                          }}
-                        >
-                          <Download className="size-3.5" />
-                          {downloadingId === recording.id ? 'Authorizing…' : 'Download'}
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {recording.object_file_id ? 'Download permission required' : 'Not ready'}
-                        </span>
+                      {playing?.recordingId === recording.id && (
+                        <audio
+                          controls
+                          autoPlay
+                          src={playing.url}
+                          className="w-full"
+                          onError={() => setPlaying(null)}
+                        />
                       )}
                     </div>
                   ))
                 ) : (
                   <p className="text-sm text-muted-foreground">No private recording is attached.</p>
                 )}
-                {download.isError && (
+                {(download.isError || play.isError) && (
                   <p className="text-xs text-destructive">
                     A secure recording URL could not be created.
                   </p>
@@ -1142,12 +1181,27 @@ function CallDetailSheet({
   );
 }
 
-function CallRowPreview({ callId, onOpen }: { callId: string; onOpen: () => void }) {
+function CallRowPreview({
+  callId,
+  canPlay,
+  onOpen,
+}: {
+  callId: string;
+  canPlay: boolean;
+  onOpen: () => void;
+}) {
   const workspaceSession = useWorkspaceSession();
   const queryScope = workspaceQueryScope(workspaceSession);
   const detail = useQuery({
     queryKey: ['call-detail', callId, ...queryScope],
     queryFn: ({ signal }) => fetchCallDetail(callId, signal),
+  });
+  // The signed URL is short-lived, so it is asked for only when Play is pressed.
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const play = useMutation({
+    meta: { toast: false },
+    mutationFn: createCallRecordingDownload,
+    onSuccess: (result) => setAudioUrl(result.download_url),
   });
   if (detail.isPending)
     return <div className="p-5 text-sm text-muted-foreground">Loading call preview…</div>;
@@ -1158,18 +1212,52 @@ function CallRowPreview({ callId, onOpen }: { callId: string; onOpen: () => void
   return (
     <div className="grid gap-5 border-t bg-slate-50/60 p-5 lg:grid-cols-3">
       <div className="lg:border-r lg:pr-5">
-        <p className="text-xs font-semibold uppercase tracking-wide">Recording</p>
-        <div className="mt-3 flex items-center gap-3 rounded-lg border bg-white p-3">
-          <div className="grid size-9 place-items-center rounded-full bg-blue-600 text-white">
-            <Play className="size-4 fill-current" />
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+          <FileAudio className="size-4 text-blue-600" /> Recording
+        </p>
+        {audioUrl ? (
+          <audio
+            controls
+            autoPlay
+            src={audioUrl}
+            className="mt-3 w-full"
+            onError={() => setAudioUrl(null)}
+          />
+        ) : (
+          <div className="mt-3 flex items-center gap-3 rounded-lg border bg-white p-3">
+            {readyRecording?.object_file_id && canPlay ? (
+              <button
+                type="button"
+                aria-label="Play recording"
+                disabled={play.isPending}
+                onClick={() => play.mutate(readyRecording.object_file_id as string)}
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-600 text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+              >
+                <Play className="size-4 fill-current" />
+              </button>
+            ) : (
+              <div className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+                <Play className="size-4 fill-current" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">
+                {!readyRecording
+                  ? 'No recording attached'
+                  : play.isPending
+                    ? 'Opening recording…'
+                    : canPlay
+                      ? 'Play recording'
+                      : 'Playback needs download permission'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {play.isError
+                  ? 'The recording could not be opened. Try again.'
+                  : formatDuration(data.duration_seconds)}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">
-              {readyRecording ? 'Private recording ready' : 'No recording attached'}
-            </p>
-            <p className="text-xs text-muted-foreground">{formatDuration(data.duration_seconds)}</p>
-          </div>
-        </div>
+        )}
         <p className="mt-4 text-xs font-semibold">Call notes</p>
         <p className="mt-1 line-clamp-3 text-xs leading-5 text-muted-foreground">
           {data.notes || 'No notes were recorded for this call.'}
@@ -1203,6 +1291,7 @@ function CallTable({
   query,
   role,
   isFetching,
+  canPlayRecording,
   aiCalls,
   onQueryChange,
   onOpen,
@@ -1212,6 +1301,8 @@ function CallTable({
   query: CallQuery;
   role: string;
   isFetching: boolean;
+  /** May play recordings (`document.download`). */
+  canPlayRecording: boolean;
   /** The AI agent's calls on this page, and for a manager the Credits each one took. */
   aiCalls: AiCallMarks | undefined;
   onQueryChange: (next: Partial<CallQuery>) => void;
@@ -1303,6 +1394,7 @@ function CallTable({
       {
         accessorKey: 'started_at',
         header: 'Call time',
+        meta: { sort: { desc: 'started:desc', asc: 'started:asc' } },
         cell: ({ row }) => <p className="text-xs">{formatDate(row.original.started_at)}</p>,
       },
       {
@@ -1407,7 +1499,6 @@ function CallTable({
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
-    meta: { sort: { desc: 'started:desc', asc: 'started:asc' } },
     data: data.records,
     columns,
     getCoreRowModel: getCoreRowModel(),
@@ -1568,6 +1659,7 @@ function CallTable({
                           <TableCell colSpan={columns.length} className="p-0">
                             <CallRowPreview
                               callId={row.original.id}
+                              canPlay={canPlayRecording}
                               onOpen={() => onOpen(row.original)}
                             />
                           </TableCell>
@@ -1845,6 +1937,7 @@ export function CallWorkspace({ spec, role }: { spec: PageSpec; role: string }) 
           query={query}
           role={role}
           isFetching={workspace.isFetching}
+          canPlayRecording={permissions?.canDownload ?? false}
           aiCalls={aiCalls.data}
           onQueryChange={onQueryChange}
           onOpen={openCall}

@@ -1,6 +1,9 @@
 'use client';
 
+import { useState } from 'react';
+import { Search } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -55,69 +58,86 @@ export function PermissionMatrix({
   limitReached: boolean;
   onChange: (next: string[]) => void;
 }) {
-  const modules = [...new Set(permissions.map((permission) => permission.module))].sort();
+  const [search, setSearch] = useState('');
+  const allModules = [...new Set(permissions.map((permission) => permission.module))].sort();
+  const term = search.trim().toLowerCase();
+  const modules = term
+    ? allModules.filter((module) => module.replaceAll('-', ' ').toLowerCase().includes(term))
+    : allModules;
   const chosen = new Set(selected);
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Module</TableHead>
-            {permissionMatrixColumns.map((column) => (
-              <TableHead key={column} className="text-center">
-                {column}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {modules.map((module) => {
-            const inModule = permissions.filter((permission) => permission.module === module);
-            return (
-              <TableRow key={module}>
-                <TableCell className="font-medium capitalize">
-                  {module.replaceAll('-', ' ')}
-                </TableCell>
-                {permissionMatrixColumns.map((column) => {
-                  const keys = keysFor(inModule, column);
-                  if (keys.length === 0) {
+    <div className="space-y-2">
+      <div className="relative max-w-xs">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Filter modules…"
+          className="h-8 bg-white pl-8 text-xs"
+          aria-label="Filter permission modules"
+        />
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Module</TableHead>
+              {permissionMatrixColumns.map((column) => (
+                <TableHead key={column} className="text-center">
+                  {column}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {modules.map((module) => {
+              const inModule = permissions.filter((permission) => permission.module === module);
+              return (
+                <TableRow key={module}>
+                  <TableCell className="font-medium capitalize">
+                    {module.replaceAll('-', ' ')}
+                  </TableCell>
+                  {permissionMatrixColumns.map((column) => {
+                    const keys = keysFor(inModule, column);
+                    if (keys.length === 0) {
+                      return (
+                        <TableCell key={column} className="text-center text-muted-foreground">
+                          —
+                        </TableCell>
+                      );
+                    }
+                    const all = keys.every((key) => chosen.has(key));
+                    const some = !all && keys.some((key) => chosen.has(key));
                     return (
-                      <TableCell key={column} className="text-center text-muted-foreground">
-                        —
+                      <TableCell key={column} className="text-center">
+                        <Checkbox
+                          aria-label={`${column} ${module}: ${keys.join(', ')}`}
+                          title={keys.join(', ')}
+                          checked={all}
+                          indeterminate={some}
+                          disabled={!all && limitReached}
+                          onCheckedChange={() =>
+                            onChange(
+                              all
+                                ? selected.filter((key) => !keys.includes(key))
+                                : [...new Set([...selected, ...keys])],
+                            )
+                          }
+                        />
                       </TableCell>
                     );
-                  }
-                  const all = keys.every((key) => chosen.has(key));
-                  const some = !all && keys.some((key) => chosen.has(key));
-                  return (
-                    <TableCell key={column} className="text-center">
-                      <Checkbox
-                        aria-label={`${column} ${module}: ${keys.join(', ')}`}
-                        title={keys.join(', ')}
-                        checked={all}
-                        indeterminate={some}
-                        disabled={!all && limitReached}
-                        onCheckedChange={() =>
-                          onChange(
-                            all
-                              ? selected.filter((key) => !keys.includes(key))
-                              : [...new Set([...selected, ...keys])],
-                          )
-                        }
-                      />
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-        Hover a box to see the permission it grants. Where one permission covers several columns
-        (for example “manage” covers Add, Edit and Delete), those boxes tick together.
-      </p>
+                  })}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+          Hover a box to see the permission it grants. Where one permission covers several columns
+          (for example “manage” covers Add, Edit and Delete), those boxes tick together.
+        </p>
+      </div>
     </div>
   );
 }

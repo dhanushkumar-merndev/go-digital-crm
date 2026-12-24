@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -575,7 +576,7 @@ function BranchTable({
   onSelect: (value: Pick) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="overflow-x-auto rounded-xl border">
       <Table>
         <TableHeader className="bg-slate-50/90 [&_th]:h-10 [&_th]:text-[10px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-heading-soft">
           <TableRow className="hover:bg-transparent">
@@ -592,7 +593,7 @@ function BranchTable({
             <TableRow
               key={row.branch_id}
               data-state={selected === row.branch_id ? 'selected' : undefined}
-              className="cursor-pointer"
+              className="cursor-pointer hover:bg-slate-50/80"
               onClick={() =>
                 onSelect(
                   selected === row.branch_id ? null : { id: row.branch_id, name: row.branch },
@@ -604,7 +605,15 @@ function BranchTable({
               <TableCell className="text-right tabular-nums">{row.in_progress}</TableCell>
               <TableCell className="text-right tabular-nums">{row.booked}</TableCell>
               <TableCell className="text-right tabular-nums">{row.lost}</TableCell>
-              <TableCell className="text-right font-semibold">{row.conversion_pct}%</TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">
+                <div className="flex items-center justify-end gap-2">
+                  <Progress
+                    className="hidden h-1.5 w-12 bg-slate-100 sm:block"
+                    value={Math.min(Math.round(row.conversion_pct), 100)}
+                  />
+                  <span>{row.conversion_pct}%</span>
+                </div>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

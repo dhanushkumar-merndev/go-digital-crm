@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   UserRoundCog,
+  X,
 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
@@ -25,6 +26,7 @@ import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { BranchTeamSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -157,6 +159,11 @@ function AdministrationFilters({
           ['members:desc', 'Most members'],
           ['leads:desc', 'Most active leads'],
         ];
+  const hasFilters =
+    Boolean(query.search) ||
+    query.status !== 'ALL' ||
+    (kind === 'teams' && query.branchId !== 'all') ||
+    query.sort !== 'updated:desc';
   return (
     <CardHeader className="border-b p-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
@@ -165,7 +172,7 @@ function AdministrationFilters({
           <Input
             value={query.search}
             onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-            className="pl-9"
+            className="bg-white pl-9 pr-8"
             maxLength={160}
             placeholder={
               kind === 'branches'
@@ -173,8 +180,18 @@ function AdministrationFilters({
                 : 'Search team, branch, or manager…'
             }
           />
+          {query.search ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => onQueryChange({ search: '', page: 1 })}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:flex">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:flex xl:items-center">
           <Select
             value={query.status}
             onValueChange={(value) =>
@@ -240,6 +257,24 @@ function AdministrationFilters({
               ))}
             </SelectContent>
           </Select>
+          {hasFilters ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                onQueryChange({
+                  search: '',
+                  status: 'ALL',
+                  branchId: 'all',
+                  sort: 'updated:desc',
+                  page: 1,
+                })
+              }
+            >
+              Clear filters
+            </Button>
+          ) : null}
         </div>
       </div>
     </CardHeader>
@@ -677,6 +712,7 @@ export function BranchTeamWorkspace({
     () => ({ ...query, search: debouncedSearch }),
     [debouncedSearch, query],
   );
+  const [assignmentTab, setAssignmentTab] = useState<'routing' | 'hours' | 'teams'>('routing');
   const [branchEditor, setBranchEditor] = useState<BranchAdministrationRecord | null | 'create'>(
     null,
   );
@@ -766,10 +802,9 @@ export function BranchTeamWorkspace({
         permissions.canManageBranches
       : teamPreset === 'STRUCTURE' && permissions.canManageTeams;
   return (
-    <div className="mx-auto w-full">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        className="mb-6"
         actions={
           <>
             {canCreate && (
@@ -786,18 +821,23 @@ export function BranchTeamWorkspace({
           </>
         }
       />
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* The team counts belong to Teams; the assignment page does not repeat them. */}
         {branchResult ? (
           <KpiGrid metrics={branchMetrics(branchResult)} />
         ) : teamPreset === 'STRUCTURE' ? (
           <KpiGrid metrics={teamMetrics(teamResult!)} />
         ) : teamPreset === 'ASSIGNMENT' && permissions.canManageTeams ? (
-          <>
-            <LeadRoutingCard />
-            <FirstCallAlertCard />
-            <WorkingTimeCard />
-          </>
+          <UnderlineTabs
+            ariaLabel="Lead & assignment sections"
+            value={assignmentTab}
+            onValueChange={(value) => setAssignmentTab(value as typeof assignmentTab)}
+            tabs={[
+              { value: 'routing', label: 'Routing & alerts' },
+              { value: 'hours', label: 'Working hours' },
+              { value: 'teams', label: 'Teams' },
+            ]}
+          />
         ) : null}
         {branchResult ? (
           <BranchTable
@@ -810,6 +850,26 @@ export function BranchTeamWorkspace({
             onAccess={setBranchAccess}
             onBranding={setBranchBranding}
           />
+        ) : teamPreset === 'ASSIGNMENT' && permissions.canManageTeams ? (
+          assignmentTab === 'routing' ? (
+            <div className="space-y-5">
+              <LeadRoutingCard />
+              <FirstCallAlertCard />
+            </div>
+          ) : assignmentTab === 'hours' ? (
+            <WorkingTimeCard />
+          ) : (
+            <TeamTable
+              result={teamResult!}
+              query={query}
+              permissions={permissions}
+              isFetching={workspace.isFetching}
+              onQueryChange={onQueryChange}
+              onEdit={setTeamEditor}
+              onMembers={setTeamMembers}
+              teamPreset={teamPreset}
+            />
+          )
         ) : (
           <TeamTable
             result={teamResult!}
@@ -871,6 +931,6 @@ export function BranchTeamWorkspace({
           onSaved={invalidate}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { Calendar, CalendarClock, Phone } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   hasWorkspacePermission,
@@ -91,10 +92,12 @@ export function InboxLeadContext({
   const social =
     conversation.channel === 'FACEBOOK_MESSENGER' || conversation.channel === 'INSTAGRAM_MESSAGING';
   return (
-    <div className="space-y-1.5 border-t pt-2.5">
+    <div className="space-y-3">
       {onViewLeadChange && (
-        <>
-          <p className="text-xs font-medium leading-tight">Enquiry</p>
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Enquiry context
+          </p>
           <SearchSelect
             aria-label="View enquiry history"
             value={leadId ?? 'all'}
@@ -126,31 +129,44 @@ export function InboxLeadContext({
                 : 'No accessible enquiries linked to this customer.'
             }
           />
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            {leadId
-              ? 'Showing messages for this enquiry.'
-              : 'Showing messages across all enquiries.'}
+          <p className="text-[11px] leading-snug text-slate-500">
+            {conversation.lead_id ? (
+              <span>
+                Active enquiry:{' '}
+                <strong className="font-medium text-slate-700">
+                  {selected?.interested_model ?? 'Enquiry'} · {conversation.lead_id.slice(0, 8)}
+                </strong>
+                {!leadId ? ' (viewing all messages)' : ''}
+              </span>
+            ) : social ? (
+              'Search a lead by name or phone, then click Work on this lead.'
+            ) : (
+              'Select an enquiry to assign new messages to it.'
+            )}
           </p>
           {leadId && session && (
-            <Button size="sm" variant="outline" asChild>
+            <Button size="sm" variant="outline" className="h-8 w-full text-xs" asChild>
               <Link href={`/${session.roleKey}/leads/${leadId}`}>
                 Open lead · calls & follow-ups
               </Link>
             </Button>
           )}
-        </>
+        </div>
       )}
-      <p className="text-[11px] leading-snug text-muted-foreground">
-        {conversation.lead_id
-          ? `New messages and activities: ${selected?.interested_model ?? 'Enquiry'} · ${conversation.lead_id.slice(0, 8)}`
-          : social
-            ? 'Search the lead by name or phone, then select “Work on this lead” to link this chat.'
-            : 'Choose an enquiry and select “Work on this lead” to assign new messages.'}
-      </p>
+      {!onViewLeadChange && (
+        <p className="text-[11px] leading-snug text-slate-500">
+          {conversation.lead_id
+            ? `Active enquiry: ${selected?.interested_model ?? 'Enquiry'} · ${conversation.lead_id.slice(0, 8)}`
+            : social
+              ? 'Search a lead by name or phone, then select “Work on this lead”.'
+              : 'Choose an enquiry and select “Work on this lead”.'}
+        </p>
+      )}
       {leadId && leadId !== conversation.lead_id && (
         <Button
           size="sm"
           variant="outline"
+          className="h-8 w-full text-xs font-medium"
           disabled={!canChange || change.isPending}
           onClick={() => change.mutate(leadId)}
         >
@@ -163,9 +179,11 @@ export function InboxLeadContext({
             <Button
               size="sm"
               variant="outline"
+              className="h-8 gap-1.5 px-2.5 text-xs font-medium"
               disabled={disabled || change.isPending}
               onClick={() => setCallOpen(true)}
             >
+              <Phone className="size-3.5 shrink-0 text-slate-500" />
               Call through CRM
             </Button>
           )}
@@ -173,9 +191,11 @@ export function InboxLeadContext({
             <Button
               size="sm"
               variant="outline"
+              className="h-8 gap-1.5 px-2.5 text-xs font-medium"
               disabled={disabled || change.isPending}
               onClick={() => setWork('followups')}
             >
+              <CalendarClock className="size-3.5 shrink-0 text-slate-500" />
               Follow-up
             </Button>
           )}
@@ -183,9 +203,11 @@ export function InboxLeadContext({
             <Button
               size="sm"
               variant="outline"
+              className="h-8 gap-1.5 px-2.5 text-xs font-medium"
               disabled={disabled || change.isPending}
               onClick={() => setWork('appointments')}
             >
+              <Calendar className="size-3.5 shrink-0 text-slate-500" />
               Appointment
             </Button>
           )}

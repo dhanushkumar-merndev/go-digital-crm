@@ -16,8 +16,7 @@ import { MasterDataWorkspace } from '@/features/administration/master-data-works
 import { SecurityWorkspace } from '@/features/administration/security-workspace';
 import { TenantAiUsageWorkspace } from '@/features/administration/tenant-ai-usage-workspace';
 import { TenantModuleEntitlementsWorkspace } from '@/features/administration/tenant-module-entitlements-workspace';
-import { ApprovalRulesCard } from '@/features/administration/approval-rules-card';
-import { TenantTargetConfigurationWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
+import { TargetsApprovalWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
 import { CompanyComplianceWorkspace } from '@/features/administration/company-compliance-workspace';
 import { CompetitorCatalogWorkspace } from '@/features/administration/competitor-catalog-workspace';
 import { VehicleCatalogWorkspace } from '@/features/administration/vehicle-catalog-workspace';
@@ -306,12 +305,7 @@ export default async function RolePage({ params }: Props) {
   if (isTenantAdmin && slug[0] === 'custom-fields' && !isLocalPreviewMode())
     return <CustomFieldWorkspace spec={spec} />;
   if (isTenantAdmin && slug[0] === 'crm-configuration' && !isLocalPreviewMode())
-    return (
-      <>
-        <CustomerImportCard />
-        <MasterDataWorkspace spec={spec} />
-      </>
-    );
+    return <MasterDataWorkspace spec={spec} allowImport />;
   if (isTenantAdmin && slug[0] === 'competitor-catalog' && !isLocalPreviewMode())
     return <CompetitorCatalogWorkspace spec={spec} />;
   if (isTenantAdmin && slug[0] === 'modules-access' && !isLocalPreviewMode())
@@ -319,13 +313,7 @@ export default async function RolePage({ params }: Props) {
   if (isTenantAdmin && slug[0] === 'company-compliance' && !isLocalPreviewMode())
     return <CompanyComplianceWorkspace spec={spec} />;
   if (isTenantAdmin && slug[0] === 'targets-approval-rules' && !isLocalPreviewMode())
-    return (
-      <div className="mx-auto w-full space-y-5">
-        <TenantTargetConfigurationWorkspace spec={spec} />
-        <StaffTargetsSection />
-        <ApprovalRulesCard />
-      </div>
-    );
+    return <TargetsApprovalWorkspace spec={spec} staffTargets={<StaffTargetsSection />} />;
   if (isTenantAdmin && slug[0] === 'branch-performance' && !isLocalPreviewMode())
     return <ClientAdminBranchPerformance spec={spec} role={role} />;
   if (isTenantAdmin && slug[0] === 'integrations' && !isLocalPreviewMode())
@@ -350,10 +338,10 @@ export default async function RolePage({ params }: Props) {
         spec={spec}
         preset="QUEUE"
         intro={
-          <>
+          <div className="grid gap-4 lg:grid-cols-2">
             <TenantBackupCard />
             <CustomerImportCard />
-          </>
+          </div>
         }
       />
     );

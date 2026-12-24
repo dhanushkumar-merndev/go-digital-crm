@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
   Check,
   CheckCheck,
   ChevronLeft,
@@ -21,6 +22,8 @@ import {
   Send,
   UserRound,
   WifiOff,
+  X,
+  Zap,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -51,6 +54,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { useSalesConsultantCache } from '@/features/sales-consultant/sales-consultant-cache';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -61,6 +65,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -81,7 +86,7 @@ import { fetchLeadWorkspaceRecords } from '@/features/leads/lead-workspace-api';
 import { retryRpcRead } from '@/lib/supabase/read-rpc';
 import { useFillViewportHeight } from '@/lib/layout/use-fill-viewport-height';
 import { defaultLeadQuery, isUuid } from '@/features/leads/lead-workspace-query';
-import { RefreshIcon } from '@/components/shared/refresh-icon';
+import { PageRefreshButton } from '@/components/shared/page-refresh-button';
 
 // WhatsApp-style ticks, kept to three states: Sending, Sent, Seen. An
 // unconfirmed (UNKNOWN) send is still waiting for WhatsApp's receipt, which
@@ -165,6 +170,29 @@ function formatTime(value: string | null) {
     : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(date);
 }
 
+function formatDayLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+function initialsFor(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 function channelLabel(channel: string) {
   if (channel === 'WHATSAPP_BUSINESS') return 'Official WhatsApp';
   if (channel === 'WHATSAPP_PERSONAL') return 'My WhatsApp';
@@ -176,12 +204,14 @@ function channelLabel(channel: string) {
 }
 
 function channelTone(channel: string) {
-  if (channel === 'WHATSAPP_PERSONAL') return 'bg-teal-50 text-teal-700';
-  if (channel === 'WHATSAPP_BUSINESS') return 'bg-emerald-50 text-emerald-700';
-  if (channel === 'INSTAGRAM_MESSAGING') return 'bg-fuchsia-50 text-fuchsia-700';
-  if (channel === 'FACEBOOK_MESSENGER') return 'bg-blue-50 text-blue-700';
-  if (channel === 'EMAIL') return 'bg-slate-100 text-slate-700';
-  return 'bg-orange-50 text-orange-700';
+  if (channel === 'WHATSAPP_PERSONAL') return 'bg-teal-50 text-teal-700 ring-1 ring-teal-200/70';
+  if (channel === 'WHATSAPP_BUSINESS')
+    return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70';
+  if (channel === 'INSTAGRAM_MESSAGING')
+    return 'bg-fuchsia-50 text-fuchsia-700 ring-1 ring-fuchsia-200/70';
+  if (channel === 'FACEBOOK_MESSENGER') return 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70';
+  if (channel === 'EMAIL') return 'bg-slate-100 text-slate-700 ring-1 ring-slate-200/80';
+  return 'bg-orange-50 text-orange-700 ring-1 ring-orange-200/70';
 }
 
 function ConversationListItem({
@@ -195,27 +225,41 @@ function ConversationListItem({
 }) {
   return (
     <button
-      className={`w-full border-b px-4 py-3 text-left transition-colors ${active ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
+      className={`flex w-full items-start gap-2.5 border-b border-slate-100 px-3.5 py-3 text-left transition-colors ${
+        active
+          ? 'border-l-[3px] border-l-primary bg-primary/[0.04]'
+          : 'border-l-[3px] border-l-transparent hover:bg-slate-50/80'
+      }`}
       onClick={onClick}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{conversation.customer_name}</p>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {conversation.interested_model ?? conversation.phone ?? 'Customer conversation'}
+      <span
+        aria-hidden
+        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ${
+          active ? 'bg-primary text-primary-foreground' : 'bg-slate-100 text-slate-600'
+        }`}
+      >
+        {initialsFor(conversation.customer_name)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="truncate text-sm font-semibold text-slate-900">
+            {conversation.customer_name}
           </p>
+          <time className="shrink-0 text-[11px] text-slate-400">
+            {formatTime(conversation.last_message_at)}
+          </time>
         </div>
-        <time className="shrink-0 text-[11px] text-muted-foreground">
-          {formatTime(conversation.last_message_at)}
-        </time>
-      </div>
-      <div className="mt-2 flex items-center gap-2">
-        <span
-          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${channelTone(conversation.channel)}`}
-        >
-          {channelLabel(conversation.channel)}
-        </span>
-        <p className="min-w-0 truncate text-xs text-muted-foreground">
+        <div className="mt-0.5 flex items-center gap-1.5">
+          <span
+            className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${channelTone(conversation.channel)}`}
+          >
+            {channelLabel(conversation.channel)}
+          </span>
+          <span className="truncate text-[11px] text-slate-500">
+            {conversation.interested_model ?? conversation.phone ?? 'Conversation'}
+          </span>
+        </div>
+        <p className="mt-1.5 truncate text-xs text-slate-500">
           {conversation.last_message_body ??
             (conversation.last_message_at ? 'Attachment or template message' : 'No messages yet')}
         </p>
@@ -277,9 +321,10 @@ export function InboxWorkspace({
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const hasVoiceDesk =
     !embedded && voiceCallingEnabled && (role === 'telecaller' || role === 'sales-consultant');
-  // Bottom edge leaves room for the page padding and floating calling desk bar.
-  const fillViewport = useFillViewportHeight(hasVoiceDesk ? 80 : 20);
+  const fillViewport = useFillViewportHeight(16);
   const [draftConversation, setDraftConversation] = useState<string | null>(null);
+  const [quickTrayContext, setQuickTrayContext] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<'details' | 'replies'>('details');
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
   const dispatching = useRef<string | null>(null);
   const lastSendDone = useRef(0);
@@ -299,7 +344,6 @@ export function InboxWorkspace({
   );
   const [linkingCustomer, setLinkingCustomer] = useState(false);
   const queryClient = useQueryClient();
-  const refreshes = useRef<number[]>([]);
   const debouncedSearch = useDebouncedValue(search, 300);
   const conversations = useInfiniteQuery({
     queryKey: ['shared-inbox', ...queryScope, leadId, customerId, debouncedSearch, channel],
@@ -512,6 +556,7 @@ export function InboxWorkspace({
       .flatMap((item) => item.records) ?? [];
   const draftContext = `${activeConversation?.id}:${activeConversation?.lead_id}:${historyLeadId}`;
   const visibleDraft = draftConversation === draftContext ? draft : '';
+  const quickTrayOpen = quickTrayContext === draftContext;
   useTenantRealtimeInvalidation(session?.organizationId, [
     {
       resource: 'communications',
@@ -865,11 +910,7 @@ export function InboxWorkspace({
       ref={embedded ? undefined : fillViewport}
       className={`mx-auto w-full ${embedded ? 'space-y-4' : 'flex flex-col gap-3'}`}
       // First paint only; the measured height replaces it before the frame shows.
-      style={
-        !embedded
-          ? { height: `calc(100vh / var(--canvas-zoom, 1) - ${hasVoiceDesk ? 168 : 110}px)` }
-          : undefined
-      }
+      style={!embedded ? { height: 'calc(100vh / var(--canvas-zoom, 1) - 104px)' } : undefined}
     >
       <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 sm:items-end">
         <div>
@@ -917,51 +958,41 @@ export function InboxWorkspace({
               if (activeConversation) retryFailedInThread(activeConversation.id);
             }}
           />
-          <Button
-            variant="outline"
-            className="h-9 bg-white"
-            onClick={() => {
-              const now = Date.now();
-              refreshes.current = refreshes.current.filter((time) => now - time < 60_000);
-              if (refreshes.current.length >= 3) {
-                toast.add({
-                  type: 'error',
-                  title: 'Refresh limit reached',
-                  description: 'Please wait a minute before refreshing again.',
-                });
-                return;
-              }
-              refreshes.current.push(now);
-              void conversations.refetch();
-              if (activeConversation) void messages.refetch();
-              if (personalConversation) void personalStatus.refetch();
-            }}
-            disabled={conversations.isFetching}
-            title="Refresh sent and received messages already in the CRM. Older WhatsApp history is synced separately inside each chat."
-          >
-            <RefreshIcon className="size-4" spinning={conversations.isFetching} /> Refresh
-          </Button>
+          <PageRefreshButton />
         </div>
       </div>
       <Card
         className={`sales-consultant-list-card min-h-0 overflow-hidden border-slate-200/90 shadow-none ${embedded ? 'h-[680px]' : 'flex-1'}`}
       >
-        <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)_280px]">
+        <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[288px_minmax(0,1fr)_308px]">
           <aside
-            className={`${selectedId ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-r bg-slate-50/50`}
+            className={`${selectedId ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-r border-slate-200/80 bg-white`}
           >
-            <div className="shrink-0 space-y-2 border-b bg-white p-3">
+            <div className="shrink-0 space-y-2 border-b border-slate-100 bg-white p-3">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
                     setSelectedId(null);
                   }}
-                  className="pl-9"
+                  className="h-9 pr-8 pl-9 text-sm"
                   placeholder="Search customer or mobile"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearch('');
+                      setSelectedId(null);
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
               </div>
               <Select
                 value={channel}
@@ -1081,26 +1112,38 @@ export function InboxWorkspace({
             </div>
           </aside>
           <main
-            className={`${selectedId ? 'flex' : 'hidden lg:flex'} min-h-0 flex-col bg-slate-50/30`}
+            className={`${selectedId ? 'flex' : 'hidden lg:flex'} min-h-0 flex-col bg-[#f8fafc]`}
           >
             {activeConversation ? (
               <>
-                <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-white p-4">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="lg:hidden"
-                    aria-label="Back to conversations"
-                    onClick={() => setSelectedId(null)}
-                  >
-                    <ChevronLeft className="size-4" />
-                  </Button>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{activeConversation.customer_name}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {activeConversation.phone ?? 'Contact not available'} ·{' '}
-                      {channelLabel(activeConversation.channel)}
-                    </p>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 lg:hidden"
+                      aria-label="Back to conversations"
+                      onClick={() => setSelectedId(null)}
+                    >
+                      <ChevronLeft className="size-4" />
+                    </Button>
+                    <span
+                      aria-hidden
+                      className="hidden size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 sm:grid"
+                    >
+                      {initialsFor(activeConversation.customer_name)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {activeConversation.customer_name}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {activeConversation.phone ?? 'Contact not available'} ·{' '}
+                        {channelLabel(activeConversation.channel)}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {/* In the header rather than above the oldest message: there
@@ -1109,6 +1152,7 @@ export function InboxWorkspace({
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8 text-xs"
                         disabled={
                           syncHistory.isPending || personalStatus.data?.status !== 'CONNECTED'
                         }
@@ -1138,11 +1182,12 @@ export function InboxWorkspace({
                           : 'Sync chat'}
                       </Button>
                     )}
-                    <span
-                      className={`rounded px-2 py-1 text-xs font-medium ${channelTone(activeConversation.channel)}`}
+                    <Badge
+                      variant={activeConversation.status === 'OPEN' ? 'success' : 'secondary'}
+                      className="text-[11px] font-medium"
                     >
-                      {activeConversation.status}
-                    </span>
+                      {activeConversation.status === 'OPEN' ? 'Open' : activeConversation.status}
+                    </Badge>
                   </div>
                 </div>
                 <div className="shrink-0 max-h-48 overflow-y-auto px-4 pb-3 lg:hidden">
@@ -1176,69 +1221,99 @@ export function InboxWorkspace({
                       Messages could not be loaded.
                     </p>
                   ) : messageRows.length ? (
-                    messageRows.map((message) => (
-                      <div
-                        key={message.id}
-                        className={`flex ${message.direction === 'OUTBOUND' ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[85%] min-w-0 rounded-2xl px-3 py-2 text-sm shadow-sm ${message.direction === 'OUTBOUND' ? 'bg-emerald-100 text-slate-900' : 'bg-white border'}`}
-                        >
-                          {message.metadata.message_type === 'template' && (
-                            <p className="mb-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-emerald-800">
-                              <FileText className="size-3" /> Template
-                            </p>
+                    messageRows.map((message, index) => {
+                      const prev = index > 0 ? messageRows[index - 1] : null;
+                      const showDay =
+                        !prev ||
+                        new Date(prev.sent_at).toDateString() !==
+                          new Date(message.sent_at).toDateString();
+                      const outbound = message.direction === 'OUTBOUND';
+                      const failed = outbound && message.delivery_status === 'FAILED';
+                      return (
+                        <div key={message.id} className="space-y-2.5">
+                          {showDay && (
+                            <div className="flex justify-center py-1">
+                              <span className="rounded-full border border-slate-200/80 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
+                                {formatDayLabel(message.sent_at)}
+                              </span>
+                            </div>
                           )}
-                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                            {message.body ?? 'Attachment or provider event'}
-                          </p>
-                          {!historyLeadId && typeof message.metadata.lead_id === 'string' && (
-                            <Link
-                              className="mt-1 block text-[10px] text-muted-foreground underline"
-                              href={`/${role}/leads/${message.metadata.lead_id}`}
+                          <div className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
+                            <div
+                              className={`max-w-[78%] min-w-0 rounded-xl px-3.5 py-2.5 text-sm ${
+                                failed
+                                  ? 'border border-red-200 bg-red-50/90 text-slate-900'
+                                  : outbound
+                                    ? 'border border-blue-200/75 bg-[#eaf2ff] text-slate-900'
+                                    : 'border border-slate-200/80 bg-white text-slate-900 shadow-2xs'
+                              }`}
                             >
-                              Lead {message.metadata.lead_id.slice(0, 8)}
-                            </Link>
-                          )}
-                          {personalConversation && message.delivery_status === 'UNKNOWN' && (
-                            <p className="mt-2 text-[11px] text-muted-foreground">
-                              WhatsApp has not confirmed this yet. It updates by itself when
-                              confirmed. If it never arrived, check your phone:
-                            </p>
-                          )}
-                          {personalConversation && message.delivery_status === 'UNKNOWN' && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="mt-2"
-                              disabled={acknowledge.isPending}
-                              onClick={() => acknowledge.mutate(message.id)}
-                            >
-                              I checked this message on my phone
-                            </Button>
-                          )}
-                          <p className="mt-1 flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
-                            {new Intl.DateTimeFormat('en-IN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            }).format(new Date(message.sent_at))}
-                            {message.direction === 'OUTBOUND' && (
-                              <MessageStatus status={message.delivery_status} />
-                            )}
-                          </p>
+                              {message.metadata.message_type === 'template' && (
+                                <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+                                  <FileText className="size-3" /> Template
+                                </p>
+                              )}
+                              <p className="leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                {message.body ?? 'Attachment or provider event'}
+                              </p>
+                              {personalConversation && message.delivery_status === 'UNKNOWN' && (
+                                <p className="mt-2 text-[11px] text-slate-600">
+                                  WhatsApp has not confirmed this yet. It updates by itself when
+                                  confirmed. If it never arrived, check your phone:
+                                </p>
+                              )}
+                              {personalConversation && message.delivery_status === 'UNKNOWN' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="mt-2 h-7 text-xs"
+                                  disabled={acknowledge.isPending}
+                                  onClick={() => acknowledge.mutate(message.id)}
+                                >
+                                  I checked this message on my phone
+                                </Button>
+                              )}
+                              <div className="mt-1.5 flex items-center justify-between gap-3 text-[10px] text-slate-500">
+                                {!historyLeadId && typeof message.metadata.lead_id === 'string' ? (
+                                  <Link
+                                    className="inline-flex items-center gap-0.5 rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-medium text-slate-600 transition-colors hover:bg-slate-900/10 hover:text-slate-900"
+                                    href={`/${role}/leads/${message.metadata.lead_id}`}
+                                  >
+                                    Lead {message.metadata.lead_id.slice(0, 8)}
+                                    <ArrowUpRight className="size-2.5" />
+                                  </Link>
+                                ) : (
+                                  <span />
+                                )}
+                                <span className="inline-flex items-center gap-1.5">
+                                  {new Intl.DateTimeFormat('en-IN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  }).format(new Date(message.sent_at))}
+                                  {outbound && <MessageStatus status={message.delivery_status} />}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : visibleOutbox.length ? null : (
                     <InboxEmpty label="No messages in this conversation" />
                   )}
                   {visibleOutbox.map((item) => (
                     <div key={item.id} className="flex justify-end" aria-live="polite">
                       <div
-                        className={`max-w-[85%] min-w-0 rounded-2xl px-3 py-2 text-sm text-slate-900 shadow-sm ${item.state === 'failed' ? 'border border-red-200 bg-red-50' : 'bg-emerald-100'}`}
+                        className={`max-w-[78%] min-w-0 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 ${
+                          item.state === 'failed'
+                            ? 'border border-red-200 bg-red-50/90'
+                            : 'border border-blue-200/75 bg-[#eaf2ff]'
+                        }`}
                       >
-                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.body}</p>
-                        <p className="mt-1 flex justify-end text-[10px] text-muted-foreground">
+                        <p className="leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {item.body}
+                        </p>
+                        <p className="mt-1.5 flex justify-end text-[10px] text-slate-500">
                           <MessageStatus
                             status={
                               item.state === 'failed'
@@ -1254,6 +1329,7 @@ export function InboxWorkspace({
                             <Button
                               size="sm"
                               variant="ghost"
+                              className="h-7 text-xs"
                               onClick={() =>
                                 setOutbox((items) => items.filter((entry) => entry.id !== item.id))
                               }
@@ -1263,6 +1339,7 @@ export function InboxWorkspace({
                             <Button
                               size="sm"
                               variant="outline"
+                              className="h-7 text-xs"
                               onClick={() => retryOutbox(item.id)}
                             >
                               Retry
@@ -1273,21 +1350,106 @@ export function InboxWorkspace({
                     </div>
                   ))}
                 </InboxMessageScroller>
-                <div className="shrink-0 border-t bg-white p-3">
-                  {personalConversation && (
-                    <div className="mb-2 space-y-1 text-xs text-muted-foreground">
-                      <p>
-                        My WhatsApp · {personalStatus.data?.daily_sent ?? '—'} /{' '}
-                        {personalStatus.data?.daily_limit ?? 50} messages in 24 hours
-                      </p>
-                      {personalStatus.data?.next_send_at &&
-                        personalStatus.data.send_disabled_reason ===
-                          'PERSONAL_WHATSAPP_RATE_LIMITED' && (
+                <div className="shrink-0 border-t border-slate-200/80 bg-white px-3.5 py-3">
+                  {(personalConversation || canCompose || canSendBusiness) && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                      <div className="space-y-0.5">
+                        {personalConversation && (
                           <p>
-                            Next message available{' '}
-                            {new Date(personalStatus.data.next_send_at).toLocaleTimeString()}
+                            My WhatsApp ·{' '}
+                            <span className="font-medium text-slate-700">
+                              {personalStatus.data?.daily_sent ?? '—'} /{' '}
+                              {personalStatus.data?.daily_limit ?? 50}
+                            </span>{' '}
+                            in 24h
                           </p>
                         )}
+                        {personalConversation &&
+                          personalStatus.data?.next_send_at &&
+                          personalStatus.data.send_disabled_reason ===
+                            'PERSONAL_WHATSAPP_RATE_LIMITED' && (
+                            <p className="text-amber-700">
+                              Next message available{' '}
+                              {new Date(personalStatus.data.next_send_at).toLocaleTimeString()}
+                            </p>
+                          )}
+                      </div>
+                      {((personalConversation &&
+                        !readOnly &&
+                        hasWorkspacePermission(session, 'message.send') &&
+                        canCompose) ||
+                        (canSendBusiness &&
+                          !businessWindowClosed &&
+                          replyTemplates.data?.templates.length)) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={quickTrayOpen ? 'secondary' : 'ghost'}
+                          className="h-7 gap-1.5 px-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+                          onClick={() =>
+                            setQuickTrayContext((current) =>
+                              current === draftContext ? null : draftContext,
+                            )
+                          }
+                        >
+                          {personalConversation ? (
+                            <Zap className="size-3.5 text-amber-500" />
+                          ) : (
+                            <FileText className="size-3.5 text-emerald-600" />
+                          )}
+                          {personalConversation ? 'Quick replies' : 'Templates'}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {quickTrayOpen && (
+                    <div className="mb-2.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5">
+                      <div className="mb-2 flex items-center justify-between">
+                        <p className="text-xs font-semibold text-slate-800">
+                          {personalConversation
+                            ? 'Insert a quick reply'
+                            : 'Send an approved template'}
+                        </p>
+                        <button
+                          type="button"
+                          aria-label="Close quick replies"
+                          onClick={() => setQuickTrayContext(null)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                      {personalConversation ? (
+                        <PersonalWhatsAppTemplatePicker
+                          key={`${draftContext}:tray`}
+                          conversationId={activeConversation.id}
+                          disabled={!canCompose}
+                          embedded
+                          compact
+                          onUse={(body) => {
+                            setDraftConversation(draftContext);
+                            setDraft(body);
+                            setQuickTrayContext(null);
+                            composerRef.current?.focus();
+                          }}
+                        />
+                      ) : canSendBusiness ? (
+                        <WhatsAppBusinessTemplatePanel
+                          state={replyTemplates.data}
+                          isPending={replyTemplates.isPending}
+                          isError={replyTemplates.isError}
+                          onRetry={() => void replyTemplates.refetch()}
+                          disabled={Boolean(
+                            historyLeadId && activeConversation.lead_id !== historyLeadId,
+                          )}
+                          embedded
+                          compact
+                          onPick={(templateId) => {
+                            setQuickTrayContext(null);
+                            setTemplateDialog({ templateId });
+                          }}
+                        />
+                      ) : null}
                     </div>
                   )}
                   {(!online ||
@@ -1431,12 +1593,13 @@ export function InboxWorkspace({
                     <div className="flex items-end gap-2">
                       <Textarea
                         ref={composerRef}
+                        rows={1}
                         value={visibleDraft}
                         onChange={(event) => {
                           setDraftConversation(draftContext);
                           setDraft(event.target.value);
                         }}
-                        placeholder="Type a WhatsApp message…"
+                        placeholder="Type a message…"
                         maxLength={
                           personalConversation
                             ? 1500
@@ -1446,7 +1609,7 @@ export function InboxWorkspace({
                                 ? 2000
                                 : 4096
                         }
-                        className="min-h-10 resize-none"
+                        className="max-h-32 !min-h-10 resize-none rounded-lg border-slate-200 py-2.5 text-sm leading-5"
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' && !event.shiftKey) {
                             event.preventDefault();
@@ -1454,25 +1617,28 @@ export function InboxWorkspace({
                           }
                         }}
                       />
-                      <Button size="icon" disabled={!visibleDraft.trim()} onClick={sendReply}>
+                      <Button
+                        size="icon"
+                        className="size-10 shrink-0 rounded-lg"
+                        disabled={!visibleDraft.trim()}
+                        aria-label="Send message"
+                        onClick={sendReply}
+                      >
                         <Send className="size-4" />
                       </Button>
                     </div>
                   ) : null}
-                  {canCompose && socialConversation && socialWindowExpiresAt ? (
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
-                      Reply window open until {formatWindowExpiry(socialWindowExpiresAt)}.
-                    </p>
-                  ) : null}
-                  {canCompose &&
-                  !businessWindowClosed &&
-                  businessConversation &&
-                  replyTemplates.data?.window_open ? (
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
-                      Reply window open until{' '}
-                      {formatWindowExpiry(replyTemplates.data.window_expires_at)}.
-                    </p>
-                  ) : null}
+                  {canCompose && !businessWindowClosed && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span>
+                        {socialConversation && socialWindowExpiresAt
+                          ? `Reply window open until ${formatWindowExpiry(socialWindowExpiresAt)}.`
+                          : businessConversation && replyTemplates.data?.window_open
+                            ? `Reply window open until ${formatWindowExpiry(replyTemplates.data.window_expires_at)}.`
+                            : 'Enter to send · Shift+Enter for new line'}
+                      </span>
+                    </div>
+                  )}
                   {businessWindowClosed || canCompose ? null : (
                     <p className="text-xs text-muted-foreground">
                       {historyLeadId && activeConversation.lead_id !== historyLeadId
@@ -1516,87 +1682,121 @@ export function InboxWorkspace({
               <InboxEmpty label="Select a conversation" />
             )}
           </main>
-          <aside className="hidden min-h-0 overflow-y-auto border-l bg-white lg:block">
+          <aside className="hidden min-h-0 flex-col border-l border-slate-200/80 bg-white lg:flex">
             {activeConversation ? (
-              <div className="space-y-5 p-5">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Customer details
-                  </p>
-                  <div className="mt-3 flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-full bg-blue-50 text-blue-600">
-                      <UserRound className="size-5" />
+              <>
+                <div className="shrink-0 space-y-3 border-b border-slate-100 p-4">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden
+                      className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+                    >
+                      {initialsFor(activeConversation.customer_name)}
                     </span>
-                    <div>
-                      <p className="font-semibold">{activeConversation.customer_name}</p>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {activeConversation.customer_name}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
                         {activeConversation.phone ?? '—'}
                       </p>
                     </div>
                   </div>
-                </div>
-                <InboxLeadContext
-                  key={activeConversation.id}
-                  conversation={activeConversation}
-                  leadId={historyLeadId}
-                  onViewLeadChange={viewLeadHistory}
-                  disabled={outboxBusy || readOnly}
-                  reviewLink={reviewLink}
-                />
-                <div className="space-y-3 border-t pt-4">
-                  <Detail label="Channel" value={channelLabel(activeConversation.channel)} />
-                  <Detail
-                    label="Assigned user"
-                    value={activeConversation.assigned_user_name ?? 'Unassigned'}
-                  />
-                  <Detail
-                    label="Interested model"
-                    value={activeConversation.interested_model ?? '—'}
-                  />
-                </div>
-                <div className="space-y-2 border-t pt-4">
-                  {activeConversation.customer_id && (
-                    <Button asChild variant="outline" className="w-full">
-                      <Link href={`/${role}/customers/${activeConversation.customer_id}`}>
-                        Customer 360
-                      </Link>
-                    </Button>
-                  )}
-                  {activeConversation.lead_id && (
-                    <Button asChild variant="outline" className="w-full">
-                      <Link href={`/${role}/leads/${activeConversation.lead_id}`}>
-                        Lead details
-                      </Link>
-                    </Button>
+                  {(activeConversation.customer_id || activeConversation.lead_id) && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {activeConversation.customer_id && (
+                        <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                          <Link href={`/${role}/customers/${activeConversation.customer_id}`}>
+                            Customer 360
+                          </Link>
+                        </Button>
+                      )}
+                      {activeConversation.lead_id && (
+                        <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                          <Link href={`/${role}/leads/${activeConversation.lead_id}`}>
+                            Lead details
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
-                {canSendBusiness && (
-                  <WhatsAppBusinessTemplatePanel
-                    state={replyTemplates.data}
-                    isPending={replyTemplates.isPending}
-                    isError={replyTemplates.isError}
-                    onRetry={() => void replyTemplates.refetch()}
-                    disabled={Boolean(
-                      historyLeadId && activeConversation.lead_id !== historyLeadId,
-                    )}
-                    onPick={(templateId) => setTemplateDialog({ templateId })}
-                  />
-                )}
-                {personalConversation &&
+                {canSendBusiness ||
+                (personalConversation &&
                   !readOnly &&
-                  hasWorkspacePermission(session, 'message.send') && (
-                    <PersonalWhatsAppTemplatePicker
-                      key={draftContext}
-                      conversationId={activeConversation.id}
-                      disabled={!canCompose}
-                      onUse={(body) => {
-                        setDraftConversation(draftContext);
-                        setDraft(body);
-                        composerRef.current?.focus();
-                      }}
+                  hasWorkspacePermission(session, 'message.send')) ? (
+                  <Tabs
+                    value={detailTab}
+                    onValueChange={(value) => setDetailTab(value as 'details' | 'replies')}
+                    className="flex min-h-0 flex-1 flex-col gap-0"
+                  >
+                    <div className="shrink-0 border-b border-slate-100 px-4 py-2.5">
+                      <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="details" className="text-xs">
+                          Details
+                        </TabsTrigger>
+                        <TabsTrigger value="replies" className="text-xs">
+                          {personalConversation ? 'Quick replies' : 'Templates'}
+                        </TabsTrigger>
+                      </TabsList>
+                    </div>
+                    <TabsContent
+                      value="details"
+                      className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-4 ${hasVoiceDesk ? 'pb-16' : ''}`}
+                    >
+                      <ConversationDetailsBody
+                        conversation={activeConversation}
+                        leadId={historyLeadId}
+                        onViewLeadChange={viewLeadHistory}
+                        disabled={outboxBusy || readOnly}
+                        reviewLink={reviewLink}
+                      />
+                    </TabsContent>
+                    <TabsContent
+                      value="replies"
+                      className={`min-h-0 flex-1 overflow-y-auto p-4 ${hasVoiceDesk ? 'pb-16' : ''}`}
+                    >
+                      {canSendBusiness ? (
+                        <WhatsAppBusinessTemplatePanel
+                          state={replyTemplates.data}
+                          isPending={replyTemplates.isPending}
+                          isError={replyTemplates.isError}
+                          onRetry={() => void replyTemplates.refetch()}
+                          disabled={Boolean(
+                            historyLeadId && activeConversation.lead_id !== historyLeadId,
+                          )}
+                          embedded
+                          onPick={(templateId) => setTemplateDialog({ templateId })}
+                        />
+                      ) : (
+                        <PersonalWhatsAppTemplatePicker
+                          key={draftContext}
+                          conversationId={activeConversation.id}
+                          disabled={!canCompose}
+                          embedded
+                          onUse={(body) => {
+                            setDraftConversation(draftContext);
+                            setDraft(body);
+                            composerRef.current?.focus();
+                          }}
+                        />
+                      )}
+                    </TabsContent>
+                  </Tabs>
+                ) : (
+                  <div
+                    className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-4 ${hasVoiceDesk ? 'pb-16' : ''}`}
+                  >
+                    <ConversationDetailsBody
+                      conversation={activeConversation}
+                      leadId={historyLeadId}
+                      onViewLeadChange={viewLeadHistory}
+                      disabled={outboxBusy || readOnly}
+                      reviewLink={reviewLink}
                     />
-                  )}
-              </div>
+                  </div>
+                )}
+              </>
             ) : (
               <InboxEmpty label="Customer details" />
             )}
@@ -1607,11 +1807,45 @@ export function InboxWorkspace({
   );
 }
 
+function ConversationDetailsBody({
+  conversation,
+  leadId,
+  onViewLeadChange,
+  disabled,
+  reviewLink,
+}: {
+  conversation: InboxConversation;
+  leadId?: string;
+  onViewLeadChange?: (leadId: string) => void;
+  disabled: boolean;
+  reviewLink?: InboxReviewLinkOptions;
+}) {
+  return (
+    <>
+      <InboxLeadContext
+        key={conversation.id}
+        conversation={conversation}
+        leadId={leadId}
+        onViewLeadChange={onViewLeadChange}
+        disabled={disabled}
+        reviewLink={reviewLink}
+      />
+      <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200/70 bg-slate-50/70 p-3">
+        <Detail label="Channel" value={channelLabel(conversation.channel)} />
+        <Detail label="Interested model" value={conversation.interested_model ?? '—'} />
+        <div className="col-span-2">
+          <Detail label="Assigned user" value={conversation.assigned_user_name ?? 'Unassigned'} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="mt-1 text-sm font-medium">{value}</p>
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-slate-400">{label}</p>
+      <p className="mt-0.5 truncate text-xs font-semibold text-slate-800">{value}</p>
     </div>
   );
 }

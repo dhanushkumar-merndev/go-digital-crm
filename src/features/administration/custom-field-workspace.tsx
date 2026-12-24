@@ -1,10 +1,11 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import {
   useWorkspaceSession,
@@ -383,14 +384,18 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
   if (query.isPending) return <CustomFieldsSkeleton />;
   if (query.isError || !query.data)
     return (
-      <Card className="shadow-none">
-        <CardContent className="p-10 text-center text-sm text-muted-foreground">
-          Custom fields require organization-wide administration access.
-        </CardContent>
-      </Card>
+      <PageShell>
+        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        <ErrorState
+          title="Custom fields are unavailable"
+          description="Custom fields require organization-wide administration access."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      </PageShell>
     );
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Extra fields for customers, leads and bookings. Disable a field to retire it; existing values are kept."
@@ -427,12 +432,35 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="pl-9"
+              className="bg-white pl-9 pr-8"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Search label, key or module"
             />
+            {searchInput ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
+          {searchInput || status !== 'ALL' ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchInput('');
+                setStatus('ALL');
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
           <Select value={status} onValueChange={(value) => setStatus(value as CustomFieldStatus)}>
             <SelectTrigger className="md:w-40 [&>span]:truncate">
               <SelectValue />
@@ -621,6 +649,6 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
           onClose={() => setEditRecord(null)}
         />
       ) : null}
-    </div>
+    </PageShell>
   );
 }

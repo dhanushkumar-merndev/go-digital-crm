@@ -3,17 +3,20 @@
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Clock3, Plus, Search, ShieldCheck } from 'lucide-react';
+import { Clock3, Plus, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
 import { SupportSessionSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { toast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -675,45 +678,63 @@ function SupportSessionTable({
     rowCount: data.total,
   });
 
+  const hasFilters =
+    Boolean(query.search) || query.status !== 'all' || query.sort !== 'created_desc';
   return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="gap-3 border-b p-4">
+        <UnderlineTabs
+          ariaLabel="Support request status"
+          value={query.status}
+          onValueChange={(value) =>
+            onQueryChange({ status: value as SupportStatusFilter, page: 1 })
+          }
+          tabs={supportStatusValues.map((status) => ({
+            value: status,
+            label: statusLabels[status],
+          }))}
+        />
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
+              className="bg-white pl-9 pr-8"
               maxLength={120}
               placeholder="Search this support list"
             />
+            {query.search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => onQueryChange({ search: '', page: 1 })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={query.status}
-              onValueChange={(value) =>
-                onQueryChange({ status: value as SupportStatusFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {supportStatusValues.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {statusLabels[status]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onQueryChange({ search: '', status: 'all', sort: 'created_desc', page: 1 })
+                }
+              >
+                Clear filters
+              </Button>
+            ) : null}
             <Select
               value={query.sort}
               onValueChange={(value) =>
                 onQueryChange({ sort: value as SupportWorkspaceQuery['sort'], page: 1 })
               }
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-[180px] bg-white [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -801,7 +822,6 @@ export function SupportSessionWorkspace({
   const [requestPurpose] = useState(() => (searchParameters.get('purpose') ?? '').slice(0, 500));
   const [reviewRecord, setReviewRecord] = useState<SupportSessionRecord | null>(null);
   const [endRecord, setEndRecord] = useState<SupportSessionRecord | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
     () => ({ ...query, search: debouncedSearch }),
@@ -824,7 +844,11 @@ export function SupportSessionWorkspace({
   );
   const refresh = useCallback(
     (message: string) => {
-      setSuccessMessage(message);
+      toast.add({
+        type: 'success',
+        title: message,
+        description: 'The audited support state is being refreshed.',
+      });
       void queryClient.invalidateQueries({ queryKey: ['support-workspace'] });
     },
     [queryClient],
@@ -839,22 +863,19 @@ export function SupportSessionWorkspace({
     (role !== 'super-admin' && !workspace.data.viewer.can_decide)
   )
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Card className="shadow-none">
-          <CardContent className="p-8 text-center">
-            <p className="font-semibold">Support controls are unavailable</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              A current MFA session and the platform, Business Owner or support-approver authority
-              are required.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <ErrorState
+          title="Support controls are unavailable"
+          description="A current MFA session and the platform, Business Owner or support-approver authority are required."
+          onRetry={() => void workspace.refetch()}
+          retrying={workspace.isFetching}
+        />
+      </PageShell>
     );
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       {role === 'super-admin' ? (
         <PlatformRealtimeBridge />
       ) : (
@@ -877,13 +898,6 @@ export function SupportSessionWorkspace({
           </>
         }
       />
-      {successMessage && (
-        <Alert variant="success">
-          <ShieldCheck className="size-4" />
-          <AlertTitle>{successMessage}</AlertTitle>
-          <AlertDescription>The audited support state is being refreshed.</AlertDescription>
-        </Alert>
-      )}
       {workspace.data.kpis.active > 0 && (
         <Alert>
           <Clock3 className="size-4" />
@@ -931,6 +945,6 @@ export function SupportSessionWorkspace({
           onEnded={() => refresh('Support access ended')}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

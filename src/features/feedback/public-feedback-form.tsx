@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -49,31 +49,43 @@ function Shell({ branding, children }: { branding?: Branding; children: React.Re
         '--ring': branding.color,
       } as CSSProperties)
     : undefined;
+  const initials = branding?.name
+    ? branding.name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]?.toUpperCase())
+        .join('')
+    : null;
   return (
-    <main className="grid min-h-dvh place-items-center bg-muted/30 p-4" style={style}>
-      <Card className="w-full max-w-md overflow-hidden pt-0 shadow-none">
-        <div className="h-1.5 bg-primary" aria-hidden />
-        {branding?.logoUrl ? (
-          <div className="flex justify-center px-6 pt-6">
-            {/* eslint-disable-next-line @next/next/no-img-element -- short-lived presigned URL */}
-            <img
-              src={branding.logoUrl}
-              alt={branding.name ? `${branding.name} logo` : 'Showroom logo'}
-              className="h-14 w-auto max-w-[220px] object-contain"
-            />
-          </div>
-        ) : branding?.name ? (
-          // No logo uploaded: the showroom's initials keep the card from opening
-          // on a bare heading, in the showroom's own colour.
-          <div className="flex justify-center px-6 pt-6" aria-hidden>
-            <span className="grid size-12 place-items-center rounded-full bg-primary text-base font-bold text-primary-foreground">
-              {branding.name
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((word) => word[0]?.toUpperCase())
-                .join('')}
-            </span>
+    <main
+      className="flex min-h-dvh flex-col items-center justify-center bg-[#f8fafc] px-4 py-8"
+      style={style}
+    >
+      <Card className="w-full max-w-[460px] gap-0 rounded-xl border-slate-200 bg-white py-0 shadow-xs">
+        {branding?.logoUrl || branding?.name ? (
+          <div className="flex items-center gap-3 border-b border-slate-100 px-6 py-4 sm:px-7">
+            {branding.logoUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element -- short-lived presigned URL */
+              <img
+                src={branding.logoUrl}
+                alt={branding.name ? `${branding.name} logo` : 'Showroom logo'}
+                className="h-8 w-auto max-w-[140px] shrink-0 object-contain"
+              />
+            ) : initials ? (
+              <span
+                aria-hidden
+                className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-xs font-semibold tracking-wide text-primary-foreground"
+              >
+                {initials}
+              </span>
+            ) : null}
+            {branding.name ? (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{branding.name}</p>
+                <p className="text-xs text-slate-500">Customer feedback</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
         {children}
@@ -85,9 +97,9 @@ function Shell({ branding, children }: { branding?: Branding; children: React.Re
 function Message({ branding, title, body }: { branding?: Branding; title: string; body: string }) {
   return (
     <Shell branding={branding}>
-      <CardContent className="p-10 text-center">
-        <p className="font-semibold">{title}</p>
-        <p className="mt-2 text-sm text-muted-foreground">{body}</p>
+      <CardContent className="space-y-1.5 px-6 py-8 sm:px-7">
+        <p className="text-base font-semibold text-slate-900">{title}</p>
+        <p className="text-sm leading-relaxed text-slate-600">{body}</p>
       </CardContent>
     </Shell>
   );
@@ -107,28 +119,37 @@ function ThankYou({
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <Shell branding={branding}>
-      <CardContent className="space-y-4 p-8 text-center">
-        <p className="text-lg font-semibold">Thank you for your feedback</p>
-        <p className="text-sm text-muted-foreground">
-          {result.rating >= 4
-            ? 'We are glad the experience went well.'
-            : `We are sorry we let you down. Our customer relations team at ${branch} will call you shortly to make it right.`}
-        </p>
+      <CardContent className="space-y-5 px-6 py-6 sm:px-7 sm:py-7">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="size-4" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <p className="text-lg font-semibold tracking-tight text-slate-900">
+              Thank you for your feedback
+            </p>
+            <p className="text-sm leading-relaxed text-slate-600">
+              {result.rating >= 4
+                ? 'We are glad the experience went well.'
+                : `We are sorry we let you down. Our customer relations team at ${branch} will call you shortly to make it right.`}
+            </p>
+          </div>
+        </div>
         {/* Offered on every rating. Showing it only to happy customers is
             review gating, which Google's review policy prohibits. */}
         {result.review_url ? (
-          <div className="space-y-3 text-left">
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
             {comment ? (
               <>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs font-medium text-slate-600">
                   Your comment, which we copy for you so you can paste it on Google:
                 </p>
-                <blockquote className="max-h-40 overflow-y-auto rounded-md border bg-muted/40 p-3 text-sm whitespace-pre-wrap select-all">
+                <blockquote className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white p-3 text-sm leading-relaxed whitespace-pre-wrap text-slate-700 select-all">
                   {comment}
                 </blockquote>
               </>
             ) : null}
-            <Button asChild className="w-full">
+            <Button asChild className="h-10 w-full rounded-lg font-medium">
               {/* A real link, so the new tab opens inside the tap and is never
                   popup-blocked; the copy starts in the same gesture. */}
               <a
@@ -148,14 +169,15 @@ function ThankYou({
                 }}
               >
                 Share your experience on Google
+                <ExternalLink className="size-4" aria-hidden />
               </a>
             </Button>
             {copy === 'copied' ? (
-              <p className="text-center text-xs text-muted-foreground" role="status">
+              <p className="text-center text-xs font-medium text-emerald-700" role="status">
                 Comment copied. On Google, tap the review box and paste it.
               </p>
             ) : copy === 'failed' ? (
-              <p className="text-center text-xs text-muted-foreground" role="status">
+              <p className="text-center text-xs text-slate-600" role="status">
                 Copying did not work on this device. Press and hold your comment above to copy it.
               </p>
             ) : null}
@@ -184,24 +206,33 @@ function OpeningGoogle({
   }, [reviewUrl]);
   return (
     <Shell branding={branding}>
-      <CardContent className="space-y-4 p-8 text-center">
-        <Loader2 className="mx-auto size-6 animate-spin text-primary" aria-hidden />
-        <p className="text-lg font-semibold">Thank you! Opening Google…</p>
-        <p className="text-sm text-muted-foreground" role="status">
-          {copied === false
-            ? 'Copying did not work on this device. Press and hold your review below to copy it, then paste it on Google.'
-            : review
-              ? 'Your review is copied. On Google, tap the stars, then paste your review and post it.'
-              : 'Tap the stars on Google and share a few words.'}
-        </p>
+      <CardContent className="space-y-5 px-6 py-6 sm:px-7 sm:py-7">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <p className="text-lg font-semibold tracking-tight text-slate-900">
+              Thank you! Opening Google…
+            </p>
+            <p className="text-sm leading-relaxed text-slate-600" role="status">
+              {copied === false
+                ? 'Copying did not work on this device. Press and hold your review below to copy it, then paste it on Google.'
+                : review
+                  ? 'Your review is copied. On Google, tap the stars, then paste your review and post it.'
+                  : 'Tap the stars on Google and share a few words.'}
+            </p>
+          </div>
+        </div>
         {review ? (
-          <blockquote className="max-h-40 overflow-y-auto rounded-md border bg-muted/40 p-3 text-left text-sm whitespace-pre-wrap select-all">
+          <blockquote className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-slate-700 select-all">
             {review}
           </blockquote>
         ) : null}
-        <Button asChild className="w-full">
+        <Button asChild className="h-10 w-full rounded-lg font-medium">
           <a href={reviewUrl} rel="noreferrer noopener">
             Open Google now
+            <ExternalLink className="size-4" aria-hidden />
           </a>
         </Button>
       </CardContent>
@@ -246,14 +277,16 @@ function PlainFeedback({
     );
   return (
     <Shell branding={branding}>
-      <CardHeader className="text-center">
-        <CardTitle className="text-lg">How was your experience?</CardTitle>
-        <CardDescription>
-          {open.organization} · {open.branch}
+      <CardHeader className="px-6 pt-6 pb-2 sm:px-7">
+        <CardDescription className="text-xs font-medium text-slate-500">
+          {open.branch}
           {open.sender_first_name ? ` · with ${open.sender_first_name}` : ''}
         </CardDescription>
+        <CardTitle className="text-xl font-semibold tracking-tight text-slate-900">
+          How was your experience?
+        </CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-6 pb-6 sm:px-7 sm:pb-7">
         <form
           className="space-y-5"
           onSubmit={(event) => {
@@ -261,15 +294,16 @@ function PlainFeedback({
             if (rating) submit.mutate();
           }}
         >
-          <StarPicker rating={rating} onChange={setRating} />
-          <label className="grid gap-1.5 text-sm font-medium">
+          <StarPicker rating={rating} onChange={setRating} align="center" />
+          <label className="grid gap-1.5 text-sm font-medium text-slate-800">
             Anything you would like to tell us?
             <Textarea
               name="comments"
-              rows={5}
+              rows={4}
               maxLength={4000}
               value={comment}
               onChange={(event) => setComment(event.target.value)}
+              className="rounded-lg border-slate-200 bg-white text-sm font-normal text-slate-900"
               placeholder="Optional"
             />
           </label>
@@ -278,7 +312,10 @@ function PlainFeedback({
               That could not be submitted. Please try again.
             </p>
           ) : null}
-          <Button className="w-full" disabled={!rating || submit.isPending}>
+          <Button
+            className="h-10 w-full rounded-lg font-medium"
+            disabled={!rating || submit.isPending}
+          >
             {submit.isPending ? 'Sending…' : 'Submit feedback'}
           </Button>
         </form>
@@ -477,9 +514,7 @@ function ReviewFlow({
       <Shell branding={branding}>
         <RatingStep
           rating={rating}
-          context={`${open.organization} · ${open.branch}${
-            open.sender_first_name ? ` · with ${open.sender_first_name}` : ''
-          }`}
+          context={`${open.branch}${open.sender_first_name ? ` · with ${open.sender_first_name}` : ''}`}
           onChange={chooseRating}
           advanceKey={advanceKey}
           advanceMs={ADVANCE_MS}
@@ -507,7 +542,7 @@ function ReviewFlow({
 
   return (
     <Shell branding={branding}>
-      <CardContent className="space-y-4 p-6">
+      <CardContent className="px-6 py-6 sm:px-7 sm:py-7">
         <StepHeader
           rating={rating}
           onBack={() => {
@@ -529,7 +564,11 @@ function ReviewFlow({
             selected={keywords}
             onToggle={toggleKeyword}
             action={
-              <Button type="button" className="w-full" onClick={() => setStep('details')}>
+              <Button
+                type="button"
+                className="h-10 w-full rounded-lg font-medium"
+                onClick={() => setStep('details')}
+              >
                 {nextLabel(keywords.length > 0)}
               </Button>
             }
@@ -542,20 +581,27 @@ function ReviewFlow({
             selected={keywords}
             onToggle={toggleKeyword}
             action={
-              <Button type="button" className="w-full" onClick={continueToDrafts}>
-                {canGenerate ? 'Continue & generate review' : 'Write my own review'}
+              <Button
+                type="button"
+                className="h-10 w-full rounded-lg font-medium"
+                onClick={continueToDrafts}
+              >
+                {canGenerate ? 'Continue' : 'Write my own review'}
               </Button>
             }
           >
-            <label className="grid gap-1.5 text-sm font-medium">
+            <label className="grid gap-1.5 text-sm font-medium text-slate-800">
               {happy ? 'Add a few words of your own (optional)' : 'Tell us what happened'}
               <Textarea
                 rows={3}
                 maxLength={1500}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
+                className="rounded-lg border-slate-200 bg-white text-sm font-normal text-slate-900"
                 placeholder={
-                  happy ? 'In any language.' : 'What went wrong? Our team will call you.'
+                  happy
+                    ? 'Share any details in your own words.'
+                    : 'What went wrong? Our team will call you.'
                 }
               />
             </label>
@@ -566,18 +612,18 @@ function ReviewFlow({
             generating={rephrase.isPending}
             status={
               aiUsedUp
-                ? 'You have used all the writing help for this link. Pick one or write your own.'
+                ? 'You have used all writing drafts for this link. Pick one above or write your own.'
                 : pausedMs > 0
-                  ? 'You have generated 10 in a row. Writing help is back when the timer ends; you can still pick one or write your own.'
+                  ? 'You have refreshed 10 times in a row. More drafts are available when the timer ends.'
                   : rephrase.isError
                     ? rephrase.error.message
-                    : 'Written only from what you picked and typed.'
+                    : 'Prepared from the highlights and notes you selected.'
             }
             generateLabel={
               aiLeft > 0
                 ? pausedMs > 0
-                  ? `Generate again in ${countdown(pausedMs)}`
-                  : 'Generate again'
+                  ? `Refresh in ${countdown(pausedMs)}`
+                  : 'Refresh options'
                 : null
             }
             generateDisabled={rephrase.isPending || generateBlocked}

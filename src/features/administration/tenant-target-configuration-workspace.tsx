@@ -1,7 +1,10 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { StaffTargetsSection } from '@/features/dashboards/staff-target-workspace';
+import { ApprovalRulesCard } from './approval-rules-card';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -10,7 +13,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { CarFront, Target, TrendingUp, Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -69,9 +72,11 @@ const column = createColumnHelper<ModelTarget>();
 export function TenantTargetConfigurationWorkspace({
   spec,
   readOnly = false,
+  embedded = false,
 }: {
   spec: PageSpec;
   readOnly?: boolean;
+  embedded?: boolean;
 }) {
   const session = useWorkspaceSession();
   const [month, setMonth] = useState(currentMonth);
@@ -202,44 +207,86 @@ export function TenantTargetConfigurationWorkspace({
   const data = query.data;
   return (
     <div className="space-y-5">
-      <PageHeader
-        spec={{ ...spec, primaryAction: undefined }}
-        description="Monthly vehicle targets by model and showroom. Each booking that is not cancelled counts as one unit."
-        actions={
-          <>
-            <div className="flex flex-wrap gap-3">
-              <Select
-                value={branchId ?? data?.branch_id ?? undefined}
-                onValueChange={(value) => {
-                  setBranchId(value);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="w-64 [&>span]:truncate" aria-label="Target branch">
-                  <SelectValue placeholder="Select branch" />
-                </SelectTrigger>
-                <SelectContent>
-                  {data?.branches.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                aria-label="Target month"
-                className="w-44"
-                type="month"
-                value={month}
-                onChange={(event) => {
-                  setMonth(event.target.value || currentMonth());
-                  setPage(1);
-                }}
-              />
-            </div>
-          </>
-        }
-      />
+      {!embedded ? (
+        <PageHeader
+          spec={{ ...spec, primaryAction: undefined }}
+          description="Monthly vehicle targets by model and showroom. Each booking that is not cancelled counts as one unit."
+          actions={
+            <>
+              <div className="flex flex-wrap gap-3">
+                <Select
+                  value={branchId ?? data?.branch_id ?? undefined}
+                  onValueChange={(value) => {
+                    setBranchId(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-64 [&>span]:truncate" aria-label="Target branch">
+                    <SelectValue placeholder="Select branch" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {data?.branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  aria-label="Target month"
+                  className="w-44"
+                  type="month"
+                  value={month}
+                  onChange={(event) => {
+                    setMonth(event.target.value || currentMonth());
+                    setPage(1);
+                  }}
+                />
+              </div>
+            </>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-heading">Showroom vehicle targets</h2>
+            <p className="text-xs text-muted-foreground">
+              Monthly vehicle targets by model and showroom. Each non-cancelled booking counts as
+              one unit.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Select
+              value={branchId ?? data?.branch_id ?? undefined}
+              onValueChange={(value) => {
+                setBranchId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="w-64 bg-white [&>span]:truncate" aria-label="Target branch">
+                <SelectValue placeholder="Select branch" />
+              </SelectTrigger>
+              <SelectContent>
+                {data?.branches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              aria-label="Target month"
+              className="w-44 bg-white"
+              type="month"
+              value={month}
+              onChange={(event) => {
+                setMonth(event.target.value || currentMonth());
+                setPage(1);
+              }}
+            />
+          </div>
+        </div>
+      )}
       {query.isPending ? (
         <TenantTargetConfigurationSkeleton />
       ) : query.isError || !data ? (
@@ -419,5 +466,37 @@ export function TenantTargetConfigurationWorkspace({
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Combined Client Admin / System Admin screen for targets and discount approval rules. */
+export function TargetsApprovalWorkspace({
+  spec,
+  staffTargets,
+}: {
+  spec: PageSpec;
+  staffTargets?: ReactNode;
+}) {
+  const [tab, setTab] = useState<'showroom' | 'staff' | 'approvals'>('showroom');
+  return (
+    <PageShell>
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        description="Set monthly showroom vehicle targets, individual staff targets, and quotation discount approval rules."
+      />
+      <UnderlineTabs
+        ariaLabel="Targets and approval sections"
+        value={tab}
+        onValueChange={(value) => setTab(value as typeof tab)}
+        tabs={[
+          { value: 'showroom', label: 'Showroom targets' },
+          { value: 'staff', label: 'Staff targets' },
+          { value: 'approvals', label: 'Discount approval rules' },
+        ]}
+      />
+      {tab === 'showroom' ? <TenantTargetConfigurationWorkspace spec={spec} embedded /> : null}
+      {tab === 'staff' ? (staffTargets ?? <StaffTargetsSection />) : null}
+      {tab === 'approvals' ? <ApprovalRulesCard /> : null}
+    </PageShell>
   );
 }

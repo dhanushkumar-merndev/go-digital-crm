@@ -142,6 +142,8 @@ export function WhatsAppBusinessTemplatePanel({
   isError,
   onRetry,
   disabled,
+  embedded = false,
+  compact = false,
   onPick,
 }: {
   state: WhatsAppReplyTemplateState | undefined;
@@ -149,12 +151,14 @@ export function WhatsAppBusinessTemplatePanel({
   isError: boolean;
   onRetry: () => void;
   disabled: boolean;
+  embedded?: boolean;
+  compact?: boolean;
   onPick: (templateId: string) => void;
 }) {
   return (
-    <section className="space-y-3 border-t pt-4">
+    <section className={embedded ? 'space-y-2.5' : 'space-y-3 border-t pt-4'}>
       <div>
-        <p className="text-sm font-semibold">Approved templates</p>
+        {!embedded && <p className="text-sm font-semibold">Approved templates</p>}
         <p className="text-xs text-muted-foreground">
           {state?.window_open
             ? `Reply window open until ${formatWindowExpiry(state.window_expires_at)}. Templates are optional.`
@@ -176,7 +180,7 @@ export function WhatsAppBusinessTemplatePanel({
           under Integrations → WhatsApp → WhatsApp templates.
         </p>
       ) : (
-        <div className="max-h-72 space-y-2 overflow-y-auto">
+        <div className={compact ? 'max-h-56 space-y-2 overflow-y-auto pr-1' : 'space-y-2'}>
           {state.templates.map((template) => (
             <button
               key={template.id}

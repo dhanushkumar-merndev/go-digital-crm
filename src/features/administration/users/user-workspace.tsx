@@ -4,13 +4,26 @@ import { UserSessionsCard } from '../user-sessions-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { LockOpen, LogIn, Plus, Search, ShieldCheck, UserCheck, UserX, Upload } from 'lucide-react';
+import {
+  LockOpen,
+  LogIn,
+  Plus,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Upload,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { Meter, SegmentBar } from '@/components/shared/meter';
 import { SectionCard } from '@/components/shared/section-card';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -21,6 +34,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { toast } from '@/components/ui/toast';
 import {
   Dialog,
   DialogContent,
@@ -951,12 +966,14 @@ function UserTable({
         id: 'action',
         header: 'Action',
         cell: ({ row }) => (
-          <UserRowActions
-            record={row.original}
-            canSetLeave={data.mode === 'USER_ADMIN'}
-            onEdit={() => onEdit(row.original)}
-            onAction={(action) => onAction(row.original, action)}
-          />
+          <div onClick={(event) => event.stopPropagation()}>
+            <UserRowActions
+              record={row.original}
+              canSetLeave={data.mode === 'USER_ADMIN'}
+              onEdit={() => onEdit(row.original)}
+              onAction={(action) => onAction(row.original, action)}
+            />
+          </div>
         ),
       },
     ],
@@ -972,45 +989,57 @@ function UserTable({
     manualSorting: true,
     rowCount: data.total,
   });
+  const extraFilterCount =
+    Number(Boolean(query.teamId)) +
+    Number(query.scope !== 'all') +
+    Number(query.sort !== 'created-desc');
+  const hasFilters =
+    Boolean(query.search) ||
+    query.status !== 'all' ||
+    Boolean(query.roleId) ||
+    Boolean(query.branchId) ||
+    extraFilterCount > 0;
   return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
+    <Card className="sales-consultant-list-card overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="gap-3 border-b p-4">
+        <UnderlineTabs
+          ariaLabel="User status filter"
+          value={query.status}
+          onValueChange={(value) => onQueryChange({ status: value as UserStatusFilter, page: 1 })}
+          tabs={Object.entries(statusLabels).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+        />
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="relative w-full xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
+              className="bg-white pl-9 pr-8"
               maxLength={160}
               placeholder="Name, email, phone or employee ID"
             />
+            {query.search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => onQueryChange({ search: '', page: 1 })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={query.status}
-              onValueChange={(value) =>
-                onQueryChange({ status: value as UserStatusFilter, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[145px] [&>span]:truncate">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(statusLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               value={query.roleId || 'all'}
               onValueChange={(value) =>
                 onQueryChange({ roleId: value === 'all' ? '' : value, page: 1 })
               }
             >
-              <SelectTrigger className="w-[175px] [&>span]:truncate">
+              <SelectTrigger className="w-[175px] bg-white [&>span]:truncate">
                 <SelectValue placeholder="All roles" />
               </SelectTrigger>
               <SelectContent>
@@ -1028,7 +1057,7 @@ function UserTable({
                 onQueryChange({ branchId: value === 'all' ? '' : value, page: 1 })
               }
             >
-              <SelectTrigger className="w-[175px] [&>span]:truncate">
+              <SelectTrigger className="w-[175px] bg-white [&>span]:truncate">
                 <SelectValue placeholder="All branches" />
               </SelectTrigger>
               <SelectContent>
@@ -1040,57 +1069,102 @@ function UserTable({
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={query.teamId || 'all'}
-              onValueChange={(value) =>
-                onQueryChange({ teamId: value === 'all' ? '' : value, page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[165px] [&>span]:truncate">
-                <SelectValue placeholder="All teams" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All teams</SelectItem>
-                {options?.teams.map((team) => (
-                  <SelectItem key={team.id} value={team.id}>
-                    {team.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.scope}
-              onValueChange={(value) =>
-                onQueryChange({ scope: value as UserWorkspaceQuery['scope'], page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[165px] [&>span]:truncate">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {userScopes.map((scope) => (
-                  <SelectItem key={scope} value={scope}>
-                    {scope === 'all' ? 'Any data scope' : scopeLabels[scope]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={query.sort}
-              onValueChange={(value) =>
-                onQueryChange({ sort: value as UserWorkspaceQuery['sort'], page: 1 })
-              }
-            >
-              <SelectTrigger className="w-[155px] [&>span]:truncate">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="created-desc">Newest</SelectItem>
-                <SelectItem value="updated-desc">Recently updated</SelectItem>
-                <SelectItem value="name-asc">Name A–Z</SelectItem>
-                <SelectItem value="role-asc">Role A–Z</SelectItem>
-              </SelectContent>
-            </Select>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-white text-xs">
+                  <SlidersHorizontal className="size-3.5" />
+                  More filters
+                  {extraFilterCount > 0 ? (
+                    <Badge variant="secondary" className="rounded-full px-1.5 py-0 text-[10px]">
+                      {extraFilterCount}
+                    </Badge>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-72 space-y-3 p-4">
+                <label className="grid gap-1 text-xs font-medium text-label">
+                  Team
+                  <Select
+                    value={query.teamId || 'all'}
+                    onValueChange={(value) =>
+                      onQueryChange({ teamId: value === 'all' ? '' : value, page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-full [&>span]:truncate">
+                      <SelectValue placeholder="All teams" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All teams</SelectItem>
+                      {options?.teams.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label className="grid gap-1 text-xs font-medium text-label">
+                  Data scope
+                  <Select
+                    value={query.scope}
+                    onValueChange={(value) =>
+                      onQueryChange({ scope: value as UserWorkspaceQuery['scope'], page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-full [&>span]:truncate">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {userScopes.map((scope) => (
+                        <SelectItem key={scope} value={scope}>
+                          {scope === 'all' ? 'Any data scope' : scopeLabels[scope]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label className="grid gap-1 text-xs font-medium text-label">
+                  Sort by
+                  <Select
+                    value={query.sort}
+                    onValueChange={(value) =>
+                      onQueryChange({ sort: value as UserWorkspaceQuery['sort'], page: 1 })
+                    }
+                  >
+                    <SelectTrigger className="w-full [&>span]:truncate">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="created-desc">Newest</SelectItem>
+                      <SelectItem value="updated-desc">Recently updated</SelectItem>
+                      <SelectItem value="name-asc">Name A–Z</SelectItem>
+                      <SelectItem value="role-asc">Role A–Z</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+              </PopoverContent>
+            </Popover>
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onQueryChange({
+                    search: '',
+                    status: 'all',
+                    roleId: '',
+                    branchId: '',
+                    teamId: '',
+                    scope: 'all',
+                    sort: 'created-desc',
+                    page: 1,
+                  })
+                }
+              >
+                Clear filters
+              </Button>
+            ) : null}
           </div>
         </div>
       </CardHeader>
@@ -1113,7 +1187,11 @@ function UserTable({
             <TableBody>
               {table.getRowModel().rows.length ? (
                 table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id} className="hover:bg-slate-50/80">
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer hover:bg-slate-50/80"
+                    onClick={() => onEdit(row.original)}
+                  >
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -1162,7 +1240,6 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
     record: UserAdministrationRecord;
     action: UserAccessAction;
   } | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const effectiveQuery = useMemo(
     () => ({ ...query, search: debouncedSearch }),
@@ -1189,7 +1266,11 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   );
   const refresh = useCallback(
     (nextMessage: string) => {
-      setMessage(nextMessage);
+      toast.add({
+        type: 'success',
+        title: nextMessage,
+        description: 'The scoped directory is refreshing.',
+      });
       void queryClient.invalidateQueries({ queryKey: ['tenant-user-administration'] });
       void queryClient.invalidateQueries({ queryKey: ['tenant-user-administration-options'] });
       void queryClient.invalidateQueries({ queryKey: ['role-administration'] });
@@ -1200,21 +1281,19 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   if (workspace.isPending) return <AdminUsersSkeleton />;
   if (workspace.isError || !workspace.data)
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <Card className="shadow-none">
-          <CardContent className="p-8 text-center">
-            <p className="font-semibold">User administration is unavailable</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              A current MFA session and the required tenant authority are needed.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <ErrorState
+          title="User administration is unavailable"
+          description="A current MFA session and the required tenant authority are needed."
+          onRetry={() => void workspace.refetch()}
+          retrying={workspace.isFetching}
+        />
+      </PageShell>
     );
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <UserRealtimeBridge organizationId={workspace.data.organization_id} />
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
@@ -1246,14 +1325,6 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
           </>
         }
       />
-      {message && (
-        <Alert variant="success">
-          <AlertTitle>{message}</AlertTitle>
-          <AlertDescription>
-            The scoped directory is refreshing from the audited server result.
-          </AlertDescription>
-        </Alert>
-      )}
       {options.isError && (
         <Alert variant="destructive">
           <AlertTitle>Assignment options unavailable</AlertTitle>
@@ -1333,12 +1404,12 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
           userName={handover.name}
           onlyOutOfReach
           onClose={() => setHandover(null)}
-          onDone={(message) => {
+          onDone={(nextMessage) => {
             setHandover(null);
-            refresh(message);
+            refresh(nextMessage);
           }}
         />
       ) : null}
-    </div>
+    </PageShell>
   );
 }

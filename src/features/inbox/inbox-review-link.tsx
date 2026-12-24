@@ -115,10 +115,12 @@ export function InboxReviewLinkButton({
       <Button
         size="sm"
         variant="outline"
+        className="h-8 gap-1.5 px-2.5 text-xs font-medium"
         disabled={disabled || send.isPending || (!personal && windowOpen === undefined)}
         onClick={() => setOpen(true)}
       >
-        <Star className="size-3.5" /> Send review link
+        <Star className="size-3.5 shrink-0 text-amber-500" />
+        Send review link
       </Button>
       <Dialog open={open} onOpenChange={(next) => !send.isPending && setOpen(next)}>
         <DialogContent>

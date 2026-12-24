@@ -3,7 +3,7 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { VehicleSpecificationsEditor } from './vehicle-specifications-editor';
 import { vehicleSpecificationsSchema } from './vehicle-specifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CarFront, Database, Filter, Pencil, Plus, Search, Tag, ToggleLeft } from 'lucide-react';
+import { CarFront, Database, Filter, Pencil, Plus, Search, ToggleLeft, X } from 'lucide-react';
 import { useState } from 'react';
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
@@ -11,7 +11,9 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { KpiGrid } from '@/components/shared/kpi-grid';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/page-states';
+import { CustomerImportButton } from '@/features/imports/customer-import-card';
 import { MasterDataSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -78,7 +80,13 @@ const asPriceOrNull = (value: string) => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
 
-export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
+export function MasterDataWorkspace({
+  spec,
+  allowImport = false,
+}: {
+  spec: PageSpec;
+  allowImport?: boolean;
+}) {
   const session = useWorkspaceSession();
   const [category, setCategory] = useState<MasterDataCategory>('MODELS');
   const [section, setSection] = useState<'catalogue' | 'requests' | 'lists'>(() => {
@@ -291,18 +299,46 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
   });
 
   if (data.isPending) return <MasterDataSkeleton />;
-  if (!data.data) return <div className="p-6 text-destructive">Master data is unavailable.</div>;
+  if (!data.data)
+    return (
+      <PageShell>
+        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        <ErrorState
+          title="CRM configuration is unavailable"
+          description="Confirm your administrator permission and retry."
+          onRetry={() => void data.refetch()}
+          retrying={data.isFetching}
+        />
+      </PageShell>
+    );
   const k = data.data.kpis;
   const metrics: Metric[] = [
-    { label: 'Brands', value: String(k.brands), icon: CarFront },
-    { label: 'Models', value: String(k.models), icon: CarFront },
-    { label: 'Variants', value: String(k.variants), icon: Database },
-    { label: 'Lead sources', value: String(k.lead_sources), icon: Tag },
+    {
+      label: 'Brands',
+      value: String(k.brands),
+      icon: CarFront,
+      tone: 'bg-blue-50 text-blue-700',
+    },
+    {
+      label: 'Models',
+      value: String(k.models),
+      icon: CarFront,
+      tone: 'bg-indigo-50 text-indigo-700',
+    },
+    {
+      label: 'Variants',
+      value: String(k.variants),
+      icon: Database,
+      tone: 'bg-violet-50 text-violet-700',
+    },
   ];
 
   return (
-    <div className="mx-auto w-full space-y-5">
-      <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+    <PageShell>
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        actions={allowImport ? <CustomerImportButton /> : undefined}
+      />
       <UnderlineTabs
         ariaLabel="Master data sections"
         value={section}
@@ -344,7 +380,7 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
                 <div className="relative min-w-0 flex-1">
                   <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    className="pl-9"
+                    className="pl-9 pr-8"
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
@@ -352,6 +388,19 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
                     }}
                     placeholder={`Search ${category.toLowerCase().replaceAll('_', ' ')}`}
                   />
+                  {search ? (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setSearch('');
+                        setPage(1);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="h-9 gap-2 px-3 font-medium">
@@ -386,7 +435,7 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
                 <TableBody>
                   {data.data.records.length ? (
                     table.getRowModel().rows.map(({ original: row }) => (
-                      <TableRow key={row.id}>
+                      <TableRow key={row.id} className="hover:bg-slate-50/80">
                         <TableCell className="font-medium">{row.name}</TableCell>
                         {category === 'MODELS' && <TableCell>{row.brand_name}</TableCell>}
                         {category === 'VARIANTS' && (
@@ -608,6 +657,6 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
           </DialogContent>
         </Dialog>
       </div>
-    </div>
+    </PageShell>
   );
 }
