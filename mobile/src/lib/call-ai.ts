@@ -54,6 +54,8 @@ export type CallAiField = {
   current_value: unknown;
   decision: 'PENDING' | 'APPLIED' | 'REJECTED' | 'EDITED';
   applied_value: unknown;
+  /** AI put this value in an empty field and it is still there. */
+  filled_by_ai?: boolean;
 };
 
 export type CallAiReview = {
@@ -129,6 +131,28 @@ export async function fetchCallAiReview(callId: string) {
   });
   if (error || !data) throw error ?? new Error('CALL_AI_REVIEW_UNAVAILABLE');
   return data as CallAiReview;
+}
+
+export type AiFilledField = {
+  field_key: CallAiFieldKey;
+  extraction_run_id: string;
+  call_started_at: string | null;
+};
+
+/** Fields of a lead that still hold what AI took from a call. Only a mark, so it never blocks the lead. */
+export async function fetchAiFilledFields(leadId: string): Promise<AiFilledField[]> {
+  const { data, error } = await supabase.rpc('get_lead_ai_filled_fields', {
+    target_lead_id: leadId,
+  });
+  return error || !data ? [] : (data as AiFilledField[]);
+}
+
+export async function undoAiFilledField(extractionRunId: string, fieldKey: CallAiFieldKey) {
+  const { error } = await supabase.rpc('undo_ai_filled_field', {
+    target_extraction_run_id: extractionRunId,
+    target_field_key: fieldKey,
+  });
+  if (error) throw error;
 }
 
 /** What `call-recording-result` reports, in one answer for one call. */
@@ -278,6 +302,7 @@ export function aiEditValue(key: CallAiFieldKey, text: string): unknown {
 }
 
 const friendlyErrors: Record<string, string> = {
+  AI_FIELD_CHANGED_SINCE: 'Someone changed this field since. It was left as it is.',
   AI_ALREADY_DONE: 'This call already has a transcript and summary.',
   CALL_RECORDING_NOT_READY: 'Upload the recording first.',
   CALL_AI_NOT_SUPPORTED: 'AI is not available for this call.',

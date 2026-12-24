@@ -1,7 +1,7 @@
 //! Groq chat completions, OpenAI compatible (`trigger/providers/groq-text.ts`):
 //! translation of call turns to English, then the call summary and CRM field
-//! suggestions. Suggestions are never applied here; a person reviews them first
-//! (AGENTS.md section 19).
+//! suggestions. Nothing is applied here: the database fills only empty requirement
+//! fields and a person reviews the rest (AGENTS.md section 19).
 
 use platform::outbound::ObservedSend;
 use std::collections::BTreeMap;

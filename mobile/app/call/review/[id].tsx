@@ -11,6 +11,7 @@ import {
   displayAiValue,
   fetchCallAiReview,
   reviewCallAiFields,
+  undoAiFilledField,
   type CallAiDecision,
   type CallAiField,
   type CallAiFieldKey,
@@ -54,8 +55,9 @@ export default function ReviewCallSuggestions() {
     (field) => field.decision === 'PENDING',
   );
   const reviewed = (review?.extraction?.fields ?? []).filter(
-    (field) => field.decision !== 'PENDING',
+    (field) => field.decision !== 'PENDING' && !field.filled_by_ai,
   );
+  const filled = (review?.extraction?.fields ?? []).filter((field) => field.filled_by_ai);
 
   const choose = (field: CallAiField, choice: Choice | null) =>
     setChoices((current) => {
@@ -91,6 +93,20 @@ export default function ReviewCallSuggestions() {
     }
   };
 
+  const undo = async (field: CallAiField) => {
+    if (!review?.extraction) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      await undoAiFilledField(review.extraction.id, field.field_key);
+      await load();
+    } catch (undoError) {
+      setError(callAiErrorMessage(undoError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Screen title="AI suggestions" subtitle={review?.call.customer_name ?? undefined} back>
       {loading ? <SkeletonList rows={4} /> : null}
@@ -106,6 +122,30 @@ export default function ReviewCallSuggestions() {
             ? `Updated: ${savedFields.map((key) => callAiFieldLabels[key as CallAiField['field_key']] ?? key).join(', ')}.`
             : 'Your review was saved. Nothing on the lead changed.'}
         </Text>
+      ) : null}
+      {filled.length ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Filled by AI</Text>
+          {filled.map((field) => (
+            <View key={field.field_key} style={styles.compare}>
+              <View style={styles.compareSide}>
+                <Text style={styles.compareCaption}>{callAiFieldLabels[field.field_key]}</Text>
+                <Text style={styles.compareValue}>
+                  {displayAiValue(field.applied_value, field.field_key)}
+                </Text>
+              </View>
+              <Pressable
+                disabled={saving}
+                onPress={() => void undo(field)}
+                accessibilityRole="button"
+                hitSlop={10}
+              >
+                <Text style={styles.suggested}>Undo</Text>
+              </Pressable>
+            </View>
+          ))}
+          {!pending.length && error ? <Text style={styles.error}>{error}</Text> : null}
+        </View>
       ) : null}
       {pending.map((field) => {
         const choice = choices[field.field_key];
@@ -180,7 +220,7 @@ export default function ReviewCallSuggestions() {
           />
         </>
       ) : review?.extraction ? (
-        <Text style={styles.body}>Every suggestion from this call has been reviewed.</Text>
+        <Text style={styles.body}>Nothing from this call is waiting for you.</Text>
       ) : null}
       {reviewed.length ? (
         <View style={styles.card}>

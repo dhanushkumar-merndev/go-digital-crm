@@ -1442,7 +1442,16 @@ AI can suggest:
 
 AI must never silently overwrite CRM fields.
 
-Use:
+One exception to the review (product decision 2026-12-24): after a call summary AI fills a requirement
+field **by itself only while it is empty**: model, variant (only of the lead's own model), budget,
+purchase time, finance, exchange, test drive and competitors. Each is marked "Filled by AI" with Undo
+on web and mobile, is audited, and an undone value is not filled again. The dealership switches it off
+in Credits & Usage (`FIELD_AUTO_FILL`). Name, phone, email, stage, temperature, follow-up, lost reason
+and anything that would replace a value always wait for a person. A filled field is an
+`ai_field_reviews` row `APPLIED` with no reviewer; `app_private.fill_empty_lead_fields` is the only
+writer. Test: `npm run test:ai-fill:sql`.
+
+For everything else use:
 
 `Suggest -> Review -> Select/Edit -> Apply Selected Changes`.
 
@@ -2861,7 +2870,7 @@ An integration is done only when:
 - Do not run unbounded long tasks inside Edge Function requests.
 - Do not expose provider credentials.
 - Do not store provider temporary recording URLs as permanent CRM media.
-- Do not auto-apply AI field changes.
+- Do not auto-apply AI field changes, except filling empty requirement fields (§19).
 - Do not continuously store every test-drive GPS ping in Postgres.
 - Do not let ordinary personal WhatsApp pretend to be CRM-synced history.
 - Do not hard-delete tenant/business data from normal UI.

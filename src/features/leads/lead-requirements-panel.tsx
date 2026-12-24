@@ -21,6 +21,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { isVersionConflictCode } from '@/lib/supabase/version-conflict';
 import { fetchCustomer360EditData } from '@/features/customers/customer-workspace-api';
+import { AiFilledMark, AiFilledProvider } from './ai-filled-fields';
 import { InterestedModelPicker } from './interested-model-picker';
 import {
   emptyLeadRequirements,
@@ -53,11 +54,21 @@ export type ExchangeCaseSummary = {
   accepted_value: number | null;
 };
 
-function Field({ label, value }: { label: string; value: ReactNode }) {
+function Field({
+  label,
+  value,
+  aiKey,
+}: {
+  label: string;
+  value: ReactNode;
+  /** The field AI may have filled from a call; shows the mark and Undo. */
+  aiKey?: string;
+}) {
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-1 text-sm font-semibold">{value || '—'}</div>
+      {aiKey && <AiFilledMark fieldKey={aiKey} label={label} />}
     </div>
   );
 }
@@ -128,22 +139,26 @@ export function LeadRequirementsCards({
   const [editing, setEditing] = useState(false);
   const r = requirements;
   return (
-    <>
+    <AiFilledProvider leadId={leadId} canUndo={canEdit} onUndone={onSaved}>
       <SectionCard
         title="Vehicle requirement"
         icon={<CarFront className="size-4 text-blue-600" />}
         canEdit={canEdit}
         onEdit={() => setEditing(true)}
       >
-        <Field label="Interested model" value={interestedModel} />
-        <Field label="Variant" value={r?.variant} />
+        <Field label="Interested model" value={interestedModel} aiKey="interested_model" />
+        <Field label="Variant" value={r?.variant} aiKey="variant" />
         <Field label="Fuel type" value={r?.fuel_type} />
         <Field label="Transmission" value={r?.transmission} />
         <Field label="Colour preference" value={r?.colour_preference} />
         <Field label="Delivery timeline" value={r?.delivery_timeline} />
-        <Field label="Purchase timeline" value={r?.purchase_timeline} />
+        <Field label="Purchase timeline" value={r?.purchase_timeline} aiKey="purchase_timeline" />
         <Field label="Usage" value={r?.usage} />
-        <Field label="Test drive required" value={yesNo(r?.test_drive_required)} />
+        <Field
+          label="Test drive required"
+          value={yesNo(r?.test_drive_required)}
+          aiKey="test_drive_required"
+        />
       </SectionCard>
       <SectionCard
         title="Budget & preference"
@@ -153,12 +168,14 @@ export function LeadRequirementsCards({
       >
         <Field
           label="Budget range"
+          aiKey="budget_max"
           value={formatBudgetRange(r?.budget_min ?? null, r?.budget_max ?? null)}
         />
         <Field label="Preferred brand" value={r?.preferred_brand} />
         <Field label="Purchase type" value={r?.purchase_type} />
         <Field
           label="Financing"
+          aiKey="finance_required"
           value={
             r?.finance_required == null
               ? null
@@ -175,6 +192,7 @@ export function LeadRequirementsCards({
         />
         <Field
           label="Competitors considered"
+          aiKey="competitors"
           value={r?.competitors.length ? r.competitors.join(', ') : null}
         />
       </SectionCard>
@@ -200,7 +218,11 @@ export function LeadRequirementsCards({
         />
         <Field label="Fuel type" value={exchangeVehicle?.fuel_type} />
         <Field label="Ownership" value={exchangeVehicle?.ownership} />
-        <Field label="Exchange expected" value={yesNo(r?.exchange_required)} />
+        <Field
+          label="Exchange expected"
+          value={yesNo(r?.exchange_required)}
+          aiKey="exchange_required"
+        />
         <Field
           label="Expected exchange value"
           value={formatRupees(r?.expected_exchange_value ?? exchangeCase?.customer_expected_value)}
@@ -231,7 +253,7 @@ export function LeadRequirementsCards({
           }}
         />
       )}
-    </>
+    </AiFilledProvider>
   );
 }
 

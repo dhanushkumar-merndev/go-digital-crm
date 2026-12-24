@@ -77,9 +77,14 @@ export function CallAiProcessingControl({
   const running = isCallAiRunning(state.data);
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (wasRunning.current && !running && state.data?.job?.status === 'COMPLETED') onCompleted();
+    if (wasRunning.current && !running && state.data?.job?.status === 'COMPLETED') {
+      // AI may have filled empty fields of the lead.
+      void queryClient.invalidateQueries({ queryKey: ['lead-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['lead-ai-filled'] });
+      onCompleted();
+    }
     wasRunning.current = running;
-  }, [running, state.data?.job?.status, onCompleted]);
+  }, [running, state.data?.job?.status, onCompleted, queryClient]);
 
   if (!state.data) return null;
   const data = state.data;

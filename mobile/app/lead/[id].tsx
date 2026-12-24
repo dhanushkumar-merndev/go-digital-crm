@@ -27,6 +27,13 @@ import {
   TestDriveSheet,
   TransferSheet,
 } from '@/features/lead-detail/sheets';
+import {
+  callAiErrorMessage,
+  fetchAiFilledFields,
+  undoAiFilledField,
+  type AiFilledField,
+  type CallAiFieldKey,
+} from '@/lib/call-ai';
 import { currentRole, openWhatsApp } from '@/lib/contact';
 import { fetchMobileLeadDetail, type MobileLeadDetail, type MobileRole } from '@/lib/lead-detail';
 import { snappy } from '@/motion/springs';
@@ -60,16 +67,16 @@ function requirementRows(requirements: MobileLeadDetail['lead']['requirements'])
   if (!requirements) return [];
   const yesNo = (value: boolean | null) => (value === null ? null : value ? 'Yes' : 'No');
   const budget = Number(requirements.budget_max);
-  const rows: Array<[string, string | null]> = [
-    ['Variant', requirements.variant],
-    ['Budget', budget > 0 ? `Up to ₹${budget.toLocaleString('en-IN')}` : null],
-    ['Buying timeline', requirements.purchase_timeline],
-    ['Needs finance', yesNo(requirements.finance_required)],
-    ['Has exchange', yesNo(requirements.exchange_required)],
-    ['Wants test drive', yesNo(requirements.test_drive_required)],
-    ['Also considering', requirements.competitors?.join(', ') || null],
+  const rows: Array<[string, string | null, CallAiFieldKey]> = [
+    ['Variant', requirements.variant, 'variant'],
+    ['Budget', budget > 0 ? `Up to ₹${budget.toLocaleString('en-IN')}` : null, 'budget_max'],
+    ['Buying timeline', requirements.purchase_timeline, 'purchase_timeline'],
+    ['Needs finance', yesNo(requirements.finance_required), 'finance_required'],
+    ['Has exchange', yesNo(requirements.exchange_required), 'exchange_required'],
+    ['Wants test drive', yesNo(requirements.test_drive_required), 'test_drive_required'],
+    ['Also considering', requirements.competitors?.join(', ') || null, 'competitors'],
   ];
-  return rows.filter((row): row is [string, string] => Boolean(row[1]));
+  return rows.filter((row): row is [string, string, CallAiFieldKey] => Boolean(row[1]));
 }
 
 function duration(seconds: number | null) {
@@ -81,6 +88,8 @@ export default function LeadDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<MobileLeadDetail>();
   const [role, setRole] = useState<MobileRole>(null);
+  const [aiFilled, setAiFilled] = useState<AiFilledField[]>([]);
+  const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState(false);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const toast = useToast();
@@ -89,7 +98,12 @@ export default function LeadDetail() {
     if (!id) return;
     setError(false);
     try {
-      const [nextDetail, nextRole] = await Promise.all([fetchMobileLeadDetail(id), currentRole()]);
+      const [nextDetail, nextRole, nextFilled] = await Promise.all([
+        fetchMobileLeadDetail(id),
+        currentRole(),
+        fetchAiFilledFields(id).catch(() => []),
+      ]);
+      setAiFilled(nextFilled);
       setDetail(nextDetail);
       setRole(nextRole);
     } catch {
@@ -111,6 +125,38 @@ export default function LeadDetail() {
     toast({ message });
     void load();
     changed('edit');
+  };
+  const undoAi = async (field: AiFilledField) => {
+    setUndoing(true);
+    try {
+      await undoAiFilledField(field.extraction_run_id, field.field_key);
+      toast({ message: 'Undone. The field is empty again.' });
+      changed('edit');
+    } catch (undoError) {
+      toast({ message: callAiErrorMessage(undoError) });
+    } finally {
+      setUndoing(false);
+      void load();
+    }
+  };
+  const aiMark = (key: CallAiFieldKey) => {
+    const field = aiFilled.find((item) => item.field_key === key);
+    return field ? (
+      <View style={styles.aiMark}>
+        <Icon name="sparkles" size={12} color={colors.violet} />
+        <Text style={styles.aiMarkText}>Filled by AI</Text>
+        {detail?.access.can_update ? (
+          <PressableScale
+            disabled={undoing}
+            onPress={() => void undoAi(field)}
+            accessibilityRole="button"
+            hitSlop={10}
+          >
+            <Text style={styles.aiUndo}>Undo</Text>
+          </PressableScale>
+        ) : null}
+      </View>
+    ) : null;
   };
   const lead = detail?.lead;
   const next = detail?.followups.find(
@@ -268,8 +314,12 @@ export default function LeadDetail() {
 
           <Section title="Requirement" icon="car-outline" defaultOpen>
             <Row label="Interested in" value={lead.interested_model ?? 'Not specified'} />
-            {requirementRows(lead.requirements).map(([label, value]) => (
-              <Row key={label} label={label} value={value} />
+            {aiMark('interested_model')}
+            {requirementRows(lead.requirements).map(([label, value, key]) => (
+              <View key={label}>
+                <Row label={label} value={value} />
+                {aiMark(key)}
+              </View>
             ))}
             <Row label="Assigned to" value={lead.assigned_user_name ?? 'Unassigned'} />
             <Row
@@ -508,6 +558,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'right',
   },
+  aiMark: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 5,
+    paddingBottom: 6,
+  },
+  aiMarkText: { color: colors.violet, fontSize: font.caption, fontWeight: '600' },
+  aiUndo: { color: colors.primary, fontSize: font.label, fontWeight: '700', paddingLeft: 6 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   link: { color: colors.primary, fontSize: font.row, fontWeight: '600' },
   event: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },

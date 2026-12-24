@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { toast } from '@/components/ui/toast';
+import { AiFilledBadge, useUndoAiFilledField } from '@/features/leads/ai-filled-fields';
 import {
   fetchAiCallFieldReview,
   reviewAiCallFields,
@@ -75,6 +76,7 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
       setDrafts({});
       client.invalidateQueries({ queryKey: ['ai-call-field-review', callId] });
       client.invalidateQueries({ queryKey: ['call-detail', callId] });
+      client.invalidateQueries({ queryKey: ['lead-ai-filled'] });
     },
     onError: () =>
       toast.add({
@@ -82,6 +84,10 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
         title: 'Review could not be saved',
         description: 'The CRM record may have changed or you may no longer have update access.',
       }),
+  });
+
+  const undo = useUndoAiFilledField(() => {
+    void client.invalidateQueries({ queryKey: ['lead-detail'] });
   });
 
   const fields = useMemo(
@@ -145,7 +151,7 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
             AI Auto Field Fill Review
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Review AI-extracted values before they update CRM records.
+            What AI took from this call, and what still needs your decision.
           </p>
         </div>
         <div className="flex gap-2">
@@ -233,14 +239,47 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
             <CardHeader>
               <CardTitle className="text-base">Extracted CRM fields</CardTitle>
               <CardDescription>
-                Accept, reject, or edit each suggestion. Only accepted and edited allowlisted fields
-                update the lead and, for approved identity fields, the exact linked customer.
+                AI fills empty requirement fields by itself. Accept, edit or reject the rest; a
+                value already on the lead changes only when you say so.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {fields.map((field) => {
                 const draft = drafts[field.field_key];
                 const selected: 'PENDING' | AiFieldDecision = draft?.decision ?? field.decision;
+                if (field.filled_by_ai)
+                  return (
+                    <div
+                      key={field.field_key}
+                      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3"
+                    >
+                      <div>
+                        <p className="font-medium">{aiFieldLabel(field.field_key)}</p>
+                        <p className="mt-1 text-sm text-primary">
+                          {aiFieldDisplay(field.field_key, field.applied_value)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <AiFilledBadge />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Undo ${aiFieldLabel(field.field_key)}`}
+                          disabled={undo.isPending || !extraction}
+                          onClick={() =>
+                            extraction &&
+                            undo.mutate({
+                              extractionRunId: extraction.id,
+                              fieldKey: field.field_key,
+                            })
+                          }
+                        >
+                          Undo
+                        </Button>
+                      </div>
+                    </div>
+                  );
                 return (
                   <div key={field.field_key} className="rounded-lg border p-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -350,11 +389,12 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
             <CardContent className="space-y-3 text-sm text-muted-foreground">
               <p className="flex gap-2">
                 <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                AI suggestions never update CRM until an authorized user accepts or edits them.
+                AI never replaces a value or changes the name, phone, stage, temperature or
+                follow-up by itself.
               </p>
               <p>
-                Every decision is recorded in the audit log with the selected values. Unreviewed
-                suggestions remain unchanged.
+                Every filled field, Undo and decision is recorded in the audit log. Unreviewed
+                suggestions change nothing.
               </p>
             </CardContent>
           </Card>

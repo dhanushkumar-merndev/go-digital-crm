@@ -39,6 +39,7 @@ const featureNames: Record<string, string> = {
   TRANSCRIPTION: 'Call transcription',
   CALL_SUMMARY: 'Call summary',
   FIELD_EXTRACTION: 'Field suggestions',
+  FIELD_AUTO_FILL: 'Fill empty fields by itself',
   BUSINESS_SUMMARY: 'AI business summary',
   AI_IMAGE: 'Image and content AI',
   VEHICLE_COMPARISON: 'Competitor comparison',
@@ -51,6 +52,8 @@ const featureHelp: Record<string, string> = {
   TRANSCRIPTION: 'Turns call recordings into text.',
   CALL_SUMMARY: 'Writes a short summary of each call.',
   FIELD_EXTRACTION: 'Suggests lead fields from a call for a person to review.',
+  FIELD_AUTO_FILL:
+    'After a call summary, AI fills model, variant, budget, purchase time, finance, exchange, test drive and competitors, only where the lead has nothing. No extra Credits.',
   BUSINESS_SUMMARY: "The Business Owner's AI business summary.",
   AI_IMAGE: 'Marketing captions, posts and images.',
   VEHICLE_COMPARISON: 'AI talking points on the competitor comparison.',
@@ -140,9 +143,13 @@ function FeatureSwitches({ data }: { data: TenantAiUsage }) {
           onOpenChange={(open) => !open && setPending(null)}
           title={`${pending.enabled ? 'Turn on' : 'Turn off'} ${name(pending.key)}`}
           description={
-            pending.enabled
-              ? `${name(pending.key)} can spend Credits again.`
-              : `Nobody in the dealership can run ${name(pending.key).toLowerCase()} until it is turned back on. Results already saved stay visible.`
+            pending.key === 'FIELD_AUTO_FILL'
+              ? pending.enabled
+                ? 'From the next call summary, AI fills empty lead fields by itself again.'
+                : 'AI only suggests from the next call summary on. Values it already filled stay.'
+              : pending.enabled
+                ? `${name(pending.key)} can spend Credits again.`
+                : `Nobody in the dealership can run ${name(pending.key).toLowerCase()} until it is turned back on. Results already saved stay visible.`
           }
           confirmLabel={pending.enabled ? 'Turn on' : 'Turn off'}
           destructive={!pending.enabled}

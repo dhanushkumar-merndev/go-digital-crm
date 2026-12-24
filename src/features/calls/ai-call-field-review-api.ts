@@ -40,6 +40,7 @@ const workspaceSchema = z.object({
           current_value: valueSchema,
           decision: z.enum(['PENDING', 'APPLIED', 'REJECTED', 'EDITED']),
           applied_value: valueSchema,
+          filled_by_ai: z.boolean().default(false),
         }),
       ),
     })
