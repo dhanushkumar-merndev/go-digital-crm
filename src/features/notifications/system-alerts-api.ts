@@ -37,22 +37,19 @@ export async function setSystemAlertEmail(enabled: boolean) {
 
 /** Where the problem is fixed. Null when the role has no page for it. */
 export function systemAlertFix(role: string, alert: SystemAlert) {
-  const technical = role === 'system-administrator';
   switch (alert.kind) {
     case 'CONNECTION':
       return { href: `/${role}/integrations`, label: 'Open Integrations' };
     case 'EVENTS':
-      return technical
-        ? { href: `/${role}/system-health`, label: 'Open System Health' }
-        : { href: `/${role}/integrations`, label: 'Open Integrations' };
+      return { href: `/${role}/system-health`, label: 'Open System Health' };
     case 'CREDITS':
       return { href: `/${role}/ai-usage`, label: 'Open Credits & Usage' };
     case 'USER_LOCKED':
       return { href: `/${role}/users`, label: 'Open Users' };
     case 'BACKUP':
-      return technical ? { href: `/${role}/backup-data`, label: 'Open Backups' } : null;
+      return { href: `/${role}/backup-data`, label: 'Open Backups' };
     case 'AUTOMATION':
-      return technical && alert.resource_id
+      return alert.resource_id
         ? { href: `/${role}/automation-rules/${alert.resource_id}`, label: 'Open the rule' }
         : null;
   }

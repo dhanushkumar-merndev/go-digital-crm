@@ -189,7 +189,7 @@ export default async function RolePage({ params }: Props) {
   )
     return <AutoIvrFlowBuilder flowId={slug[2]} role={role} />;
   if (
-    role === 'system-administrator' &&
+    isTenantAdmin &&
     slug.length === 2 &&
     slug[0] === 'automation-rules' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(slug[1]) &&
@@ -338,13 +338,13 @@ export default async function RolePage({ params }: Props) {
     return <AuditLogWorkspace spec={spec} />;
   if (isTenantAdmin && slug[0] === 'alerts-notifications' && !isLocalPreviewMode())
     return <NotificationWorkspace spec={spec} />;
-  if (role === 'system-administrator' && slug[0] === 'security' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'security' && !isLocalPreviewMode())
     return <SecurityWorkspace spec={spec} tenantOverview />;
-  if (role === 'system-administrator' && slug[0] === 'automation-rules' && !isLocalPreviewMode())
-    return <AutomationWorkspace spec={spec} />;
-  if (role === 'system-administrator' && slug[0] === 'templates' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'automation-rules' && !isLocalPreviewMode())
+    return <AutomationWorkspace spec={spec} role={role} />;
+  if (isTenantAdmin && slug[0] === 'templates' && !isLocalPreviewMode())
     return <TemplateWorkspace spec={spec} />;
-  if (role === 'system-administrator' && slug[0] === 'backup-data' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'backup-data' && !isLocalPreviewMode())
     return (
       <ReportExportWorkspace
         spec={spec}
@@ -357,7 +357,7 @@ export default async function RolePage({ params }: Props) {
         }
       />
     );
-  if (role === 'system-administrator' && slug[0] === 'system-health' && !isLocalPreviewMode())
+  if (isTenantAdmin && slug[0] === 'system-health' && !isLocalPreviewMode())
     return <SystemHealthWorkspace spec={spec} />;
   if (
     (((role === 'inventory' || role === 'inventory-executive') &&

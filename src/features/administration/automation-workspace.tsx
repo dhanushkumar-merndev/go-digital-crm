@@ -60,7 +60,7 @@ const statusNames: Record<AutomationStatusFilter, string> = {
   NEEDS_SETUP: 'Set up again',
 };
 
-export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
+export function AutomationWorkspace({ spec, role }: { spec: PageSpec; role: string }) {
   const session = useWorkspaceSession();
   const client = useQueryClient();
   const [searchInput, setSearchInput] = useState('');
@@ -213,7 +213,7 @@ export function AutomationWorkspace({ spec }: { spec: PageSpec }) {
                     <TableRow key={rule.id} className="hover:bg-slate-50/80">
                       <TableCell className="whitespace-normal">
                         <Link
-                          href={`/system-administrator/automation-rules/${rule.id}`}
+                          href={`/${role}/automation-rules/${rule.id}`}
                           className="font-medium text-blue-700 hover:underline"
                         >
                           {rule.name}

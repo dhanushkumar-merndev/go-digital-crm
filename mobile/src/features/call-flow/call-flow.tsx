@@ -17,6 +17,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
 import { WhenPicker } from '@/components/ui/when-picker';
 import { openDialer, recordCallContact } from '@/lib/contact';
+import { useCrmLists } from '@/lib/crm-lists';
 import { leadActionMessage } from '@/lib/lead-detail';
 import { findRecorderFolder, onRecordingSyncFinished } from '@/lib/recording-sync';
 import { completeFollowup, isVersionConflict, setLeadNextFollowup } from '@/lib/work-actions';
@@ -26,13 +27,18 @@ import { useVoiceDesk } from '@/features/voice-desk/voice-desk';
 import { toE164, voiceErrorMessage } from '@/lib/voice-api';
 import { colors, font, radius, space } from '@/theme';
 
-export const followupReasons = [
+const builtInReasons: readonly string[] = [
   'Customer callback',
   'Quotation discussion',
   'Test drive confirmation',
   'Price negotiation',
   'General follow-up',
-] as const;
+];
+
+/** The dealership's own follow-up reasons, or the built-in ones. */
+export function useFollowupReasons() {
+  return useCrmLists().followupReasons ?? builtInReasons;
+}
 
 type Outcome = 'CONNECTED' | 'NO_ANSWER' | 'BUSY' | 'CALL_BACK' | 'WRONG_NUMBER';
 const outcomes: Array<{ value: Outcome; label: string; icon: IconName; tone: string }> = [
@@ -237,7 +243,12 @@ function OutcomeSheet({
 }) {
   const [outcome, setOutcome] = useState<Outcome>();
   const [dueAt, setDueAt] = useState(tomorrowAtTen);
-  const [reason, setReason] = useState<string>(followupReasons[0]);
+  const followupReasons = useFollowupReasons();
+  const callbackReason =
+    followupReasons.find((item) => /call ?back/i.test(item)) ?? followupReasons[0]!;
+  const [chosenReason, setReason] = useState<string>();
+  const reason =
+    chosenReason && followupReasons.includes(chosenReason) ? chosenReason : followupReasons[0]!;
   const [closeOnly, setCloseOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -248,10 +259,10 @@ function OutcomeSheet({
     setCloseOnly(value === 'WRONG_NUMBER');
     if (value === 'NO_ANSWER' || value === 'BUSY') {
       setDueAt(inTwoHours());
-      setReason('Customer callback');
+      setReason(callbackReason);
     } else if (value === 'CALL_BACK') {
       setDueAt(tomorrowAtTen());
-      setReason('Customer callback');
+      setReason(callbackReason);
     }
   };
   const save = async () => {

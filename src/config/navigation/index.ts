@@ -203,6 +203,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Branch Performance', 'branch-performance', 'ChartNoAxesCombined'],
+      ['Customers', 'customers', 'ContactRound'],
       ...group('Organization', 'Building2', [
         ['Branches', 'branches', 'Building2'],
         ['Teams', 'teams', 'UsersRound'],
@@ -225,17 +226,22 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Modules & Access', 'modules-access', 'Blocks'],
         ['Credits & Usage', 'ai-usage', 'Coins'],
+        ['Templates', 'templates', 'PanelsTopLeft'],
+        ['Automation Rules', 'automation-rules', 'Workflow'],
       ]),
-      ...group('Governance', 'ScrollText', [
-        ['Company & Compliance', 'company-compliance', 'Landmark'],
-        ['Support & Maintenance', 'support-maintenance', 'LifeBuoy'],
+      ...group('Monitoring', 'Activity', [
+        ['Security', 'security', 'LockKeyhole'],
+        ['System Health', 'system-health', 'Activity'],
+        ['Backup & Data Management', 'backup-data', 'ArchiveRestore'],
         ['Alerts & Notifications', 'alerts-notifications', 'BellRing'],
         ['Audit Logs', 'audit-logs', 'ScrollText'],
+        ['Company & Compliance', 'company-compliance', 'Landmark'],
+        ['Support & Maintenance', 'support-maintenance', 'LifeBuoy'],
       ]),
       ['Reports', 'reports', 'FileChartColumn'],
     ]),
   },
-  // Every Client Admin page plus the technical ones (product decision 2026-12-23). Pages that
+  // Every Client Admin page except support requests (product decision 2026-12-24). Pages that
   // change something every branch shares need an all-branches System Administrator.
   'system-administrator': {
     label: 'System Administrator',
@@ -245,6 +251,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Branch Performance', 'branch-performance', 'ChartNoAxesCombined'],
+      ['Customers', 'customers', 'ContactRound'],
       ...group('Organization', 'Building2', [
         ['Branches', 'branches', 'Building2'],
         ['Teams', 'teams', 'UsersRound'],

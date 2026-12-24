@@ -678,8 +678,9 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   'competitor-catalog': 'Maintain the competitor brands and models your teams compare against.',
   escalations: 'Customer and sales issues that need a manager decision, with their SLA.',
   'crm-configuration':
-    'Lead lifecycle, temperature, lost reasons, call outcomes and follow-up settings.',
-  'custom-fields': 'Dealership-specific fields on customers, leads, bookings and vehicles.',
+    'Cars your teams sell, requests to add more, and the reasons and lead sources they pick from.',
+  'custom-fields': 'Your own fields on customers, leads and bookings.',
+  customers: 'Everyone your dealership has dealt with, with their leads, bookings and vehicles.',
   'company-compliance': 'The dealership profile, tax and dealer details, and compliance documents.',
   'master-data':
     'Vehicle catalogue, lead sources, reasons, lenders, insurers and other shared lists.',

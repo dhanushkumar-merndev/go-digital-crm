@@ -292,6 +292,18 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
         return <TeamManagerPerformanceSkeleton />;
       case 'reports':
         return <ReportExportWorkspaceSkeleton />;
+      case 'automation-rules':
+        return <AutomationWorkspaceSkeleton />;
+      case 'automation-rule-detail':
+        return <AutomationRuleDetailSkeleton />;
+      case 'templates':
+        return <TemplateWorkspaceSkeleton />;
+      case 'system-health':
+        return <SystemHealthSkeleton />;
+      case 'backup-data':
+        return <ReportExportWorkspaceSkeleton />;
+      case 'security':
+        return <SecurityWorkspaceSkeleton />;
       default:
         return <TenantDashboardSkeleton role="client-admin" />;
     }

@@ -46,7 +46,6 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { roleHasNavigationSlug, roleLeadListHref } from '@/config/navigation';
 import { useReturnToList } from '@/lib/navigation/use-return-to-list';
@@ -61,6 +60,9 @@ import {
 } from '@/features/customers/customer-match-dialog';
 import { VoiceCallHistory } from '@/features/calling/voice-call-history';
 import { updateLead } from './lead-workspace-api';
+import { Label } from '@/components/ui/label';
+import { ReasonPicker } from '@/features/crm-lists/reason-picker';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import { fetchLeadDetail, type LeadDetail } from './lead-detail-api';
 
 function formatDate(value: string | null | undefined, includeTime = true) {
@@ -163,6 +165,7 @@ function LeadOverview({
             />
           </CardContent>
         </Card>
+        <RecordCustomFields type="LEAD" recordId={lead.id} />
         <Card className="shadow-none">
           <CardHeader className="border-b px-5 py-4">
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -631,19 +634,23 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
               This changes the lead lifecycle and writes an audit history entry.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={lostReason}
-            onChange={(event) => setLostReason(event.target.value)}
-            placeholder="Reason for loss"
-            maxLength={500}
-          />
+          <div className="grid gap-1.5">
+            <Label htmlFor="lead-lost-reason">Why was the lead lost?</Label>
+            <ReasonPicker
+              id="lead-lost-reason"
+              list="LOST_REASONS"
+              value={lostReason}
+              onChange={setLostReason}
+              maxLength={500}
+            />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setLostOpen(false)}>
               Cancel
             </Button>
             <Button
               variant="destructive"
-              disabled={!lostReason.trim() || markLost.isPending}
+              disabled={lostReason.trim().length < 3 || markLost.isPending}
               onClick={() => markLost.mutate()}
             >
               {markLost.isPending ? 'Saving…' : 'Mark lost'}

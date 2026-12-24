@@ -25,6 +25,7 @@
     "test:accessories-free:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/accessory-free-flows.sql",
     "test:marketing:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/digital-marketing-flows.sql",
     "test:ai-call-charges:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/ai-call-charges.sql",
+    "test:client-admin:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/client-admin-flows.sql",
     "test:system-admin:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/system-admin-flows.sql",
     "test:system-admin-operations:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/system-admin-operations.sql",
     "test:lead-intake": "node scripts/test-lead-intake.mjs",

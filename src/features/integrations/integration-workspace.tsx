@@ -16,8 +16,10 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  Trash2,
   X,
 } from 'lucide-react';
+import { RemoveConnectionDialog } from './remove-connection-dialog';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -3127,6 +3129,7 @@ function ConnectionDetailSheet({
   onTest,
   onMap,
   onReplace,
+  onRemove,
 }: {
   connection: IntegrationRecord;
   canManage: boolean;
@@ -3136,6 +3139,7 @@ function ConnectionDetailSheet({
   onTest: () => void;
   onMap: () => void;
   onReplace: () => void;
+  onRemove: () => void;
 }) {
   const isOAuth = oauthProviderKeys.includes(connection.provider_key);
   const isAi = isAiIntegrationProvider(connection.provider_key);
@@ -3301,6 +3305,16 @@ function ConnectionDetailSheet({
           )}
         </div>
         <SheetFooter>
+          {canManage && (
+            <Button
+              variant="outline"
+              className="border-rose-200 text-rose-700 hover:text-rose-800"
+              onClick={onRemove}
+            >
+              <Trash2 className="size-4" />
+              Remove
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
@@ -3370,6 +3384,7 @@ function IntegrationTable({
   onView,
   onMap,
   onReplace,
+  onRemove,
 }: {
   records: IntegrationRecord[];
   total: number;
@@ -3383,6 +3398,7 @@ function IntegrationTable({
   onView: (record: IntegrationRecord) => void;
   onMap: (record: IntegrationRecord) => void;
   onReplace: (record: IntegrationRecord) => void;
+  onRemove: (record: IntegrationRecord) => void;
 }) {
   const columns = useMemo<ColumnDef<IntegrationRecord>[]>(
     () => [
@@ -3489,7 +3505,7 @@ function IntegrationTable({
               : aiProvider
                 ? 'Replace key'
                 : 'Replace credential';
-          const hasMenu = canTest || canMap || canReplace;
+          const hasMenu = canManage || canTest || canMap || canReplace;
           return (
             <div
               className="flex items-center justify-end gap-1.5"
@@ -3537,6 +3553,15 @@ function IntegrationTable({
                         {replaceText}
                       </DropdownMenuItem>
                     ) : null}
+                    {canManage ? (
+                      <DropdownMenuItem
+                        className="text-red-600 focus:text-red-700"
+                        onClick={() => onRemove(record)}
+                      >
+                        <Trash2 className="size-3.5" />
+                        Remove connection
+                      </DropdownMenuItem>
+                    ) : null}
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
@@ -3545,7 +3570,7 @@ function IntegrationTable({
         },
       },
     ],
-    [canManage, canManageTelecmi, onMap, onReplace, onTest, onView, testingId],
+    [canManage, canManageTelecmi, onMap, onRemove, onReplace, onTest, onView, testingId],
   );
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({ data: records, columns, getCoreRowModel: getCoreRowModel() });
@@ -3705,6 +3730,7 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
   const [replaceConnection, setReplaceConnection] = useState<IntegrationRecord | null>(null);
   const [mappingConnection, setMappingConnection] = useState<IntegrationRecord | null>(null);
   const [detailConnection, setDetailConnection] = useState<IntegrationRecord | null>(null);
+  const [removeConnection, setRemoveConnection] = useState<IntegrationRecord | null>(null);
   const permissionQuery = useQuery({
     queryKey: ['integration-workspace-permissions', ...workspaceQueryScope(workspaceSession)],
     queryFn: fetchIntegrationWorkspacePermissions,
@@ -3888,6 +3914,7 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           onView={setDetailConnection}
           onMap={setMappingConnection}
           onReplace={setReplaceConnection}
+          onRemove={setRemoveConnection}
         />
       )}
       {openApp && (
@@ -3955,6 +3982,21 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           onReplace={() => {
             setDetailConnection(null);
             setReplaceConnection(detailConnection);
+          }}
+          onRemove={() => {
+            setDetailConnection(null);
+            setRemoveConnection(detailConnection);
+          }}
+        />
+      )}
+      {removeConnection && (
+        <RemoveConnectionDialog
+          connection={removeConnection}
+          onClose={() => setRemoveConnection(null)}
+          onRemoved={() => {
+            toast.add({ type: 'success', title: `${removeConnection.display_name} removed` });
+            setRemoveConnection(null);
+            refresh();
           }}
         />
       )}

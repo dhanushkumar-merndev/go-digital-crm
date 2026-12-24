@@ -4,7 +4,7 @@ The System Administrator is the Client Admin's full helper: same pages, plus the
 (product decision 2026-12-23). The Client Admin stays on top.
 
 Spec: AGENTS.md §24.7 (navigation), §54.8 (page PRD). The shared pages are described in
-`docs/client-admin/README.md`.
+`docs/client-admin/README.md`. Since 2026-12-24 the Client Admin has the technical pages too.
 
 ## Who can do what
 

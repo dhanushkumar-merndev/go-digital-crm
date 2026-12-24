@@ -67,6 +67,13 @@ function requestId() {
   return globalThis.crypto.randomUUID();
 }
 
+// Where a field is shown and filled in. The department desks do not show custom fields yet.
+const customFieldModules: Record<string, string> = {
+  CUSTOMERS: 'Customers',
+  LEADS: 'Leads',
+  BOOKINGS: 'Bookings',
+};
+
 function CreateFieldDialog({
   open,
   onOpenChange,
@@ -148,18 +155,9 @@ function CreateFieldDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[
-                    'CUSTOMERS',
-                    'LEADS',
-                    'BOOKINGS',
-                    'FINANCE',
-                    'INSURANCE',
-                    'RTO',
-                    'EXCHANGE',
-                    'DELIVERY',
-                  ].map((value) => (
+                  {Object.entries(customFieldModules).map(([value, name]) => (
                     <SelectItem key={value} value={value}>
-                      {value}
+                      {name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -491,7 +489,12 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
               {query.data.records.map((record) => (
                 <TableRow key={record.id}>
                   <TableCell>
-                    <Badge variant="outline">{record.module}</Badge>
+                    <Badge variant="outline">
+                      {customFieldModules[record.module] ?? record.module}
+                    </Badge>
+                    {customFieldModules[record.module] ? null : (
+                      <p className="mt-1 text-xs text-muted-foreground">Not shown on any page</p>
+                    )}
                   </TableCell>
                   <TableCell>
                     <p className="font-medium">{record.label}</p>

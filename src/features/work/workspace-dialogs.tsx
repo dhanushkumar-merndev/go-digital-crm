@@ -1,5 +1,7 @@
 'use client';
 
+import { useCrmLists } from '@/features/crm-lists/crm-lists-api';
+import { ReasonPicker } from '@/features/crm-lists/reason-picker';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -56,13 +58,6 @@ import {
   type SchedulableAppointmentType,
   type WorkKind,
 } from './workspace-query';
-
-// Telecallers work a callback queue, not a deal pipeline, so the stage-specific
-// templates (test drive, quotation, negotiation, booking, documents) were noise
-// on every follow-up they scheduled. Reasons are free text in the database, so
-// follow-ups already saved under a retired template keep their stored reason.
-export const followupReasons = ['Customer Callback', 'General Follow-up'] as const;
-export type FollowupReason = (typeof followupReasons)[number];
 
 /**
  * The types a consultant can actually book from Appointments. A test drive is
@@ -169,7 +164,7 @@ export function WorkCreateDialog({
     search?: string;
     label?: string;
   };
-  initialFollowupReason?: FollowupReason;
+  initialFollowupReason?: string;
   initialAppointmentType?: AppointmentType;
   lockInitialEntity?: boolean;
 }) {
@@ -182,9 +177,9 @@ export function WorkCreateDialog({
   const [selectedEntityKey, setSelectedEntityKey] = useState('');
   const [assignedUserId, setAssignedUserId] = useState('');
   const [scheduledAt, setScheduledAt] = useState(defaultLocalDateTime);
-  const [reason, setReason] = useState<FollowupReason>(
-    () => initialFollowupReason ?? 'Customer Callback',
-  );
+  const reasons = useCrmLists().lists.FOLLOWUP_REASONS.options;
+  const [chosenReason, setReason] = useState(initialFollowupReason ?? null);
+  const reason = chosenReason ?? reasons[0] ?? '';
   const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
   const [appointmentType, setAppointmentType] = useState<AppointmentType>(
     () => initialAppointmentType ?? 'Showroom Visit',
@@ -440,22 +435,13 @@ export function WorkCreateDialog({
           {kind === 'followups' ? (
             <>
               <div className="space-y-2">
-                <Label>Reason</Label>
-                <Select
+                <Label htmlFor="followup-reason">Reason</Label>
+                <ReasonPicker
+                  id="followup-reason"
+                  list="FOLLOWUP_REASONS"
                   value={reason}
-                  onValueChange={(value) => setReason(value as FollowupReason)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {followupReasons.map((item) => (
-                      <SelectItem key={item} value={item}>
-                        {item}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={setReason}
+                />
               </div>
               <div className="space-y-2">
                 <Label>Priority</Label>
@@ -694,11 +680,12 @@ export function WorkEditDialog({
           {followup ? (
             <>
               <div className="space-y-2">
-                <Label>Reason</Label>
-                <Input
+                <Label htmlFor="edit-followup-reason">Reason</Label>
+                <ReasonPicker
+                  id="edit-followup-reason"
+                  list="FOLLOWUP_REASONS"
                   value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  maxLength={240}
+                  onChange={setReason}
                 />
               </div>
               <div className="space-y-2">
@@ -1126,12 +1113,12 @@ export function FollowupCompleteDialog({
           {outcome === 'LOST' && !lostUnavailable && (
             <div className="mt-4 space-y-2">
               <Label htmlFor="followup-lost-reason">Why was the lead lost?</Label>
-              <Textarea
+              <ReasonPicker
                 id="followup-lost-reason"
+                list="LOST_REASONS"
                 value={lostReason}
-                onChange={(event) => setLostReason(event.target.value)}
+                onChange={setLostReason}
                 maxLength={500}
-                placeholder="Required, at least 3 characters"
               />
             </div>
           )}

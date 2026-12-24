@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { PortalEmailRule, PortalPollInterval } from '@/lib/providers/portal-email-parser';
 import { createClient } from '@/lib/supabase/client';
 import type { WebsiteWidgetConfig } from '@/lib/providers/website-lead-adapter';
@@ -818,6 +819,37 @@ export async function replaceBranchReviewUrlFromListing(input: {
     target_connected_account_id: input.connectionId,
     target_location_id: input.locationId,
     target_branch_id: input.branchId,
+  });
+  if (error) throw error;
+}
+
+const removalImpactSchema = z.object({
+  leads_30_days: z.coerce.number(),
+  conversations: z.coerce.number(),
+  scheduled_posts: z.coerce.number(),
+  api_keys: z.coerce.number(),
+});
+
+/** What stops when a connection is removed. */
+export async function fetchConnectionRemovalImpact(connectionId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_connection_removal_impact', {
+    target_connection_id: connectionId,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return removalImpactSchema.parse(data);
+}
+
+/** Deletes the saved key and closes the connection. Its old leads and chats stay. */
+export async function removeIntegrationConnection(input: {
+  connectionId: string;
+  reason: string;
+  requestId: string;
+}) {
+  const { error } = await createClient().rpc('remove_integration_connection', {
+    target_connection_id: input.connectionId,
+    target_reason: input.reason,
+    target_request_id: input.requestId,
   });
   if (error) throw error;
 }

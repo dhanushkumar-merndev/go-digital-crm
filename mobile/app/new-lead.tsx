@@ -20,6 +20,7 @@ import {
   type LeadCreateBranch,
   type LeadSource,
 } from '@/lib/lead-create';
+import { useCrmLists } from '@/lib/crm-lists';
 import { colors, font, space } from '@/theme';
 
 // Add a walk-in or phone enquiry from the field. Same rules as the web form:
@@ -27,6 +28,7 @@ import { colors, font, space } from '@/theme';
 // existing customer here, and the server resolves the creator's team.
 export default function NewLead() {
   const { changed } = useCallFlow();
+  const { sourcesOff } = useCrmLists();
   const [branches, setBranches] = useState<LeadCreateBranch[]>([]);
   const [branchId, setBranchId] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -134,14 +136,16 @@ export default function NewLead() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chips}
             >
-              {leadSources.map((item) => (
-                <Chip
-                  key={item}
-                  label={item}
-                  selected={source === item}
-                  onPress={() => setSource(item)}
-                />
-              ))}
+              {leadSources
+                .filter((item) => !sourcesOff.includes(item))
+                .map((item) => (
+                  <Chip
+                    key={item}
+                    label={item}
+                    selected={source === item}
+                    onPress={() => setSource(item)}
+                  />
+                ))}
             </ScrollView>
             {branches.length > 1 ? (
               <>

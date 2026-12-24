@@ -72,6 +72,8 @@ import {
 } from './branch-team-dialogs';
 import { BranchFeedbackBrandingDialog } from './branch-feedback-branding-dialog';
 import { FirstCallAlertCard } from './first-call-alert-card';
+import { LeadRoutingCard } from './lead-routing-card';
+import { WorkingTimeCard } from './working-time-card';
 import {
   administrationPageSizes,
   parseAdministrationQuery,
@@ -791,7 +793,11 @@ export function BranchTeamWorkspace({
         ) : teamPreset === 'STRUCTURE' ? (
           <KpiGrid metrics={teamMetrics(teamResult!)} />
         ) : teamPreset === 'ASSIGNMENT' && permissions.canManageTeams ? (
-          <FirstCallAlertCard />
+          <>
+            <LeadRoutingCard />
+            <FirstCallAlertCard />
+            <WorkingTimeCard />
+          </>
         ) : null}
         {branchResult ? (
           <BranchTable

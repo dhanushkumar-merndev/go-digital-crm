@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CalendarOff,
   KeyRound,
   LogOut,
   MailPlus,
@@ -30,6 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ReasonDialog } from '@/features/platform/reason-dialog';
 import { HandoverDialog } from './handover-dialog';
+import { StaffLeaveDialog } from './staff-leave-dialog';
 import {
   resetUserMfa,
   revokeUserSessions,
@@ -41,7 +43,13 @@ import {
 } from './user-workspace-api';
 
 export type UserAccessAction =
-  'password_reset' | 'resend_invite' | 'reset_mfa' | 'revoke_sessions' | 'disable' | 'enable';
+  | 'password_reset'
+  | 'resend_invite'
+  | 'reset_mfa'
+  | 'revoke_sessions'
+  | 'leave'
+  | 'disable'
+  | 'enable';
 
 /**
  * The row menu on Users (§54.6 §19): edit, the access actions the account's state allows,
@@ -50,10 +58,12 @@ export type UserAccessAction =
  */
 export function UserRowActions({
   record,
+  canSetLeave,
   onEdit,
   onAction,
 }: {
   record: UserAdministrationRecord;
+  canSetLeave: boolean;
   onEdit: () => void;
   onAction: (action: UserAccessAction) => void;
 }) {
@@ -93,6 +103,11 @@ export function UserRowActions({
         <DropdownMenuItem onSelect={() => onAction('revoke_sessions')}>
           <LogOut className="size-4" /> Sign out everywhere
         </DropdownMenuItem>
+        {record.active && canSetLeave ? (
+          <DropdownMenuItem onSelect={() => onAction('leave')}>
+            <CalendarOff className="size-4" /> Set leave
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         {record.active ? (
           <DropdownMenuItem
@@ -112,7 +127,7 @@ export function UserRowActions({
 }
 
 const copy: Record<
-  UserAccessAction,
+  Exclude<UserAccessAction, 'leave'>,
   { title: string; confirm: string; destructive?: boolean; describe: (name: string) => string }
 > = {
   password_reset: {
@@ -171,19 +186,45 @@ function describeError(error: unknown) {
   );
 }
 
-export function UserAccessActionDialog({
-  action,
-  record,
-  mode,
-  onClose,
-  onDone,
-}: {
+type ActionDialogProps = {
   action: UserAccessAction;
   record: UserAdministrationRecord;
   mode: UserAdministrationMode;
   onClose: () => void;
   onDone: (message: string) => void;
-}) {
+};
+
+export function UserAccessActionDialog({ action, ...props }: ActionDialogProps) {
+  if (action === 'leave') return <LeaveAction {...props} />;
+  return <AccessActionDialog action={action} {...props} />;
+}
+
+function LeaveAction({ record, onClose, onDone }: Omit<ActionDialogProps, 'action'>) {
+  const [handover, setHandover] = useState(false);
+  return handover ? (
+    <HandoverDialog
+      userId={record.id}
+      userName={record.full_name}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  ) : (
+    <StaffLeaveDialog
+      userId={record.id}
+      userName={record.full_name}
+      onClose={onClose}
+      onHandover={() => setHandover(true)}
+    />
+  );
+}
+
+function AccessActionDialog({
+  action,
+  record,
+  mode,
+  onClose,
+  onDone,
+}: Omit<ActionDialogProps, 'action'> & { action: Exclude<UserAccessAction, 'leave'> }) {
   const [error, setError] = useState<string | null>(null);
   const text = copy[action];
 

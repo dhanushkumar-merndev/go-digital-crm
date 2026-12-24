@@ -37,6 +37,7 @@ import {
 } from '@/lib/query/cache-policy';
 import { cn } from '@/lib/utils';
 import { fetchWorkWithoutOwner, workWithoutOwnerKey } from './users/handover-api';
+import { SetupChecklistCard } from './setup-checklist-card';
 import { adminOverviewKey, fetchAdminOverview, type AdminOverview } from './admin-overview-api';
 
 function pageHref(role: RoleKey, slug: string, query = '') {
@@ -193,7 +194,7 @@ function attention(
       detail:
         'Provider events from the last 7 days that did not become leads. Check field mapping.',
       severity: 'high' as const,
-      href: pageHref(role, role === 'system-administrator' ? 'system-health' : 'integrations'),
+      href: pageHref(role, 'system-health'),
     });
   if (kpis.locked_users)
     items.push({
@@ -370,6 +371,7 @@ function AdminDashboardView({
   return (
     <PageShell>
       {header}
+      <SetupChecklistCard role={role} />
       <KpiGrid metrics={metrics(data, role)} />
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard

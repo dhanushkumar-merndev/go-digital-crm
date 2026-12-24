@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { leadSourceNames } from '../../src/config/lead-sources';
 import { describe, expect, it } from 'vitest';
 
 const workspace = readFileSync('src/features/leads/lead-workspace.tsx', 'utf8');
@@ -13,6 +14,7 @@ describe('Telecaller lead filter preset', () => {
   it('shows the complete canonical source set plus any scoped source returned by the server', () => {
     expect(workspace).toContain('new Set([...leadSources, ...data.filters.sources])');
     expect(workspace).toContain('sourceOptions.map((source)');
+    expect(workspace).toContain('const leadSources = leadSourceNames');
     for (const source of [
       'Facebook',
       'Instagram',
@@ -26,6 +28,6 @@ describe('Telecaller lead filter preset', () => {
       'Manual',
       'Other',
     ])
-      expect(workspace).toContain(`'${source}'`);
+      expect(leadSourceNames).toContain(source);
   });
 });

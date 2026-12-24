@@ -43,6 +43,9 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import { leadSourceNames } from '@/config/lead-sources';
+import { useCrmLists } from '@/features/crm-lists/crm-lists-api';
+import { ReasonPicker } from '@/features/crm-lists/reason-picker';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { focusRowHref, focusedRowClassName } from '@/lib/navigation/focus-row';
@@ -128,9 +131,7 @@ import {
   WorkCreateDialog,
   WorkEditDialog,
   appointmentTypes,
-  followupReasons,
   type AppointmentType,
-  type FollowupReason,
 } from '@/features/work/workspace-dialogs';
 import { fetchLeadOpenFollowup } from '@/features/work/workspace-api';
 import { AutoCallLiveMark, AutoCallToggle } from '@/features/auto-call/auto-call-card';
@@ -220,21 +221,7 @@ function dateRangeFilterLabel(from: string, to: string) {
   return 'Select Date Range';
 }
 
-const leadSources = [
-  'Facebook',
-  'Instagram',
-  'Google Ads',
-  'Website',
-  'WhatsApp Business',
-  'CarWale',
-  'CarDekho',
-  'Justdial',
-  'IndiaMART',
-  'Manual',
-  'Walk-in',
-  'Tele-in',
-  'Other',
-] as const;
+const leadSources = leadSourceNames;
 
 // Facebook, Instagram, Google Ads, Website and WhatsApp Business leads arrive
 // through their integrations, so they are hidden from the hand-entry dialog for
@@ -294,7 +281,7 @@ type LeadEditRequest = {
 
 type FollowupShortcut = {
   lead: LeadRecord;
-  reason: FollowupReason;
+  reason: string;
 };
 
 type AppointmentShortcut = {
@@ -836,6 +823,7 @@ function LeadCreateDialog({
   });
   const [branchId, setBranchId] = useState('');
   const [teamId, setTeamId] = useState('none');
+  const { sources_off: sourcesOff } = useCrmLists();
   const [source, setSource] = useState<(typeof leadSources)[number]>('Manual');
   const [interestedModel, setInterestedModel] = useState('');
   const [modelMissing, setModelMissing] = useState(false);
@@ -938,11 +926,13 @@ function LeadCreateDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {manualEntrySources.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item}
-                  </SelectItem>
-                ))}
+                {manualEntrySources
+                  .filter((item) => !sourcesOff.includes(item))
+                  .map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>
@@ -1821,15 +1811,16 @@ function LeadEditDialog({
             </div>
           )}
           {isLost && (
-            <label className="grid gap-1.5 text-sm font-medium">
-              Lost reason
-              <Input
+            <div className="grid gap-1.5 text-sm font-medium">
+              <label htmlFor="edit-lost-reason">Lost reason</label>
+              <ReasonPicker
+                id="edit-lost-reason"
+                list="LOST_REASONS"
                 value={lostReason}
-                onChange={(event) => setLostReason(event.target.value)}
-                required
+                onChange={setLostReason}
                 maxLength={500}
               />
-            </label>
+            </div>
           )}
           <label className="grid gap-1.5 text-sm font-medium">
             Change reason <span className="text-destructive">(required)</span>
@@ -2053,7 +2044,7 @@ function LeadTable({
   // One press: the badge changes at once and the server write follows.
   onTemperatureChange: (lead: LeadRecord, temperature: (typeof temperatureOptions)[number]) => void;
   pendingTemperatureLeadId: string | null;
-  onScheduleFollowup: (lead: LeadRecord, reason: FollowupReason) => void;
+  onScheduleFollowup: (lead: LeadRecord, reason: string) => void;
   onScheduleAppointment: (lead: LeadRecord, type: AppointmentType) => void;
   onMatchCustomer: (lead: LeadRecord) => void;
   onSalesContact: (lead: LeadRecord, channel: 'CALL' | 'WHATSAPP') => void;
@@ -2103,6 +2094,7 @@ function LeadTable({
     () => Array.from(new Set([...leadSources, ...data.filters.sources])),
     [data.filters.sources],
   );
+  const reasonOptions = useCrmLists().lists.FOLLOWUP_REASONS.options;
   const canOpenFollowups = roleHasNavigationSlug(role, 'follow-ups');
   const canOpenTasks = roleHasNavigationSlug(role, 'tasks');
   const tableRouter = useRouter();
@@ -2857,7 +2849,7 @@ function LeadTable({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-60">
                     <DropdownMenuLabel className="text-xs">Schedule follow-up</DropdownMenuLabel>
-                    {followupReasons.map((reason) => (
+                    {reasonOptions.map((reason) => (
                       <DropdownMenuItem
                         key={reason}
                         onSelect={(event) => {
@@ -3147,6 +3139,7 @@ function LeadTable({
       },
     ],
     [
+      reasonOptions,
       canAssign,
       canOpenFollowups,
       canOpenTasks,

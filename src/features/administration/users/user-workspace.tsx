@@ -4,7 +4,7 @@ import { UserSessionsCard } from '../user-sessions-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { LockOpen, LogIn, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { LockOpen, LogIn, Plus, Search, ShieldCheck, UserCheck, UserX, Upload } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -78,6 +78,7 @@ import {
   UserRowActions,
   type UserAccessAction,
 } from './user-access-actions';
+import { UserImportDialog } from './user-import-dialog';
 
 const statusLabels: Record<UserStatusFilter, string> = {
   all: 'All users',
@@ -952,13 +953,14 @@ function UserTable({
         cell: ({ row }) => (
           <UserRowActions
             record={row.original}
+            canSetLeave={data.mode === 'USER_ADMIN'}
             onEdit={() => onEdit(row.original)}
             onAction={(action) => onAction(row.original, action)}
           />
         ),
       },
     ],
-    [onAction, onEdit],
+    [data.mode, onAction, onEdit],
   );
   // TanStack Table returns an imperative model; React Compiler intentionally skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -1154,6 +1156,7 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<UserAdministrationRecord | null>(null);
+  const [importing, setImporting] = useState(false);
   const [handover, setHandover] = useState<{ id: string; name: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<{
     record: UserAdministrationRecord;
@@ -1229,6 +1232,17 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
                 {mode === 'CLIENT_ADMIN_BOOTSTRAP' ? 'Invite Client Admin' : 'Invite user'}
               </Button>
             </div>
+            {mode === 'USER_ADMIN' ? (
+              <Button
+                variant="outline"
+                className="shrink-0"
+                disabled={!options.data || options.data.roles.length === 0}
+                onClick={() => setImporting(true)}
+              >
+                <Upload className="size-4" />
+                Add many
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -1280,6 +1294,16 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
             setPendingAction(null);
             refresh(nextMessage);
           }}
+        />
+      ) : null}
+      {importing && options.data ? (
+        <UserImportDialog
+          options={options.data}
+          scopesFor={(roleKey) =>
+            scopesForRole(roleKey, options.data, mode, null).map(({ value }) => value)
+          }
+          onClose={() => setImporting(false)}
+          onChanged={() => refresh('Invitations sent')}
         />
       ) : null}
       {editorOpen && options.data && (

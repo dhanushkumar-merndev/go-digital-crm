@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Sheet } from '@/components/ui/sheet';
 import { WhenPicker } from '@/components/ui/when-picker';
-import { followupReasons } from '@/features/call-flow/call-flow';
+import { useFollowupReasons } from '@/features/call-flow/call-flow';
 import {
   createMobileTestDrive,
   fetchCustomerMatches,
@@ -50,7 +50,9 @@ export function FollowupSheet({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const [reason, setReason] = useState(initial?.reason ?? followupReasons[0]);
+  const followupReasons = useFollowupReasons();
+  const [chosenReason, setReason] = useState(initial?.reason);
+  const reason = chosenReason ?? followupReasons[0]!;
   const [dueAt, setDueAt] = useState(() => (initial ? new Date(initial.dueAt) : tomorrowAt(10)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -83,12 +85,8 @@ export function FollowupSheet({
     >
       <Text style={styles.label}>Reason</Text>
       <View style={styles.wrap}>
-        {(followupReasons as readonly string[])
-          .concat(
-            initial && !followupReasons.includes(initial.reason as (typeof followupReasons)[number])
-              ? [initial.reason]
-              : [],
-          )
+        {followupReasons
+          .concat(initial && !followupReasons.includes(initial.reason) ? [initial.reason] : [])
           .map((item) => (
             <Chip
               key={item}

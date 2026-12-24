@@ -23,6 +23,29 @@ wallet), §31 (support sessions).
 
 ---
 
+## 1a. Added 2026-12-24
+
+Migrations `202612240007`–`202612240011`. Test: `npm run test:client-admin:sql` (rolled back).
+
+| Feature                             | Where                                 | Backend and rules                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Technical pages                     | Platform and Monitoring menus         | Security, Automation Rules, Templates, System Health and Backup & Data Management, as described in `docs/system-administrator/README.md`.                                                                                                                                                                          |
+| Customers                           | Sidebar                               | The existing customer list, in the caller's branches.                                                                                                                                                                                                                                                              |
+| Remove a connection                 | Integrations, row menu and side panel | `get_connection_removal_impact`, `remove_integration_connection`: reason required, key deleted, API keys revoked, connection soft deleted. Old leads and chats stay and can still be edited.                                                                                                                       |
+| Leave                               | Users, row menu                       | `staff_leave`. New leads, round robin and handover skip the person on those days; with everyone away the lead waits in the team queue. Existing leads stay unless handed over.                                                                                                                                     |
+| Lead routing                        | Lead & Assignment Settings            | `route_new_lead`: first matching rule, then the connection's team, then the branch's default team, then its only team. Used by connected apps, the website, manual entry and imports. "Route them now" handles older leads without a team. Only all-branches admins add dealership-wide rules or change the order. |
+| Working hours                       | Branches; Lead & Assignment Settings  | `branches.working_hours` per day, `branch_holidays`, `organizations.sla_open_hours_only` (off by default). When on, the first-call alert and lead SLA of new leads count open minutes only. A branch without hours counts every minute.                                                                            |
+| Reasons                             | CRM Configuration, Reasons & sources  | `crm_lists`: lost reasons and follow-up reasons, on web and mobile. Records keep the text they were saved with.                                                                                                                                                                                                    |
+| Lead sources                        | Same tab                              | Off hides a source from manual entry. A connected app still saves its leads. `Manual` cannot be switched off.                                                                                                                                                                                                      |
+| Custom fields on leads and bookings | Lead page; booking side panel         | `get_record_custom_fields`, `save_record_custom_fields`. Department modules cannot be chosen until their pages show fields.                                                                                                                                                                                        |
+| Add many users                      | Users                                 | CSV, at most 100 people, checked first. Each row goes through the normal invitation, so role, branch and seat limits apply.                                                                                                                                                                                        |
+| Setup checklist                     | Dashboard                             | `get_setup_checklist`; hidden when every step is done.                                                                                                                                                                                                                                                             |
+
+A one-branch or selected-branches System Administrator has the same, for their own branches only.
+Changes every branch shares need all branches.
+
+---
+
 ## 2. Pages
 
 ### Dashboard (`/client-admin/dashboard`)

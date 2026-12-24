@@ -55,6 +55,7 @@ import {
   type MasterDataRecord,
 } from './master-data-workspace-api';
 import { fetchMasterDataRequests } from '@/features/master-data-requests/master-data-requests-api';
+import { CrmListsPanel } from '@/features/crm-lists/crm-lists-panel';
 import { MasterDataRequestsPanel } from '@/features/master-data-requests/master-data-requests-panel';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 
@@ -63,7 +64,6 @@ const categories: Array<{ value: MasterDataCategory; label: string }> = [
   { value: 'VARIANTS', label: 'Variants' },
   { value: 'COLOURS', label: 'Colours' },
   { value: 'BRANDS', label: 'Brands' },
-  { value: 'LEAD_SOURCES', label: 'Lead sources' },
 ];
 
 /**
@@ -81,11 +81,11 @@ const asPriceOrNull = (value: string) => {
 export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
   const session = useWorkspaceSession();
   const [category, setCategory] = useState<MasterDataCategory>('MODELS');
-  const [section, setSection] = useState<'catalogue' | 'requests'>(() =>
-    typeof window !== 'undefined' && window.location.search.includes('view=requests')
-      ? 'requests'
-      : 'catalogue',
-  );
+  const [section, setSection] = useState<'catalogue' | 'requests' | 'lists'>(() => {
+    const view =
+      typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('view');
+    return view === 'requests' || view === 'lists' ? view : 'catalogue';
+  });
   const pendingRequests = useQuery({
     queryKey: ['master-data-requests', 'PENDING', 1, 25],
     queryFn: ({ signal }) =>
@@ -310,10 +310,12 @@ export function MasterDataWorkspace({ spec }: { spec: PageSpec }) {
         tabs={[
           { value: 'catalogue', label: 'Catalogue' },
           { value: 'requests', label: 'Requests', count: pendingRequests.data?.counts.PENDING },
+          { value: 'lists', label: 'Reasons & sources' },
         ]}
       />
       {section === 'requests' ? <MasterDataRequestsPanel /> : null}
-      <div className={section === 'requests' ? 'hidden' : 'space-y-5'}>
+      {section === 'lists' ? <CrmListsPanel /> : null}
+      <div className={section !== 'catalogue' ? 'hidden' : 'space-y-5'}>
         <KpiGrid metrics={metrics} />
         <div className="grid gap-5 xl:grid-cols-[210px_minmax(0,1fr)]">
           <Card className="shadow-none">

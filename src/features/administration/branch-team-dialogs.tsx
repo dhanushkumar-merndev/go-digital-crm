@@ -49,6 +49,7 @@ import {
   type TeamCandidate,
 } from './branch-team-api';
 import { isAdministrationVersionConflict } from './branch-team-query';
+import { toWorkingHours, WorkingHoursEditor, workingHoursError } from './working-hours-editor';
 
 function safeAdministrationMutationMessage(error: unknown) {
   if (isAdministrationVersionConflict(error))
@@ -107,29 +108,20 @@ export function BranchEditorDialog({
   const [category, setCategory] = useState(record?.showroom_category ?? '');
   const [latitude, setLatitude] = useState(record?.latitude?.toString() ?? '');
   const [longitude, setLongitude] = useState(record?.longitude?.toString() ?? '');
-  const [workingHours, setWorkingHours] = useState(
-    JSON.stringify(record?.working_hours ?? {}, null, 2),
-  );
+  const [workingHours, setWorkingHours] = useState(() => toWorkingHours(record?.working_hours));
   const [active, setActive] = useState(record?.active ?? true);
   const [requestId] = useState(() => crypto.randomUUID());
   const [validationError, setValidationError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: async () => {
-      let parsedWorkingHours: Record<string, unknown>;
-      try {
-        const parsed = JSON.parse(workingHours || '{}') as unknown;
-        if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object')
-          throw new Error('INVALID_WORKING_HOURS');
-        parsedWorkingHours = parsed as Record<string, unknown>;
-      } catch {
-        throw new Error('INVALID_WORKING_HOURS');
-      }
-      return saveBranch({
+    mutationFn: () =>
+      saveBranch({
         id: record?.id,
         expectedVersion: record?.version,
         name,
         code,
         address: {
+          // Keep what the form does not show, such as the country.
+          ...record?.address,
           line1: line1.trim(),
           line2: line2.trim(),
           city: city.trim(),
@@ -139,14 +131,13 @@ export function BranchEditorDialog({
         contactPhone: phone.trim() || null,
         contactEmail: email.trim() || null,
         timezone,
-        workingHours: parsedWorkingHours,
+        workingHours,
         showroomCategory: category.trim() || null,
         latitude: latitude.trim() ? Number(latitude) : null,
         longitude: longitude.trim() ? Number(longitude) : null,
         active,
         requestId,
-      });
-    },
+      }),
     onSuccess: () => {
       onSaved();
       onOpenChange(false);
@@ -163,6 +154,11 @@ export function BranchEditorDialog({
     }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setValidationError('Enter a valid contact email.');
+      return;
+    }
+    const hoursError = workingHoursError(workingHours);
+    if (hoursError) {
+      setValidationError(hoursError);
       return;
     }
     if (Boolean(latitude.trim()) !== Boolean(longitude.trim())) {
@@ -331,17 +327,11 @@ export function BranchEditorDialog({
             />
           </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="branch-hours">Working hours</Label>
-            <Textarea
-              id="branch-hours"
-              rows={5}
-              value={workingHours}
-              onChange={(event) => setWorkingHours(event.target.value)}
-              placeholder={'{"monday":{"opens":"09:00","closes":"18:00"}}'}
-              className="font-mono text-xs"
-            />
+            <Label>Working hours</Label>
+            <WorkingHoursEditor value={workingHours} onChange={setWorkingHours} />
             <p className="text-xs text-muted-foreground">
-              Store day-specific opening and closing times as a JSON object.
+              Used for lead response times when “Count open hours only” is on in Lead &amp;
+              Assignment Settings.
             </p>
           </div>
         </div>

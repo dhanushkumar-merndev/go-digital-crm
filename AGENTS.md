@@ -867,6 +867,10 @@ Use migrations; never create production tables manually through dashboard-only c
 - lead_temperature_history
 - lead_requirements
 - lead_company_profiles
+- lead_routing_rules
+- crm_lists
+- staff_leave
+- branch_holidays
 - custom_field_definitions
 - custom_field_values
 - notes
@@ -1788,13 +1792,20 @@ GM Sales Leads is read-only by default and focuses on qualified sales opportunit
 13. Audit Logs
 14. Reports
 
+The Client Admin also has (product decision 2026-12-24): Customers, Security, Automation Rules,
+Templates, System Health and Backup & Data Management; removing a connection, staff leave, lead
+routing rules with a default team per branch, working hours and holidays, their own lost and
+follow-up reasons, a switch per lead source, custom fields on leads and bookings, adding many users
+from a file, and a setup checklist. A System Administrator has these for their own branches.
+
 Support & Maintenance is also on the Client Admin sidebar: an organization-wide Client Admin can
 accept or decline a Super Admin support request (§31). What each page does and the backend
 behind it: `docs/client-admin/README.md`.
 
 ### 24.7 System Administrator — Web only
 
-Every Client Admin page except Support & Maintenance, plus (product decision 2026-12-23):
+Every Client Admin page except Support & Maintenance. These came first here (product decision
+2026-12-23) and are now on both:
 
 - Templates
 - Automation Rules
@@ -1899,8 +1910,7 @@ A closed section that holds the current page shows a dot.
   Escalations). Sales Performance, Showroom Comparison, Sales Consultant Ranking
   and Model Performance are the four tabs of **Sales Analytics**
   (`/gm-sales/sales-performance?view=…`).
-- **Client Admin:** Organization · Sales Setup · Competitors · Platform ·
-  Governance.
+- **Client Admin:** Organization · Sales Setup · Competitors · Platform · Monitoring.
 - **System Administrator:** Organization · Sales Setup · Competitors · Platform · Monitoring.
 - **Business Owner:** Performance · Insights · Administration.
 - **Super Admin:** Tenants · Commercial · Operations · Governance.

@@ -53,7 +53,7 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
       <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
-          description="System health signals are unavailable. Confirm your System Administrator role, MFA assurance, and the deployed health workspace migration."
+          description="System health signals are unavailable. Confirm your role, MFA assurance, and the deployed health workspace migration."
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />

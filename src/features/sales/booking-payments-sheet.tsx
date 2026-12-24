@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import {
   Sheet,
   SheetContent,
@@ -251,6 +252,7 @@ export function BookingPaymentsSheet({
           <ExchangeStatusCard bookingId={bookingId} />
           <AccessoriesStatusCard bookingId={bookingId} />
           <DeliveryStatusCard bookingId={bookingId} />
+          <RecordCustomFields type="BOOKING" recordId={bookingId} />
 
           {canManage && data && data.balance > 0 && (
             <form
