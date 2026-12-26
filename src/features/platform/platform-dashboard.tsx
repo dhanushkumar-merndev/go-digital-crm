@@ -230,7 +230,7 @@ function PlatformScore({
     <SectionCard
       title="Platform health"
       description="One score over everything that keeps the platform running. Click a bar to fix it."
-      className="xl:col-span-5"
+      className="min-w-0 xl:col-span-5"
     >
       <div className="grid gap-4 sm:grid-cols-[172px_minmax(0,1fr)] sm:items-start">
         <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-center">
@@ -399,7 +399,7 @@ function NeedsYou({
           ? `${open.length} ${open.length === 1 ? 'area needs' : 'areas need'} attention. Urgent items first.`
           : 'Nothing is waiting for you.'
       }
-      className="xl:col-span-7"
+      className="min-w-0 xl:col-span-7"
     >
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {chips.map((chip) => (
@@ -558,7 +558,7 @@ function Lifecycle({
       description="Count and share of created dealerships at each onboarding stage."
       actionHref="/super-admin/dealerships"
       actionLabel="All dealerships"
-      className="xl:col-span-7"
+      className="min-w-0 xl:col-span-7"
     >
       <div className="flex h-full flex-col gap-4">
         <PipelineFunnel
@@ -607,7 +607,7 @@ function GoingQuiet({ insights, now }: { insights: PlatformDashboardInsights; no
       description="Live dealerships with no user sign-in for 7 days or more."
       actionHref="/super-admin/dealerships?view=quiet"
       actionLabel="View all"
-      className="xl:col-span-5"
+      className="min-w-0 xl:col-span-5"
     >
       {insights.quiet.length ? (
         <div className="flex h-full flex-col justify-between gap-2">
@@ -687,7 +687,7 @@ function CreditsWallet({
       description="Combined balance across all dealerships (1 Credit = ₹1)."
       actionHref="/super-admin/credits-usage"
       actionLabel="Credits"
-      className="xl:col-span-4"
+      className="min-w-0 xl:col-span-4"
     >
       <div className="flex h-full flex-col justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -788,7 +788,7 @@ function SecuritySupport({ insights }: { insights: PlatformDashboardInsights }) 
       description="Privileged MFA coverage, sign-in incidents (24h), and live support access."
       actionHref="/super-admin/security"
       actionLabel="Security"
-      className="xl:col-span-5"
+      className="min-w-0 xl:col-span-5"
     >
       <div className="flex h-full flex-col gap-4">
         <Meter
@@ -938,7 +938,7 @@ function ActivityFeed({ insights }: { insights: PlatformDashboardInsights }) {
       description="Latest governance, tenant, and credit changes across the platform."
       actionHref="/super-admin/audit-logs"
       actionLabel="Audit logs"
-      className="xl:col-span-7"
+      className="min-w-0 xl:col-span-7"
     >
       {insights.feed.length ? (
         <ScrollArea className="max-h-[340px] pr-2" aria-label="Recent platform activity">
@@ -1132,7 +1132,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Dealership growth"
           description={`New sign-ups vs dealerships approved to go live · ${rangeDays > 90 ? '12 months' : '30 days'}`}
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           <EChart
             kind="bar"
@@ -1150,7 +1150,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           description={`Top dealerships by leads created · ${periodLabel}`}
           actionHref="/super-admin/dealerships"
           actionLabel="View all"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {info.active_tenants.some((tenant) => tenant.leads > 0) ? (
             <RankedBars
@@ -1194,7 +1194,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           description={`Highest credit consumption by dealership · ${periodLabel}`}
           actionHref="/super-admin/credits-usage"
           actionLabel="All usage"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
         >
           {info.credits.top.length ? (
             <RankedBars
@@ -1221,7 +1221,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           description="Distribution of dealerships across subscription plans."
           actionHref="/super-admin/plans-features"
           actionLabel="Plans"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
         >
           {info.plan_mix.length ? (
             (() => {
@@ -1399,7 +1399,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           }
           actionHref="/super-admin/platform-health"
           actionLabel="Health"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
         >
           {live.isPending ? (
             <Skeleton className="h-[220px]" />
@@ -1429,7 +1429,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           }
           actionHref="/super-admin/platform-health"
           actionLabel="Queue"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
         >
           <EChart
             kind="bar"
@@ -1449,7 +1449,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
           description={`${formatBytes(info.storage.bytes)} used across ${info.storage.files.toLocaleString('en-IN')} files`}
           actionHref="/super-admin/data-retention"
           actionLabel="Retention"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
         >
           {info.storage.top.length ? (
             <div className="space-y-1.5">

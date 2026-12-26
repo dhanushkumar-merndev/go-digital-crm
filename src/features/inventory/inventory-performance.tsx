@@ -329,7 +329,7 @@ export function InventoryPerformance({ spec }: { spec: PageSpec; role: string })
         <SectionCard
           title={data.is_lead ? 'Team requests by day' : 'Your requests by day'}
           description={`Taken and done, ${label}`}
-          className="xl:col-span-8"
+          className="min-w-0 xl:col-span-8"
         >
           {quiet ? (
             <EmptyState
@@ -353,7 +353,7 @@ export function InventoryPerformance({ spec }: { spec: PageSpec; role: string })
         <SectionCard
           title="By kind of request"
           description={person ? `${person.name}, ${label}` : `Taken and closed, ${label}`}
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
           flush
         >
           {workLog.data?.by_kind.length ? (

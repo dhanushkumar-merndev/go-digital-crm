@@ -12,6 +12,7 @@ import { SectionCard } from '@/components/shared/section-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { PlatformIntegrationSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
+import { connectionProblem } from '@/features/integrations/connection-problem';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -266,14 +267,14 @@ function ProvidersTab() {
       <KpiGrid metrics={metrics} />
       <div className="grid gap-5 xl:grid-cols-12">
         <SectionCard
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           title="Provider events"
           description="Processed and failed webhook events per day, 14 days"
         >
           <EChart kind="line" data={events_14d} seriesNames={['Processed', 'Failed']} />
         </SectionCard>
         <SectionCard
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           title="Provider health"
           description="Status across every dealership connection"
         >
@@ -340,7 +341,9 @@ function ProvidersTab() {
                   <TableCell className="text-xs">
                     {provider.last_error_code ? (
                       <>
-                        <span className="font-mono">{provider.last_error_code}</span>
+                        <span title={provider.last_error_code}>
+                          {connectionProblem(provider.last_error_code)}
+                        </span>
                         <span className="block text-muted-foreground">
                           {when(provider.last_error_at)}
                         </span>

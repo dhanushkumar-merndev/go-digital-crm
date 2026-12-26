@@ -860,8 +860,8 @@ function SummarySkeleton() {
         ))}
       </div>
       <div className="grid gap-4 xl:grid-cols-12">
-        <Skeleton className="h-80 xl:col-span-5" />
-        <Skeleton className="h-80 xl:col-span-7" />
+        <Skeleton className="h-80 min-w-0 xl:col-span-5" />
+        <Skeleton className="h-80 min-w-0 xl:col-span-7" />
       </div>
     </div>
   );

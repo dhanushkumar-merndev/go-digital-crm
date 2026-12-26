@@ -1,5 +1,6 @@
 'use client';
 
+import { humanizeEnum } from '@/lib/format';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
@@ -69,6 +70,11 @@ import {
   type StockUnitDetail,
 } from './inventory-api';
 import { isInventoryVersionConflict } from './inventory-query';
+
+/** "… (READY_FOR_DELIVERY to DELIVERED)" reads as "… (Ready for delivery to Delivered)". */
+function plainMovement(reason: string) {
+  return reason.replace(/[A-Z]+(?:_[A-Z]+)*(?= to [A-Z_]+\)$|\)$)/g, (code) => humanizeEnum(code));
+}
 
 function combineIsoFromParts(
   dateValue: FormDataEntryValue | null,
@@ -1007,7 +1013,9 @@ export function StockUnitDetailSheet({
                           {movement.to_branch_name ?? data.branch_name}
                         </p>
                         {movement.reason && (
-                          <p className="mt-1 text-xs text-muted-foreground">{movement.reason}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {plainMovement(movement.reason)}
+                          </p>
                         )}
                       </div>
                     ))

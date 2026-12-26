@@ -712,14 +712,14 @@ export function MarketingWorkspace({ spec, slug }: { spec: PageSpec; slug: strin
           <SectionCard
             title="Source performance"
             description="Leads and bookings by canonical source"
-            className="xl:col-span-7"
+            className="min-w-0 xl:col-span-7"
           >
             <EChart kind="bar" data={data.source_chart} seriesNames={['Leads', 'Bookings']} />
           </SectionCard>
           <SectionCard
             title="Lead conversion funnel"
             description="Lead to booking in your scope"
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
           >
             <PipelineFunnel stages={data.funnel_chart} valueLabel="Leads" />
           </SectionCard>

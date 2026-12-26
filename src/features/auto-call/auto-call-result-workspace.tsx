@@ -118,7 +118,7 @@ export function AiCallCharges({ data }: { data: AutoCallResult }) {
 function AiConversationCard({ data }: { data: AutoCallResult }) {
   const outcome = data.ai?.outcome;
   return (
-    <Card className="lg:col-span-7">
+    <Card className="min-w-0 lg:col-span-7">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Bot className="size-4" /> AI conversation
@@ -380,7 +380,7 @@ export function AutoCallResultWorkspace({ callId, role }: { callId: string; role
         {isAi ? (
           <AiConversationCard data={data} />
         ) : (
-          <Card className="lg:col-span-7">
+          <Card className="min-w-0 lg:col-span-7">
             <CardHeader>
               <CardTitle className="text-base">Answers</CardTitle>
               <CardDescription>
@@ -427,7 +427,7 @@ export function AutoCallResultWorkspace({ callId, role }: { callId: string; role
             </CardContent>
           </Card>
         )}
-        <div className="grid content-start gap-6 lg:col-span-5">
+        <div className="grid content-start gap-6 min-w-0 lg:col-span-5">
           <RecordingCard recordings={data.recordings} />
           <AiCallCharges data={data} />
           <AiCallInsights data={data} />

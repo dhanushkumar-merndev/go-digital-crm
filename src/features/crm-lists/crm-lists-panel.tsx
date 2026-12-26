@@ -372,7 +372,7 @@ export function CrmListsPanel() {
         version={followup.version}
       />
       {outcomes ? (
-        <div className="xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <CallOutcomesCard
             key={`outcomes-${outcomes.version}`}
             saved={outcomes.options}
@@ -380,7 +380,7 @@ export function CrmListsPanel() {
           />
         </div>
       ) : null}
-      <div className="xl:col-span-2">
+      <div className="min-w-0 xl:col-span-2">
         <LeadSourcesCard />
       </div>
     </div>

@@ -177,7 +177,7 @@ export function SecurityWorkspace({
                   key={event.id}
                   className="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"
                 >
-                  <div>
+                  <div className="min-w-0 break-words">
                     <p className="text-sm font-medium">{event.action}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{event.resource_type}</p>
                   </div>

@@ -11,6 +11,7 @@ import {
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
 import { Badge } from '@/components/ui/badge';
+import { adSyncText } from '@/features/marketing/marketing-desk-api';
 import {
   Select,
   SelectContent,
@@ -156,7 +157,7 @@ function Funds({ account }: { account: AdPerformance['accounts'][number] }) {
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">
         {account.last_error_code
-          ? `Last sync failed: ${account.last_error_code}. `
+          ? `${adSyncText(account.last_error_code)} `
           : account.last_synced_at
             ? `Synced ${formatDateTime(account.last_synced_at)} · every 3 hours. `
             : 'Waiting for the first sync. '}

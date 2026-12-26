@@ -29,7 +29,7 @@ export function UnderlineTabs<Value extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn('flex h-10 items-center gap-3 border-b', className)}>
+    <div className={cn('flex h-10 min-w-0 items-center gap-3 border-b', className)}>
       <div
         role="tablist"
         aria-label={ariaLabel}
@@ -65,7 +65,9 @@ export function UnderlineTabs<Value extends string>({
           );
         })}
       </div>
-      {rightSlot ? <div className="flex shrink-0 items-center gap-2 pb-1">{rightSlot}</div> : null}
+      {rightSlot ? (
+        <div className="flex min-w-0 shrink-0 items-center gap-2 pb-1">{rightSlot}</div>
+      ) : null}
     </div>
   );
 }

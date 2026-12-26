@@ -265,7 +265,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Needs action now"
           description="Late or about to be late first"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={casesView('ATTENTION')}
           actionLabel="See all"
           flush
@@ -318,7 +318,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Today and tomorrow"
           description="Booked delivery slots"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           actionHref={`/${role}/delivery-planner`}
           actionLabel="Planner"
           flush
@@ -368,7 +368,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="What is holding open deliveries"
           description="One car can wait on more than one thing"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {blockers.length === 0 ? (
             <EmptyState bare title="Nothing is blocked" />
@@ -404,7 +404,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Readiness funnel"
           description={`Bookings made ${label}`}
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No bookings in this period" />
@@ -426,7 +426,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Ready and delivered by day"
           description={label}
-          className={data.team ? 'xl:col-span-7' : 'xl:col-span-12'}
+          className={data.team ? 'min-w-0 xl:col-span-7' : 'min-w-0 xl:col-span-12'}
         >
           {dailyQuiet ? (
             <EmptyState bare title="Nothing marked ready or delivered in this period" />
@@ -447,7 +447,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
           <SectionCard
             title="Team load"
             description={`Open deliveries per person · delivered ${label}`}
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
             flush
           >
             {data.team.length === 0 ? (
@@ -506,7 +506,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
           <SectionCard
             title="Allowed before full payment"
             description={`Payment overrides ${label} · Delivery Manager only`}
-            className="xl:col-span-7"
+            className="min-w-0 xl:col-span-7"
             flush
           >
             {(data.overrides ?? []).length === 0 ? (
@@ -540,7 +540,7 @@ export function DeliveryDashboard({ spec, role }: { spec: PageSpec; role: string
           <SectionCard
             title="Customer feedback"
             description={`Delivered ${label}`}
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
             actionHref={`/${role}/feedback`}
             actionLabel="Feedback"
           >

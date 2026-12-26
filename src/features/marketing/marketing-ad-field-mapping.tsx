@@ -47,7 +47,7 @@ export function MarketingAdFieldMapping() {
 
   return (
     <div className="grid gap-4 xl:grid-cols-12">
-      <Card className="shadow-none xl:col-span-5">
+      <Card className="shadow-none min-w-0 xl:col-span-5">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Waypoints className="size-4 text-blue-600" /> Ad column mapping
@@ -95,7 +95,7 @@ export function MarketingAdFieldMapping() {
           )}
         </CardContent>
       </Card>
-      <div className="xl:col-span-7">
+      <div className="min-w-0 xl:col-span-7">
         {selected ? (
           <IntegrationFieldMappingPanel
             connectionId={selected.id}

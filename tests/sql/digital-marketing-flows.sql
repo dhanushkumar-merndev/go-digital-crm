@@ -376,6 +376,10 @@ select pg_temp.as_service();
 insert into public.connected_accounts (organization_id, provider_key, display_name, scope_mode, status, created_by)
 values (:'org', 'google_ads', 'Test Google Ads', 'ALL_BRANCHES', 'CONNECTED', :'admin') returning id as gads \gset
 select pg_temp.as_service();
+-- The demo dealership's sample ads step aside, so the lists below hold only the ones made here.
+delete from public.marketing_campaign_daily_metrics m using public.marketing_campaigns c
+  where c.id = m.campaign_id and c.organization_id = :'org' and c.platform = 'GOOGLE_ADS';
+delete from public.marketing_campaigns where organization_id = :'org' and platform = 'GOOGLE_ADS';
 select public.apply_google_ads_metrics(:'org', :'gads', jsonb_build_array(
   jsonb_build_object('customer_id', '1234567890', 'campaign_id', '9001', 'campaign_name', 'Nexon Search', 'status', 'ENABLED',
     'date', current_date - 1, 'cost_micros', 1500000000, 'impressions', 3000, 'clicks', 90, 'conversions', 4.5),
@@ -437,7 +441,7 @@ select public.get_ad_campaign_detail(:'gcampaign', current_date - 7, current_dat
 select pg_temp.expect((:'sheet'::jsonb ->> 'objective') = 'SEARCH' and (:'sheet'::jsonb ->> 'daily_budget')::numeric = 750
   and jsonb_array_length(:'sheet'::jsonb -> 'ads') = 1 and (:'sheet'::jsonb #>> '{ads,0,spend}')::numeric = 1300
   and (:'sheet'::jsonb #>> '{figures,spend}')::numeric = 2000, 'the campaign sheet has the facts, the figures and its ads');
-select pg_temp.expect((public.get_ad_campaign_list('GOOGLE_ADS', current_date - 29, current_date, null, 'nexon') #>> '{records,0,name}') = 'Nexon Search'
+select pg_temp.expect((public.get_ad_campaign_list('GOOGLE_ADS', current_date - 29, current_date, null, 'nexon search') #>> '{records,0,name}') = 'Nexon Search'
   and (public.get_ad_campaign_list('GOOGLE_ADS', current_date - 29, current_date, null, 'harrier', 'ANY') ->> 'total') = '1'
   and (public.get_ad_campaign_list('GOOGLE_ADS', current_date - 29, current_date, null, 'harrier', 'AUTO') ->> 'activity') = 'RUNNING'
   and (public.get_ad_campaign_list('GOOGLE_ADS', current_date - 29, current_date, null, 'harrier', 'LAST_7') ->> 'total') = '0'

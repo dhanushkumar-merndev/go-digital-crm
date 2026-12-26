@@ -129,7 +129,7 @@ export function ReviewResults({ spec }: { spec: PageSpec }) {
                 <SectionCard
                   title="Stars by showroom"
                   description="Average stars, best first, with how many rated"
-                  className="xl:col-span-6"
+                  className="min-w-0 xl:col-span-6"
                   flush
                 >
                   <ul className="divide-y divide-slate-100">
@@ -165,7 +165,7 @@ export function ReviewResults({ spec }: { spec: PageSpec }) {
                 <SectionCard
                   title="Ratings by month"
                   description="How many rated and the average"
-                  className="xl:col-span-6"
+                  className="min-w-0 xl:col-span-6"
                 >
                   <EChart
                     kind="bar"

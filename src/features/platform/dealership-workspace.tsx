@@ -1139,13 +1139,11 @@ export function DealershipWorkspace({ spec }: { spec: PageSpec }) {
   });
   const changeQuery = useCallback(
     (next: Partial<DealershipQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toDealershipQueryString(updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toDealershipQueryString(updated));
     },
-    [pathname],
+    [pathname, query],
   );
 
   if (dealerships.isPending) return <DealershipWorkspaceSkeleton />;

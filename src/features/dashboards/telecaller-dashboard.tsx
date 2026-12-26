@@ -861,9 +861,9 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-8">
+        <div className="space-y-4 min-w-0 xl:col-span-8">
           <div className="grid gap-4 lg:grid-cols-12">
-            <Card className="flex h-full flex-col overflow-hidden shadow-none lg:col-span-7">
+            <Card className="flex h-full flex-col overflow-hidden shadow-none min-w-0 lg:col-span-7">
               <CardHeader className="border-b px-4 py-3">
                 <CardTitle className="text-sm">Lead pipeline</CardTitle>
               </CardHeader>
@@ -887,7 +887,7 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
                 />
               </CardContent>
             </Card>
-            <div className="flex h-full flex-col gap-4 lg:col-span-5">
+            <div className="flex h-full flex-col gap-4 min-w-0 lg:col-span-5">
               <Card className="flex flex-1 flex-col shadow-none">
                 <CardHeader className="flex-row items-center justify-between space-y-0 border-b px-4 py-3">
                   <CardTitle className="text-sm">Activity trend</CardTitle>
@@ -966,10 +966,10 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
             </div>
           </div>
         </div>
-        <div className="flex flex-col xl:col-span-4 xl-fill-row">
+        <div className="flex flex-col min-w-0 xl:col-span-4 xl-fill-row">
           <OverdueQueue data={data} className="min-h-0 flex-1 max-h-[380px] xl:max-h-none" />
         </div>
-        <div className="flex flex-col xl:col-span-12">
+        <div className="flex flex-col min-w-0 xl:col-span-12">
           <RecentLeads
             leads={data.lead_preview}
             syncedAt={data.generated_at}

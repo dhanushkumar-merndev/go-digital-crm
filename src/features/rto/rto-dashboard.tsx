@@ -261,7 +261,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
         <SectionCard
           title="Needs action now"
           description="Oldest delivery dates first"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={casesView('ATTENTION')}
           actionLabel="See all"
           flush
@@ -317,7 +317,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
             </div>
           )}
         </SectionCard>
-        <div className="flex flex-col gap-4 xl:col-span-5">
+        <div className="flex flex-col gap-4 min-w-0 xl:col-span-5">
           <SectionCard
             title="Submitted and registered by day"
             description={label}
@@ -356,7 +356,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
         <SectionCard
           title="Registration funnel"
           description={`Cases opened ${label}`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No RTO cases opened in this period" />
@@ -385,7 +385,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
         <SectionCard
           title="Registrations by RTO office"
           description={`Numbers allotted ${label}`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
           actionHref={`/${role}/rto-offices`}
           actionLabel="RTO offices"
         >
@@ -419,7 +419,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
             <SectionCard
               title="Team load"
               description={`Open cases per RTO person · registered ${label}`}
-              className={data.money ? 'xl:col-span-8' : 'xl:col-span-12'}
+              className={data.money ? 'min-w-0 xl:col-span-8' : 'min-w-0 xl:col-span-12'}
               flush
             >
               {data.team.length === 0 ? (
@@ -477,7 +477,7 @@ export function RtoDashboard({ spec, role }: { spec: PageSpec; role: string }) {
             <SectionCard
               title="Collected vs paid"
               description={`Cases with road tax paid ${label} · RTO Manager only`}
-              className={data.team ? 'xl:col-span-4' : 'xl:col-span-12'}
+              className={data.team ? 'min-w-0 xl:col-span-4' : 'min-w-0 xl:col-span-12'}
             >
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">

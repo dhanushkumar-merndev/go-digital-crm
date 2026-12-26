@@ -176,7 +176,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
               )}
             </CardContent>
           </Card>
-          <Card className="shadow-none xl:col-span-2">
+          <Card className="shadow-none min-w-0 xl:col-span-2">
             <CardHeader>
               <CardTitle className="text-base">Top dealerships by usage · {data.days}d</CardTitle>
               <CardDescription>The ten that used the most Credits in this period</CardDescription>

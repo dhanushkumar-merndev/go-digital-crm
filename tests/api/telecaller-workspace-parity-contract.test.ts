@@ -61,7 +61,7 @@ describe('telecaller workspace parity', () => {
 
   it('builds the telecaller dashboard from the same layout as sales consultant', () => {
     // Both pages keep the same 12-column shell and the shared KPI tile row.
-    const shells = ['grid gap-4 xl:grid-cols-12', 'space-y-4 xl:col-span-8'];
+    const shells = ['grid gap-4 xl:grid-cols-12', 'space-y-4 min-w-0 xl:col-span-8'];
     expect(shells.filter((shell) => !telecallerDashboard.includes(shell))).toEqual([]);
     expect(shells.filter((shell) => !salesConsultantDashboard.includes(shell))).toEqual([]);
     expect(telecallerDashboard).toContain('kpiGridColumns(metrics.length)');

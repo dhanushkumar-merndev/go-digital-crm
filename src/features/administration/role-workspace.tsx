@@ -795,13 +795,11 @@ export function RoleWorkspace({ spec }: { spec: PageSpec }) {
   });
   const changeQuery = useCallback(
     (next: Partial<RoleWorkspaceQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toRoleWorkspaceQueryString(updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toRoleWorkspaceQueryString(updated));
     },
-    [pathname],
+    [pathname, query],
   );
   const refresh = useCallback(
     (message = 'Role saved') => {

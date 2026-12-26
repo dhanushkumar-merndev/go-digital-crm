@@ -580,7 +580,7 @@ function SettingsForm({ workspace }: { workspace: AutoCallAdminWorkspace }) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {settings.mode === 'KEYPAD_IVR' ? (
-          <div className="grid gap-1.5 sm:col-span-2 lg:col-span-1">
+          <div className="grid gap-1.5 sm:col-span-2 min-w-0 lg:col-span-1">
             <Label>Question flow</Label>
             <Select value={flowId} onValueChange={setFlowId}>
               <SelectTrigger>

@@ -179,13 +179,12 @@ export function OnboardingReviewWorkspace({ spec }: { spec: PageSpec }) {
     placeholderData: keepPreviousData,
   });
   const changeQuery = useCallback(
-    (next: Partial<OnboardingReviewQuery>) =>
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toOnboardingReviewQueryString(updated));
-        return updated;
-      }),
-    [pathname],
+    (next: Partial<OnboardingReviewQuery>) => {
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toOnboardingReviewQueryString(updated));
+    },
+    [pathname, query],
   );
 
   const selectStatus = useCallback(

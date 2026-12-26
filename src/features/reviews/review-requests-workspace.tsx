@@ -394,7 +394,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-3">
-          <Skeleton className="h-80 rounded-xl xl:col-span-2" />
+          <Skeleton className="h-80 rounded-xl min-w-0 xl:col-span-2" />
           <Skeleton className="h-80 rounded-xl" />
         </div>
         <Skeleton className="h-96 rounded-xl" />
@@ -472,7 +472,7 @@ export function ReviewRequestsWorkspace({ spec }: { spec: PageSpec }) {
       {header}
       <KpiGrid metrics={metrics} />
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="overflow-hidden shadow-none xl:col-span-2">
+        <Card className="overflow-hidden shadow-none min-w-0 xl:col-span-2">
           <CardHeader className="border-b px-5 py-3.5">
             <CardTitle className="text-sm font-semibold text-heading">
               Requests sent vs filled

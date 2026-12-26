@@ -394,6 +394,11 @@ test.describe('Delivery: a car from booking to gate pass', () => {
     });
     await picker.getByRole('button', { name: 'Slot date' }).click();
     const day = page.getByRole('button', { name: tomorrow, exact: true });
+    await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible();
+    // The picker opens on the promised month. Go back to this month, then forward if tomorrow is in
+    // the next one.
+    const previous = page.getByRole('button', { name: 'Previous month' });
+    while ((await day.count()) === 0 && (await previous.isEnabled())) await previous.click();
     if ((await day.count()) === 0) await page.getByRole('button', { name: 'Next month' }).click();
     await day.click();
     await picker

@@ -756,7 +756,7 @@ function DocumentChecklist({ data }: { data: FinanceDocumentTypes }) {
           </Card>
         );
       })}
-      <p className="text-xs text-muted-foreground lg:col-span-2">
+      <p className="text-xs text-muted-foreground min-w-0 lg:col-span-2">
         New cases get this list for their applicant type. Cases already open keep their own list;
         add a document on the case if a lender asks for more.
       </p>

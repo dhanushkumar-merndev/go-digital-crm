@@ -280,7 +280,7 @@ export function ExchangeEvaluations({ spec }: { spec: PageSpec }) {
               </span>
             </div>
           }
-          className="xl:col-span-8"
+          className="min-w-0 xl:col-span-8"
           flush
         >
           <div className={cn('divide-y divide-slate-100', query.isFetching && 'opacity-70')}>
@@ -362,7 +362,7 @@ export function ExchangeEvaluations({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Still to book"
           description="Asked for a valuation, no inspection time yet"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
           flush
         >
           {data.to_book.length === 0 ? (

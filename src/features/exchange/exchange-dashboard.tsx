@@ -258,7 +258,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Needs action now"
           description="Overdue inspections, prices waiting, offers expiring, cars to take in"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={casesView('ATTENTION')}
           actionLabel="See all"
           flush
@@ -303,7 +303,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Inspections today and tomorrow"
           description="Booked, not yet done"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           actionHref={`/${role}/evaluations`}
           actionLabel="Evaluations"
           flush
@@ -343,7 +343,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Exchange funnel"
           description={`Valuations asked ${label}`}
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No valuations asked in this period" />
@@ -367,7 +367,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Old cars by make"
           description={`Asked and accepted ${label}`}
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {data.by_brand.length === 0 ? (
             <EmptyState bare title="No valuations asked in this period" />
@@ -409,7 +409,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
         <SectionCard
           title="Offers and acceptances by week"
           description={label}
-          className={data.team ? 'xl:col-span-7' : 'xl:col-span-12'}
+          className={data.team ? 'min-w-0 xl:col-span-7' : 'min-w-0 xl:col-span-12'}
         >
           {weeklyQuiet ? (
             <EmptyState bare title="No offers made in this period" />
@@ -430,7 +430,7 @@ export function ExchangeDashboard({ spec, role }: { spec: PageSpec; role: string
           <SectionCard
             title="Team load"
             description={`Open exchanges per person · accepted ${label}`}
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
             flush
           >
             {data.team.length === 0 ? (

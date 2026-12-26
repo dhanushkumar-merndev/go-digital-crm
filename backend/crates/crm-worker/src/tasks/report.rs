@@ -3,6 +3,8 @@
 //! object and complete the export.
 
 use jobs::JobCtx;
+use std::time::{Duration, Instant};
+
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -388,7 +390,33 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &ReportExport) -> Result<(), F
     Ok(())
 }
 
+/// How long one run keeps taking the next waiting reports before it leaves the rest to the next run.
+const DRAIN_FOR: Duration = Duration::from_secs(40);
+
+/// Makes the waiting reports, two at a time, until none is left: with one pair per minute pass a
+/// busy morning's queue took half an hour. Stops after a failure, so a report that cannot be made
+/// right now does not use up all its attempts at once.
 pub async fn run(ctx: &JobCtx, deps: &Deps) -> StepResult {
+    let started = Instant::now();
+    let (mut claimed, mut completed, mut retried) = (0, 0, 0);
+    loop {
+        let batch = run_batch(ctx, deps).await?;
+        claimed += batch.claimed;
+        completed += batch.completed;
+        retried += batch.retried;
+        if batch.claimed == 0 || batch.retried > 0 || started.elapsed() >= DRAIN_FOR {
+            return Ok(json!({ "claimed": claimed, "completed": completed, "retried": retried }));
+        }
+    }
+}
+
+struct Batch {
+    claimed: usize,
+    completed: usize,
+    retried: usize,
+}
+
+async fn run_batch(ctx: &JobCtx, deps: &Deps) -> Result<Batch, Failure> {
     let claimed: Vec<ReportExport> = serde_json::from_value(
         match ctx
             .rpc(
@@ -403,9 +431,6 @@ pub async fn run(ctx: &JobCtx, deps: &Deps) -> StepResult {
         },
     )
     .map_err(|error| format!("claim rows: {error}"))?;
-    if claimed.is_empty() {
-        return Ok(json!({ "claimed": 0, "completed": 0, "retried": 0 }));
-    }
     let (mut completed, mut retried) = (0, 0);
     for item in &claimed {
         match process(ctx, deps, item).await {
@@ -431,7 +456,11 @@ pub async fn run(ctx: &JobCtx, deps: &Deps) -> StepResult {
             }
         }
     }
-    Ok(json!({ "claimed": claimed.len(), "completed": completed, "retried": retried }))
+    Ok(Batch {
+        claimed: claimed.len(),
+        completed,
+        retried,
+    })
 }
 
 #[cfg(test)]

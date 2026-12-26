@@ -99,7 +99,7 @@ export function ConnectedOperationalOverview({
 
   return (
     <div className="grid gap-4 xl:grid-cols-12">
-      <Card className="shadow-none xl:col-span-8">
+      <Card className="shadow-none min-w-0 xl:col-span-8">
         <CardHeader className="border-b px-4 py-3 sm:px-5">
           <div className="flex items-start gap-3">
             <span className={cn('grid size-9 place-items-center rounded-lg', presentation.tone)}>
@@ -160,7 +160,7 @@ export function ConnectedOperationalOverview({
         </CardContent>
       </Card>
 
-      <Card className="shadow-none xl:col-span-4">
+      <Card className="shadow-none min-w-0 xl:col-span-4">
         <CardHeader className="flex-row items-center justify-between border-b px-4 py-3">
           <div>
             <CardTitle className="text-sm">Priority queue</CardTitle>

@@ -548,7 +548,7 @@ export function AiImageCreationWorkspace({
           </CardContent>
         </Card>
         {workspace.data.recent.length ? (
-          <Card className="shadow-none xl:col-span-2">
+          <Card className="shadow-none min-w-0 xl:col-span-2">
             <CardHeader className="border-b">
               <CardTitle className="text-base">History</CardTitle>
               <CardDescription>What was asked for, newest first.</CardDescription>

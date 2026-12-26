@@ -637,7 +637,7 @@ export function BusinessShowroomPerformance({ spec }: { spec: PageSpec }) {
           >
             <EChart kind="line" data={charts.daily} seriesNames={['Leads', 'Bookings']} />
           </ChartCard>
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <ChartCard
               title="Pipeline by showroom"
               description="Every stage from lead to delivery, side by side for each showroom."
@@ -694,7 +694,7 @@ export function BusinessShowroomPerformance({ spec }: { spec: PageSpec }) {
           >
             <EChart kind="bar" data={charts.bookingSources} seriesNames={['Bookings', '']} />
           </ChartCard>
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <ChartCard
               title="Source mix by showroom"
               description="Each showroom's leads split by source."
@@ -769,7 +769,7 @@ export function BusinessShowroomPerformance({ spec }: { spec: PageSpec }) {
               </CardContent>
             </Card>
           )}
-          <div className={charts.hasTargets ? 'lg:col-span-2' : undefined}>
+          <div className={charts.hasTargets ? 'min-w-0 lg:col-span-2' : undefined}>
             <ModelTargetCard branchId={branchId} branchName={selectedName} month={data.month} />
           </div>
         </TabsContent>
@@ -864,7 +864,7 @@ export function BusinessOperationsOverview({ spec }: { spec: PageSpec }) {
           </Card>
         ))}
         {!departments.length && (
-          <Card className="shadow-none md:col-span-2 xl:col-span-3">
+          <Card className="shadow-none md:col-span-2 min-w-0 xl:col-span-3">
             <CardContent className="p-10 text-center text-muted-foreground">
               No operational cases in your assigned scope.
             </CardContent>

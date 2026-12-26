@@ -83,7 +83,7 @@ test('refreshes inbox messages and syncs history only for the selected chat', as
 
   await test.step('Refresh reads messages without requesting WhatsApp history', async () => {
     const before = messageRequests.length;
-    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await page.getByRole('button', { name: /reload this page/ }).click();
     await expect.poll(() => messageRequests.length).toBeGreaterThan(before);
     expect(historyRequests).toHaveLength(0);
   });

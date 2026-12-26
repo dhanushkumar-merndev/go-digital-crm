@@ -219,7 +219,7 @@ test.describe('Digital Marketing: from a post to the numbers', () => {
     // Four days ahead, so nothing is due while the test runs.
     const day = istDate(4);
     if (!(await page.locator(`[data-day="${day}"]`).count())) {
-      await page.getByRole('button', { name: 'Next' }).click();
+      await page.locator('main').getByRole('button', { name: 'Next', exact: true }).click();
     }
     await page.getByRole('button', { name: `New post on ${day}` }).click();
     const composer = page.getByRole('dialog', { name: 'New post' });
@@ -278,7 +278,7 @@ test.describe('Digital Marketing: from a post to the numbers', () => {
     await signInAs(page, 'digital-marketing');
     await show(page, '/digital-marketing/content-planner');
     if (!(await page.locator(`[data-day="${istDate(4)}"]`).count())) {
-      await page.getByRole('button', { name: 'Next' }).click();
+      await page.locator('main').getByRole('button', { name: 'Next', exact: true }).click();
     }
     const chip = page.getByRole('button', { name: new RegExp(`^${postTitle}`) });
     await expect(chip).toBeVisible();
@@ -348,16 +348,16 @@ test.describe('Digital Marketing: from a post to the numbers', () => {
         and l.created_at >= ('${from}'::date::timestamp at time zone 'Asia/Kolkata')
         and l.created_at < (('${to}'::date + 1)::timestamp at time zone 'Asia/Kolkata');`);
     await signInAs(page, 'digital-marketing-executive');
-    await show(page, '/digital-marketing-executive/lead-analytics');
+    await show(page, '/digital-marketing-executive/lead-analytics?tab=BY_DAY');
     const period = page
       .getByText('In the period', { exact: true })
       .locator('xpath=ancestor::*[contains(@class, "rounded")][1]');
     await expect(period).toContainText(String(expected));
     for (const [tab, heading] of [
-      ['Quality', 'Quality by source'],
-      ['Branch & model', 'Leads by showroom'],
-      ['Response', 'How fast each source is answered'],
-      ['Alerts', 'Quiet sources'],
+      ['Sources', 'Quality by source'],
+      ['Showrooms & cars', 'Leads by showroom'],
+      ['Response speed', 'How fast each source is answered'],
+      ['Connections', 'Lead connections'],
     ]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByText(heading).first()).toBeVisible();
@@ -380,7 +380,7 @@ test.describe('Digital Marketing: from a post to the numbers', () => {
     // Settings and dates are their own page now (Manager only).
     await expect(page.getByRole('button', { name: 'Save settings' })).toHaveCount(0);
     await show(page, '/digital-marketing/settings');
-    const hours = page.getByRole('spinbutton', { name: 'Quiet source after (hours)' });
+    const hours = page.getByRole('spinbutton', { name: 'Quiet after (hours)' });
     await hours.fill('30');
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect

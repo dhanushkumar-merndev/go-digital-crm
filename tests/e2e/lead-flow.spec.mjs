@@ -925,7 +925,9 @@ test.describe('manual lead: Telecaller to Sales', () => {
     await row.getByLabel('More lead actions').click();
     await page.getByRole('menuitem', { name: 'Mark as lost' }).click();
     const lostDialog = page.getByRole('dialog', { name: 'Mark lead as Lost' });
-    await lostDialog.getByLabel('Lost reason').fill('Customer is not proceeding');
+    await lostDialog.getByLabel('Lost reason').click();
+    await page.getByRole('option', { name: 'Write my own…' }).click();
+    await lostDialog.getByLabel('Write the reason').fill('Customer is not proceeding');
     await lostDialog.getByLabel('Change reason').fill('Browser QA negative-path verification');
     await lostDialog.getByRole('button', { name: 'Mark as Lost' }).click();
     await expect(lostDialog).toBeHidden();

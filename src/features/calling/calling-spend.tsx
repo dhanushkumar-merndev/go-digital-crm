@@ -166,7 +166,7 @@ export function CallingSpendPanel() {
         <SectionCard
           title="Where it went"
           description="This month's call spend by type, GST included"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {spentByType.length ? (
             <EChart
@@ -181,7 +181,7 @@ export function CallingSpendPanel() {
         <SectionCard
           title="Monthly spend"
           description="Calls and number rent, last six months"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           <EChart
             kind="bar"

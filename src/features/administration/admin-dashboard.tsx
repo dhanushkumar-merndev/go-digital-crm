@@ -296,8 +296,8 @@ export function AdminDashboard({ spec, role }: { spec: PageSpec; role: RoleKey }
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-12">
-          <Skeleton className="h-[320px] rounded-xl xl:col-span-5" />
-          <Skeleton className="h-[320px] rounded-xl xl:col-span-7" />
+          <Skeleton className="h-[320px] rounded-xl min-w-0 xl:col-span-5" />
+          <Skeleton className="h-[320px] rounded-xl min-w-0 xl:col-span-7" />
         </div>
       </PageShell>
     );
@@ -377,7 +377,7 @@ function AdminDashboardView({
         <SectionCard
           title="Setup health"
           description="How much of the dealership is set up right. Open a bar to fix it."
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             <div className="flex justify-center sm:block">
@@ -390,7 +390,10 @@ function AdminDashboardView({
             </div>
           </div>
         </SectionCard>
-        <AttentionList items={attention(data, role, withoutOwner.data)} className="xl:col-span-7" />
+        <AttentionList
+          items={attention(data, role, withoutOwner.data)}
+          className="min-w-0 xl:col-span-7"
+        />
       </div>
       <SectionCard
         title="Activity, last 30 days"
@@ -425,7 +428,7 @@ function AdminDashboardView({
         <SectionCard
           title="Users by role"
           description="Active users, by their highest role"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           actionHref={pageHref(role, 'users')}
           actionLabel="Users"
         >
@@ -485,7 +488,7 @@ function AdminDashboardView({
         <SectionCard
           title="Branches side by side"
           description="Users, and leads and bookings in the last 30 days. The longest bar is the busiest branch."
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={pageHref(role, 'branches') ?? undefined}
           actionLabel="Branches"
         >

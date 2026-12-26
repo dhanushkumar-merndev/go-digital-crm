@@ -661,7 +661,7 @@ export function TenantDashboard({
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard
           title="Activity trend"
-          className={showPipeline ? 'xl:col-span-7' : 'xl:col-span-12'}
+          className={showPipeline ? 'min-w-0 xl:col-span-7' : 'min-w-0 xl:col-span-12'}
           action={
             <span className="rounded-md border px-2 py-1 text-[10px] text-muted-foreground">
               Last {data.days} days
@@ -678,7 +678,7 @@ export function TenantDashboard({
         {showPipeline ? (
           <SectionCard
             title="Lead pipeline"
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
             actionHref={leadsHref ?? undefined}
             actionLabel="View leads"
           >
@@ -699,14 +699,14 @@ export function TenantDashboard({
           <div
             className={cn(
               'flex flex-col gap-4',
-              data.capabilities.work ? 'xl:col-span-8' : 'xl:col-span-12',
+              data.capabilities.work ? 'min-w-0 xl:col-span-8' : 'min-w-0 xl:col-span-12',
             )}
           >
             <LeadPreviewTable records={data.lead_preview} leadHref={leadsHref} />
             <QuickActions role={role} />
           </div>
           {data.capabilities.work ? (
-            <div className="relative xl:col-span-4">
+            <div className="relative min-w-0 xl:col-span-4">
               <OverdueFollowups
                 data={data}
                 role={role}

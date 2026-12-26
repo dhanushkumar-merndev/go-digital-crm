@@ -1006,7 +1006,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-8">
+        <div className="space-y-4 min-w-0 xl:col-span-8">
           <Card className="shadow-none">
             <CardHeader className="border-b px-4 py-3.5">
               <CardTitle className="text-sm">Requires attention</CardTitle>
@@ -1050,7 +1050,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-12">
-            <Card className="flex h-full flex-col overflow-hidden shadow-none lg:col-span-7">
+            <Card className="flex h-full flex-col overflow-hidden shadow-none min-w-0 lg:col-span-7">
               <CardHeader className="border-b px-4 py-3">
                 <CardTitle className="text-sm">Sales pipeline funnel</CardTitle>
               </CardHeader>
@@ -1072,7 +1072,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
                 />
               </CardContent>
             </Card>
-            <div className="flex h-full flex-col gap-4 lg:col-span-5">
+            <div className="flex h-full flex-col gap-4 min-w-0 lg:col-span-5">
               <TopModels
                 models={data.top_models}
                 images={modelImages.data}
@@ -1124,7 +1124,7 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
           </div>
           <RecentLeads leads={data.recent_leads} timezone={data.timezone} />
         </div>
-        <div className="flex flex-col gap-4 xl:col-span-4">
+        <div className="flex flex-col gap-4 min-w-0 xl:col-span-4">
           {/* The schedule takes whatever height the left column sets and
               scrolls inside it; positioned absolutely so a long day cannot
               stretch the row past the cards beside it. */}

@@ -253,7 +253,7 @@ export function MarketingDeskDashboard({ spec, role }: { spec: PageSpec; role: s
               ? 'Approvals and negative comments first, then quiet sources and failed posts'
               : 'Sent back to you first, then negative comments, quiet sources and failed posts'
           }
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
           actionHref={`/${role}/approvals`}
           actionLabel="Approvals"
           flush
@@ -340,7 +340,7 @@ export function MarketingDeskDashboard({ spec, role }: { spec: PageSpec; role: s
           description={
             data.source_share.length ? 'This month' : 'Last 30 days (none yet this month)'
           }
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
           action={
             shareTotal > 0 ? (
               <span className="text-xs font-semibold tabular-nums text-heading">
@@ -395,7 +395,7 @@ export function MarketingDeskDashboard({ spec, role }: { spec: PageSpec; role: s
         <SectionCard
           title="Ad spend and leads"
           description="This month, by ad platform"
-          className="xl:col-span-4"
+          className="min-w-0 xl:col-span-4"
           actionHref={`/${role}/ads`}
           actionLabel="Ads"
           flush
@@ -455,7 +455,7 @@ export function MarketingDeskDashboard({ spec, role }: { spec: PageSpec; role: s
         <SectionCard
           title="Leads by day"
           description="Last 30 days, stacked by source (the six busiest; the rest as Other)"
-          className="xl:col-span-12"
+          className="min-w-0 xl:col-span-12"
           actionHref={`/${role}/lead-analytics`}
           actionLabel="Lead Analytics"
         >

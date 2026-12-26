@@ -834,13 +834,11 @@ export function SupportSessionWorkspace({
   });
   const changeQuery = useCallback(
     (next: Partial<SupportWorkspaceQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toSupportWorkspaceQueryString(updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toSupportWorkspaceQueryString(updated));
     },
-    [pathname],
+    [pathname, query],
   );
   const refresh = useCallback(
     (message: string) => {

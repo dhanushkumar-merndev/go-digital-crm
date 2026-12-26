@@ -355,7 +355,7 @@ export function TenantModuleEntitlementsWorkspace({ spec }: { spec: PageSpec }) 
           );
         })}
         {!modules.length ? (
-          <Card className="shadow-none md:col-span-2 xl:col-span-3">
+          <Card className="shadow-none md:col-span-2 min-w-0 xl:col-span-3">
             <CardContent className="flex h-28 items-center justify-center gap-2 text-sm text-muted-foreground">
               <Users className="size-4" /> No modules are available for this dealership.
             </CardContent>

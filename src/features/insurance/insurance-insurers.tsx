@@ -590,7 +590,7 @@ function DocumentChecklist({ data }: { data: InsuranceSettings }) {
           </Card>
         );
       })}
-      <p className="text-xs text-muted-foreground lg:col-span-2">
+      <p className="text-xs text-muted-foreground min-w-0 lg:col-span-2">
         New cases get this list for their buyer type. Cases already open keep their own list; add a
         document on the case if an insurer asks for more.
       </p>

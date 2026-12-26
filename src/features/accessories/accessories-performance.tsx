@@ -251,7 +251,7 @@ export function AccessoriesPerformance({ spec }: { spec: PageSpec }) {
       ) : null}
       <KpiGrid metrics={metrics} className="xl:grid-cols-4" />
       <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard title="Work by day" description={label} className="xl:col-span-7">
+        <SectionCard title="Work by day" description={label} className="min-w-0 xl:col-span-7">
           {quiet ? (
             <EmptyState bare title="No jobs done or counter sales in this period" />
           ) : (
@@ -267,7 +267,7 @@ export function AccessoriesPerformance({ spec }: { spec: PageSpec }) {
             />
           )}
         </SectionCard>
-        <SectionCard title="How fitting goes" description={label} className="xl:col-span-5">
+        <SectionCard title="How fitting goes" description={label} className="min-w-0 xl:col-span-5">
           <div className="flex h-full flex-col justify-center space-y-5 py-1">
             {rateBars.map((rate) => (
               <div key={rate.label} className="space-y-1.5">

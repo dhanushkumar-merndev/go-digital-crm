@@ -811,7 +811,7 @@ function CallDetailSheet({
             </CardContent>
           </Card>
           <div className="grid gap-4 xl:grid-cols-12">
-            <Card className="shadow-none xl:col-span-3">
+            <Card className="shadow-none min-w-0 xl:col-span-3">
               <CardHeader>
                 <CardTitle className="text-sm">Dealership calling</CardTitle>
               </CardHeader>
@@ -828,7 +828,7 @@ function CallDetailSheet({
                 </p>
               </CardContent>
             </Card>
-            <Card className="shadow-none xl:col-span-6">
+            <Card className="shadow-none min-w-0 xl:col-span-6">
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-sm">Call workspace</CardTitle>
@@ -866,7 +866,7 @@ function CallDetailSheet({
                 </div>
               </CardContent>
             </Card>
-            <Card className="shadow-none xl:col-span-3">
+            <Card className="shadow-none min-w-0 xl:col-span-3">
               <CardHeader>
                 <CardTitle className="text-sm">Call notes</CardTitle>
               </CardHeader>
@@ -891,7 +891,7 @@ function CallDetailSheet({
           )}
           {data.lead_id ? <CallLeadsCard leadId={data.lead_id} callId={data.id} /> : null}
           <div className="grid gap-4 xl:grid-cols-12">
-            <Card className="shadow-none xl:col-span-3">
+            <Card className="shadow-none min-w-0 xl:col-span-3">
               <CardHeader>
                 <CardTitle className="text-base">Recording</CardTitle>
                 <CardDescription>Private download links expire after five minutes.</CardDescription>
@@ -1006,7 +1006,7 @@ function CallDetailSheet({
                 )}
               </CardContent>
             </Card>
-            <Card className="shadow-none xl:col-span-5">
+            <Card className="shadow-none min-w-0 xl:col-span-5">
               <CardHeader>
                 <CardTitle className="text-base">Transcript</CardTitle>
                 <CardDescription>
@@ -1025,7 +1025,7 @@ function CallDetailSheet({
                 />
               </CardContent>
             </Card>
-            <Card className="shadow-none xl:col-span-4">
+            <Card className="shadow-none min-w-0 xl:col-span-4">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Sparkles className="size-4 text-violet-600" /> AI call insights

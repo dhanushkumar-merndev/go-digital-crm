@@ -151,7 +151,7 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
             label="Session ID"
             value={<span className="font-mono text-xs">{session?.id ?? '—'}</span>}
           />
-          <div className="md:col-span-2 xl:col-span-4">
+          <div className="md:col-span-2 min-w-0 xl:col-span-4">
             <p className="text-xs text-muted-foreground">Allowed actions</p>
             <div className="mt-1 flex flex-wrap gap-1">
               {request.permissions.map((permission) => (

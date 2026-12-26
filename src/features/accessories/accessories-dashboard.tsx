@@ -276,7 +276,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
         <SectionCard
           title="Needs action now"
           description="Approvals, late fittings, quality checks and cars ready to fit"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={jobs(data.is_lead ? 'UNTAKEN' : 'MINE')}
           actionLabel="Fitting jobs"
           flush
@@ -326,7 +326,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
         <SectionCard
           title="Sales by category"
           description="This month, on cars and at the counter"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           action={
             categoryTotal > 0 ? (
               <span className="text-xs font-semibold tabular-nums text-heading">
@@ -386,7 +386,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
         <SectionCard
           title="Sales by week"
           description="Fitted on booked cars and sold at the counter, last 8 weeks"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           action={
             !salesQuiet ? (
               <span className="text-[11px] tabular-nums text-muted-foreground">
@@ -410,7 +410,11 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
             />
           )}
         </SectionCard>
-        <SectionCard title="Top items" description="This month, by value" className="xl:col-span-5">
+        <SectionCard
+          title="Top items"
+          description="This month, by value"
+          className="min-w-0 xl:col-span-5"
+        >
           {data.top_items.length === 0 ? (
             <EmptyState bare title="Nothing sold this month yet" />
           ) : (
@@ -439,7 +443,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
           <SectionCard
             title="Team load"
             description="Open jobs and jobs done this month"
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
             flush
           >
             {(data.team ?? []).length === 0 ? (
@@ -487,7 +491,7 @@ export function AccessoriesDashboardPage({ spec, role }: { spec: PageSpec; role:
           <SectionCard
             title="Accessories per car by Sales Consultant"
             description="Cars delivered this month"
-            className="xl:col-span-7"
+            className="min-w-0 xl:col-span-7"
             flush
           >
             {(data.per_car_by_consultant ?? []).length === 0 ? (

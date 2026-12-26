@@ -173,7 +173,7 @@ export function OwnerAiBusinessSummaryWorkspace({
           <SectionCard
             title="Credit usage over time"
             description="Consumption entries recorded in the immutable credit ledger."
-            className="xl:col-span-7"
+            className="min-w-0 xl:col-span-7"
           >
             <EChart
               kind="line"
@@ -187,7 +187,7 @@ export function OwnerAiBusinessSummaryWorkspace({
           <SectionCard
             title="Usage by feature"
             description="Only features with recorded consumption are shown."
-            className="xl:col-span-5"
+            className="min-w-0 xl:col-span-5"
           >
             <EChart
               kind="donut"

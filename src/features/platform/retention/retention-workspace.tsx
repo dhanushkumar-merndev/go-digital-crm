@@ -838,13 +838,11 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
   });
   const changeQuery = useCallback(
     (next: Partial<RetentionQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toRetentionQueryString(updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toRetentionQueryString(updated));
     },
-    [pathname],
+    [pathname, query],
   );
   const selectAction = useCallback((next: RetentionAction) => setAction(next), []);
   const refresh = useCallback(() => {

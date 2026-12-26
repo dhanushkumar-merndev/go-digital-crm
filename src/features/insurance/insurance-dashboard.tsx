@@ -244,7 +244,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
         <SectionCard
           title="Needs action now"
           description="Oldest delivery dates first"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={casesView('ATTENTION')}
           actionLabel="See all"
           flush
@@ -300,7 +300,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
             </div>
           )}
         </SectionCard>
-        <div className="flex flex-col gap-4 xl:col-span-5">
+        <div className="flex flex-col gap-4 min-w-0 xl:col-span-5">
           <SectionCard title="Opened and issued by day" description={label} className="flex-1">
             {dailyQuiet ? (
               <EmptyState bare title="No cases opened or policies issued in this period" />
@@ -335,7 +335,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
         <SectionCard
           title="Insurance funnel"
           description={`Cases opened ${label}`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No insurance cases opened in this period" />
@@ -350,7 +350,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
         <SectionCard
           title="Policies by insurer"
           description={`Policies issued ${label}`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
           actionHref={`/${role}/insurers`}
           actionLabel="All insurers"
         >
@@ -382,7 +382,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
             <SectionCard
               title="Team load"
               description={`Open cases per Insurance person · issued ${label}`}
-              className={data.payout ? 'xl:col-span-8' : 'xl:col-span-12'}
+              className={data.payout ? 'min-w-0 xl:col-span-8' : 'min-w-0 xl:col-span-12'}
               flush
             >
               {data.team.length === 0 ? (
@@ -435,7 +435,7 @@ export function InsuranceDashboard({ spec, role }: { spec: PageSpec; role: strin
             <SectionCard
               title="Insurer payout"
               description="Commission on issued policies"
-              className={data.team ? 'xl:col-span-4' : 'xl:col-span-12'}
+              className={data.team ? 'min-w-0 xl:col-span-4' : 'min-w-0 xl:col-span-12'}
             >
               <div className="grid grid-cols-2 gap-4">
                 <InfoItem label="Expected">{rupees(data.payout.expected)}</InfoItem>

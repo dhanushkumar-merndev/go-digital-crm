@@ -89,13 +89,13 @@ export function LostLeadSummary() {
 
   return (
     <div className="grid gap-4 xl:grid-cols-12">
-      <div className="xl:col-span-7">
+      <div className="min-w-0 xl:col-span-7">
         <KpiGrid metrics={metrics} className="xl:grid-cols-2" />
       </div>
       <SectionCard
         title="Why leads were lost"
         description="Reason recorded when each lead was closed"
-        className="xl:col-span-5"
+        className="min-w-0 xl:col-span-5"
       >
         {slices.length ? (
           <EChart kind="donut" data={slices} className="h-56" />

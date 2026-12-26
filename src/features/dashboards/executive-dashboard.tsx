@@ -104,8 +104,8 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-12">
-          <Skeleton className="h-[320px] rounded-xl xl:col-span-5" />
-          <Skeleton className="h-[320px] rounded-xl xl:col-span-7" />
+          <Skeleton className="h-[320px] rounded-xl min-w-0 xl:col-span-5" />
+          <Skeleton className="h-[320px] rounded-xl min-w-0 xl:col-span-7" />
         </div>
       </PageShell>
     );
@@ -202,7 +202,7 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Sales funnel"
           description="Lead to delivered"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           actionHref="/business-owner/sales-overview"
           actionLabel="Sales overview"
         >
@@ -215,7 +215,7 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Leads and bookings"
           description="Per day, all showrooms"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           <EChart
             kind="line"
@@ -233,7 +233,7 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Target vs booked by showroom"
           description="Units this month"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref="/business-owner/showroom-performance"
           actionLabel="Showroom performance"
         >
@@ -259,7 +259,7 @@ export function ExecutiveDashboard({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Operations health"
           description="Open cases by department"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           actionHref="/business-owner/operations-overview"
           actionLabel="Operations overview"
           contentClassName="space-y-2"

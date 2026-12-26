@@ -91,11 +91,13 @@ function as(role, statements) {
 
 async function signInAs(page, role) {
   await page.goto(`${baseURL}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Open development role switcher/ }).click();
-  await page
-    .getByRole('button', { name: new RegExp(`^${roleLabels[role]}\\b`) })
-    .first()
-    .click();
+  const person = page.getByRole('button', { name: new RegExp(`^${roleLabels[role]}\\b`) }).first();
+  // A click before the page is ready opens nothing, so ask again.
+  await expect(async () => {
+    await page.getByRole('button', { name: /Open development role switcher/ }).click();
+    await expect(person).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await person.click();
   await page.waitForURL(new RegExp(`/${role}/`), { timeout: 60_000 });
 }
 

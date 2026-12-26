@@ -125,7 +125,7 @@ export function LeadBuyerCard({
               <Field label="Company phone" value={company.company_phone} />
               <Field label="Company email" value={company.company_email} />
               <Field label="Vehicle funding" value={companyFundingSummary(company)} />
-              <div className="sm:col-span-2 lg:col-span-3">
+              <div className="sm:col-span-2 min-w-0 lg:col-span-3">
                 <Field label="Company address" value={companyAddress(company)} />
               </div>
             </div>

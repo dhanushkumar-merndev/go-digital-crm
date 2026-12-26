@@ -467,7 +467,7 @@ export function AppointmentWorkspaceView({
       <CardContent
         className={`grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-4 ${role === 'sales-consultant' ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}
       >
-        <div className="relative col-span-full xl:col-span-2">
+        <div className="relative col-span-full min-w-0 xl:col-span-2">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="bg-white pl-9"
@@ -581,7 +581,7 @@ export function AppointmentWorkspaceView({
       />
       {filters}
       <div className="grid gap-4 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-9">
+        <div className="space-y-4 min-w-0 xl:col-span-9">
           <Card className="sales-consultant-list-card shadow-none">
             <CardHeader className="flex-row items-center justify-between p-4">
               <CardTitle className="text-sm">Appointments ({formatNumber(result.total)})</CardTitle>
@@ -685,7 +685,7 @@ export function AppointmentWorkspaceView({
             </CardContent>
           </Card>
         </div>
-        <div className="space-y-4 xl:col-span-3">
+        <div className="space-y-4 min-w-0 xl:col-span-3">
           <Card className="overflow-hidden shadow-none">
             {monthHeader}
             <CardContent className="p-3">

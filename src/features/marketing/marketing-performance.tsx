@@ -195,7 +195,7 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
             <SectionCard
               title={data.days.length > 14 ? 'Work by week' : 'Work by day'}
               description={label}
-              className="xl:col-span-7"
+              className="min-w-0 xl:col-span-7"
             >
               {data.days.every((day) => day.posts === 0 && day.campaigns === 0) ? (
                 <EmptyState bare title="No posts published or sends in this period" />
@@ -211,7 +211,7 @@ export function MarketingPerformance({ spec }: { spec: PageSpec }) {
             <SectionCard
               title="Output & approval quality"
               description="First-time approvals and publish rate"
-              className="xl:col-span-5"
+              className="min-w-0 xl:col-span-5"
             >
               {(() => {
                 const decided = data.kpis.first_time_approved + data.kpis.rejected;

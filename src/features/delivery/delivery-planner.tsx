@@ -233,7 +233,7 @@ export function DeliveryPlanner({ spec }: { spec: PageSpec }) {
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-12">
-          <div className={cn('xl:col-span-9', planner.isFetching && 'opacity-70')}>
+          <div className={cn('min-w-0 xl:col-span-9', planner.isFetching && 'opacity-70')}>
             {planner.data.bays.length === 0 ? (
               <SectionCard title="No delivery bays">
                 <EmptyState
@@ -256,7 +256,7 @@ export function DeliveryPlanner({ spec }: { spec: PageSpec }) {
           <SectionCard
             title="Not slotted yet"
             description="Preparing or ready, no slot booked"
-            className="xl:col-span-3"
+            className="min-w-0 xl:col-span-3"
             flush
           >
             {planner.data.unslotted.length === 0 ? (

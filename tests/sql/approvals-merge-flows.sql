@@ -28,6 +28,7 @@ select id as ca from public.profiles where email = 'client-admin@demo.go-digital
 select id as gm from public.profiles where email like 'gm-sales%@demo.go-digital.invalid' and organization_id = :'org' limit 1 \gset
 select id as sm from public.profiles where email like 'showroom-manager%@demo.go-digital.invalid' and organization_id = :'org' limit 1 \gset
 delete from public.approval_rules where organization_id = :'org';
+delete from public.call_outcome_lists where organization_id = :'org';
 
 -- A consultant with an open lead whose team has a Team Manager and a second consultant.
 select l.id as lead, l.assigned_user_id as sc, l.branch_id as branch, l.team_id as team, tm.user_id as tm, other.user_id as sc2

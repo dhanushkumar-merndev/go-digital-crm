@@ -254,7 +254,7 @@ export function InsurancePerformance({ spec }: { spec: PageSpec }) {
       ) : null}
       <KpiGrid metrics={metrics} className="xl:grid-cols-4" />
       <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard title="Work by day" description={label} className="xl:col-span-7">
+        <SectionCard title="Work by day" description={label} className="min-w-0 xl:col-span-7">
           {quiet ? (
             <EmptyState bare title="No quotes, policies or renewals in this period" />
           ) : (
@@ -270,7 +270,11 @@ export function InsurancePerformance({ spec }: { spec: PageSpec }) {
             />
           )}
         </SectionCard>
-        <SectionCard title="Conversion & take-up" description={label} className="xl:col-span-5">
+        <SectionCard
+          title="Conversion & take-up"
+          description={label}
+          className="min-w-0 xl:col-span-5"
+        >
           <div className="flex h-full flex-col justify-center space-y-5 py-1">
             {rateBars.map((rate) => (
               <div key={rate.label} className="space-y-1.5">
@@ -292,7 +296,11 @@ export function InsurancePerformance({ spec }: { spec: PageSpec }) {
         </SectionCard>
       </div>
       <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard title="Policies by insurer" description={label} className="xl:col-span-7">
+        <SectionCard
+          title="Policies by insurer"
+          description={label}
+          className="min-w-0 xl:col-span-7"
+        >
           {insurers.length === 0 ? (
             <EmptyState bare title="No policies issued in this period" />
           ) : (
@@ -313,7 +321,12 @@ export function InsurancePerformance({ spec }: { spec: PageSpec }) {
             </>
           )}
         </SectionCard>
-        <SectionCard title="Insurer mix" description={label} className="xl:col-span-5" flush>
+        <SectionCard
+          title="Insurer mix"
+          description={label}
+          className="min-w-0 xl:col-span-5"
+          flush
+        >
           {insurers.length === 0 ? (
             <EmptyState bare title="No policies issued in this period" />
           ) : (

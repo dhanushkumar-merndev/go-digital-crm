@@ -87,8 +87,8 @@ export function TenantHealthPanel({
   if (query.isPending)
     return (
       <div className="grid gap-4 xl:grid-cols-12">
-        <Skeleton className="h-[300px] xl:col-span-5" />
-        <Skeleton className="h-[300px] xl:col-span-7" />
+        <Skeleton className="h-[300px] min-w-0 xl:col-span-5" />
+        <Skeleton className="h-[300px] min-w-0 xl:col-span-7" />
       </div>
     );
   if (query.isError)
@@ -119,7 +119,7 @@ export function TenantHealthPanel({
         <SectionCard
           title="Health at a glance"
           description="Your connections, the work they cause and the platform backup."
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             <ScoreRing score={score} label="Health score" />
@@ -188,7 +188,7 @@ export function TenantHealthPanel({
         <SectionCard
           title="Background work, last 14 days"
           description="Provider events, syncs, automations and report exports for this dealership."
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {done14 + failed14 ? (
             <EChart

@@ -19,7 +19,9 @@ import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
 import { PlatformHealthSkeleton } from '@/components/skeletons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { humanizeEnum } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
+import { connectionProblem } from '@/features/integrations/connection-problem';
 import {
   Table,
   TableBody,
@@ -328,7 +330,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
       </div>
       <div className="grid gap-5 xl:grid-cols-12">
         <SectionCard
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           title="Services"
           description="Process state, recorded errors and failing connections, 24 hours"
           flush
@@ -367,7 +369,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
           </Table>
         </SectionCard>
         <SectionCard
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           title="Errors by service"
           description="Recorded errors and failed provider calls, 24 hours"
         >
@@ -434,7 +436,10 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
                     <TableCell>{connection.organization_name}</TableCell>
                     <TableCell>
                       <Badge variant="destructive">
-                        {connection.last_error_code ?? connection.status}
+                        <span title={connection.last_error_code ?? undefined}>
+                          {connectionProblem(connection.last_error_code) ??
+                            humanizeEnum(connection.status)}
+                        </span>
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">

@@ -212,7 +212,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
       <SectionCard
         title="Daily trend"
         description="Leads and bookings, by day"
-        className="xl:col-span-7"
+        className="min-w-0 xl:col-span-7"
       >
         <EChart
           kind="line"
@@ -229,7 +229,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
         <SectionCard
           title="Sales funnel"
           description="From leads created in the period to bookings"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           <PipelineFunnel stages={funnel} valueLabel="Leads" chartClassName="h-[320px]" />
         </SectionCard>
@@ -237,7 +237,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
         <SectionCard
           title="Sales steps in the period"
           description="Bookings can come from leads created before the period"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           <EChart
             kind="bar"
@@ -247,7 +247,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
           />
         </SectionCard>
       )}
-      <div className="xl:col-span-12">
+      <div className="min-w-0 xl:col-span-12">
         <BranchTable data={data} compact />
       </div>
     </div>

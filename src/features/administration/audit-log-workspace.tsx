@@ -379,7 +379,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
             onApply={(range) => update({ from: range.from, to: range.to })}
           />
           {filtered ? (
-            <div className="flex items-center md:col-span-2 xl:col-span-1">
+            <div className="flex items-center md:col-span-2 min-w-0 xl:col-span-1">
               <Button
                 type="button"
                 variant="ghost"

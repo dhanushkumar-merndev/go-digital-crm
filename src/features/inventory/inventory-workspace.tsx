@@ -501,7 +501,7 @@ function Filters({
           : 'xl:grid-cols-[1.9fr_1fr_1fr_1.1fr_1fr_auto]',
       )}
     >
-      <label className={cn(labelClass, 'col-span-2 sm:col-span-3 xl:col-span-1')}>
+      <label className={cn(labelClass, 'col-span-2 sm:col-span-3 min-w-0 xl:col-span-1')}>
         Search
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

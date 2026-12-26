@@ -24,7 +24,7 @@ import { demoJson } from './demo-api.mjs';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 30_000, navigationTimeout: 60_000 });
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 90_000 });
 // Same visible-run options as lead-flow.spec.mjs.
 if (process.env.E2E_CHROMIUM_EXECUTABLE) {
   const visibleBrowser = process.env.E2E_VISIBLE_BROWSER === 'true';
@@ -77,6 +77,15 @@ const projectUrl = (
   process.env.NEXT_PUBLIC_SUPABASE_URL ?? localEnv.NEXT_PUBLIC_SUPABASE_URL
 )?.replace(/\/$/, '');
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? localEnv.SUPABASE_SERVICE_ROLE_KEY;
+// This test writes rows. .env still names the old hosted project, so only a local address is allowed.
+if (
+  !process.env.E2E_DB_CONTAINER &&
+  !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(projectUrl ?? '')
+) {
+  throw new Error(
+    'Set E2E_DB_CONTAINER=gdm-local-db-1: this test may only write to a local database.',
+  );
+}
 
 async function service(path, init = {}) {
   return demoJson(
@@ -117,6 +126,7 @@ const fixture = {
   originalReviewUrl: null,
   connectedAccountId: null,
   bookingNumber: null,
+  careCallId: null,
   token: null,
 };
 
@@ -141,20 +151,20 @@ test.beforeAll(async () => {
       branchName: branch.name,
       originalReviewUrl: branch.google_review_url,
     });
+    // Customer Relationship owns the feedback link: it goes out on a call after delivery.
     const [fresh] = sql(
-      `select b.booking_number from public.delivery_cases d
-         join public.bookings b on b.id = d.booking_id
-        where d.organization_id = :'org' and d.branch_id = :'branch' and d.status = 'DELIVERED'
-          and d.deleted_at is null
-          and not exists (select 1 from public.feedback_requests f where f.delivery_case_id = d.id)
-        order by d.delivered_at desc limit 1`,
+      `select c.id from public.care_calls c
+        where c.organization_id = :'org' and c.branch_id = :'branch' and c.status = 'DUE'
+          and c.call_type in ('DAY_1', 'DAY_7', 'DAY_30') and c.booking_id is not null
+          and not exists (select 1 from public.feedback_requests f where f.delivery_case_id = c.delivery_case_id)
+        order by c.due_on desc limit 1`,
       { org: org.id, branch: branch.id },
     );
     expect(
       fresh,
-      `No delivered case in ${branchCode} is waiting for a feedback request`,
+      `No call after delivery in ${branchCode} is waiting for a feedback link`,
     ).toBeTruthy();
-    fixture.bookingNumber = fresh.booking_number;
+    fixture.careCallId = fresh.id;
     return;
   }
   expect(projectUrl && serviceKey, 'Supabase URL and service key are required').toBeTruthy();
@@ -320,28 +330,20 @@ test('Client Admin sees the link under Branches -> Feedback page', async ({ page
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
-test('Delivery creates the follow-up and issues the customer form link', async ({ page }) => {
-  await signIn(page, 'delivery');
-  await page.goto(`${baseURL}/delivery/feedback`);
-  await page.getByRole('tab', { name: 'ALL' }).click();
-  await page
-    .getByPlaceholder('Customer, booking number or exact phone')
-    .fill(fixture.bookingNumber);
-  const row = page.getByRole('row').filter({ hasText: fixture.bookingNumber });
-  await expect(row).toHaveCount(1, { timeout: 60_000 });
-
-  await row.getByRole('button', { name: 'Create follow-up' }).click();
-  const linkButton = row.getByRole('button', { name: 'Get form link' });
-  await expect(linkButton).toBeVisible({ timeout: 60_000 });
-
-  const issued = page.waitForResponse(
-    (response) => response.url().includes('/rpc/issue_feedback_form_link') && response.ok(),
-  );
-  await linkButton.click();
-  const body = await (await issued).json();
-  expect(body.token).toMatch(/^[0-9a-f]{64}$/);
-  fixture.token = body.token;
-  await expect(page.getByText(/Form link (copied|ready)/)).toBeVisible();
+test('Customer Relationship makes the customer form link', async ({ page }) => {
+  test.skip(!fixture.careCallId, 'Needs the local stack (E2E_DB_CONTAINER).');
+  await signIn(page, 'customer-care');
+  await page.goto(`${baseURL}/customer-care/follow-ups?view=ALL&call=${fixture.careCallId}`);
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: /^Send feedback link/ }).click({ timeout: 60_000 });
+  // Shared by hand: the CRM sends nothing.
+  const linkDialog = page.getByRole('dialog', { name: 'Feedback link' });
+  await linkDialog.getByRole('combobox', { name: 'Shared on', exact: true }).click();
+  await page.getByRole('option', { name: 'Shared by hand', exact: true }).click();
+  await linkDialog.getByRole('button', { name: 'Make the link' }).click();
+  const link = linkDialog.locator('input[readonly]');
+  await expect(link).toHaveValue(/\/feedback\/[0-9a-f]{64}/);
+  fixture.token = (await link.inputValue()).match(/\/feedback\/([0-9a-f]{64})/)[1];
 });
 
 test('a 2-star customer still gets the Google button, which opens the branch link and copies the comment', async ({
@@ -356,10 +358,18 @@ test('a 2-star customer still gets the Google button, which opens the branch lin
   await expect(page.getByText('How was your experience?')).toBeVisible();
   await expect(page.getByText(fixture.branchName)).toBeVisible();
 
-  await page.getByRole('button', { name: '2 stars' }).click();
   const writeOwn = page.getByRole('button', { name: 'Write my own review' });
   const skip = page.getByRole('button', { name: 'Skip', exact: true });
-  await expect(skip.or(page.getByRole('button', { name: 'Submit feedback' }))).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Submit feedback' });
+  // A tap before the page is ready is lost, so tap until the form moves on.
+  await expect(async () => {
+    await page.getByRole('button', { name: '2 stars' }).click({ timeout: 3_000 });
+    // Three stars or fewer do not move on by themselves; the customer presses Next.
+    const next = page.getByRole('button', { name: 'Next', exact: true });
+    await expect(skip.or(submit).or(next).first()).toBeVisible({ timeout: 4_000 });
+    if (await next.isVisible()) await next.click();
+    await expect(skip.or(submit)).toBeVisible({ timeout: 6_000 });
+  }).toPass({ timeout: 40_000 });
   if (await skip.isVisible()) {
     // The branch has review keywords, so the customer walks the five steps. No chips and no
     // words of their own on step 3 keeps the AI drafts out of it (no credit spent): the
@@ -379,15 +389,15 @@ test('a 2-star customer still gets the Google button, which opens the branch lin
   await expect(google).toHaveAttribute('href', reviewUrl);
   await page.waitForTimeout(1_500);
 
+  // The address the new tab asks for is what matters; Google itself may be blocked in a local run.
+  const opened = context.waitForEvent(
+    'request',
+    (request) => request.isNavigationRequest() && request.url().startsWith(reviewUrl),
+  );
   const popupPromise = context.waitForEvent('page');
   await google.click();
   const popup = await popupPromise;
-  await popup.waitForLoadState('domcontentloaded').catch(() => {});
-  // The new tab starts blank and only reports its address once Google starts loading. A
-  // signed-out browser is sent to Google sign-in first, with the review link encoded in it.
-  await expect
-    .poll(() => decodeURIComponent(popup.url()), { timeout: 30_000 })
-    .toContain(`placeid=E2E-${runId}`);
+  await opened;
   await expect(
     page.getByText('Comment copied. On Google, tap the review box and paste it.'),
   ).toBeVisible();

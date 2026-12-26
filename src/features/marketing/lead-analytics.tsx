@@ -551,7 +551,7 @@ function Quality({
               : 'Every source: from lead to booking'
           }
           description={`${label} · each stage counts leads that got at least that far`}
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           action={
             <Select
               value={sources[0] ?? 'all'}
@@ -583,7 +583,7 @@ function Quality({
         <SectionCard
           title="Conversion by source"
           description="Bookings out of every 100 leads, best first"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           flush
         >
           {ranked.length === 0 ? (

@@ -166,7 +166,7 @@ export function OperationalDeskDashboard({ spec, role }: { spec: PageSpec; role:
           description="Open cases, earliest due first"
           actionHref={casesHref}
           actionLabel="All cases"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           flush
           contentClassName="overflow-x-auto"
         >
@@ -217,7 +217,7 @@ export function OperationalDeskDashboard({ spec, role }: { spec: PageSpec; role:
         <SectionCard
           title="Cases by status"
           description="Every case in your scope"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {statusCounts.length ? (
             <EChart kind="donut" data={statusCounts} className="h-72" />

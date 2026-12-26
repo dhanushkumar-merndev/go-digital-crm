@@ -3803,13 +3803,11 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
   });
   const changeQuery = useCallback(
     (next: Partial<IntegrationQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, viewQueryString('connections', updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, viewQueryString('connections', updated));
     },
-    [pathname],
+    [pathname, query],
   );
   const changeView = (next: IntegrationView) => {
     setView(next);

@@ -259,7 +259,7 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
         <SectionCard
           title="Needs action now"
           description="Oldest delivery dates first"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={`${cases}?view=ATTENTION`}
           actionLabel="See all"
           flush
@@ -315,7 +315,7 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
             </div>
           )}
         </SectionCard>
-        <div className="flex flex-col gap-4 xl:col-span-5">
+        <div className="flex flex-col gap-4 min-w-0 xl:col-span-5">
           <SectionCard title="Opened and disbursed by day" description={label} className="flex-1">
             {dailyQuiet ? (
               <EmptyState bare title="No cases opened or disbursed in this period" />
@@ -355,7 +355,7 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
         <SectionCard
           title="Finance funnel"
           description={`Cases opened ${label}`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
         >
           {funnelEmpty ? (
             <EmptyState bare title="No finance cases opened in this period" />
@@ -370,7 +370,7 @@ export function FinanceDashboard({ spec, role }: { spec: PageSpec; role: string 
         <SectionCard
           title="Lenders"
           description={`Applications sent ${label}, with their result so far`}
-          className="xl:col-span-6"
+          className="min-w-0 xl:col-span-6"
           actionHref={`/${role}/lenders`}
           actionLabel="All lenders"
         >

@@ -4,7 +4,9 @@ import { ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useQuery } from '@tanstack/react-query';
 import { SystemHealthSkeleton } from '@/components/skeletons';
+import { humanizeEnum } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
+import { connectionProblem } from '@/features/integrations/connection-problem';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -165,7 +167,10 @@ export function SystemHealthWorkspace({ spec }: { spec: PageSpec }) {
                       <Badge
                         variant={attentionVariant(connection.status, connection.last_error_code)}
                       >
-                        {connection.last_error_code ?? connection.status}
+                        <span title={connection.last_error_code ?? undefined}>
+                          {connectionProblem(connection.last_error_code) ??
+                            humanizeEnum(connection.status)}
+                        </span>
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">

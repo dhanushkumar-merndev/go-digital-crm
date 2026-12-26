@@ -268,7 +268,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
         <SectionCard
           title="Needs action now"
           description="Cases past or near their deadline, department replies, overdue calls"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           actionHref={cases('ATTENTION')}
           actionLabel="See all"
           flush
@@ -324,7 +324,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
         <SectionCard
           title="Complaints by department"
           description="This month · open now in darker colour"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {data.by_department.length === 0 ? (
             <EmptyState bare title="No complaint sent to a department this month" />
@@ -366,7 +366,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
         <SectionCard
           title="Customer score by week"
           description="Average 1–10 score on the calls after delivery"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {trendEmpty ? (
             <EmptyState bare title="No calls with a score yet" />
@@ -383,7 +383,11 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
             />
           )}
         </SectionCard>
-        <SectionCard title="Call outcomes" description="This month" className="xl:col-span-5">
+        <SectionCard
+          title="Call outcomes"
+          description="This month"
+          className="min-w-0 xl:col-span-5"
+        >
           {outcomes.length === 0 ? (
             <EmptyState bare title="No calls finished this month" />
           ) : (
@@ -401,7 +405,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
         <SectionCard
           title="Why complaints happen"
           description="Root cause of complaints resolved or closed in the last 90 days"
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {data.root_causes.length === 0 ? (
             <EmptyState
@@ -421,7 +425,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
         <SectionCard
           title="Net Promoter Score"
           description="Calls after delivery this month"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {scoredMonth === 0 ? (
             <EmptyState bare title="No calls with a score this month" />
@@ -477,7 +481,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
           <SectionCard
             title="Team load"
             description="Calls due and open cases per person"
-            className="xl:col-span-6"
+            className="min-w-0 xl:col-span-6"
             flush
           >
             {(data.team ?? []).length === 0 ? (
@@ -541,7 +545,7 @@ export function CareDashboard({ spec, role }: { spec: PageSpec; role: string }) 
           <SectionCard
             title="CSI by showroom and Sales Consultant"
             description="Calls after delivery, last 90 days"
-            className="xl:col-span-6"
+            className="min-w-0 xl:col-span-6"
             flush
           >
             {(data.csi_by_branch ?? []).length === 0 &&

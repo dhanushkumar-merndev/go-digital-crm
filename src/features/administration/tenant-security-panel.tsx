@@ -192,8 +192,8 @@ export function TenantSecurityPanel({ scopeKey }: { scopeKey: readonly unknown[]
   if (query.isPending)
     return (
       <div className="grid gap-4 xl:grid-cols-12">
-        <Skeleton className="h-[320px] xl:col-span-5" />
-        <Skeleton className="h-[320px] xl:col-span-7" />
+        <Skeleton className="h-[320px] min-w-0 xl:col-span-5" />
+        <Skeleton className="h-[320px] min-w-0 xl:col-span-7" />
       </div>
     );
   if (query.isError)
@@ -221,7 +221,7 @@ export function TenantSecurityPanel({ scopeKey }: { scopeKey: readonly unknown[]
         <SectionCard
           title="Dealership security"
           description="Everyone you manage. Click a bar or tile to list those accounts."
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             <ScoreRing score={securityScore(kpis)} label="Security score" />
@@ -286,7 +286,7 @@ export function TenantSecurityPanel({ scopeKey }: { scopeKey: readonly unknown[]
         <SectionCard
           title="Failed sign-ins, last 14 days"
           description="Wrong passwords and wrong authenticator codes for the accounts you manage."
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
         >
           {failedTotal ? (
             <EChart

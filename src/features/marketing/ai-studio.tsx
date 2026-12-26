@@ -133,7 +133,7 @@ function CaptionsPanel({ isLead }: { isLead: boolean }) {
       <SectionCard
         title="What should AI write?"
         description="From your words and the cars you sell; it never invents prices or offers. 1 Credit a run, refunded if AI fails."
-        className="xl:col-span-4"
+        className="min-w-0 xl:col-span-4"
       >
         <div className="space-y-3">
           <div
@@ -225,7 +225,7 @@ function CaptionsPanel({ isLead }: { isLead: boolean }) {
       </SectionCard>
       <SectionCard
         title={result?.mode === 'IDEAS' ? 'Ideas for the week' : 'Captions'}
-        className="xl:col-span-8"
+        className="min-w-0 xl:col-span-8"
       >
         {!result ? (
           <EmptyState

@@ -441,7 +441,7 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
                   ) : null}
                   <AvatarFallback>{getInitials(profile.displayName)}</AvatarFallback>
                 </Avatar>
-                <span className="hidden min-w-0 leading-tight sm:block">
+                <span className="hidden min-w-0 leading-tight sm:block md:hidden xl:block">
                   <span className="block max-w-40 truncate text-xs font-semibold">
                     {profile.displayName}
                   </span>
@@ -449,7 +449,7 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
                     {roleNavigation[role].shortLabel}
                   </span>
                 </span>
-                <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
+                <ChevronDown className="hidden size-4 text-muted-foreground sm:block md:hidden xl:block" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-72">

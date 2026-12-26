@@ -321,7 +321,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Usage over time"
           description="Credits per day, by feature"
-          className="xl:col-span-8"
+          className="min-w-0 xl:col-span-8"
         >
           {hasDaily ? (
             <EChart
@@ -339,7 +339,11 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
             <EmptyState bare title="No AI Credits spent in this period" />
           )}
         </SectionCard>
-        <SectionCard title="By feature" description="Share of Credits" className="xl:col-span-4">
+        <SectionCard
+          title="By feature"
+          description="Share of Credits"
+          className="min-w-0 xl:col-span-4"
+        >
           {data.by_feature.length ? (
             (() => {
               const featurePalette = [
@@ -407,7 +411,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         <SectionCard
           title="Top users"
           description="Most Credits in the period"
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
         >
           {data.by_user.length ? (
             (() => {
@@ -437,7 +441,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
             <EmptyState bare title="No user has used AI in this period" />
           )}
         </SectionCard>
-        <div className="xl:col-span-7">
+        <div className="min-w-0 xl:col-span-7">
           <FeatureSwitches data={data} />
         </div>
       </div>

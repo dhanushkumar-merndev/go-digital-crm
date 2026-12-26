@@ -312,13 +312,12 @@ export function BusinessOwnerWorkspace({ spec }: { spec: PageSpec }) {
   });
   const actions = useOwnerActions();
   const changeQuery = useCallback(
-    (next: Partial<BusinessOwnerQuery>) =>
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toBusinessOwnerQueryString(updated));
-        return updated;
-      }),
-    [pathname],
+    (next: Partial<BusinessOwnerQuery>) => {
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toBusinessOwnerQueryString(updated));
+    },
+    [pathname, query],
   );
   const columns = useMemo<ColumnDef<BusinessOwnerRecord>[]>(
     () => [

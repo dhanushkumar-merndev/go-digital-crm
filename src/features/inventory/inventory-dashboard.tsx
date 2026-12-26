@@ -381,7 +381,7 @@ export function InventoryDashboardView({
               ? 'Where active vehicles sit in the yard and which models make up the fleet.'
               : 'All active units compared with free stock across accessible showrooms.'
           }
-          className="xl:col-span-7"
+          className="min-w-0 xl:col-span-7"
           action={
             data.branch_distribution.length > 1 ? (
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
@@ -473,7 +473,7 @@ export function InventoryDashboardView({
         <SectionCard
           title={`Needs a car · ${waitingTotal}`}
           description="Urgent customer bookings first — pick a matching car straight from here."
-          className="xl:col-span-5"
+          className="min-w-0 xl:col-span-5"
           flush
           action={
             <button
@@ -1273,7 +1273,7 @@ function AgeingCard({
       actionLabel="Stock ageing"
     >
       <div className="grid gap-6 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-6">
+        <div className="space-y-4 min-w-0 xl:col-span-6">
           {info.ageing.unsold_units > 0 ? (
             <EChart
               kind="bar"
@@ -1342,7 +1342,7 @@ function AgeingCard({
           </div>
         </div>
 
-        <div className="xl:col-span-6">
+        <div className="min-w-0 xl:col-span-6">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-heading">
               Oldest unsold cars · push these to sales

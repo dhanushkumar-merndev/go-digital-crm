@@ -265,7 +265,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
             }
           />
           <Detail label="Sales contact" value={platform.organization.sales_contact ?? '—'} />
-          <div className="md:col-span-2 xl:col-span-3">
+          <div className="md:col-span-2 min-w-0 xl:col-span-3">
             <Detail label="Notes" value={platform.organization.platform_notes ?? '—'} />
           </div>
         </CardContent>
@@ -451,7 +451,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
             {query.data.recent_activity.map((event) => (
               <div key={event.id} className="border-b px-5 py-3 last:border-b-0">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 break-words">
                     <p className="text-sm font-medium">{event.action}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {event.summary ?? event.resource_type}

@@ -1256,13 +1256,11 @@ export function UserWorkspace({ spec, mode }: { spec: PageSpec; mode: UserAdmini
   });
   const changeQuery = useCallback(
     (next: Partial<UserWorkspaceQuery>) => {
-      setQuery((current) => {
-        const updated = { ...current, ...next };
-        replaceQueryString(pathname, toUserWorkspaceQueryString(updated));
-        return updated;
-      });
+      const updated = { ...query, ...next };
+      setQuery(updated);
+      replaceQueryString(pathname, toUserWorkspaceQueryString(updated));
     },
-    [pathname],
+    [pathname, query],
   );
   const refresh = useCallback(
     (nextMessage: string) => {
