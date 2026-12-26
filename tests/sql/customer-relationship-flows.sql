@@ -338,4 +338,14 @@ select pg_temp.expect_error(format('select public.request_delivery_feedback(%L, 
   'DELIVERY_FEEDBACK_MANAGE_PERMISSION_REQUIRED', 'Delivery no longer sends the feedback request');
 
 select 'all Customer Relationship flows passed';
+-- ------------------------------------------------------------------ inviting to a Google review
+select id as answered from public.feedback_requests where organization_id = :'org' and branch_id = :'branch'
+  and customer_id is not null order by created_at desc limit 1 \gset
+update public.feedback_requests set status = 'COMPLETED', review_request_id = null where id = :'answered';
+select pg_temp.act_as(:'exe', '00000000-0000-4000-8000-0000000c0002');
+select pg_temp.expect(public.approve_feedback_review_invite(:'answered', 'Please share it on Google', gen_random_uuid()) ->> 'replayed' = 'false',
+  'the desk invites a customer to a Google review');
+select pg_temp.act_as(:'fin', '00000000-0000-4000-8000-0000000c0003');
+select pg_temp.expect_error(format('select public.approve_feedback_review_invite(%L, %L, gen_random_uuid())', :'answered', 'Hello'),
+  'REVIEW_INVITE_PERMISSION_REQUIRED', 'another department cannot');
 rollback;

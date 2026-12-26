@@ -1,5 +1,6 @@
 'use client';
 
+import { performanceToday } from '@/lib/performance-date-range';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarClock,
@@ -91,8 +92,8 @@ function day(value: string | null) {
   });
 }
 function plusDays(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
+  const date = new Date(`${performanceToday()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 

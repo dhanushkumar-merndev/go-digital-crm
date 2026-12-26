@@ -1,5 +1,6 @@
 'use client';
 
+import { performanceToday } from '@/lib/performance-date-range';
 import { useMutation, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -650,7 +651,7 @@ export function BookingCreateDialog({
               <Label htmlFor="delivery-date">Expected delivery</Label>
               <DatePickerInput
                 id="delivery-date"
-                min={new Date().toISOString().slice(0, 10)}
+                min={performanceToday()}
                 value={deliveryDate}
                 onChange={(value) => {
                   requestId.current = null;
@@ -872,7 +873,7 @@ export function SalesDocumentActionDialog({
               <Label htmlFor="transition-delivery-date">Expected delivery</Label>
               <DatePickerInput
                 id="transition-delivery-date"
-                min={new Date().toISOString().slice(0, 10)}
+                min={performanceToday()}
                 value={deliveryDate}
                 onChange={(value) => {
                   requestId.current = null;

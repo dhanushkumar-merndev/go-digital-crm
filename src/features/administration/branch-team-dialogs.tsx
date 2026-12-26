@@ -70,6 +70,8 @@ function safeAdministrationMutationMessage(error: unknown) {
       'Remove active members and close or reassign current workload before deactivation.',
     USER_ALREADY_IN_ACTIVE_TEAM:
       'This user already belongs to an active team. Enable the move option to transfer them.',
+    INVALID_BRANCH_INPUT:
+      'Check the branch: a name, and a code of 2 to 24 letters, numbers or dashes (e.g. BLR-01). Correct the email if you gave one.',
     INVALID_TEAM_MANAGER: 'The selected manager is not eligible for this branch.',
     INVALID_TEAM_MEMBER: 'The selected user role or branch scope is not eligible for this team.',
     MOVE_SOURCE_SCOPE_DENIED: 'You cannot move this user from a team outside your current scope.',
@@ -208,7 +210,7 @@ export function BranchEditorDialog({
             <Input
               id="branch-code"
               value={code}
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              onChange={(event) => setCode(event.target.value.toUpperCase().replace(/\s+/g, '-'))}
               maxLength={24}
             />
           </div>

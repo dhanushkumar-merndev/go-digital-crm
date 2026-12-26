@@ -1426,13 +1426,15 @@ function SupplierDialog({ supplier, onClose }: { supplier: Supplier | null; onCl
   const [active, setActive] = useState(supplier?.active ?? true);
   const save = useAccessoriesAction(saveAccessorySupplier, 'Supplier saved', onClose);
   const days = Number(leadDays);
+  const gstinOk =
+    gstin.trim() === '' ||
+    /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin.trim().toUpperCase());
   const valid =
     name.trim().length >= 2 &&
     Number.isInteger(days) &&
     days >= 0 &&
     days <= 120 &&
-    (gstin.trim() === '' ||
-      /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin.trim().toUpperCase())) &&
+    gstinOk &&
     (email.trim() === '' || /^\S+@\S+\.\S+$/.test(email.trim()));
   return (
     <FormDialog
@@ -1464,7 +1466,15 @@ function SupplierDialog({ supplier, onClose }: { supplier: Supplier | null; onCl
         <FormDialogField label="Name" required className="sm:col-span-2">
           <Input value={name} maxLength={160} onChange={(event) => setName(event.target.value)} />
         </FormDialogField>
-        <FormDialogField label="GSTIN" optional>
+        <FormDialogField
+          label="GSTIN"
+          optional
+          hint={
+            gstin.trim() && !gstinOk
+              ? 'Not a valid GSTIN. Correct it or leave it empty.'
+              : undefined
+          }
+        >
           <Input value={gstin} maxLength={15} onChange={(event) => setGstin(event.target.value)} />
         </FormDialogField>
         <FormDialogField label="Days to deliver" required>

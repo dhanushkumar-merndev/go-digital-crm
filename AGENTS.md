@@ -1051,6 +1051,10 @@ Prefer:
 
 Dashboard query should return all top KPI data in as few round trips as practical.
 
+The database clock runs in UTC. A function that counts days (`current_date`, `date_trunc('day', now())`,
+`created_at::date`) must be created with `set timezone to 'Asia/Kolkata'`, or its day starts at 5:30 in the
+morning; `npm run test:india-day:sql` refuses one that is not.
+
 ### 11.7 Avoid N+1
 
 List queries should join/select required display data in one query/RPC rather than making one request per row.

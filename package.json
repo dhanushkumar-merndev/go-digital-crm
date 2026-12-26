@@ -29,6 +29,7 @@
     "test:client-admin:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/client-admin-flows.sql",
     "test:platform-lifecycle:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/platform-lifecycle.sql",
     "test:journeys:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/customer-journeys.sql",
+    "test:india-day:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/india-day.sql",
     "test:isolation:sql": "bash tests/sql/cross-tenant-attack.sh",
     "test:untaken-cases:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/untaken-case-access.sql",
     "test:approvals:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/approvals-merge-flows.sql",
