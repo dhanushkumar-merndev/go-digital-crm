@@ -62,6 +62,8 @@ import { VoiceCallHistory } from '@/features/calling/voice-call-history';
 import { updateLead } from './lead-workspace-api';
 import { Label } from '@/components/ui/label';
 import { ReasonPicker } from '@/features/crm-lists/reason-picker';
+import { PendingApprovalNotice } from '@/features/approvals/pending-approval-notice';
+import { lostNeedsBookingApproval } from './lost-booking-message';
 import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import { fetchLeadDetail, type LeadDetail } from './lead-detail-api';
 
@@ -328,11 +330,14 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
         description: 'The lifecycle history has been updated.',
       });
     },
-    onError: () =>
+    onError: (error) =>
       toast.add({
         type: 'error',
         title: 'Could not update lead',
-        description: 'Refresh the lead and try again.',
+        description:
+          (error as { message?: string }).message === 'BOOKING_CANCEL_APPROVAL_REQUIRED'
+            ? lostNeedsBookingApproval
+            : 'Refresh the lead and try again.',
       }),
   });
 
@@ -468,6 +473,7 @@ export function LeadDetailWorkspace({ role, leadId }: { role: string; leadId: st
           </CardContent>
         </Card>
       </div>
+      <PendingApprovalNotice resourceType="lead" recordId={lead.id} />
       <Tabs value={tab} onValueChange={setTab}>
         <div className="overflow-x-auto pb-1">
           <TabsList className="h-auto min-w-max justify-start">

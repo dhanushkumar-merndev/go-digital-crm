@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
@@ -666,6 +667,8 @@ export function StockUnitDetailSheet({
               {permissions.canUpdate && data.status !== 'DELIVERED' ? (
                 <PriceAndPlaceCard data={data} onSaved={afterMutation} />
               ) : null}
+
+              <RecordCustomFields type="STOCK_UNIT" recordId={data.id} />
 
               {permissions.canUpdate && data.status !== 'DELIVERED' && (
                 <FormDialogSection

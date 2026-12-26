@@ -2,11 +2,26 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 
+export const discountRoles = [
+  { key: 'sales_consultant', label: 'Sales Consultant' },
+  { key: 'team_manager', label: 'Team Manager' },
+  { key: 'showroom_manager', label: 'Sales Manager' },
+  { key: 'gm_sales', label: 'GM' },
+] as const;
+const roleLimitsSchema = z.object({
+  sales_consultant: z.coerce.number(),
+  team_manager: z.coerce.number(),
+  showroom_manager: z.coerce.number(),
+  gm_sales: z.coerce.number(),
+});
+export type RoleLimits = z.infer<typeof roleLimitsSchema>;
+
 const ruleSchema = z.object({
   id: z.uuid(),
   branch_id: z.uuid().nullable(),
   branch_name: z.string().nullable(),
   max_discount_percent: z.coerce.number().min(0).max(100),
+  role_limits: roleLimitsSchema.nullable(),
   active: z.boolean(),
   version: z.coerce.number().int().positive(),
   updated_at: z.string(),
@@ -14,10 +29,21 @@ const ruleSchema = z.object({
 });
 export type ApprovalRule = z.infer<typeof ruleSchema>;
 
+const actionRuleSchema = z.object({
+  type: z.enum(['BOOKING_CANCELLATION', 'LEAD_TRANSFER']),
+  branch_id: z.uuid().nullable(),
+  approver_role: z.string().nullable(),
+  version: z.coerce.number(),
+  updated_at: z.string(),
+  updated_by_name: z.string().nullable(),
+});
+export type ActionRule = z.infer<typeof actionRuleSchema>;
+
 const approvalRulesSchema = z.object({
   default_percent: z.coerce.number(),
   can_manage: z.boolean(),
   rules: z.array(ruleSchema),
+  actions: z.array(actionRuleSchema),
   branches: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type ApprovalRules = z.infer<typeof approvalRulesSchema>;
@@ -34,6 +60,8 @@ export async function saveApprovalRule(input: {
   expectedVersion: number | null;
   branchId: string | null;
   maxDiscountPercent: number;
+  /** Rupee limits by role; null keeps the share of the price. */
+  roleLimits: RoleLimits | null;
   active: boolean;
   requestId: string;
 }) {
@@ -44,9 +72,25 @@ export async function saveApprovalRule(input: {
     target_max_discount_percent: input.maxDiscountPercent,
     target_active: input.active,
     target_request_id: input.requestId,
+    target_role_limits: input.roleLimits,
   });
   if (error) throw error;
   return data;
+}
+
+export async function saveActionRule(input: {
+  type: ActionRule['type'];
+  branchId: string | null;
+  approverRole: string | null;
+  expectedVersion: number;
+}) {
+  const { error } = await createClient().rpc('save_action_approval_rule', {
+    target_type: input.type,
+    target_branch_id: input.branchId,
+    target_approver_role: input.approverRole,
+    target_expected_version: input.expectedVersion,
+  });
+  if (error) throw error;
 }
 
 export function approvalRuleErrorMessage(error: unknown) {
@@ -54,6 +98,8 @@ export function approvalRuleErrorMessage(error: unknown) {
     error instanceof Error ? error.message : String((error as { message?: string })?.message ?? '');
   if (message.includes('APPROVAL_RULE_VERSION_CONFLICT'))
     return 'Someone else changed this rule. Close the dialog and try again.';
+  if (message.includes('INVALID_ROLE_LIMITS'))
+    return 'Each role needs the same limit as the role below it, or a higher one.';
   if (message.includes('APPROVAL_RULE_ALREADY_EXISTS'))
     return 'That scope already has a rule. Edit the existing one instead.';
   if (message.includes('APPROVAL_RULES_MANAGE_REQUIRED'))

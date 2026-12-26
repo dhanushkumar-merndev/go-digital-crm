@@ -12,9 +12,12 @@ import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useMemo, useState } from 'react';
 import {
   hasWorkspacePermission,
+  useHasAllBranches,
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { CustomerDuplicatesPanel, CustomerMergesPanel } from './customer-duplicates-panel';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { CustomerWorkspaceSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -300,6 +303,34 @@ function CustomerTable({
 }
 
 export function CustomerWorkspace({ role }: { role: string }) {
+  const allBranches = useHasAllBranches();
+  const [tab, setTab] = useState<'all' | 'duplicates' | 'merged'>('all');
+  const canMerge = allBranches && (role === 'client-admin' || role === 'system-administrator');
+  if (!canMerge) return <CustomerList role={role} />;
+  return (
+    <div className="mx-auto w-full space-y-5">
+      <PageHeader
+        title="Customers"
+        description="Every customer of the dealership. Join two records when they are the same person."
+      />
+      <UnderlineTabs
+        ariaLabel="Customers"
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: 'all', label: 'All customers' },
+          { value: 'duplicates', label: 'Possible duplicates' },
+          { value: 'merged', label: 'Merged' },
+        ]}
+      />
+      {tab === 'all' ? <CustomerList role={role} embedded /> : null}
+      {tab === 'duplicates' ? <CustomerDuplicatesPanel role={role} /> : null}
+      {tab === 'merged' ? <CustomerMergesPanel role={role} /> : null}
+    </div>
+  );
+}
+
+function CustomerList({ role, embedded = false }: { role: string; embedded?: boolean }) {
   const workspaceSession = useWorkspaceSession();
   const useWorkspaceBootstrap = Boolean(workspaceSession?.organizationId);
   const queryScope = useWorkspaceBootstrap
@@ -355,7 +386,7 @@ export function CustomerWorkspace({ role }: { role: string }) {
   )
     return (
       <PageShell>
-        <PageHeader title="Customers" />
+        {embedded ? null : <PageHeader title="Customers" />}
         <ErrorState
           title="Customers are not available"
           description="This route requires an active CRM session, customer.view permission, the current data scope, and the customer workspace migration."
@@ -371,10 +402,12 @@ export function CustomerWorkspace({ role }: { role: string }) {
 
   return (
     <div className="mx-auto w-full space-y-5">
-      <PageHeader
-        title="Customers"
-        description="Customers visible in your scope. Each customer can hold several enquiries, bookings and vehicles."
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Customers"
+          description="Customers visible in your scope. Each customer can hold several enquiries, bookings and vehicles."
+        />
+      )}
       <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
       <Card className="border-blue-100 bg-blue-50/40 shadow-none">
         <CardHeader className="py-4">

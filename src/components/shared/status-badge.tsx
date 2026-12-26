@@ -128,10 +128,11 @@ export function statusVariant(value: string): BadgeVariant {
   return statusVariants[key] ?? 'secondary';
 }
 
-export function StatusBadge({ value }: { value: string }) {
+/** `label` replaces the words, not the colour: a dealership's own name for a standard value. */
+export function StatusBadge({ value, label }: { value: string; label?: string }) {
   return (
     <Badge variant={statusVariant(value)} className="rounded px-2 py-0 text-[11px]">
-      {leadStages.has(value) ? value : humanizeEnum(value)}
+      {label ?? (leadStages.has(value) ? value : humanizeEnum(value))}
     </Badge>
   );
 }

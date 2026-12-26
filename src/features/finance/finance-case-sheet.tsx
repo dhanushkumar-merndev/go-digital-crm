@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import {
   FormDialog,
   FormDialogCheckbox,
@@ -279,7 +280,12 @@ function CaseBody({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/40 px-6 py-5">
-        {tab === 'overview' ? <Overview detail={detail} role={role} /> : null}
+        {tab === 'overview' ? (
+          <div className="space-y-5">
+            <Overview detail={detail} role={role} />
+            <RecordCustomFields type="FINANCE_CASE" recordId={detail.id} />
+          </div>
+        ) : null}
         {tab === 'loan' ? <FinanceCaseLoan detail={detail} editable={editable} /> : null}
         {tab === 'documents' ? <FinanceCaseDocuments detail={detail} editable={editable} /> : null}
         {tab === 'applications' ? (

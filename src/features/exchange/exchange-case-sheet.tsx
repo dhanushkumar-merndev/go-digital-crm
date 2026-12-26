@@ -14,6 +14,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { ErrorState } from '@/components/shared/page-states';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
@@ -285,7 +286,12 @@ function CaseBody({ detail, onClose }: { detail: ExchangeCaseDetail; onClose: ()
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/40 px-6 py-5">
-        {tab === 'overview' ? <Overview detail={detail} role={role} onNavigate={setTab} /> : null}
+        {tab === 'overview' ? (
+          <div className="space-y-5">
+            <Overview detail={detail} role={role} onNavigate={setTab} />
+            <RecordCustomFields type="EXCHANGE_CASE" recordId={detail.id} />
+          </div>
+        ) : null}
         {tab === 'inspection' ? (
           <ExchangeInspectionTab detail={detail} editable={editable} />
         ) : null}

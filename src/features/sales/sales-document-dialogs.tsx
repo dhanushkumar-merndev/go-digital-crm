@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useMutation, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
@@ -29,6 +29,15 @@ import {
 } from '@/components/ui/select';
 import { SearchSelect } from '@/components/ui/search-select';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
+import {
+  actionApprovalsKey,
+  approvalRequestErrors,
+  approvalSentToast,
+  askApprovalFor,
+} from '@/features/approvals/action-approvals-api';
+import { PendingApprovalNotice } from '@/features/approvals/pending-approval-notice';
+import { platformErrorText } from '@/features/platform/reason-dialog';
 import { salesConsultantKeys } from '@/features/sales-consultant/sales-consultant-cache';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
@@ -784,6 +793,7 @@ export function SalesDocumentActionDialog({
     'booking_number' in record ? (record.expected_delivery_date ?? '') : '',
   );
   const requestId = useRef<string | null>(null);
+  const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async () => {
       requestId.current ??= globalThis.crypto.randomUUID();
@@ -804,14 +814,25 @@ export function SalesDocumentActionDialog({
           requestId: requestId.current,
         });
       }
-      return transitionBooking({
-        bookingId: record.id,
-        expectedVersion: record.version,
-        status: action,
-        reason,
-        expectedDeliveryDate: deliveryDate || null,
-        requestId: requestId.current,
-      });
+      try {
+        return await transitionBooking({
+          bookingId: record.id,
+          expectedVersion: record.version,
+          status: action,
+          reason,
+          expectedDeliveryDate: deliveryDate || null,
+          requestId: requestId.current,
+        });
+      } catch (error) {
+        const sentTo = await askApprovalFor(error, {
+          type: 'BOOKING_CANCELLATION',
+          id: record.id,
+          change: { reason: reason.trim() },
+        });
+        toast.add(approvalSentToast(sentTo));
+        void queryClient.invalidateQueries({ queryKey: actionApprovalsKey });
+        return null;
+      }
     },
     onSuccess: () => {
       requestId.current = null;
@@ -843,7 +864,10 @@ export function SalesDocumentActionDialog({
             mutation.mutate();
           }}
         >
-          {'booking_number' in record && (
+          {'booking_number' in record && action === 'CANCELLED' ? (
+            <PendingApprovalNotice resourceType="booking" recordId={record.id} />
+          ) : null}
+          {'booking_number' in record && action !== 'CANCELLED' && (
             <div className="grid gap-2">
               <Label htmlFor="transition-delivery-date">Expected delivery</Label>
               <DatePickerInput
@@ -877,7 +901,15 @@ export function SalesDocumentActionDialog({
               <AlertDescription>
                 {isSalesDocumentVersionConflict(mutation.error)
                   ? 'This record changed elsewhere. Close and reopen the action.'
-                  : 'The transition was rejected. Check the current state, approval or stock allocation.'}
+                  : platformErrorText(
+                      mutation.error,
+                      {
+                        ...approvalRequestErrors,
+                        DISCOUNT_ABOVE_YOUR_LIMIT:
+                          'This discount is above your limit. A higher role has to approve it.',
+                      },
+                      'The transition was rejected. Check the current state, approval or stock allocation.',
+                    )}
               </AlertDescription>
             </Alert>
           )}

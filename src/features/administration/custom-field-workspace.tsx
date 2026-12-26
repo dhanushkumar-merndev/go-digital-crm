@@ -68,11 +68,19 @@ function requestId() {
   return globalThis.crypto.randomUUID();
 }
 
-// Where a field is shown and filled in. The department desks do not show custom fields yet.
+// Where a field is shown and filled in.
 const customFieldModules: Record<string, string> = {
   CUSTOMERS: 'Customers',
   LEADS: 'Leads',
   BOOKINGS: 'Bookings',
+  FINANCE_CASES: 'Finance cases',
+  INSURANCE_CASES: 'Insurance cases',
+  RTO_CASES: 'RTO cases',
+  EXCHANGE_CASES: 'Exchange requests',
+  DELIVERY_CASES: 'Deliveries',
+  CARE_CASES: 'Customer cases',
+  ACCESSORY_JOBS: 'Fitting jobs',
+  STOCK_UNITS: 'Stock cars',
 };
 
 function CreateFieldDialog({

@@ -37,7 +37,7 @@ Migrations `202612240007`–`202612240011`. Test: `npm run test:client-admin:sql
 | Working hours                       | Branches; Lead & Assignment Settings  | `branches.working_hours` per day, `branch_holidays`, `organizations.sla_open_hours_only` (off by default). When on, the first-call alert and lead SLA of new leads count open minutes only. A branch without hours counts every minute.                                                                            |
 | Reasons                             | CRM Configuration, Reasons & sources  | `crm_lists`: lost reasons and follow-up reasons, on web and mobile. Records keep the text they were saved with.                                                                                                                                                                                                    |
 | Lead sources                        | Same tab                              | Off hides a source from manual entry. A connected app still saves its leads. `Manual` cannot be switched off.                                                                                                                                                                                                      |
-| Custom fields on leads and bookings | Lead page; booking side panel         | `get_record_custom_fields`, `save_record_custom_fields`. Department modules cannot be chosen until their pages show fields.                                                                                                                                                                                        |
+| Custom fields on leads and bookings | Lead page; booking side panel         | `get_record_custom_fields`, `save_record_custom_fields`. Departments: see 1b.                                                                                                                                                                                                                                      |
 | Add many users                      | Users                                 | CSV, at most 100 people, checked first. Each row goes through the normal invitation, so role, branch and seat limits apply.                                                                                                                                                                                        |
 | Fill empty fields by itself         | Credits & Usage, AI features          | `FIELD_AUTO_FILL`, on by default. AI fills empty requirement fields after a call summary, marked and undoable. Rules: AGENTS.md §19.                                                                                                                                                                               |
 | Setup checklist                     | Dashboard                             | `get_setup_checklist`; hidden when every step is done.                                                                                                                                                                                                                                                             |
@@ -46,6 +46,23 @@ A one-branch or selected-branches System Administrator has the same, for their o
 Changes every branch shares need all branches.
 
 ---
+
+## 1b. Added 2026-12-26
+
+Migrations `202612260001`–`202612260005`. Test: `npm run test:approvals:sql` (rolled back). Rules: AGENTS.md §9.11 and §27.
+
+| Feature                      | Where                                     | Backend and rules                                                                                                                             |
+| ---------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discount limits by role      | Targets & Approval Rules, Approval rules  | `save_approval_rule` with `role_limits`. Quotations above the limit wait for the first role that covers them.                                 |
+| Cancellations and transfers  | Same tab                                  | `save_action_approval_rule`, for all branches or one. Off by default.                                                                         |
+| Approvals page               | Sidebar                                   | Discounts, Cancellations & transfers, Answered. Refusing needs a reason; the person who asked is told.                                        |
+| Own call outcomes            | CRM Configuration, Reasons & sources      | `save_call_outcomes`. At least one outcome must count as Connected. Old calls keep their words. The mobile app still shows the standard list. |
+| Custom fields in departments | Custom Fields                             | Finance, Insurance, RTO, Exchange, Delivery, Customer Relationship, fitting jobs, stock vehicles.                                             |
+| Merge duplicates             | Customers, Possible duplicates and Merged | `merge_customers`, `undo_customer_merge` (30 days), `set_customers_not_duplicate`. All-branches admins only.                                  |
+
+Fixed with it: the Call / log picker (`get_call_party_options`) timed out for people with thousands of
+leads; telecallers of older dealerships could not finish a logged call (`call.update` missing); a Team
+Manager could not move a lead already with Sales.
 
 ## 2. Pages
 

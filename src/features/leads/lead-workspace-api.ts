@@ -1,3 +1,4 @@
+import { askApprovalFor } from '@/features/approvals/action-approvals-api';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
@@ -458,13 +459,19 @@ export async function transferLeadToSales(input: {
 export async function cancelSalesHandoff(input: {
   leadId: string;
   reason: string;
-}): Promise<{ lead_id: string; assigned_user_id: string; lifecycle_status: 'Contacted' }> {
-  const { data, error } = await createClient().rpc('cancel_sales_handoff', {
+}): Promise<{ sentTo: string | null }> {
+  const { error } = await createClient().rpc('cancel_sales_handoff', {
     target_lead_id: input.leadId,
     cancellation_reason: input.reason.trim() || null,
   });
-  if (error) throw error;
-  return data as { lead_id: string; assigned_user_id: string; lifecycle_status: 'Contacted' };
+  if (!error) return { sentTo: null };
+  return {
+    sentTo: await askApprovalFor(error, {
+      type: 'LEAD_TRANSFER',
+      id: input.leadId,
+      change: { kind: 'TAKE_BACK', reason: input.reason.trim() },
+    }),
+  };
 }
 
 /**
@@ -475,14 +482,20 @@ export async function reassignSalesHandoff(input: {
   leadId: string;
   userId: string;
   reason: string;
-}): Promise<{ lead_id: string; assigned_user_id: string; previous_assigned_user_id: string }> {
-  const { data, error } = await createClient().rpc('reassign_sales_handoff', {
+}): Promise<{ sentTo: string | null }> {
+  const { error } = await createClient().rpc('reassign_sales_handoff', {
     target_lead_id: input.leadId,
     target_user_id: input.userId,
     reassignment_reason: input.reason.trim() || null,
   });
-  if (error) throw error;
-  return data as { lead_id: string; assigned_user_id: string; previous_assigned_user_id: string };
+  if (!error) return { sentTo: null };
+  return {
+    sentTo: await askApprovalFor(error, {
+      type: 'LEAD_TRANSFER',
+      id: input.leadId,
+      change: { kind: 'MOVE', user_id: input.userId, reason: input.reason.trim() },
+    }),
+  };
 }
 
 export type LeadCreateInput = {
@@ -519,14 +532,26 @@ export async function assignLead(input: {
   userId: string;
   assignmentKind: 'FRESH' | 'QUALIFIED';
   reason: string;
-}) {
+}): Promise<{ sentTo: string | null }> {
   const { error } = await createClient().rpc('assign_lead', {
     target_lead_id: input.leadId,
     target_user_id: input.userId,
     assignment_kind: input.assignmentKind,
     assignment_reason: input.reason || null,
   });
-  if (error) throw error;
+  if (!error) return { sentTo: null };
+  return {
+    sentTo: await askApprovalFor(error, {
+      type: 'LEAD_TRANSFER',
+      id: input.leadId,
+      change: {
+        kind: 'ASSIGN',
+        user_id: input.userId,
+        assignment_kind: input.assignmentKind,
+        reason: input.reason,
+      },
+    }),
+  };
 }
 
 export type LeadUpdateInput = {

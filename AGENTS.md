@@ -20,6 +20,8 @@
 9. `customer_id` is an immutable UUID. Phone/email are matching/search identifiers only, never the customer primary key.
 10. Same customer may have multiple leads, multiple bookings, multiple purchases, and multiple vehicles.
 11. Do not silently merge customers from a phone match. Show a possible match and let an authorized user link or create a new customer.
+    Merging two existing customers is a separate, deliberate step (product decision 2026-12-26): only an
+    all-branches Client Admin or System Administrator, with a reason, and it can be undone for 30 days (§9.11).
 12. `New` is a lifecycle state. `Pending` is a **derived work-state**, not a lifecycle state.
 13. Default derived lead work-state:
     - uncontacted `<24h`: `NEW_TODAY`
@@ -827,6 +829,19 @@ build a multi-vehicle lead or a quantity field to avoid that.
 - Buyer type is not `lead_requirements.purchase_type`, which stays a free-text
   preference. When adding a buyer type, update the Postgres enum, the list
   validators, `leadBuyerTypeFilters` and `leadBuyerTypeSchema` in the same change.
+
+### 9.11 Merging duplicate customers (product decision 2026-12-26)
+
+Customers → Possible duplicates lists pairs with the same phone or email. `merge_customers` moves every
+record of one customer to the other, keeps the chosen name, phone and email, fills only what is empty and
+stores what it moved in `customer_merges`; `undo_customer_merge` gives exactly that back within 30 days.
+"Not the same person" (`customer_not_duplicates`) hides a pair, because families share numbers. The merged
+record is kept (`merged_into_id`) and its old links open the kept customer. Nothing merges by itself.
+
+Call outcomes are the dealership's own list (`call_outcome_lists`, CRM Configuration). Each one counts as a
+standard result: `calls.outcome` keeps the standard value for reports, `outcome_label` the dealership's words.
+Custom fields also work on Finance, Insurance, RTO, Exchange, Delivery and Customer Relationship cases,
+fitting jobs and stock vehicles; whoever may edit the record may fill them.
 
 ## 10. Database table families
 
@@ -1911,7 +1926,7 @@ A closed section that holds the current page shows a dot.
 
 - **Team Manager:** Leads (Team Leads, Duplicate Approvals, Lead Assignment, Lost
   Leads) · Activity (Follow-ups, Team Calls, Team Activity, Appointments, Test
-  Drives) · Sales (Quotations, Bookings).
+  Drives) · Sales (Quotations, Bookings, Approvals).
 - **Sales Manager:** Leads · Activity · Sales (Quotations, Bookings, Approvals) ·
   Team (Sales Teams, Showroom Targets, Performance).
 - **GM Sales:** Analytics (Sales Analytics, Lead Source Performance) · Sales (Sales
@@ -2318,6 +2333,17 @@ Use approval records containing:
 - comments/history
 
 Do not hard-code example rupee limits into production defaults unless configured.
+
+Rules live in Targets & Approval Rules, for all branches or one (product decision 2026-12-26):
+
+- **Discounts:** one limit for everyone, or a rupee limit per role (Sales Consultant, Team Manager, Sales
+  Manager, GM), never falling as the role rises. A request goes to the first role whose limit covers it;
+  above the GM a Client Admin approves. Nobody approves above their own limit or their own request.
+- **Cancel a booking** and **move a lead that is already with Sales:** off by default. When on, someone
+  below the chosen role sends a request instead (`request_action_approval`), and nothing changes until it is
+  approved; approving carries it out. The first handoff to Sales never needs an approval. The database
+  refuses the direct action (`BOOKING_CANCEL_APPROVAL_REQUIRED`, `LEAD_TRANSFER_APPROVAL_REQUIRED`).
+- Team Manager, Sales Manager, GM, Client Admin and System Administrator answer on their **Approvals** page.
 
 ---
 

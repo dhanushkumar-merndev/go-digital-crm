@@ -35,7 +35,17 @@ const fieldSchema = z.object({
 });
 type Field = z.infer<typeof fieldSchema>;
 type Value = Field['value'];
-export type CustomFieldRecordType = 'LEAD' | 'BOOKING';
+export type CustomFieldRecordType =
+  | 'LEAD'
+  | 'BOOKING'
+  | 'FINANCE_CASE'
+  | 'INSURANCE_CASE'
+  | 'RTO_CASE'
+  | 'EXCHANGE_CASE'
+  | 'DELIVERY_CASE'
+  | 'CARE_CASE'
+  | 'ACCESSORY_JOB'
+  | 'STOCK_UNIT';
 
 const errors = {
   INVALID_CUSTOM_FIELD_VALUES: 'Fill in every field marked *, and check the values.',
@@ -143,7 +153,7 @@ function FieldInput({
   );
 }
 
-/** The dealership's own fields on a lead or booking. Nothing shows when there are none. */
+/** The dealership's own fields on one record. Nothing shows when there are none. */
 export function RecordCustomFields({
   type,
   recordId,

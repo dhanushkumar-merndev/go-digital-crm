@@ -5,6 +5,7 @@ import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { StaffTargetsSection } from '@/features/dashboards/staff-target-workspace';
 import { ApprovalRulesCard } from './approval-rules-card';
+import { ActionRulesCard } from './action-rules-card';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -482,7 +483,7 @@ export function TargetsApprovalWorkspace({
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Set monthly showroom vehicle targets, individual staff targets, and quotation discount approval rules."
+        description="Set monthly showroom vehicle targets, individual staff targets, and what needs an approval."
       />
       <UnderlineTabs
         ariaLabel="Targets and approval sections"
@@ -491,12 +492,17 @@ export function TargetsApprovalWorkspace({
         tabs={[
           { value: 'showroom', label: 'Showroom targets' },
           { value: 'staff', label: 'Staff targets' },
-          { value: 'approvals', label: 'Discount approval rules' },
+          { value: 'approvals', label: 'Approval rules' },
         ]}
       />
       {tab === 'showroom' ? <TenantTargetConfigurationWorkspace spec={spec} embedded /> : null}
       {tab === 'staff' ? (staffTargets ?? <StaffTargetsSection />) : null}
-      {tab === 'approvals' ? <ApprovalRulesCard /> : null}
+      {tab === 'approvals' ? (
+        <>
+          <ApprovalRulesCard />
+          <ActionRulesCard />
+        </>
+      ) : null}
     </PageShell>
   );
 }

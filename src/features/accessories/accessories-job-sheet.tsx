@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import { useWorkspaceSession } from '@/components/providers/workspace-session-provider';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { ErrorState } from '@/components/shared/page-states';
@@ -284,7 +285,12 @@ function JobBody({ detail, onClose }: { detail: JobDetail; onClose: () => void }
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/40 px-6 py-5">
-        {tab === 'overview' ? <Overview detail={detail} onNavigate={setTab} /> : null}
+        {tab === 'overview' ? (
+          <div className="space-y-5">
+            <Overview detail={detail} onNavigate={setTab} />
+            <RecordCustomFields type="ACCESSORY_JOB" recordId={detail.id} />
+          </div>
+        ) : null}
         {tab === 'items' ? <ItemsTab detail={detail} onAdd={() => setDialog('add')} /> : null}
         {tab === 'photos' ? <PhotosTab detail={detail} /> : null}
         {tab === 'timeline' ? <Timeline detail={detail} /> : null}

@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { ErrorState } from '@/components/shared/page-states';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
@@ -280,7 +281,12 @@ function CaseBody({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/40 px-6 py-5">
-        {tab === 'overview' ? <Overview detail={detail} role={role} editable={editable} /> : null}
+        {tab === 'overview' ? (
+          <div className="space-y-5">
+            <Overview detail={detail} role={role} editable={editable} />
+            <RecordCustomFields type="RTO_CASE" recordId={detail.id} />
+          </div>
+        ) : null}
         {tab === 'documents' ? <RtoCaseDocuments detail={detail} editable={editable} /> : null}
         {tab === 'fees' ? <RtoFeesTab detail={detail} editable={editable} /> : null}
         {tab === 'vahan' ? <RtoVahanTab detail={detail} editable={editable} /> : null}

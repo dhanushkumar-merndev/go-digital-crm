@@ -22,6 +22,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import {
+  actionApprovalsKey,
+  approverLabel,
+  fetchActionApprovals,
+  fetchDiscountNeeds,
+} from '@/features/approvals/action-approvals-api';
+import { ActionApprovalsPanel } from '@/features/approvals/action-approvals-panel';
+import { platformErrorText } from '@/features/platform/reason-dialog';
+import { replaceQueryString } from '@/lib/navigation/replace-query-string';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   decideQuotationApproval,
@@ -44,7 +55,71 @@ function discountOf(record: QuotationRecord) {
   return record.items.reduce((total, item) => total + Math.abs(Math.min(item.adjustment, 0)), 0);
 }
 
+type ApprovalsTab = 'discounts' | 'requests' | 'answered';
+
+/** What waits for this manager: discounts, and the actions the approval rules hold back. */
 export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
+  const session = useWorkspaceSession();
+  const pathname = usePathname();
+  const chosen = useSearchParams().get('tab') as ApprovalsTab | null;
+  const [tab, setTab] = useState<ApprovalsTab | null>(chosen);
+  const scope = workspaceQueryScope(session);
+  const allowed = hasWorkspacePermission(session, 'approval.decide');
+  const requests = useQuery({
+    queryKey: [...actionApprovalsKey, ...scope, 'PENDING', 1, 25],
+    queryFn: ({ signal }) => fetchActionApprovals('PENDING', 1, 25, signal),
+    enabled: allowed,
+    staleTime: 30_000,
+  });
+  const discounts = useQuery({
+    queryKey: ['manager-approvals', ...scope, 'summary'],
+    queryFn: ({ signal }) => fetchQuotationApprovalSummary(signal),
+    enabled: allowed,
+    staleTime: 30_000,
+  });
+  if (!allowed)
+    return (
+      <PageShell>
+        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
+        <EmptyState
+          icon={ShieldAlert}
+          title="Approval permission is required"
+          description="Your current role can view sales work but cannot make approval decisions."
+        />
+      </PageShell>
+    );
+  // A notification opens the page without a tab: start where something is waiting.
+  const active: ApprovalsTab =
+    tab ?? (requests.data?.total && !discounts.data?.pending ? 'requests' : 'discounts');
+  return (
+    <PageShell>
+      <PageHeader
+        spec={{ ...spec, primaryAction: undefined }}
+        description="Requests waiting for your decision. Someone other than the person who asked has to approve."
+      />
+      <UnderlineTabs
+        ariaLabel="Approvals"
+        value={active}
+        onValueChange={(next) => {
+          setTab(next);
+          replaceQueryString(pathname, `tab=${next}`);
+        }}
+        tabs={[
+          { value: 'discounts', label: 'Discounts', count: discounts.data?.pending },
+          { value: 'requests', label: 'Cancellations & transfers', count: requests.data?.total },
+          { value: 'answered', label: 'Answered' },
+        ]}
+      />
+      {active === 'discounts' ? (
+        <DiscountApprovals />
+      ) : (
+        <ActionApprovalsPanel key={active} status={active === 'requests' ? 'PENDING' : 'DECIDED'} />
+      )}
+    </PageShell>
+  );
+}
+
+function DiscountApprovals() {
   const session = useWorkspaceSession();
   const queryClient = useQueryClient();
   const queryScope = workspaceQueryScope(session);
@@ -82,7 +157,15 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
     () => records.find((record) => record.id === selectedId) ?? records[0] ?? null,
     [records, selectedId],
   );
-  const canDecide = hasWorkspacePermission(session, 'approval.decide');
+  const quotationIds = records.map((record) => record.id);
+  const needs = useQuery({
+    queryKey: ['manager-approvals', ...queryScope, 'needs', quotationIds],
+    queryFn: ({ signal }) => fetchDiscountNeeds(quotationIds, signal),
+    enabled: quotationIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const selectedNeed = selected ? needs.data?.[selected.id] : undefined;
   const decide = useMutation({
     meta: { toast: false },
     mutationFn: (decision: 'APPROVED' | 'REJECTED') => {
@@ -110,43 +193,30 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
         description: 'The quotation decision is saved and audited.',
       });
     },
-    onError: () => {
+    onError: (error) => {
       requestId.current = null;
       toast.add({
         type: 'error',
         title: 'Decision was not saved',
-        description:
-          'The quotation may have changed, be outside scope, or require a different approver.',
+        description: platformErrorText(
+          error,
+          {
+            DISCOUNT_ABOVE_YOUR_LIMIT:
+              'This discount is above your limit. A higher role has to approve it.',
+            DISTINCT_APPROVER_REQUIRED: 'You cannot approve your own request.',
+          },
+          'The quotation may have changed. Refresh and check it again.',
+        ),
       });
     },
   });
 
-  if (!canDecide)
-    return (
-      <PageShell>
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <EmptyState
-          icon={ShieldAlert}
-          title="Approval permission is required"
-          description="Your current role can view sales work but cannot make approval decisions."
-        />
-      </PageShell>
-    );
   if (query.isPending) return <ManagerApprovalsSkeleton />;
   if (query.isError)
-    return (
-      <PageShell>
-        <PageHeader spec={{ ...spec, primaryAction: undefined }} />
-        <ErrorState title="Approvals are unavailable" onRetry={() => void query.refetch()} />
-      </PageShell>
-    );
+    return <ErrorState title="Approvals are unavailable" onRetry={() => void query.refetch()} />;
 
   return (
-    <div className="mx-auto w-full space-y-5">
-      <PageHeader
-        spec={{ ...spec, primaryAction: undefined }}
-        description="Quotation discounts waiting for your decision. A request always needs an approver other than the person who raised it."
-      />
+    <div className="space-y-5">
       <KpiGrid
         metrics={[
           {
@@ -230,6 +300,11 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
                     <td className="px-4 py-3">{record.assigned_user_name}</td>
                     <td className="px-4 py-3 text-rose-600">
                       {formatCurrency(discountOf(record))}
+                      {needs.data?.[record.id]?.approver_role ? (
+                        <p className="text-xs text-muted-foreground">
+                          Needs {approverLabel(needs.data[record.id]!.approver_role)}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 font-medium">{formatCurrency(record.total_amount)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
@@ -320,7 +395,17 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Button disabled={decide.isPending} onClick={() => decide.mutate('APPROVED')}>
+                  {selectedNeed && !selectedNeed.can_approve ? (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      {selectedNeed.approver_role
+                        ? `This discount is above your limit. The ${approverLabel(selectedNeed.approver_role)} has to approve it.`
+                        : 'You asked for this discount, so someone else has to approve it.'}
+                    </p>
+                  ) : null}
+                  <Button
+                    disabled={decide.isPending || selectedNeed?.can_approve === false}
+                    onClick={() => decide.mutate('APPROVED')}
+                  >
                     <Check className="size-4" /> Approve discount
                   </Button>
                   <Button
@@ -331,10 +416,6 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
                     <X className="size-4" /> Reject with reason
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  This runs the audited quotation approval transaction. Unsupported approval types
-                  are intentionally not displayed here.
-                </p>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">

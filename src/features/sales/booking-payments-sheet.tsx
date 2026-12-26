@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { PendingApprovalNotice } from '@/features/approvals/pending-approval-notice';
 import { RecordCustomFields } from '@/features/custom-fields/record-custom-fields';
 import {
   Sheet,
@@ -246,6 +247,7 @@ export function BookingPaymentsSheet({
             </div>
           )}
 
+          <PendingApprovalNotice resourceType="booking" recordId={bookingId} />
           <FinanceStatusCard bookingId={bookingId} />
           <InsuranceStatusCard bookingId={bookingId} />
           <RtoStatusCard bookingId={bookingId} />

@@ -99,7 +99,6 @@ import {
   type CallRecord,
   type CallWorkspaceResult,
   type CallWorkspacePermissions,
-  type FinalizeManualCallInput,
 } from './call-workspace-api';
 import { CallLeadsCard } from './call-leads-checklist';
 import { AiCallSheet } from '@/features/auto-call/ai-call-sheet';
@@ -128,19 +127,16 @@ import { SpeakerTranscript } from './speaker-transcript';
 import { spokenLanguageName } from './spoken-language';
 import { VoiceStartCall } from '@/features/calling/voice-call-dialog';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
+import { CallOutcomeSelect, useCallOutcome } from './call-outcome-select';
 
-const outcomeOptions: Array<{
-  value: FinalizeManualCallInput['outcome'];
-  label: string;
-}> = [
-  { value: 'CONNECTED', label: 'Connected' },
-  { value: 'NO_ANSWER', label: 'No answer' },
-  { value: 'BUSY', label: 'Busy' },
-  { value: 'SWITCHED_OFF', label: 'Switched off' },
-  { value: 'CALLBACK_REQUIRED', label: 'Callback required' },
-  { value: 'WRONG_NUMBER', label: 'Wrong number' },
-  { value: 'OTHER', label: 'Other' },
-];
+/** The dealership's own words, in the colour of the standard result they count as. */
+function OutcomeBadge({
+  record,
+}: {
+  record: { outcome: string | null; outcome_label?: string | null };
+}) {
+  return <StatusBadge value={record.outcome ?? ''} label={record.outcome_label ?? undefined} />;
+}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-IN', {
@@ -244,7 +240,8 @@ function ManualCallDialog({
   const [branchId, setBranchId] = useState('');
   const [teamId, setTeamId] = useState('none');
   const [direction, setDirection] = useState<'INBOUND' | 'OUTBOUND'>('OUTBOUND');
-  const [outcome, setOutcome] = useState<FinalizeManualCallInput['outcome']>('CONNECTED');
+  const [pickedOutcome, setPickedOutcome] = useState<string | null>(null);
+  const outcome = useCallOutcome(pickedOutcome);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [providerId, setProviderId] = useState('');
   const debouncedPartySearch = useDebouncedValue(partySearch, 300);
@@ -361,7 +358,8 @@ function ManualCallDialog({
               direction,
               startedAt: new Date(String(form.get('startedAt'))).toISOString(),
               endedAt: new Date(String(form.get('endedAt'))).toISOString(),
-              outcome,
+              outcome: outcome.counts_as,
+              outcomeLabel: outcome.label,
               notes: String(form.get('notes') ?? ''),
               createRequestId: requestIds.current.create,
               finalizeRequestId: requestIds.current.finalize,
@@ -582,23 +580,7 @@ function ManualCallDialog({
                 </div>
                 <div className="grid gap-1.5 text-sm font-medium">
                   Outcome
-                  <Select
-                    value={outcome}
-                    onValueChange={(value) =>
-                      setOutcome(value as FinalizeManualCallInput['outcome'])
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {outcomeOptions.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <CallOutcomeSelect value={outcome.label} onChange={setPickedOutcome} />
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -704,7 +686,8 @@ function CallDetailSheet({
     queryFn: ({ signal }) => fetchCallDetail(callId as string, signal),
     enabled: Boolean(callId),
   });
-  const [outcome, setOutcome] = useState<FinalizeManualCallInput['outcome']>('CONNECTED');
+  const [pickedOutcome, setPickedOutcome] = useState<string | null>(null);
+  const outcome = useCallOutcome(pickedOutcome);
   const finalizationRequestId = useRef<string | null>(null);
   const finalize = useMutation({
     mutationFn: finalizeManualCall,
@@ -816,7 +799,7 @@ function CallDetailSheet({
               <DetailValue label="Outcome">
                 <div className="flex flex-wrap gap-2">
                   <StatusBadge value={data.status} />
-                  {data.outcome && <StatusBadge value={data.outcome} />}
+                  {data.outcome && <OutcomeBadge record={data} />}
                 </div>
               </DetailValue>
               <DetailValue label={data.lead_id ? 'Lead ID' : 'Call ID'}>
@@ -1115,7 +1098,8 @@ function CallDetailSheet({
                       callId: data.id,
                       expectedVersion: data.version,
                       endedAt: new Date(String(form.get('endedAt'))).toISOString(),
-                      outcome,
+                      outcome: outcome.counts_as,
+                      outcomeLabel: outcome.label,
                       notes: String(form.get('notes') ?? ''),
                       requestId: finalizationRequestId.current,
                     });
@@ -1133,23 +1117,7 @@ function CallDetailSheet({
                     </label>
                     <div className="grid gap-1.5 text-sm font-medium">
                       Outcome
-                      <Select
-                        value={outcome}
-                        onValueChange={(value) =>
-                          setOutcome(value as FinalizeManualCallInput['outcome'])
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {outcomeOptions.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <CallOutcomeSelect value={outcome.label} onChange={setPickedOutcome} />
                     </div>
                   </div>
                   <label className="grid gap-1.5 text-sm font-medium">
@@ -1409,7 +1377,7 @@ function CallTable({
         header: 'Status',
         cell: ({ row }) =>
           row.original.outcome ? (
-            <StatusBadge value={row.original.outcome} />
+            <OutcomeBadge record={row.original} />
           ) : (
             <StatusBadge value={row.original.status} />
           ),

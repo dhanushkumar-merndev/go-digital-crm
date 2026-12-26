@@ -41,6 +41,7 @@ export const callRecordSchema = z.object({
   ended_at: nullableString,
   duration_seconds: z.coerce.number().int().nonnegative().nullable(),
   outcome: nullableString,
+  outcome_label: nullableString.optional(),
   status: z.string(),
   recording_status: nullableString,
   recording_available: z.boolean(),
@@ -328,6 +329,8 @@ export type FinalizeManualCallInput = {
     | 'CALLBACK_REQUIRED'
     | 'WRONG_NUMBER'
     | 'OTHER';
+  /** The dealership's own words for it, from its outcome list. */
+  outcomeLabel: string;
   notes: string;
   requestId: string;
 };
@@ -338,6 +341,7 @@ export async function finalizeManualCall(input: FinalizeManualCallInput) {
     expected_version: input.expectedVersion,
     target_ended_at: input.endedAt,
     target_outcome: input.outcome,
+    target_outcome_label: input.outcomeLabel,
     target_notes: input.notes || null,
     target_request_id: input.requestId,
   });
@@ -350,6 +354,7 @@ export async function logCompletedManualCall(
   input: Omit<CreateManualCallInput, 'requestId'> & {
     endedAt: string;
     outcome: FinalizeManualCallInput['outcome'];
+    outcomeLabel: string;
     createRequestId: string;
     finalizeRequestId: string;
   },
@@ -360,6 +365,7 @@ export async function logCompletedManualCall(
     expectedVersion: created.version,
     endedAt: input.endedAt,
     outcome: input.outcome,
+    outcomeLabel: input.outcomeLabel,
     notes: input.notes,
     requestId: input.finalizeRequestId,
   });
@@ -460,6 +466,7 @@ const callDetailSchema = z.object({
   ended_at: nullableString,
   duration_seconds: z.coerce.number().int().nonnegative().nullable(),
   outcome: nullableString,
+  outcome_label: nullableString.optional(),
   status: z.string(),
   notes: nullableString,
   version: z.coerce.number().int().positive(),

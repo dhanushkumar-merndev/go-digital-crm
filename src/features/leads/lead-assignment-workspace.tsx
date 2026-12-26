@@ -37,6 +37,7 @@ import {
   assignmentModeLabel,
   isAutomaticAssignmentMode,
 } from './assignment-mode';
+import { approvalSentToast } from '@/features/approvals/action-approvals-api';
 import { assignLead } from './lead-workspace-api';
 import {
   fetchLeadAssignmentWorkspace,
@@ -191,10 +192,14 @@ export function LeadAssignmentWorkspace({
           : `Assigned by ${audience === 'SHOWROOM_MANAGER' ? 'Sales Manager' : 'Team Manager'} from assignment queue.`,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async ({ sentTo }) => {
       setSelectedId(null);
       setSelectedConsultantId(null);
       await salesConsultantCache.settle('lead.assigned', { leadId: selectedId ?? undefined });
+      if (sentTo) {
+        toast.add(approvalSentToast(sentTo));
+        return;
+      }
       toast.add({
         type: 'success',
         title: 'Lead assigned',

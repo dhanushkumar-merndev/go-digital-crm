@@ -128,6 +128,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ...group('Sales', 'BadgeIndianRupee', [
         ['Quotations', 'quotations', 'FileText'],
         ['Bookings', 'bookings', 'BadgeIndianRupee'],
+        ['Approvals', 'approvals', 'BadgeCheck'],
       ]),
       ['Team Performance', 'team-performance', 'ChartNoAxesCombined'],
       ['Escalations', 'escalations', 'TriangleAlert'],
@@ -204,6 +205,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Branch Performance', 'branch-performance', 'ChartNoAxesCombined'],
       ['Customers', 'customers', 'ContactRound'],
+      ['Approvals', 'approvals', 'BadgeCheck'],
       ...group('Organization', 'Building2', [
         ['Branches', 'branches', 'Building2'],
         ['Teams', 'teams', 'UsersRound'],
@@ -252,6 +254,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
       ['Branch Performance', 'branch-performance', 'ChartNoAxesCombined'],
       ['Customers', 'customers', 'ContactRound'],
+      ['Approvals', 'approvals', 'BadgeCheck'],
       ...group('Organization', 'Building2', [
         ['Branches', 'branches', 'Building2'],
         ['Teams', 'teams', 'UsersRound'],

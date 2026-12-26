@@ -29,6 +29,12 @@ Spec: AGENTS.md §24.7 (navigation), §54.8 (page PRD). The shared pages are des
   lock. `check_role_seat_available` answers first, so a refused person never gets a login. Existing
   data is not touched; the rule applies on the next change.
 
+## Approvals, outcomes and duplicates (2026-12-26)
+
+The System Administrator has the same Approvals page, approval rules, call outcomes, department custom
+fields and customer merge as the Client Admin (`docs/client-admin/README.md`, 1b). Settings every branch
+shares, and merging, need all branches.
+
 ## Built-in roles
 
 - Permissions only, for this dealership only, with a reason. Name, key, level and MFA stay fixed.

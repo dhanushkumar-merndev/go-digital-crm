@@ -593,7 +593,13 @@ export default async function RolePage({ params }: Props) {
   if (role === 'showroom-manager' && slug[0] === 'performance' && !isLocalPreviewMode())
     return <TeamManagerPerformance spec={spec} preset="SHOWROOM" showHandoffs />;
   if (
-    (role === 'showroom-manager' || role === 'gm-sales') &&
+    [
+      'team-manager',
+      'showroom-manager',
+      'gm-sales',
+      'client-admin',
+      'system-administrator',
+    ].includes(role) &&
     slug[0] === 'approvals' &&
     !isLocalPreviewMode()
   )

@@ -201,6 +201,12 @@ import {
   openLeadWhatsAppConversation,
   type LeadWhatsAppChannel,
 } from './lead-whatsapp-api';
+import {
+  approvalRequestErrors,
+  approvalSentToast,
+} from '@/features/approvals/action-approvals-api';
+import { platformErrorText } from '@/features/platform/reason-dialog';
+import { lostNeedsBookingApproval } from './lost-booking-message';
 import { LostLeadSummary } from './lost-lead-summary';
 import {
   SendReviewRequestDialog,
@@ -1062,9 +1068,16 @@ function LeadAssignmentDialog({
   });
   const [userId, setUserId] = useState(() => lead?.assigned_user_id ?? '');
   const [reason, setReason] = useState('');
+  const stage = lead?.lifecycle_status;
+  // A lead already with Sales moves to another consultant, not back to intake.
+  const withSales =
+    stage === 'Transferred to Sales' ||
+    (stage === 'Appointment Scheduled' && Boolean(lead?.assigned_consultant_name));
+  const toSales = stage === 'Qualified' || withSales;
   const mutation = useMutation({
     mutationFn: assignLead,
-    onSuccess: () => {
+    onSuccess: ({ sentTo }) => {
+      if (sentTo) toast.add(approvalSentToast(sentTo));
       onOpenChange(false);
       onAssigned();
     },
@@ -1074,15 +1087,19 @@ function LeadAssignmentDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {lead?.lifecycle_status === 'Qualified'
-              ? 'Hand over to Sales Consultant'
-              : 'Assign lead to Telecaller'}
+            {withSales
+              ? 'Move to another Sales Consultant'
+              : toSales
+                ? 'Hand over to Sales Consultant'
+                : 'Assign lead to Telecaller'}
           </DialogTitle>
           <DialogDescription>
             {lead
-              ? lead.lifecycle_status === 'Qualified'
-                ? `${lead.customer_name} · Qualified leads are transferred automatically when handed to Sales.`
-                : `${lead.customer_name} · New intake is assigned to a Telecaller.`
+              ? withSales
+                ? `${lead.customer_name} · The lead keeps its stage and history.`
+                : toSales
+                  ? `${lead.customer_name} · Qualified leads are transferred automatically when handed to Sales.`
+                  : `${lead.customer_name} · New intake is assigned to a Telecaller.`
               : 'Choose an eligible team member.'}
           </DialogDescription>
         </DialogHeader>
@@ -1094,24 +1111,20 @@ function LeadAssignmentDialog({
             mutation.mutate({
               leadId: lead.id,
               userId,
-              assignmentKind: lead.lifecycle_status === 'Qualified' ? 'QUALIFIED' : 'FRESH',
+              assignmentKind: toSales ? 'QUALIFIED' : 'FRESH',
               reason,
             });
           }}
         >
           <div className="grid gap-1.5 text-sm font-medium">
-            {lead?.lifecycle_status === 'Qualified' ? 'Sales Consultant' : 'Telecaller'}
+            {toSales ? 'Sales Consultant' : 'Telecaller'}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={userSearch}
                 onChange={(event) => setUserSearch(event.target.value)}
                 className="pl-9"
-                placeholder={
-                  lead?.lifecycle_status === 'Qualified'
-                    ? 'Search Sales Consultant'
-                    : 'Search Telecaller'
-                }
+                placeholder={toSales ? 'Search Sales Consultant' : 'Search Telecaller'}
                 maxLength={160}
               />
             </div>
@@ -1149,20 +1162,30 @@ function LeadAssignmentDialog({
           )}
           {mutation.isError && (
             <p className="text-sm text-destructive">
-              This lead could not be assigned. The selected user must be active, eligible for this
-              team, and match the required handoff role.
+              {platformErrorText(
+                mutation.error,
+                approvalRequestErrors,
+                'This lead could not be assigned. The selected user must be active, eligible for this team, and match the required handoff role.',
+              )}
             </p>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!userId || mutation.isPending}>
+            <Button
+              type="submit"
+              disabled={
+                !userId || mutation.isPending || (withSales && userId === lead?.assigned_user_id)
+              }
+            >
               {mutation.isPending
                 ? 'Saving…'
-                : lead?.lifecycle_status === 'Qualified'
-                  ? 'Hand over to Sales'
-                  : 'Assign to Telecaller'}
+                : withSales
+                  ? 'Move lead'
+                  : toSales
+                    ? 'Hand over to Sales'
+                    : 'Assign to Telecaller'}
             </Button>
           </DialogFooter>
         </form>
@@ -1507,7 +1530,11 @@ function SalesHandoffDialog({
 }
 
 function salesHandoffCancellationErrorMessage(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error ?? '');
+  const message =
+    error instanceof Error
+      ? error.message
+      : String((error as { message?: string } | null)?.message ?? '');
+  if (approvalRequestErrors[message]) return approvalRequestErrors[message];
   if (message.includes('HANDOFF_CANCELLATION_REASON_REQUIRED'))
     return 'Enter why this lead should return to the Telecaller queue.';
   if (message.includes('HANDOFF_NOT_CANCELLABLE'))
@@ -1578,18 +1605,29 @@ function SalesHandoffCancellationDialog({
     meta: { toast: false },
     mutationFn: async (input: { leadId: string; owner: string; reason: string }) => {
       if (input.owner === RETURN_TO_TELECALLER) {
-        await cancelSalesHandoff({ leadId: input.leadId, reason: input.reason });
-        return null;
+        const { sentTo } = await cancelSalesHandoff({
+          leadId: input.leadId,
+          reason: input.reason,
+        });
+        return { sentTo, movedTo: null };
       }
-      await reassignSalesHandoff({
+      const { sentTo } = await reassignSalesHandoff({
         leadId: input.leadId,
         userId: input.owner,
         reason: input.reason,
       });
-      return options.find((option) => option.value === input.owner)?.label ?? null;
+      return {
+        sentTo,
+        movedTo: options.find((option) => option.value === input.owner)?.label ?? null,
+      };
     },
-    onSuccess: (movedTo) => {
+    onSuccess: ({ sentTo, movedTo }) => {
       onOpenChange(false);
+      if (sentTo) {
+        toast.add(approvalSentToast(sentTo));
+        onCancelled();
+        return;
+      }
       toast.add({
         type: 'success',
         title: 'Transfer cancelled',
@@ -1835,7 +1873,10 @@ function LeadEditDialog({
             <p className="text-sm text-destructive">
               {versionConflict || isLeadVersionConflict(mutation.error)
                 ? 'This lead changed elsewhere. The list has been refreshed; close this dialog, reopen the latest lead, then submit again.'
-                : 'The lead could not be updated. Check the change reason and permitted lifecycle transition, then try again.'}
+                : (mutation.error as { message?: string } | null)?.message ===
+                    'BOOKING_CANCEL_APPROVAL_REQUIRED'
+                  ? lostNeedsBookingApproval
+                  : 'The lead could not be updated. Check the change reason and permitted lifecycle transition, then try again.'}
             </p>
           )}
           <DialogFooter>

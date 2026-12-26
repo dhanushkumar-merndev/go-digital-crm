@@ -20,11 +20,11 @@ import { roleHasNavigationSlug } from '@/config/navigation';
 import { ExchangeRequestDialog } from '@/features/exchange/exchange-request-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { leadDetailHref } from '@/lib/navigation/record-links';
+import { customerDetailHref, leadDetailHref } from '@/lib/navigation/record-links';
 import { toWhatsAppClickToChatUrl } from '@/lib/phone';
 import { WhatsAppIcon } from '@/components/shared/whatsapp-icon';
 import { LeadJourney } from '@/features/leads/lead-journey';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CustomerOperationsPanel, useCustomerOperationalCases } from './customer-operational-cases';
 import { CustomerDripPanel } from './customer-drip-panel';
 import { CustomerAdditionalFields } from './customer-additional-fields';
@@ -80,6 +80,7 @@ import {
   type Customer360TimelineCursor,
   type CustomerWorkspacePermissions,
 } from './customer-workspace-api';
+import { fetchMergedCustomer } from './customer-merge-api';
 import {
   CustomerDocumentUploadDialog,
   CustomerEditDialog,
@@ -1216,9 +1217,22 @@ export function Customer360Workspace({ role, customerId }: { role: string; custo
   const customerIsPending = useSalesHotPath ? salesCore.isPending : legacyCustomer.isPending;
   const customerIsError = useSalesHotPath ? salesCore.isError : legacyCustomer.isError;
 
+  // A link to a customer that was merged opens the record that was kept.
+  const merged = useQuery({
+    queryKey: ['merged-customer', ...workspaceQueryScope(workspaceSession), customerId],
+    queryFn: ({ signal }) => fetchMergedCustomer(customerId, signal),
+    enabled: customerIsError,
+    staleTime: Infinity,
+  });
+  const mergedInto = merged.data;
+  useEffect(() => {
+    if (mergedInto) router.replace(customerDetailHref(role, mergedInto));
+  }, [mergedInto, role, router]);
+
   if (
     (!useWorkspaceBootstrap && legacyPermissions.isPending) ||
-    (customerIsPending && permissions?.canView)
+    (customerIsPending && permissions?.canView) ||
+    Boolean(mergedInto)
   )
     return <Customer360Skeleton />;
   if (

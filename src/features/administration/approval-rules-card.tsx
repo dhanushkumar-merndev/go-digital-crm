@@ -39,14 +39,17 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
-import { formatDateTime, formatPercent } from '@/lib/format';
+import { formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import {
   approvalRuleErrorMessage,
   approvalRulesKey,
+  discountRoles,
   fetchApprovalRules,
   saveApprovalRule,
   type ApprovalRule,
   type ApprovalRules,
+  type RoleLimits,
 } from './approval-rules-api';
 
 const ORGANIZATION_SCOPE = 'organization';
@@ -54,7 +57,8 @@ const ORGANIZATION_SCOPE = 'organization';
 type Editing = { rule: ApprovalRule | null };
 
 /**
- * Quotation discount approval limits (PRD 54.6 §48-49). A quotation whose
+ * Quotation discount limits (PRD 54.6 §48-49): one share of the price for
+ * everyone, or rupees by role. A quotation whose
  * discount is above the limit for its branch goes to an approver; the branch
  * rule wins over the organization rule, and with neither the CRM keeps its
  * original 10%. Rules are switched off rather than deleted, and every save is
@@ -78,8 +82,8 @@ export function ApprovalRulesCard() {
 
   return (
     <SectionCard
-      title="Approval rules"
-      description="Quotation discounts above these limits need an approver before they can be sent."
+      title="Discounts"
+      description="A quotation with a bigger discount needs an approval before it can be sent."
       flush
       contentClassName="overflow-x-auto"
       action={
@@ -110,7 +114,7 @@ export function ApprovalRulesCard() {
             <TableHeader>
               <TableRow>
                 <TableHead>Applies to</TableHead>
-                <TableHead>Approval needed above</TableHead>
+                <TableHead>Allowed without asking someone higher</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Last changed</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -120,7 +124,7 @@ export function ApprovalRulesCard() {
               {!organizationRule ? (
                 <TableRow className="hover:bg-slate-50/80">
                   <TableCell className="font-medium">All branches</TableCell>
-                  <TableCell>{formatPercent(data.default_percent)} discount</TableCell>
+                  <TableCell>Up to {formatPercent(data.default_percent)} discount</TableCell>
                   <TableCell>
                     <StatusBadge value="Default" />
                   </TableCell>
@@ -135,7 +139,20 @@ export function ApprovalRulesCard() {
                   <TableCell className="font-medium">
                     {rule.branch_id ? (rule.branch_name ?? 'Branch') : 'All branches'}
                   </TableCell>
-                  <TableCell>{formatPercent(rule.max_discount_percent)} discount</TableCell>
+                  <TableCell>
+                    {rule.role_limits ? (
+                      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                        {discountRoles.map((role) => (
+                          <li key={role.key} className="whitespace-nowrap">
+                            <span className="text-muted-foreground">{role.label}</span>{' '}
+                            {formatCurrency(rule.role_limits![role.key])}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <>Up to {formatPercent(rule.max_discount_percent)} discount</>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <StatusBadge value={rule.active ? 'Active' : 'Inactive'} />
                   </TableCell>
@@ -204,10 +221,21 @@ function ApprovalRuleDialog({
   const [percent, setPercent] = useState(
     String(rule?.max_discount_percent ?? data.default_percent),
   );
+  const [byRole, setByRole] = useState(Boolean(rule?.role_limits));
+  const [limits, setLimits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      discountRoles.map(({ key }) => [key, rule?.role_limits ? String(rule.role_limits[key]) : '']),
+    ),
+  );
   const [active, setActive] = useState(rule?.active ?? true);
   const [requestId] = useState(() => crypto.randomUUID());
   const value = Number(percent);
-  const valid = percent.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 100;
+  const amounts = discountRoles.map(({ key }) => Number(limits[key]));
+  const limitsFilled = discountRoles.every(({ key }) => /^\d{1,8}$/.test(limits[key]!.trim()));
+  const limitsRise = amounts.every((amount, index) => !index || amount >= amounts[index - 1]!);
+  const percentValid =
+    percent.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 100;
+  const valid = byRole ? limitsFilled && limitsRise : percentValid;
   const save = useMutation({
     meta: { toast: false },
     mutationFn: () =>
@@ -215,7 +243,12 @@ function ApprovalRuleDialog({
         ruleId: rule?.id ?? null,
         expectedVersion: rule?.version ?? null,
         branchId: scope === ORGANIZATION_SCOPE ? null : scope,
-        maxDiscountPercent: value,
+        maxDiscountPercent: percentValid ? value : data.default_percent,
+        roleLimits: byRole
+          ? (Object.fromEntries(
+              discountRoles.map(({ key }, index) => [key, amounts[index]!]),
+            ) as RoleLimits)
+          : null,
         active,
         requestId,
       }),
@@ -236,7 +269,7 @@ function ApprovalRuleDialog({
         <DialogHeader>
           <DialogTitle>{rule ? 'Edit approval rule' : 'Add approval rule'}</DialogTitle>
           <DialogDescription>
-            A quotation needs approval when its discount is above this share of the price.
+            Choose one limit for everyone, or a limit in rupees for each role.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -271,18 +304,61 @@ function ApprovalRuleDialog({
             </p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="approval-rule-percent">Approval needed above (% discount)</Label>
-            <Input
-              id="approval-rule-percent"
-              inputMode="decimal"
-              value={percent}
-              onChange={(event) => setPercent(event.target.value)}
-              aria-invalid={!valid}
-            />
-            {!valid ? (
-              <p className="text-xs text-destructive">Enter a percentage from 0 to 100.</p>
-            ) : null}
+            <Label htmlFor="approval-rule-kind">Kind of limit</Label>
+            <Select
+              value={byRole ? 'role' : 'percent'}
+              onValueChange={(next) => setByRole(next === 'role')}
+            >
+              <SelectTrigger id="approval-rule-kind">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="percent">One share of the price for everyone</SelectItem>
+                <SelectItem value="role">An amount in rupees for each role</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
+          {byRole ? (
+            <div className="grid gap-3">
+              {discountRoles.map((role) => (
+                <div key={role.key} className="grid grid-cols-[1fr_9rem] items-center gap-3">
+                  <Label htmlFor={`limit-${role.key}`}>{role.label} up to (₹)</Label>
+                  <Input
+                    id={`limit-${role.key}`}
+                    inputMode="numeric"
+                    className="text-right"
+                    placeholder="0"
+                    value={limits[role.key]}
+                    onChange={(event) => setLimits({ ...limits, [role.key]: event.target.value })}
+                  />
+                </div>
+              ))}
+              <p
+                className={cn(
+                  'text-xs',
+                  limitsFilled && !limitsRise ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {limitsFilled && !limitsRise
+                  ? 'Each role needs the same limit as the role above it in this list, or a higher one.'
+                  : 'Above the GM limit, a Client Admin approves. The request goes to the first role whose limit covers the discount.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="approval-rule-percent">Approval needed above (% discount)</Label>
+              <Input
+                id="approval-rule-percent"
+                inputMode="decimal"
+                value={percent}
+                onChange={(event) => setPercent(event.target.value)}
+                aria-invalid={!valid}
+              />
+              {!valid ? (
+                <p className="text-xs text-destructive">Enter a percentage from 0 to 100.</p>
+              ) : null}
+            </div>
+          )}
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
               <p className="text-sm font-medium">Rule is on</p>
