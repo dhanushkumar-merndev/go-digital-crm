@@ -324,7 +324,7 @@ select pg_temp.patch('app_private.cancel_bookings_for_lost_lead()', $m$    for u
     end if;$m$);
 
 select pg_temp.patch('public.assign_lead(uuid,uuid,text,text)', $m$  select active_assignment.id into assignment_id$m$,
-  if is_reassignment and prior_owner <> selected_user_id
+  $m$  if is_reassignment and prior_owner <> selected_user_id
     and app_private.action_approver_role(target_lead.organization_id, target_lead.branch_id, 'LEAD_TRANSFER') is not null then
     raise exception using errcode = '42501', message = 'LEAD_TRANSFER_APPROVAL_REQUIRED';
   end if;

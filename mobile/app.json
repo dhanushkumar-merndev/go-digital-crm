@@ -3,7 +3,7 @@
     "name": "Go Digital Marketing CRM",
     "slug": "go-digital-marketing-crm",
     "scheme": "godigitalcrm",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -44,6 +44,7 @@
     },
     "android": {
       "package": "com.godigitalmarketing.crm",
+      "versionCode": 2,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
