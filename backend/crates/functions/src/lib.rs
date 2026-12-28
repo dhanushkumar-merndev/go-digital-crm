@@ -37,6 +37,7 @@ pub mod leads;
 pub mod meta_ads;
 pub mod meta_connect;
 pub mod oauth_flow;
+pub mod owner_ai;
 pub mod personal_whatsapp;
 pub mod platform_admins;
 pub mod platform_health;
@@ -170,6 +171,7 @@ impl Registry {
         images::register(&mut registry);
         ai_providers::register(&mut registry);
         ai_features::register(&mut registry);
+        owner_ai::register(&mut registry);
         whatsapp_templates::register(&mut registry);
         provider_sync::register(&mut registry);
         send_email::register(&mut registry);

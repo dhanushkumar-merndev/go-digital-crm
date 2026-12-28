@@ -169,6 +169,7 @@ insert into public.stock_allocations (organization_id, branch_id, stock_unit_id,
 select :'org', :'demo', unit_row.id, :'booking_id', 'MANUAL', 'ALLOCATED', :'mgr', now(), 1, now()
 from public.stock_units unit_row
 where unit_row.organization_id = :'org' and unit_row.chassis_number is not null and unit_row.engine_number is not null
+  and not exists (select 1 from public.stock_allocations a where a.stock_unit_id = unit_row.id and a.status <> 'RELEASED')
 limit 1;
 set local session_replication_role = origin;
 select pg_temp.expect_error(format('select public.rto_vahan_step(%L, %s, %L, %L)', :'case_id', pg_temp.v(:'case_id'),

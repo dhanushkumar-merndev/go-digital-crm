@@ -10,10 +10,9 @@ const cachedDashboardResources = [
   'sales-consultant-performance',
   'team-manager-performance',
   'gm-sales-analytics',
-  'business-sales-overview',
-  'business-showroom-performance',
-  'business-showroom-analytics',
   'business-operations-overview',
+  'owner-overview',
+  'owner-sales',
 ] as const;
 export type CachedDashboardResource = (typeof cachedDashboardResources)[number];
 

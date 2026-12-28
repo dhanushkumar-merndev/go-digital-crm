@@ -4,10 +4,11 @@ import * as echarts from 'echarts';
 import { useEffect, useRef } from 'react';
 import { CANVAS_ZOOM_CHANGED_EVENT, readCanvasZoom } from '@/lib/layout/viewport-scale';
 import type { ChartKind } from '@/lib/domain';
+import { formatCompactCurrency } from '@/lib/format';
 
 /** `color` paints one bar on its own (e.g. ageing bands green → red); other charts ignore it. */
 type Datum = { name: string; value: number; secondary?: number; color?: string };
-type SeriesNames = [string, string];
+type SeriesNames = [string, string?];
 type FunnelMode = 'proportional' | 'staged';
 /** `inside`: names on the bands. `side`: funnel on the left, names and counts in a column on the right. */
 type FunnelLabels = 'inside' | 'side';
@@ -24,6 +25,9 @@ type ExtraOptions = {
   hideLegend?: boolean;
   tooltipTotals?: number[];
   secondaryAxis?: boolean;
+  horizontal?: boolean;
+  sparkline?: boolean;
+  money?: boolean;
 };
 
 const palette = [
@@ -54,6 +58,80 @@ function optionFor(
   scale = 1,
   extra: ExtraOptions = {},
 ): echarts.EChartsCoreOption {
+  // A bar chart lying down: names read straight across, first row on top.
+  if (kind === 'bar' && extra.horizontal) {
+    const base = optionFor(kind, data, seriesNames, funnelMode, scale, {
+      ...extra,
+      horizontal: false,
+    }) as Record<string, never> & { series: Array<Record<string, unknown>> };
+    const names = base.xAxis as Record<string, unknown>;
+    const size = 4 * scale;
+    return {
+      ...base,
+      grid: {
+        left: 8 * scale,
+        right: 40 * scale,
+        top: base.series.length > 1 ? 30 * scale : 6 * scale,
+        bottom: 4 * scale,
+        containLabel: true,
+      },
+      legend: base.series.length > 1 ? base.legend : { show: false },
+      xAxis: { ...(base.yAxis as Record<string, unknown>), splitNumber: 4 },
+      yAxis: {
+        ...names,
+        inverse: true,
+        axisLabel: {
+          color: '#475467',
+          fontSize: 12 * scale,
+          width: 180 * scale,
+          overflow: 'truncate',
+        },
+      },
+      series: base.series.map((item, index) => ({
+        ...item,
+        barMaxWidth: 16 * scale,
+        itemStyle: extra.stacked ? undefined : { borderRadius: [0, size, size, 0] },
+        // The value sits at the end of the bar, so the picture needs no table beside it.
+        label:
+          extra.stacked || index > 0
+            ? undefined
+            : {
+                show: true,
+                position: 'right',
+                color: '#101828',
+                fontSize: 11 * scale,
+                fontWeight: 600,
+                formatter: (item: { value: number }) =>
+                  extra.money
+                    ? formatCompactCurrency(Number(item.value))
+                    : Number(item.value).toLocaleString('en-IN'),
+              },
+      })),
+    };
+  }
+  // The small trend in a number card: the shape only, no axes, legend or tooltip.
+  if (extra.sparkline) {
+    const color = extra.colors?.[0] ?? '#2563eb';
+    const bottom = Math.min(0, ...data.map((item) => item.value));
+    return {
+      animation: false,
+      grid: { left: 0, right: 0, top: 2 * scale, bottom: 1 * scale },
+      xAxis: { type: 'category', show: false, boundaryGap: false, data: data.map((d) => d.name) },
+      yAxis: { type: 'value', show: false, min: bottom },
+      series: [
+        {
+          type: 'line',
+          silent: true,
+          symbol: 'none',
+          smooth: 0.3,
+          smoothMonotone: 'x',
+          lineStyle: { color, width: 1.75 * scale },
+          areaStyle: { color: `${color}1f` },
+          data: data.map((item) => item.value),
+        },
+      ],
+    };
+  }
   const funnelStages = extra.funnelStages ?? 5;
   const text = '#667085';
   const px = (value: number) => value * scale;
@@ -64,7 +142,13 @@ function optionFor(
   if (kind === 'donut')
     return {
       textStyle,
-      tooltip: { trigger: 'item', textStyle },
+      tooltip: {
+        trigger: 'item',
+        textStyle,
+        ...(extra.money
+          ? { valueFormatter: (value: unknown) => formatCompactCurrency(Number(value ?? 0)) }
+          : {}),
+      },
       legend: extra.hideLegend
         ? { show: false }
         : sideLegend
@@ -226,6 +310,9 @@ function optionFor(
       trigger: 'axis',
       confine: true,
       textStyle,
+      ...(extra.money
+        ? { valueFormatter: (value: unknown) => formatCompactCurrency(Number(value ?? 0)) }
+        : {}),
       ...(extra.tooltipTotals
         ? {
             formatter: (params: echarts.TooltipComponentFormatterCallbackParams) => {
@@ -330,6 +417,10 @@ function optionFor(
           name: seriesNames?.[1] ?? 'Second',
           type: 'line',
           yAxisIndex: 1,
+          // With `money` only the bars are rupees; the line stays a count.
+          tooltip: {
+            valueFormatter: (value: unknown) => Number(value ?? 0).toLocaleString('en-IN'),
+          },
           symbolSize: px(8),
           data: data.map((item) => item.secondary ?? 0),
         },
@@ -411,7 +502,11 @@ export function EChart({
   hideLegend,
   tooltipTotals,
   secondaryAxis,
+  horizontal,
+  sparkline,
+  money,
   onHoverIndex,
+  onSelectIndex,
 }: {
   kind: ChartKind;
   data: Datum[];
@@ -437,6 +532,14 @@ export function EChart({
   tooltipTotals?: number[];
   /** Bar only: draw `secondary` as a line on a right-hand axis (two different units). */
   secondaryAxis?: boolean;
+  /** Bar only: names down the side, bars to the right, values at their ends. */
+  horizontal?: boolean;
+  /** Line only: a bare trend for a number card. */
+  sparkline?: boolean;
+  /** Values are rupees: labels and tooltips read ₹2.1 Cr. */
+  money?: boolean;
+  /** Pressing a bar, slice or point opens what is behind it. */
+  onSelectIndex?: (index: number) => void;
   /** Category under the axis pointer; null when the pointer leaves the plot. */
   onHoverIndex?: (index: number | null) => void;
 }) {
@@ -446,6 +549,10 @@ export function EChart({
   useEffect(() => {
     hoverCallback.current = onHoverIndex;
   }, [onHoverIndex]);
+  const selectCallback = useRef(onSelectIndex);
+  useEffect(() => {
+    selectCallback.current = onSelectIndex;
+  }, [onSelectIndex]);
   useEffect(() => {
     const frame = frameRef.current;
     const canvas = canvasRef.current;
@@ -483,6 +590,9 @@ export function EChart({
               : null,
           );
         });
+        chart.on('click', (event) => {
+          if (typeof event.dataIndex === 'number') selectCallback.current?.(event.dataIndex);
+        });
         chart.on('hideTip', () => hoverCallback.current?.(null));
         chart.getZr().on('globalout', () => hoverCallback.current?.(null));
       }
@@ -499,6 +609,9 @@ export function EChart({
             hideLegend,
             tooltipTotals,
             secondaryAxis,
+            horizontal,
+            sparkline,
+            money,
           }),
           true,
         );
@@ -533,6 +646,9 @@ export function EChart({
     hideLegend,
     tooltipTotals,
     secondaryAxis,
+    horizontal,
+    sparkline,
+    money,
   ]);
   return (
     <div ref={frameRef} className={className} role="img" aria-label={`${kind} chart`}>

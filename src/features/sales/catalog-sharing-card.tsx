@@ -18,6 +18,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fetchCatalogSharing, setCatalogSharing } from './competitor-comparison-api';
 
 export function CatalogSharingCard() {
@@ -48,7 +49,7 @@ export function CatalogSharingCard() {
       void query.refetch();
     },
   });
-  if (query.isPending) return <div className="h-20 animate-pulse rounded-lg bg-muted" />;
+  if (query.isPending) return <Skeleton className="h-16 w-full rounded-xl" />;
   if (!query.data || query.isError)
     return (
       <Card>

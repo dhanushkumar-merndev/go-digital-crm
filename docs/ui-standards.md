@@ -60,3 +60,6 @@ fails (a photo upload) must not lose the main form: save without it and say so i
 ## Copy
 
 Say exactly what a number is ("Failed sign-ins (24h)", "Cars on the way · 3 orders"). Give units and periods. Don't leave a bare count without a label.
+
+No coloured left edge on cards or rows (owner decision 2026-12-28). Show urgency with the number's
+colour, an icon or a badge.

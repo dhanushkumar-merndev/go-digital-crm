@@ -17,6 +17,7 @@ import { VoiceDeskBar } from '@/features/calling/voice-desk-bar';
 import { VoiceDeskProvider } from '@/features/calling/voice-desk-provider';
 import { SupportSessionBanner } from '@/features/platform/support/support-session-banner';
 import { cn } from '@/lib/utils';
+import { OwnerQuestionHost } from '@/features/owner/owner-question-host';
 import { ComplaintReplyHost } from '@/features/customer-relationship/complaint-reply-host';
 import { AllBranchesGate } from './all-branches-gate';
 import { AppHeader } from './app-header';
@@ -80,6 +81,7 @@ export function CrmShell({
         {previewMode ? null : (
           <Suspense fallback={null}>
             <ComplaintReplyHost />
+            <OwnerQuestionHost />
           </Suspense>
         )}
       </div>

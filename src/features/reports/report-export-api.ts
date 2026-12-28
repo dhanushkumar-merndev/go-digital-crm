@@ -83,6 +83,26 @@ export async function requestReportExport(
   if (error) throw error;
   return requestResult.parse(data);
 }
+const previewSchema = z.object({
+  total: z.coerce.number(),
+  rows: z.array(z.record(z.string(), z.unknown())),
+});
+/** The first ten rows, without making a file. */
+export async function previewReport(
+  reportKey: ReportKind,
+  options: ReportRequestOptions,
+  signal?: AbortSignal,
+) {
+  const request = createClient().rpc('preview_report', {
+    target_report_key: reportKey,
+    target_branch_id: options.branchId || null,
+    target_from: options.from || null,
+    target_to: options.to || null,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return previewSchema.parse(data);
+}
 const downloadResponse = z.object({ download_url: z.url(), expires_at: z.string() });
 export async function presignReportDownload(objectFileId: string) {
   const { data, error } = await createClient().functions.invoke('presign-download', {

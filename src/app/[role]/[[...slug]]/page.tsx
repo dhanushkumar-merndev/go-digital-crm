@@ -41,6 +41,7 @@ import { ReportExportWorkspace } from '@/features/reports/report-export-workspac
 import { ReportEmailSettingsCard } from '@/features/reports/report-email-settings-card';
 import {
   adminReportKinds,
+  ownerReportKinds,
   inventoryReportKinds,
   financeExecutiveReportKinds,
   financeReportKinds,
@@ -62,16 +63,27 @@ import {
 } from '@/features/reports/report-export-query';
 import { PlatformReportsWorkspace } from '@/features/platform/platform-reports-workspace';
 import { AdminDashboard } from '@/features/administration/admin-dashboard';
-import { ExecutiveDashboard } from '@/features/dashboards/executive-dashboard';
+import { OwnerDashboard } from '@/features/owner/owner-dashboard';
+import { OwnerSalesPage } from '@/features/owner/owner-sales';
+import { OwnerShowrooms } from '@/features/owner/owner-showrooms';
+import { OwnerMoneyPage } from '@/features/owner/owner-money';
+import { OwnerStockPage } from '@/features/owner/owner-stock';
+import { OwnerOperationsPage } from '@/features/owner/owner-operations';
+import { OwnerDeliveriesPage } from '@/features/owner/owner-deliveries';
+import { OwnerSecurityPage } from '@/features/owner/owner-security';
+import { OwnerAiPage } from '@/features/owner/owner-ai';
+import { OwnerApprovalsPage } from '@/features/owner/owner-approvals';
+import { OwnerQuestionsPage } from '@/features/owner/owner-questions';
+import { OwnerGoalsPage } from '@/features/owner/owner-goals';
+import { OwnerAlertsPage } from '@/features/owner/owner-alerts';
+import { OwnerAddonsPage } from '@/features/owner/owner-addons';
+import { OwnerCustomersPage } from '@/features/owner/owner-customers';
+import { OwnerPeoplePage } from '@/features/owner/owner-people';
+import { OwnerMarketingPage } from '@/features/owner/owner-marketing';
 import { AdPerformanceCard } from '@/features/marketing/ad-performance-card';
 import { TenantDashboard } from '@/features/dashboards/tenant-dashboard';
 import { ReviewRequestsWorkspace } from '@/features/reviews/review-requests-workspace';
-import {
-  BusinessOperationsOverview,
-  BusinessSalesOverview,
-  BusinessShowroomPerformance,
-} from '@/features/dashboards/business-overview-workspaces';
-import { OwnerAiBusinessSummaryWorkspace } from '@/features/dashboards/owner-ai-business-summary';
+import { CreditsUsageWorkspace } from '@/features/dashboards/owner-ai-business-summary';
 import { SalesConsultantDashboard } from '@/features/dashboards/sales-consultant-dashboard';
 import { TelecallerDashboard } from '@/features/dashboards/telecaller-dashboard';
 import { SalesConsultantActivityTimeline } from '@/features/dashboards/sales-consultant-activity-timeline';
@@ -264,26 +276,16 @@ export default async function RolePage({ params }: Props) {
   if (role === 'business-owner' && slug[0] === 'client-admins' && !isLocalPreviewMode())
     return <UserWorkspace spec={spec} mode="CLIENT_ADMIN_BOOTSTRAP" />;
   if (role === 'business-owner' && slug[0] === 'ai-business-summary' && !isLocalPreviewMode())
-    return <OwnerAiBusinessSummaryWorkspace spec={spec} view="SUMMARY" />;
+    return <OwnerAiPage spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'credits-usage' && !isLocalPreviewMode())
     return (
-      <div className="space-y-8">
-        <OwnerAiBusinessSummaryWorkspace spec={spec} view="CREDITS" />
-        {voiceCallingEnabled ? (
-          <section className="space-y-4">
-            <div>
-              <h2 className="text-lg font-semibold">Calling cost</h2>
-              <p className="text-sm text-muted-foreground">
-                What calling costs the dealership and where it went, GST included.
-              </p>
-            </div>
-            <CallingSpendPanel />
-          </section>
-        ) : null}
-      </div>
+      <CreditsUsageWorkspace
+        spec={spec}
+        callingSpend={voiceCallingEnabled ? <CallingSpendPanel /> : null}
+      />
     );
   if (role === 'business-owner' && slug[0] === 'security-access' && !isLocalPreviewMode())
-    return <SecurityWorkspace spec={spec} />;
+    return <OwnerSecurityPage spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'company-compliance' && !isLocalPreviewMode())
     return <CompanyComplianceWorkspace spec={spec} />;
   // Sales Manager and GM get Users only as a delegated permission; the RPC
@@ -451,43 +453,45 @@ export default async function RolePage({ params }: Props) {
         spec={spec}
         intro={isTenantAdmin || role === 'business-owner' ? <ReportEmailSettingsCard /> : undefined}
         kinds={
-          isTenantAdmin
-            ? adminReportKinds
-            : role === 'inventory' || role === 'inventory-executive'
-              ? inventoryReportKinds
-              : role === 'finance'
-                ? financeReportKinds
-                : role === 'finance-executive'
-                  ? financeExecutiveReportKinds
-                  : role === 'insurance'
-                    ? insuranceReportKinds
-                    : role === 'insurance-executive'
-                      ? insuranceExecutiveReportKinds
-                      : role === 'rto'
-                        ? rtoReportKinds
-                        : role === 'rto-executive'
-                          ? rtoExecutiveReportKinds
-                          : role === 'delivery'
-                            ? deliveryReportKinds
-                            : role === 'delivery-executive'
-                              ? deliveryExecutiveReportKinds
-                              : role === 'exchange'
-                                ? exchangeReportKinds
-                                : role === 'exchange-executive'
-                                  ? exchangeExecutiveReportKinds
-                                  : role === 'customer-care'
-                                    ? customerRelationshipReportKinds
-                                    : role === 'customer-relationship-executive'
-                                      ? customerRelationshipExecutiveReportKinds
-                                      : role === 'accessories-manager'
-                                        ? accessoriesReportKinds
-                                        : role === 'accessories-executive'
-                                          ? accessoriesExecutiveReportKinds
-                                          : role === 'digital-marketing'
-                                            ? marketingDeskReportKinds
-                                            : role === 'digital-marketing-executive'
-                                              ? marketingDeskExecutiveReportKinds
-                                              : reportKinds
+          role === 'business-owner'
+            ? ownerReportKinds
+            : isTenantAdmin
+              ? adminReportKinds
+              : role === 'inventory' || role === 'inventory-executive'
+                ? inventoryReportKinds
+                : role === 'finance'
+                  ? financeReportKinds
+                  : role === 'finance-executive'
+                    ? financeExecutiveReportKinds
+                    : role === 'insurance'
+                      ? insuranceReportKinds
+                      : role === 'insurance-executive'
+                        ? insuranceExecutiveReportKinds
+                        : role === 'rto'
+                          ? rtoReportKinds
+                          : role === 'rto-executive'
+                            ? rtoExecutiveReportKinds
+                            : role === 'delivery'
+                              ? deliveryReportKinds
+                              : role === 'delivery-executive'
+                                ? deliveryExecutiveReportKinds
+                                : role === 'exchange'
+                                  ? exchangeReportKinds
+                                  : role === 'exchange-executive'
+                                    ? exchangeExecutiveReportKinds
+                                    : role === 'customer-care'
+                                      ? customerRelationshipReportKinds
+                                      : role === 'customer-relationship-executive'
+                                        ? customerRelationshipExecutiveReportKinds
+                                        : role === 'accessories-manager'
+                                          ? accessoriesReportKinds
+                                          : role === 'accessories-executive'
+                                            ? accessoriesExecutiveReportKinds
+                                            : role === 'digital-marketing'
+                                              ? marketingDeskReportKinds
+                                              : role === 'digital-marketing-executive'
+                                                ? marketingDeskExecutiveReportKinds
+                                                : reportKinds
         }
       />
     );
@@ -613,27 +617,35 @@ export default async function RolePage({ params }: Props) {
   if (role === 'sales-consultant' && slug[0] === 'exchange' && !isLocalPreviewMode())
     return <SalesExchangeWorkspace spec={spec} role={role} />;
   if (role === 'business-owner' && slug[0] === 'dashboard' && !isLocalPreviewMode())
-    return <ExecutiveDashboard spec={spec} />;
+    return <OwnerDashboard spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'sales-overview' && !isLocalPreviewMode())
-    return (
-      <div className="space-y-5">
-        <BusinessSalesOverview spec={spec} />
-        <AdPerformanceCard />
-      </div>
-    );
+    return <OwnerSalesPage spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'bookings-delivery' && !isLocalPreviewMode())
-    return <SalesDocumentWorkspace kind="bookings" spec={spec} role={role} />;
-  // These three were one shared TenantDashboard behind three navigation entries,
-  // so every page rendered the same screen.
+    return <OwnerDeliveriesPage spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'showroom-performance' && !isLocalPreviewMode())
-    return (
-      <div className="mx-auto w-full space-y-5">
-        <BusinessShowroomPerformance spec={spec} />
-        <StaffTargetsSection />
-      </div>
-    );
+    return <OwnerShowrooms spec={spec} />;
   if (role === 'business-owner' && slug[0] === 'operations-overview' && !isLocalPreviewMode())
-    return <BusinessOperationsOverview spec={spec} />;
+    return <OwnerOperationsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'money' && !isLocalPreviewMode())
+    return <OwnerMoneyPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'stock' && !isLocalPreviewMode())
+    return <OwnerStockPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'approvals' && !isLocalPreviewMode())
+    return <OwnerApprovalsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'questions' && !isLocalPreviewMode())
+    return <OwnerQuestionsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'goals' && !isLocalPreviewMode())
+    return <OwnerGoalsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'my-alerts' && !isLocalPreviewMode())
+    return <OwnerAlertsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'add-on-sales' && !isLocalPreviewMode())
+    return <OwnerAddonsPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'marketing' && !isLocalPreviewMode())
+    return <OwnerMarketingPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'customer-happiness' && !isLocalPreviewMode())
+    return <OwnerCustomersPage spec={spec} />;
+  if (role === 'business-owner' && slug[0] === 'people' && !isLocalPreviewMode())
+    return <OwnerPeoplePage spec={spec} />;
   if (
     (role === 'sales-consultant' || role === 'telecaller') &&
     slug[0] === 'messages' &&

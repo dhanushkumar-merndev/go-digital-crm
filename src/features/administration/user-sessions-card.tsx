@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut, MonitorSmartphone } from 'lucide-react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -98,6 +99,7 @@ export function UserSessionsCard({
   title?: string;
 }) {
   const queryClient = useQueryClient();
+  const [all, setAll] = useState(false);
   const queryKey = ['user-sessions', ...scopeKey, userId ?? 'self'] as const;
   const sessions = useQuery({
     queryKey,
@@ -148,7 +150,7 @@ export function UserSessionsCard({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sessions.data.map((session: UserSession) => (
+                {(all ? sessions.data : sessions.data.slice(0, 5)).map((session: UserSession) => (
                   <TableRow key={session.id}>
                     <TableCell className="font-medium" title={session.user_agent}>
                       <span className="flex flex-wrap items-center gap-2">
@@ -179,6 +181,11 @@ export function UserSessionsCard({
                 ))}
               </TableBody>
             </Table>
+            {sessions.data.length > 5 ? (
+              <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(!all)}>
+                {all ? 'Show fewer' : `Show all ${sessions.data.length}`}
+              </Button>
+            ) : null}
           </div>
         )}
         {revoke.isError && (

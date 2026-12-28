@@ -19,7 +19,14 @@ const resultSchema = z.object({
       id: z.uuid(),
       summary: z.string(),
       created_at: z.string(),
-      model_reference: z.string().nullable(),
+      call: z
+        .object({
+          customer_id: z.uuid().nullable(),
+          customer: z.string().nullable(),
+          branch: z.string().nullable(),
+          staff: z.string().nullable(),
+        })
+        .nullish(),
     }),
   ),
 });

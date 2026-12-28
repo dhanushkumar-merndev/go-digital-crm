@@ -665,6 +665,15 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   // Pages in the catch-all configuration family; each says what it is for.
   'sales-overview':
     'Organization-wide leads, conversion and bookings by showroom, model and source.',
+  questions: 'What you asked your managers, and what they answered.',
+  goals: 'What each showroom should reach this year, and where it stands.',
+  'my-alerts': 'What you are told about, and how.',
+  'add-on-sales': 'Loans, insurance, accessories and old cars taken with each delivery.',
+  marketing: 'What the ads cost and what they brought.',
+  'customer-happiness': 'How customers feel after buying, and what they complain about.',
+  people: 'Who sells most, who needs help, and who is away.',
+  money: 'What came in, what is still to come, and from whom.',
+  stock: 'The cars standing with you today, and how fast they move.',
   'operations-overview':
     'Inventory, finance, insurance, RTO, exchange and delivery status across the dealership.',
   'activity-timeline': 'Calls, messages, follow-ups and stage changes in the order they happened.',
@@ -735,7 +744,16 @@ export function getPageSpec(role: RoleKey, slug: string): PageSpec | null {
   const config = familyConfig[category];
   const readOnly =
     readOnlyRoles.includes(role) &&
-    !['approvals', 'targets', 'client-admins', 'support-maintenance'].includes(slug);
+    ![
+      'approvals',
+      'targets',
+      'client-admins',
+      'support-maintenance',
+      'questions',
+      'goals',
+      'my-alerts',
+      'ai-business-summary',
+    ].includes(slug);
   const attention =
     slug === 'dashboard'
       ? [

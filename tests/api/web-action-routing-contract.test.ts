@@ -53,8 +53,8 @@ describe('production web action routing', () => {
   it('makes global help actionable and status labels non-interactive', () => {
     expect(sidebar).toContain('<DialogTrigger asChild>');
     expect(sidebar).toContain('<DialogTitle>Help & support</DialogTitle>');
-    expect(masterData).toContain('<Badge variant="outline"');
-    expect(masterData).not.toMatch(/<Button variant="outline">\s*<Filter \/> Server filtered/);
+    // A label that did nothing when pressed; removed 2026-12-28.
+    expect(masterData).not.toContain('Server filtered');
     expect(notFound).toContain('<Link href="/">Return to CRM</Link>');
   });
 });

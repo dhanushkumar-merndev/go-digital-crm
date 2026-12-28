@@ -450,10 +450,8 @@ function NeedsYou({
                     key={`${index}:${item.href}`}
                     href={item.href}
                     className={cn(
-                      'flex items-center gap-3 rounded-lg border border-slate-200/90 border-l-2 bg-white px-3 py-2.5 transition-colors',
-                      high
-                        ? 'border-l-rose-400 hover:bg-rose-50/40'
-                        : 'border-l-amber-400 hover:bg-amber-50/40',
+                      'flex items-center gap-3 rounded-lg border border-slate-200/90 bg-white px-3 py-2.5 transition-colors',
+                      high ? 'hover:bg-rose-50/40' : 'hover:bg-amber-50/40',
                     )}
                   >
                     <span

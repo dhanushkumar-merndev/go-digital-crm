@@ -464,9 +464,7 @@ function OverdueQueue({ data, className }: { data: TenantDashboardResult; classN
                       aria-label={`Show the overdue follow-up for ${item.title}, due ${day} ${formatTime(item.sort_at)}, in the follow-up list`}
                       className={cn(
                         'mb-2 flex items-center gap-2.5 rounded-lg border bg-white px-2.5 py-2 transition-colors',
-                        high
-                          ? 'border-l-2 border-l-rose-400 hover:bg-rose-50/40'
-                          : 'border-l-2 border-l-amber-400 hover:bg-amber-50/40',
+                        high ? 'hover:bg-rose-50/40' : 'hover:bg-amber-50/40',
                       )}
                     >
                       <span

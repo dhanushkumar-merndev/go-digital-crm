@@ -298,16 +298,30 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Administration',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
-      ...group('Performance', 'ChartNoAxesCombined', [
+      ...group('Sales', 'ChartNoAxesCombined', [
         ['Sales Overview', 'sales-overview', 'ChartNoAxesCombined'],
         ['Showroom Performance', 'showroom-performance', 'Building2'],
-        ['Operations Overview', 'operations-overview', 'PanelsTopLeft'],
-        ['Bookings & Delivery', 'bookings-delivery', 'BadgeIndianRupee'],
-      ]),
-      ...group('Insights', 'Sparkles', [
-        ['AI Business Summary', 'ai-business-summary', 'BrainCircuit'],
+        ['Add-on Sales', 'add-on-sales', 'Blocks'],
+        ['Marketing', 'marketing', 'Megaphone'],
         ['Competitor Compare', 'competitor-compare', 'GitCompareArrows'],
       ]),
+      ...group('Money & Stock', 'BadgeIndianRupee', [
+        ['Money', 'money', 'BadgeIndianRupee'],
+        ['Stock', 'stock', 'Boxes'],
+        ['Bookings & Delivery', 'bookings-delivery', 'CarFront'],
+        ['Operations Overview', 'operations-overview', 'PanelsTopLeft'],
+      ]),
+      ...group('Customers & Team', 'UsersRound', [
+        ['Customers', 'customer-happiness', 'ContactRound'],
+        ['People', 'people', 'UsersRound'],
+      ]),
+      ...group('My Desk', 'ClipboardCheck', [
+        ['Approvals', 'approvals', 'BadgeCheck'],
+        ['Questions', 'questions', 'MessagesSquare'],
+        ['Goals', 'goals', 'Goal'],
+        ['My Alerts', 'my-alerts', 'BellRing'],
+      ]),
+      ['AI Business Summary', 'ai-business-summary', 'BrainCircuit'],
       ...group('Administration', 'UserCog', [
         ['Client Admins', 'client-admins', 'UserCog'],
         ['Company & Compliance', 'company-compliance', 'Landmark'],

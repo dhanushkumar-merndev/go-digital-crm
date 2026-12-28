@@ -53,7 +53,7 @@ export function notificationDetailHref(
   resourceType: string | null,
   resourceId: string | null,
 ) {
-  if (!resourceId) return null;
+  if (!resourceId || !resourceType) return null;
   if (resourceType === 'followup')
     return `/${role}/follow-ups?status=all&q=${encodeURIComponent(resourceId)}&focus=${encodeURIComponent(resourceId)}`;
   if (resourceType === 'lead') return leadDetailHref(role, resourceId);
@@ -63,6 +63,16 @@ export function notificationDetailHref(
     if (role === 'inventory' || role === 'inventory-executive')
       return `/${role}/vehicle-inventory?view=orders`;
     return null;
+  }
+  // The owner's question, or the answer to it, opens over whatever dashboard the person has.
+  if (resourceType === 'owner_question')
+    return `/${role}/dashboard?question=${encodeURIComponent(resourceId)}`;
+  if (resourceType.startsWith('owner_alert_')) {
+    if (role !== 'business-owner') return null;
+    if (resourceType === 'owner_alert_review') return '/business-owner/customer-happiness';
+    if (resourceType === 'owner_alert_stock') return '/business-owner/stock';
+    if (resourceType === 'owner_alert_credits') return '/business-owner/credits-usage';
+    return '/business-owner/showroom-performance';
   }
   // Connection, Credits, backup and other system alerts are listed with their fix link.
   if (resourceType === 'admin_incident') return `/${role}/alerts-notifications`;
@@ -147,6 +157,7 @@ export function notificationDetailHref(
       'gm-sales',
       'client-admin',
       'system-administrator',
+      'business-owner',
     ].includes(role)
       ? `/${role}/approvals`
       : null;

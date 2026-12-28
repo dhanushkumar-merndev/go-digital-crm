@@ -7,6 +7,7 @@ export const approverRoleLabels: Record<string, string> = {
   showroom_manager: 'Sales Manager',
   gm_sales: 'GM',
   client_admin: 'Client Admin',
+  business_owner: 'Business Owner',
 };
 export const approverLabel = (role: string | null | undefined) =>
   approverRoleLabels[role ?? ''] ?? 'a manager';

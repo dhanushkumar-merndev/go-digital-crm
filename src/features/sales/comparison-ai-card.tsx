@@ -10,6 +10,38 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
+/** AI text with its **titles** and "- " points drawn as headings and lists. */
+function AiText({ text }: { text: string }) {
+  const lines = text.split('\n').filter((line) => line.trim());
+  return (
+    <div className="space-y-1 text-sm leading-6">
+      {lines.map((line, index) => {
+        const plain = line.trim().replaceAll('**', '');
+        const title = /^(#{1,6}\s+.+|\*\*[^*]+\*\*:?)$/.test(line.trim());
+        if (title)
+          return (
+            <p key={index} className="pt-2 font-semibold text-heading first:pt-0">
+              {plain.replace(/^#+\s*/, '')}
+            </p>
+          );
+        const point = /^([-*•]|\d+[.)])\s+(.*)$/.exec(plain);
+        return point ? (
+          <p key={index} className="flex gap-2 pl-1 text-heading-soft">
+            <span className="shrink-0 text-muted-foreground">
+              {/\d/.test(point[1]!) ? point[1] : '•'}
+            </span>
+            <span className="min-w-0 break-words">{point[2]}</span>
+          </p>
+        ) : (
+          <p key={index} className="break-words text-heading-soft">
+            {plain}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ComparisonAiCard({ ourId, otherId }: { ourId: string; otherId: string }) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const client = useQueryClient();
@@ -68,7 +100,7 @@ export function ComparisonAiCard({ ourId, otherId }: { ourId: string; otherId: s
         ) : null}
         {mutation.data ? (
           <>
-            <p className="whitespace-pre-wrap text-sm">{mutation.data.summary}</p>
+            <AiText text={mutation.data.summary} />
             <p className="text-xs text-muted-foreground">
               AI-generated — review against dealer-provided specifications before sharing with a
               customer.

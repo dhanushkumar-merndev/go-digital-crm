@@ -1,6 +1,9 @@
 'use client';
 
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
+import { GitCompareArrows } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -115,6 +118,73 @@ function display(value: unknown, key?: string) {
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 }
+/** "118 bhp" is 118 with the unit "bhp"; anything that is not one number with a unit is left out. */
+function measured(value: unknown) {
+  if (typeof value === 'number') return { number: value, unit: '' };
+  const match =
+    typeof value === 'string' &&
+    /^\s*([\d,]+(?:\.\d+)?)\s*([a-z%/ .]*?)\s*(?:\(.*\))?$/i.exec(value);
+  return match
+    ? { number: Number(match[1]!.replaceAll(',', '')), unit: match[2]!.trim().toLowerCase() }
+    : null;
+}
+const barColors = ['#2563eb', '#94a3b8'];
+/** Side-by-side bars for the figures both cars have in the same unit. */
+function MeasureBars({ ours, other }: { ours: ComparisonVehicle; other: ComparisonVehicle }) {
+  const rows = Object.keys(ours.specifications)
+    .flatMap((key) => {
+      const a = measured(ours.specifications[key]);
+      const b = measured(other.specifications[key]);
+      return a && b && a.unit === b.unit && Math.max(a.number, b.number) > 0
+        ? [{ key, values: [a.number, b.number] }]
+        : [];
+    })
+    .slice(0, 8);
+  if (!rows.length) return null;
+  const cars = [ours, other];
+  return (
+    <Card className="border-slate-200/90 p-4 shadow-none">
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {cars.map((car, index) => (
+          <span key={index} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm" style={{ background: barColors[index] }} />
+            {car.model} · {car.variant}
+          </span>
+        ))}
+      </div>
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+        {rows.map((row) => (
+          <div key={row.key}>
+            <p className="mb-1 text-xs font-medium text-heading">{specName(row.key)}</p>
+            {row.values.map((value, index) => (
+              <div key={index} className="mb-1 flex items-center gap-2">
+                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span
+                    className="block h-full rounded-full"
+                    style={{
+                      width: `${(100 * value) / Math.max(...row.values)}%`,
+                      background: barColors[index],
+                    }}
+                  />
+                </span>
+                <span className="w-28 text-right text-xs tabular-nums text-heading-soft">
+                  {display(cars[index]!.specifications[row.key], row.key)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+const sameVehicle = (ours: ComparisonVehicle, other: ComparisonVehicle) =>
+  ours.id === other.id ||
+  [...Object.keys(ours.specifications), ...Object.keys(other.specifications)].every(
+    (key) => display(ours.specifications[key], key) === display(other.specifications[key], key),
+  );
+const specName = (key: string) =>
+  key.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 type SpecRow = { name: string; ours: string; other: string };
 const column = createColumnHelper<SpecRow>();
 function SpecificationTable({
@@ -124,18 +194,27 @@ function SpecificationTable({
   ours: ComparisonVehicle;
   other: ComparisonVehicle;
 }) {
-  const data = useMemo(
+  const [filter, setFilter] = useState<'all' | 'diff'>('all');
+  const allRows = useMemo(
     () =>
       Array.from(
         new Set([...Object.keys(ours.specifications), ...Object.keys(other.specifications)]),
       )
         .sort()
         .map((key) => ({
-          name: key.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          name: specName(key),
           ours: display(ours.specifications[key], key),
           other: display(other.specifications[key], key),
         })),
     [ours, other],
+  );
+  const diffCount = useMemo(
+    () => allRows.filter((row) => row.ours !== row.other).length,
+    [allRows],
+  );
+  const data = useMemo(
+    () => (filter === 'diff' ? allRows.filter((row) => row.ours !== row.other) : allRows),
+    [allRows, filter],
   );
   const columns = useMemo(
     () => [
@@ -163,11 +242,21 @@ function SpecificationTable({
   );
   const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel() });
   return (
-    <Card className="overflow-hidden shadow-none">
-      <CardHeader>
-        <CardTitle className="text-base">
-          Specification comparison <Badge variant="secondary">Dealer-provided</Badge>
-        </CardTitle>
+    <Card className="overflow-hidden border-slate-200/90 shadow-none">
+      <CardHeader className="flex flex-col gap-3 border-b border-slate-100 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-base">Specification comparison</CardTitle>
+          <Badge variant="secondary">Dealer-provided</Badge>
+        </div>
+        <UnderlineTabs
+          ariaLabel="Filter comparison specifications"
+          value={filter}
+          onValueChange={(value) => setFilter(value as typeof filter)}
+          tabs={[
+            { value: 'all', label: `All specs (${allRows.length})` },
+            { value: 'diff', label: `Differences (${diffCount})` },
+          ]}
+        />
       </CardHeader>
       <CardContent className="overflow-x-auto p-0">
         <Table>
@@ -183,19 +272,27 @@ function SpecificationTable({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
+            {table.getRowModel().rows.map((row) => {
+              const differs = row.original.ours !== row.original.other;
+              return (
+                <TableRow
+                  key={row.id}
+                  className={differs ? 'bg-amber-50/30 hover:bg-amber-50/50' : undefined}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              );
+            })}
             {!data.length ? (
               <TableRow>
-                <TableCell colSpan={3} className="py-10 text-center">
-                  No specifications recorded. Ask your administrator to update vehicle variants.
+                <TableCell colSpan={3} className="py-10 text-center text-muted-foreground">
+                  {allRows.length
+                    ? 'Both vehicles match across every recorded specification.'
+                    : 'No specifications recorded. Ask your administrator to update vehicle variants.'}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -219,45 +316,53 @@ export function CompetitorComparisonWorkspace({ spec }: { spec: PageSpec }) {
     retry: false,
   });
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Compare dealership-provided specifications side by side. A missing value is not proof a feature is absent."
       />
-      <CatalogSharingCard />
-      <Card className="shadow-none">
-        <CardContent className="grid gap-5 p-5 lg:grid-cols-[1fr_auto_1fr]">
+      <Card className="border-slate-200/90 shadow-none">
+        <CardContent className="grid grid-cols-1 gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <VehicleSelector ownOnly value={ourId} onChange={setOurId} />
-          <span className="self-center justify-self-center rounded-full bg-blue-50 p-3 text-sm font-semibold text-primary">
+          <span className="self-center justify-self-center rounded-full bg-blue-50 px-3 py-2 text-xs font-semibold text-primary">
             VS
           </span>
           <VehicleSelector ownOnly={false} value={otherId} onChange={setOtherId} />
         </CardContent>
       </Card>
       {query.isError ? (
-        <Card>
-          <CardContent className="space-y-3 p-6 text-sm">
-            <p>
-              Comparison unavailable. A dealership may have withdrawn sharing or deactivated this
-              model.
-            </p>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
+        <ErrorState
+          title="Comparison unavailable"
+          description="A dealership may have withdrawn sharing or deactivated this model."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
       ) : query.data ? (
         <>
+          <MeasureBars ours={query.data.ours} other={query.data.other} />
           <SpecificationTable ours={query.data.ours} other={query.data.other} />
-          <ComparisonAiCard key={JSON.stringify(query.data)} ourId={ourId} otherId={otherId} />
+          {sameVehicle(query.data.ours, query.data.other) ? (
+            <Card className="p-4 text-sm text-muted-foreground shadow-none">
+              Both sides have the same details, so there is nothing to compare. Choose a different
+              vehicle.
+            </Card>
+          ) : (
+            <ComparisonAiCard key={JSON.stringify(query.data)} ourId={ourId} otherId={otherId} />
+          )}
         </>
       ) : (
-        <Card>
-          <CardContent className="p-10 text-center text-sm text-muted-foreground">
-            {ourId && otherId ? 'Loading comparison…' : 'Select two vehicles to compare.'}
+        <Card className="border-slate-200/90 shadow-none">
+          <CardContent className="p-6">
+            <EmptyState
+              bare
+              icon={GitCompareArrows}
+              title={ourId && otherId ? 'Loading comparison…' : 'Select two vehicles to compare'}
+              description="Pick one of your models on the left and a shared or competitor model on the right."
+            />
           </CardContent>
         </Card>
       )}
-    </div>
+      <CatalogSharingCard />
+    </PageShell>
   );
 }

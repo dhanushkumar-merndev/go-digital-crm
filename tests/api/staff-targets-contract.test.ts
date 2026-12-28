@@ -41,8 +41,12 @@ describe('per-person monthly targets (owner, 2026-12-11)', () => {
 
   it('shows the targets section on every role page that the report covers', () => {
     const mounts = page.match(/<StaffTargetsSection \/>/g) ?? [];
-    // Client Admin, GM, SC/TC performance, Team Manager, Sales Manager, Business Owner.
-    expect(mounts.length).toBe(6);
+    // Client Admin, GM, SC/TC performance, Team Manager, Sales Manager.
+    expect(mounts.length).toBe(5);
+    // Business Owner: the Team tab of Showroom Performance.
+    expect(readFileSync('src/features/owner/owner-showrooms.tsx', 'utf8')).toContain(
+      '<StaffTargetsSection />',
+    );
   });
 });
 

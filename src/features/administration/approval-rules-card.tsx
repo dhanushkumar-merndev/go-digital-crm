@@ -110,6 +110,22 @@ export function ApprovalRulesCard() {
         />
       ) : (
         <div className="overflow-x-auto">
+          {data.owner_limits?.discount_over != null || data.owner_limits?.cancel_over != null ? (
+            <p className="border-b bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              The Business Owner approves{' '}
+              {[
+                data.owner_limits.discount_over != null
+                  ? `discounts above ${formatCurrency(data.owner_limits.discount_over)}`
+                  : null,
+                data.owner_limits.cancel_over != null
+                  ? `cancelling a booking worth more than ${formatCurrency(data.owner_limits.cancel_over)}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' and ')}
+              . Your rules apply below that.
+            </p>
+          ) : null}
           <Table>
             <TableHeader>
               <TableRow>

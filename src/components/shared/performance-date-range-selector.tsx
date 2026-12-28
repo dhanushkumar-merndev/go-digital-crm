@@ -16,6 +16,8 @@ type PerformanceDateRangeSelectorProps = {
   value: PerformanceDateRange;
   onChange: (range: PerformanceDateRange) => void;
   includeAllTime?: boolean;
+  /** Adds 90 days, this year and 12 months. */
+  longPeriods?: boolean;
   className?: string;
 };
 
@@ -49,7 +51,7 @@ function lastDayOfMonth(firstDay: string) {
   return date.toISOString().slice(0, 10);
 }
 
-function performanceChoices(includeAllTime: boolean): DateRangeChoice[] {
+function performanceChoices(includeAllTime: boolean, longPeriods: boolean): DateRangeChoice[] {
   const today = performanceToday();
   const yesterday = performanceRangeForLastDays(2).from;
   const thisMonth = `${today.slice(0, 7)}-01`;
@@ -60,8 +62,15 @@ function performanceChoices(includeAllTime: boolean): DateRangeChoice[] {
     { label: 'Last 7 days', ...performanceRangeForLastDays(7) },
     { label: 'Last 14 days', ...performanceRangeForLastDays(14) },
     { label: 'Last 30 days', ...performanceRangeForLastDays(30) },
+    ...(longPeriods ? [{ label: 'Last 90 days', ...performanceRangeForLastDays(90) }] : []),
     { label: 'This month', from: thisMonth, to: today },
     { label: 'Last month', from: lastMonth, to: lastDayOfMonth(lastMonth) },
+    ...(longPeriods
+      ? [
+          { label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },
+          { label: 'Last 12 months', from: shiftMonth(thisMonth, -11), to: today },
+        ]
+      : []),
     ...(includeAllTime ? [{ label: 'All time', from: ALL_TIME_FROM, to: today }] : []),
   ];
 }
@@ -80,10 +89,11 @@ export function PerformanceDateRangeSelector({
   value,
   onChange,
   includeAllTime = false,
+  longPeriods = false,
   className,
 }: PerformanceDateRangeSelectorProps) {
   const [open, setOpen] = useState(false);
-  const choices = performanceChoices(includeAllTime);
+  const choices = performanceChoices(includeAllTime, longPeriods);
   const preset = choices.find((choice) => choice.from === value.from && choice.to === value.to);
   const days = performanceRangeDays(value);
 

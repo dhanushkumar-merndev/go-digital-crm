@@ -3,7 +3,17 @@ import { TablePagination } from '@/components/shared/table-pagination';
 import { VehicleSpecificationsEditor } from './vehicle-specifications-editor';
 import { vehicleSpecificationsSchema } from './vehicle-specifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CarFront, Database, Filter, Pencil, Plus, Search, ToggleLeft, X } from 'lucide-react';
+import {
+  CarFront,
+  Database,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Search,
+  ToggleLeft,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import {
@@ -16,7 +26,6 @@ import { ErrorState } from '@/components/shared/page-states';
 import { CustomerImportButton } from '@/features/imports/customer-import-card';
 import { MasterDataSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -59,6 +68,8 @@ import {
 import { fetchMasterDataRequests } from '@/features/master-data-requests/master-data-requests-api';
 import { CrmListsPanel } from '@/features/crm-lists/crm-lists-panel';
 import { MasterDataRequestsPanel } from '@/features/master-data-requests/master-data-requests-panel';
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
+import { ModelCards, useModelPhotos } from './model-photo';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 
 const categories: Array<{ value: MasterDataCategory; label: string }> = [
@@ -100,6 +111,7 @@ export function MasterDataWorkspace({
       fetchMasterDataRequests({ status: 'PENDING', page: 1, pageSize: 25 }, signal),
     staleTime: 60_000,
   });
+  const [view, setView] = useState<'cards' | 'list'>('cards');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -298,6 +310,14 @@ export function MasterDataWorkspace({
     getRowId: (row) => row.id,
   });
 
+  const hasPhotos = category === 'MODELS' || category === 'VARIANTS';
+  // While another category loads, the rows on screen are still the old ones.
+  const showCards =
+    category === 'MODELS' &&
+    view === 'cards' &&
+    !(data.isPlaceholderData && !data.data?.records[0]?.brand_id);
+  const photoOf = useModelPhotos(hasPhotos && !showCards ? (data.data?.records ?? []) : []);
+
   if (data.isPending) return <MasterDataSkeleton />;
   if (!data.data)
     return (
@@ -403,9 +423,29 @@ export function MasterDataWorkspace({
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="h-9 gap-2 px-3 font-medium">
-                    <Filter className="size-4" /> Server filtered
-                  </Badge>
+                  {category === 'MODELS' ? (
+                    <div className="flex rounded-md border p-0.5" role="group" aria-label="View">
+                      {(
+                        [
+                          ['cards', 'Pictures', LayoutGrid],
+                          ['list', 'List', List],
+                        ] as const
+                      ).map(([value, label, Icon]) => (
+                        <Button
+                          key={value}
+                          size="icon"
+                          variant={view === value ? 'secondary' : 'ghost'}
+                          className="size-8"
+                          title={label}
+                          aria-label={label}
+                          aria-pressed={view === value}
+                          onClick={() => setView(value)}
+                        >
+                          <Icon className="size-4" />
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                   {category !== 'LEAD_SOURCES' && (
                     <Button size="sm" className="gap-1.5" onClick={() => openEditor(null)}>
                       <Plus className="size-4" /> Add {categoryLabel}
@@ -415,85 +455,103 @@ export function MasterDataWorkspace({
               </div>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    {category === 'MODELS' && <TableHead>Brand</TableHead>}
-                    {category === 'VARIANTS' && (
-                      <>
-                        <TableHead>Model</TableHead>
-                        <TableHead>Brand</TableHead>
-                      </>
-                    )}
-                    {category === 'LEAD_SOURCES' && <TableHead>Canonical source</TableHead>}
-                    <TableHead>Status</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.data.records.length ? (
-                    table.getRowModel().rows.map(({ original: row }) => (
-                      <TableRow key={row.id} className="hover:bg-slate-50/80">
-                        <TableCell className="font-medium">{row.name}</TableCell>
-                        {category === 'MODELS' && <TableCell>{row.brand_name}</TableCell>}
-                        {category === 'VARIANTS' && (
-                          <>
-                            <TableCell className="font-medium text-primary">
-                              {row.model_name ?? '—'}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {row.brand_name ?? '—'}
-                            </TableCell>
-                          </>
-                        )}
-                        {category === 'LEAD_SOURCES' && (
-                          <TableCell>{row.canonical_source}</TableCell>
-                        )}
-                        <TableCell>
-                          <StatusBadge value={row.active ? 'Active' : 'Inactive'} />
-                        </TableCell>
-                        <TableCell>
-                          {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
-                            new Date(row.created_at),
+              {showCards ? (
+                <ModelCards
+                  rows={data.data.records}
+                  busy={toggle.isPending || data.isPlaceholderData}
+                  onEdit={openEditor}
+                  onToggle={(row) => toggle.mutate({ id: row.id, active: !row.active })}
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      {category === 'MODELS' && <TableHead>Brand</TableHead>}
+                      {category === 'VARIANTS' && (
+                        <>
+                          <TableHead>Model</TableHead>
+                          <TableHead>Brand</TableHead>
+                        </>
+                      )}
+                      {category === 'LEAD_SOURCES' && <TableHead>Canonical source</TableHead>}
+                      <TableHead>Status</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.data.records.length ? (
+                      table.getRowModel().rows.map(({ original: row }) => (
+                        <TableRow key={row.id} className="hover:bg-slate-50/80">
+                          <TableCell className="font-medium">
+                            {hasPhotos ? (
+                              <span className="flex items-center gap-3">
+                                <RowPhoto photo={photoOf(row)} name={row.name} />
+                                {row.name}
+                              </span>
+                            ) : (
+                              row.name
+                            )}
+                          </TableCell>
+                          {category === 'MODELS' && <TableCell>{row.brand_name}</TableCell>}
+                          {category === 'VARIANTS' && (
+                            <>
+                              <TableCell className="font-medium text-primary">
+                                {row.model_name ?? '—'}
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">
+                                {row.brand_name ?? '—'}
+                              </TableCell>
+                            </>
                           )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {category !== 'LEAD_SOURCES' && (
+                          {category === 'LEAD_SOURCES' && (
+                            <TableCell>{row.canonical_source}</TableCell>
+                          )}
+                          <TableCell>
+                            <StatusBadge value={row.active ? 'Active' : 'Inactive'} />
+                          </TableCell>
+                          <TableCell>
+                            {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+                              new Date(row.created_at),
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {category !== 'LEAD_SOURCES' && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={toggle.isPending || data.isPlaceholderData}
+                                onClick={() => openEditor(row)}
+                              >
+                                <Pencil className="mr-1 size-3.5" /> Edit
+                              </Button>
+                            )}
                             <Button
                               size="sm"
-                              variant="ghost"
+                              variant="outline"
                               disabled={toggle.isPending || data.isPlaceholderData}
-                              onClick={() => openEditor(row)}
+                              onClick={() => toggle.mutate({ id: row.id, active: !row.active })}
                             >
-                              <Pencil className="mr-1 size-3.5" /> Edit
+                              <ToggleLeft className="size-3.5 mr-1" />{' '}
+                              {row.active ? 'Deactivate' : 'Activate'}
                             </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={toggle.isPending || data.isPlaceholderData}
-                            onClick={() => toggle.mutate({ id: row.id, active: !row.active })}
-                          >
-                            <ToggleLeft className="size-3.5 mr-1" />{' '}
-                            {row.active ? 'Deactivate' : 'Activate'}
-                          </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell
+                          colSpan={columns.length}
+                          className="h-24 text-center text-muted-foreground"
+                        >
+                          No records found.
                         </TableCell>
                       </TableRow>
-                    ))
-                  ) : (
-                    <TableRow>
-                      <TableCell
-                        colSpan={columns.length}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        No records found.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+                    )}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
             <TablePagination
               page={page}
@@ -658,5 +716,13 @@ export function MasterDataWorkspace({
         </Dialog>
       </div>
     </PageShell>
+  );
+}
+
+function RowPhoto({ photo, name }: { photo: { src: string | null }; name: string }) {
+  return photo.src ? (
+    <CatalogThumbnail src={photo.src} alt={name} />
+  ) : (
+    <span className="h-11 w-14 shrink-0 rounded-lg border bg-slate-50" />
   );
 }

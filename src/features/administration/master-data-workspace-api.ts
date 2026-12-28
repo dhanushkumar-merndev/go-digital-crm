@@ -12,6 +12,11 @@ const recordSchema = z.object({
   model_name: z.string().optional(),
   specifications: z.record(z.string(), z.unknown()).optional(),
   canonical_source: z.string().optional(),
+  // Models carry their own photo; a variant carries its model's.
+  photo_object_file_id: z.uuid().nullable().optional(),
+  cover_image_id: z.uuid().nullable().optional(),
+  variant_count: z.coerce.number().optional(),
+  price_from: z.coerce.number().nullable().optional(),
   // numeric(14,2) arrives as a string over PostgREST, and is null until a
   // dealership loads its price list. `.nullable()` short-circuits before the
   // coercion, so a null stays null instead of becoming 0.
@@ -60,6 +65,14 @@ export async function setMasterDataActive(
     target_category: category,
     target_id: id,
     target_active: active,
+  });
+  if (error) throw error;
+}
+
+export async function setVehicleModelPhoto(modelId: string, objectFileId: string | null) {
+  const { error } = await createClient().rpc('set_vehicle_model_photo', {
+    target_model_id: modelId,
+    target_photo_object_file_id: objectFileId,
   });
   if (error) throw error;
 }

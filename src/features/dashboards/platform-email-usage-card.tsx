@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { SectionCard } from '@/components/shared/section-card';
+import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { createClient } from '@/lib/supabase/client';
 
@@ -38,6 +39,13 @@ export function PlatformEmailUsageCard({ className }: { className?: string }) {
     <SectionCard
       title="Platform email"
       description="Customer email sent from the Go Digital account, charged from Credits."
+      action={
+        data ? (
+          <Badge variant={data.own_brevo_connected ? 'success' : 'secondary'}>
+            {data.own_brevo_connected ? 'Own Brevo connected' : 'Using platform Credits'}
+          </Badge>
+        ) : undefined
+      }
       className={className}
     >
       {query.isPending ? <Skeleton className="h-16 w-full" /> : null}
@@ -45,21 +53,16 @@ export function PlatformEmailUsageCard({ className }: { className?: string }) {
         <p className="text-sm text-muted-foreground">Email usage is unavailable right now.</p>
       ) : null}
       {data ? (
-        <div className="space-y-2 text-sm">
-          <p>
-            <span className="font-medium">{data.emails_this_month.toLocaleString('en-IN')}</span>{' '}
-            emails this month · {rupees(data.paise_this_month)} in Credits
+        <div className="space-y-1.5 text-sm">
+          <p className="font-medium tabular-nums text-heading">
+            {data.emails_this_month.toLocaleString('en-IN')} emails this month ·{' '}
+            {rupees(data.paise_this_month)} in Credits
           </p>
-          {data.own_brevo_connected ? (
-            <p className="text-muted-foreground">
-              Your own Brevo is connected: email goes from your account and uses no Credits.
-            </p>
-          ) : (
-            <p className="text-muted-foreground">
-              Each email costs {rupees(data.price_paise)}. Connect your own Brevo under Integrations
-              to send at no Credit cost. Drip campaigns need your own Brevo.
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {data.own_brevo_connected
+              ? 'Your own Brevo is connected: email goes from your account and uses no Credits.'
+              : `Each email costs ${rupees(data.price_paise)}. Connect your own Brevo under Integrations to send at no Credit cost. Drip campaigns need your own Brevo.`}
+          </p>
         </div>
       ) : null}
     </SectionCard>

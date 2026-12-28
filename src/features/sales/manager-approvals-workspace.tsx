@@ -9,7 +9,7 @@ import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { TablePagination, type TablePageSize } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Eye, Search, X, ShieldAlert } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   hasWorkspacePermission,
   useWorkspaceSession,
@@ -58,7 +58,14 @@ function discountOf(record: QuotationRecord) {
 type ApprovalsTab = 'discounts' | 'requests' | 'answered';
 
 /** What waits for this manager: discounts, and the actions the approval rules hold back. */
-export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
+export function ManagerApprovalsWorkspace({
+  spec,
+  intro,
+}: {
+  spec: PageSpec;
+  /** Shown above the tabs, such as the owner's own limits. */
+  intro?: ReactNode;
+}) {
   const session = useWorkspaceSession();
   const pathname = usePathname();
   const chosen = useSearchParams().get('tab') as ApprovalsTab | null;
@@ -97,6 +104,7 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
         spec={{ ...spec, primaryAction: undefined }}
         description="Requests waiting for your decision. Someone other than the person who asked has to approve."
       />
+      {intro}
       <UnderlineTabs
         ariaLabel="Approvals"
         value={active}
@@ -106,7 +114,12 @@ export function ManagerApprovalsWorkspace({ spec }: { spec: PageSpec }) {
         }}
         tabs={[
           { value: 'discounts', label: 'Discounts', count: discounts.data?.pending },
-          { value: 'requests', label: 'Cancellations & transfers', count: requests.data?.total },
+          {
+            value: 'requests',
+            label:
+              session?.roleKey === 'business-owner' ? 'Cancellations' : 'Cancellations & transfers',
+            count: requests.data?.total,
+          },
           { value: 'answered', label: 'Answered' },
         ]}
       />

@@ -3,7 +3,7 @@
 import { TablePagination } from '@/components/shared/table-pagination';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { Clock3, Plus, Search, X } from 'lucide-react';
+import { Clock3, Plus, Search, X, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -905,7 +905,24 @@ export function SupportSessionWorkspace({
           </AlertDescription>
         </Alert>
       )}
-      <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
+      {role === 'super-admin' ? (
+        <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
+      ) : workspace.data.kpis.active === 0 ? (
+        <Card className="flex items-start gap-3 p-4 shadow-none">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+          <div>
+            <p className="text-sm font-semibold text-heading">
+              {workspace.data.kpis.pending > 0
+                ? 'Go Digital is waiting for your answer below'
+                : 'Nobody from Go Digital is in your CRM'}
+            </p>
+            <p className="text-xs leading-5 text-muted-foreground">
+              They can enter only after you say yes, for one hour at most, and everything they do is
+              written down. Visits this month: {workspace.data.kpis.sessions_this_month}.
+            </p>
+          </div>
+        </Card>
+      ) : null}
       <SupportSessionTable
         data={workspace.data}
         query={query}

@@ -33,6 +33,8 @@ enum Params {
     Owner,
     /// `{ target_days, target_timezone, target_branch_id }` strict.
     ShowroomAnalytics,
+    /// `{ target_from, target_to, target_branch_id }` strict; dates are `YYYY-MM-DD`.
+    OwnerRange,
 }
 
 struct Resource {
@@ -122,7 +124,31 @@ const RESOURCES: &[Resource] = &[
         version_key: "tenant-dashboard",
         schema: 1,
     },
+    Resource {
+        name: "owner-overview",
+        rpc: "get_owner_overview",
+        params: Params::OwnerRange,
+        version_key: "tenant-dashboard",
+        schema: 1,
+    },
+    Resource {
+        name: "owner-sales",
+        rpc: "get_owner_sales",
+        params: Params::OwnerRange,
+        version_key: "tenant-dashboard",
+        schema: 1,
+    },
 ];
+
+/// A plain calendar date; Postgres refuses one that does not exist.
+fn day(value: &Value) -> Checked<String> {
+    static DAY: LazyLock<Regex> =
+        LazyLock::new(|| check::pattern(r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"));
+    let text = value.as_str().ok_or(Invalid)?;
+    check::matches_pattern(&DAY, text)
+        .then(|| text.to_owned())
+        .ok_or(Invalid)
+}
 
 /// `^Asia\/Kolkata(\|\d{4}-\d{2}-\d{2})?$` with JavaScript's ASCII `\d`.
 fn timezone(value: &Value) -> Checked<String> {
@@ -166,6 +192,18 @@ fn rpc_args(params: Params, raw: &Map<String, Value>) -> Checked<Value> {
         Params::Owner => {
             only_keys(raw, &["target_days"])?;
             Ok(json!({ "target_days": days(raw)? }))
+        }
+        Params::OwnerRange => {
+            only_keys(raw, &["target_from", "target_to", "target_branch_id"])?;
+            let branch = match check::required(raw, "target_branch_id")? {
+                Value::Null => Value::Null,
+                value => Value::String(check::uuid(value)?),
+            };
+            Ok(json!({
+                "target_from": day(check::required(raw, "target_from")?)?,
+                "target_to": day(check::required(raw, "target_to")?)?,
+                "target_branch_id": branch,
+            }))
         }
         Params::ShowroomAnalytics => {
             only_keys(raw, &["target_days", "target_timezone", "target_branch_id"])?;
@@ -385,6 +423,17 @@ mod tests {
             None
         );
         assert_eq!(input(json!({ "resource": "nope" })), None);
+        let owner = |from: &str| {
+            input(json!({ "resource": "owner-overview",
+                "params": { "target_from": from, "target_to": "2026-12-26", "target_branch_id": null } }))
+        };
+        assert_eq!(
+            owner("2026-12-01"),
+            Some(
+                json!({ "target_from": "2026-12-01", "target_to": "2026-12-26", "target_branch_id": null })
+            )
+        );
+        assert_eq!(owner("01/12/2026"), None);
         assert_eq!(
             input(json!({ "resource": "telecaller-performance",
                 "params": { "target_days": " 30 ", "target_timezone": "Asia/Kolkata|2026-11-01" } })),

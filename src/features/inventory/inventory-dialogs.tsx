@@ -315,12 +315,12 @@ export function StockIntakeDialog({
 
       <FormDialogSection
         title="Price and place"
-        description="The purchase cost is seen only by inventory and managers. Quotations use the selling price."
+        description="The purchase cost is seen only by inventory and managers; sales managers may see the profit. Quotations use the selling price."
       >
         <FormDialogField
           label="Purchase cost (₹)"
           optional
-          hint="What the dealership paid for this car"
+          hint="What the dealership paid for this car, with GST"
         >
           <Input
             inputMode="decimal"

@@ -37,6 +37,24 @@ export const reportKinds = [
  * users, access, integrations, AI and audit, rather than another copy of the sales reports.
  * Each one is checked on the server against its own permission.
  */
+/** The Business Owner's reports: the general ones, then one or two that matter from each desk. */
+export const ownerReportKinds = [
+  'SALES',
+  'LEADS',
+  'CALLS',
+  'APPOINTMENTS',
+  'DELIVERY_DELAYED',
+  'INVENTORY_AGEING',
+  'FINANCE_DISBURSEMENTS',
+  'INSURANCE_RENEWALS',
+  'RTO_PENDING',
+  'ACCESSORY_SALES',
+  'CARE_COMPLAINTS',
+  'CARE_CSI',
+  'MKT_AD_SPEND',
+  'MKT_SOURCE_QUALITY',
+  'AI_USAGE',
+] as const;
 export const adminReportKinds = [
   'USER_ACTIVITY',
   'USER_DISTRIBUTION',
@@ -250,10 +268,10 @@ export function reportLabel(value: string) {
 
 /** One line under each report tile, so people pick the right file without opening it. */
 export const reportDescriptions: Partial<Record<ReportKind, string>> = {
-  LEADS: 'Every lead in your scope with source, stage and owner',
-  CALLS: 'Calls with outcome, duration and who made them',
-  APPOINTMENTS: 'Showroom visits and test drives with their status',
-  SALES: 'Quotations and bookings with amounts',
+  LEADS: 'How many leads came from each source and where they stand',
+  CALLS: 'How many calls, how they ended and how long they took',
+  APPOINTMENTS: 'How many visits and test drives are booked, done or missed',
+  SALES: 'Quotations and bookings: how many and what they are worth',
   INVENTORY: 'Vehicles in stock, reserved and allocated',
   MARKETING: 'Lead sources and campaigns with conversions',
   USER_ACTIVITY: 'Who signed in and what each user did',

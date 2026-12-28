@@ -1803,6 +1803,12 @@ No separate Tasks page in MVP.
 
 GM Sales Leads is read-only by default and focuses on qualified sales opportunities onward.
 
+**What each person sold** (product decision 2026-12-28), on Team Performance, Sales Manager Performance and the
+GM's Sales Consultant Ranking: from the final quotation of each booked car; insurance, RTO and other charges are
+kept apart. Car profit = car price after discount less `stock_units.purchase_cost`, only for cars with a cost. The
+GM always sees it; an all-branches GM switches it on or off for Team and Sales Managers (on by default,
+`sales_profit_settings`, audited). The cost itself is never sent. `npm run test:team-sales:sql`.
+
 ### 24.6 Client Admin — Web only
 
 1. Dashboard
@@ -1865,26 +1871,27 @@ Integrations (Client Admin and System Administrator, product decision 2026-12-23
 (one card per provider; pressing it shows each branch with its own Connect button), Connections (the
 list) and Auto call. A connection always starts from a card, with its branch already chosen.
 
-### 24.8 Business Owner — Web only
+### 24.8 Business Owner — Web only (product decision 2026-12-28)
 
-1. Dashboard
-2. Sales Overview
-3. Showroom Performance
-4. Operations Overview
-5. Bookings & Delivery
-6. AI Business Summary
-7. Reports
-8. Client Admins
-9. Company & Compliance
-10. Credits & Usage
-11. Support & Maintenance
-12. Security & Access
+Pictures first, a list one click behind each. Sidebar:
 
-Business Owner is executive/read-heavy and can create/manage Client Admins.
+- Dashboard
+- Sales: Sales Overview · Showroom Performance · Add-on Sales · Marketing · Competitor Compare
+- Money & Stock: Money · Stock · Bookings & Delivery · Operations Overview
+- Customers & Team: Customers · People
+- My Desk: Approvals · Questions · Goals · My Alerts
+- AI Business Summary
+- Administration: Client Admins · Company & Compliance · Credits & Usage · Support & Maintenance · Security & Access
+- Reports
 
-Targets & Performance is no longer a separate page (product-owner decision, 2026-10-08).
-Showroom Performance carries every per-showroom analytic plus the current-month
-target attainment, and `/business-owner/targets-performance` redirects to it.
+The owner is view only on the server too (`app_private.owner_default_permissions()`), except Client Admins,
+company papers, support visits and approvals. They see payout expected and received. "Ask why" sends a question
+about a chart to a manager, who answers from the bell. A written AI summary costs 2 Credits and a question 1;
+the AI gets only figures the database worked out and never a customer, and a number it makes up is dropped.
+What each page does: `docs/business-owner/README.md`. This overrides §54.9 where they differ.
+
+Targets & Performance is no longer a separate page (2026-10-08); `/business-owner/targets-performance`
+redirects to Showroom Performance.
 
 ### 24.9 Super Admin — Web only
 
@@ -1940,7 +1947,7 @@ A closed section that holds the current page shows a dot.
   (`/gm-sales/sales-performance?view=…`).
 - **Client Admin:** Organization · Sales Setup · Competitors · Platform · Monitoring.
 - **System Administrator:** Organization · Sales Setup · Competitors · Platform · Monitoring.
-- **Business Owner:** Performance · Insights · Administration.
+- **Business Owner:** Sales · Money & Stock · Customers & Team · My Desk · Administration.
 - **Super Admin:** Tenants · Commercial · Operations · Governance.
 - **Digital Marketing (Manager and Executive):** Analytics (Dashboard, Leads, Ads) · Content
   (Content Planner, Approvals, Comments & Reviews, AI Studio, Asset Library) · Campaigns (Bulk Campaigns, Drip
@@ -2347,7 +2354,9 @@ Rules live in Targets & Approval Rules, for all branches or one (product decisio
   below the chosen role sends a request instead (`request_action_approval`), and nothing changes until it is
   approved; approving carries it out. The first handoff to Sales never needs an approval. The database
   refuses the direct action (`BOOKING_CANCEL_APPROVAL_REQUIRED`, `LEAD_TRANSFER_APPROVAL_REQUIRED`).
-- Team Manager, Sales Manager, GM, Client Admin and System Administrator answer on their **Approvals** page.
+- **The Business Owner's limits** (off until they set one, 2026-12-28): a discount above the limit, or cancelling a
+  booking worth more than it, waits for the owner, also when a GM or Client Admin does it (`owner_limits`).
+- Team Manager, Sales Manager, GM, Client Admin, System Administrator and Business Owner answer on their **Approvals** page.
 
 ---
 

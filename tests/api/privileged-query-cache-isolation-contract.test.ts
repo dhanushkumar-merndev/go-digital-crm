@@ -11,7 +11,7 @@ const scopedWorkspaces = [
   ['src/features/dashboards/tenant-dashboard.tsx', 1],
   ['src/features/administration/users/user-workspace.tsx', 2],
   // Report queries compute the verified scope once and reuse it in both keys.
-  ['src/features/reports/report-export-workspace.tsx', 1],
+  ['src/features/reports/report-export-workspace.tsx', 2],
   ['src/features/administration/role-workspace.tsx', 2],
   ['src/features/administration/custom-field-workspace.tsx', 1],
   ['src/features/administration/master-data-workspace.tsx', 1],
@@ -19,7 +19,7 @@ const scopedWorkspaces = [
   ['src/features/administration/tenant-target-configuration-workspace.tsx', 1],
   ['src/features/administration/company-compliance-workspace.tsx', 1],
   ['src/features/dashboards/owner-ai-business-summary.tsx', 1],
-  ['src/features/dashboards/business-overview-workspaces.tsx', 3],
+  ['src/features/owner/model-target-card.tsx', 1],
   ['src/features/administration/competitor-catalog-workspace.tsx', 1],
   ['src/features/administration/security-workspace.tsx', 1],
   ['src/features/administration/system-health-workspace.tsx', 1],

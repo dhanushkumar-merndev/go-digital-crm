@@ -68,7 +68,7 @@ export function PipelineFunnel({
           funnelStages={stages.length}
           data={stages.map((stage) => ({ name: stage.name, value: stage.value }))}
           gradients={gradients}
-          className={cn('min-w-0 flex-1', chartClassName)}
+          className={cn('min-w-0 @lg:flex-1', chartClassName)}
         />
         <div className="flex w-full shrink-0 flex-col justify-center text-[11px] @lg:w-52">
           <div className="flex items-center justify-between border-b pb-1.5 text-[10px] font-medium text-muted-foreground">

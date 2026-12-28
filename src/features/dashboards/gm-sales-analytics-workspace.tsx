@@ -38,6 +38,7 @@ import { usePersistedQuery } from '@/lib/query/persisted-query';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import { formatNumber, formatPercent } from '@/lib/format';
 import { fetchGmSalesAnalytics, gmSalesAnalyticsSchema } from './gm-sales-analytics-api';
+import { TeamSalesValue } from './team-sales-value';
 import { funnelNarrows } from './sales-consultant-performance';
 
 type Analytics = Awaited<ReturnType<typeof fetchGmSalesAnalytics>>;
@@ -189,7 +190,12 @@ export function GmSalesAnalyticsWorkspace({ spec }: { spec: PageSpec }) {
       </Tabs>
       {view === 'sales-performance' ? <PerformanceContent data={data} /> : null}
       {view === 'showroom-comparison' ? <ShowroomComparison data={data} /> : null}
-      {view === 'consultant-ranking' ? <ConsultantTable data={data} /> : null}
+      {view === 'consultant-ranking' ? (
+        <>
+          <TeamSalesValue range={range} />
+          <ConsultantTable data={data} />
+        </>
+      ) : null}
       {view === 'model-performance' ? <ModelTable data={data} /> : null}
     </div>
   );

@@ -19,6 +19,7 @@ pub mod marketing;
 pub mod meta_ads;
 pub mod minute;
 pub mod outbox;
+pub mod owner_desk;
 pub mod portal_inbox;
 pub mod provider_events;
 pub mod push;

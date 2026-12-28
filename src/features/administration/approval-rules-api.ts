@@ -42,6 +42,13 @@ export type ActionRule = z.infer<typeof actionRuleSchema>;
 const approvalRulesSchema = z.object({
   default_percent: z.coerce.number(),
   can_manage: z.boolean(),
+  /** Set by the Business Owner; above these only the owner approves. */
+  owner_limits: z
+    .object({
+      discount_over: z.coerce.number().nullable(),
+      cancel_over: z.coerce.number().nullable(),
+    })
+    .nullish(),
   rules: z.array(ruleSchema),
   actions: z.array(actionRuleSchema),
   branches: z.array(z.object({ id: z.uuid(), name: z.string() })),

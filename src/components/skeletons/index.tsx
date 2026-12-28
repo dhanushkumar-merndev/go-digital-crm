@@ -369,9 +369,17 @@ export function getRoleSkeleton(role: string, slug: string = 'dashboard') {
       case 'sales-overview':
       case 'showroom-performance':
       case 'operations-overview':
-        return <TenantDashboardSkeleton role="business-owner" />;
       case 'bookings-delivery':
-        return <BookingsSkeleton />;
+      case 'money':
+      case 'stock':
+      case 'questions':
+      case 'goals':
+      case 'my-alerts':
+      case 'add-on-sales':
+      case 'marketing':
+      case 'customer-happiness':
+      case 'people':
+        return <TenantDashboardSkeleton role="business-owner" />;
       case 'ai-business-summary':
       case 'credits-usage':
         return <OwnerAiBusinessSummarySkeleton />;

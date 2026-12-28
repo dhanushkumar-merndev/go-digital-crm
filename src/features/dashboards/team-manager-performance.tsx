@@ -39,6 +39,7 @@ import type { Metric } from '@/lib/domain';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
 import { funnelNarrows } from './sales-consultant-performance';
 import { SalesHandoffReport } from './sales-handoff-report';
+import { TeamSalesValue } from './team-sales-value';
 import {
   fetchTeamManagerPerformance,
   isTelecallerMember,
@@ -243,6 +244,7 @@ export function TeamManagerPerformance({
           </SectionCard>
         )}
       </div>
+      <TeamSalesValue range={range} branchId={branchId} />
       <SectionCard
         title="Top performers"
         contentClassName="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>*:last-child:nth-child(odd)]:col-span-2"

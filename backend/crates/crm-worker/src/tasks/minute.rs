@@ -82,6 +82,7 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("web_push", super::push::run(ctx, deps).boxed()),
         ("report_email", super::report_email::run(ctx, deps).boxed()),
         ("admin_alerts", super::admin_alerts::run(ctx, deps).boxed()),
+        ("owner_desk", super::owner_desk::run(ctx, deps).boxed()),
         (
             "stock_order_reminders",
             if minute % 30 == 11 {
