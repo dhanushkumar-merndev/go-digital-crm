@@ -1,24 +1,18 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CalendarClock,
-  DatabaseBackup,
-  History,
-  RotateCcw,
-  ShieldCheck,
-  TriangleAlert,
-} from 'lucide-react';
+import { CalendarClock, DatabaseBackup, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
-import { ErrorState } from '@/components/shared/page-states';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { SectionCard } from '@/components/shared/section-card';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -38,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { createClient } from '@/lib/supabase/client';
 
@@ -153,42 +148,47 @@ function metrics(data: Overview): Metric[] {
       value: when(data.last_success),
       helper: hoursSince == null ? 'None recorded yet' : hoursSince > 26 ? 'Overdue' : 'On time',
       icon: DatabaseBackup,
-      tone:
-        hoursSince == null || hoursSince > 26
-          ? 'bg-rose-50 text-rose-700'
-          : 'bg-emerald-50 text-emerald-700',
+      tone: hoursSince == null || hoursSince > 26 ? 'rose' : 'emerald',
     },
     {
       label: 'Next scheduled',
       value: when(nextScheduled()),
       helper: 'Daily; WAL is shipped every minute in between',
       icon: CalendarClock,
+      tone: 'blue',
     },
     {
       label: 'Last restore check',
       value: data.last_verify ? when(data.last_verify.at) : '—',
       helper: data.last_verify ? (data.last_verify.ok ? 'Restored with data' : 'Failed') : 'Weekly',
       icon: ShieldCheck,
-      tone: data.last_verify && !data.last_verify.ok ? 'bg-rose-50 text-rose-700' : undefined,
+      tone: data.last_verify && !data.last_verify.ok ? 'rose' : 'emerald',
     },
     {
       label: 'Failed (30 days)',
       value: String(data.failed_30d),
       icon: TriangleAlert,
-      tone: data.failed_30d > 0 ? 'bg-amber-50 text-amber-700' : undefined,
+      tone: data.failed_30d > 0 ? 'amber' : 'emerald',
     },
   ];
 }
 
 export function BackupWorkspace({ spec }: { spec: PageSpec }) {
   const queryClient = useQueryClient();
+  const [sectionTab, setSectionTab] = useState<'runs' | 'restores'>('runs');
   const overview = useQuery({
     queryKey,
     queryFn: ({ signal }) => fetchOverview(signal),
     refetchInterval: (query) => (query.state.data?.pending ? 15_000 : false),
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey });
-  const runNow = useMutation({ mutationFn: () => rpc('request_backup_run'), onSuccess: refresh });
+  const runNow = useMutation({
+    mutationFn: () => rpc('request_backup_run'),
+    onSuccess: () => {
+      toast.add({ type: 'success', title: 'Full backup queued' });
+      refresh();
+    },
+  });
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [restoreTo, setRestoreTo] = useState('');
@@ -199,9 +199,11 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
         target_restore_to: restoreTo ? new Date(restoreTo).toISOString() : null,
       }),
     onSuccess: () => {
+      toast.add({ type: 'success', title: 'Restore request submitted' });
       setRestoreOpen(false);
       setReason('');
       setRestoreTo('');
+      setSectionTab('restores');
       refresh();
     },
   });
@@ -217,6 +219,7 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
         target_note: note,
       }),
     onSuccess: () => {
+      toast.add({ type: 'success', title: 'Restore request updated' });
       setResolving(null);
       setNote('');
       refresh();
@@ -250,7 +253,7 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
   const openRequests = data.restore_requests.filter((request) => request.status === 'OPEN');
 
   return (
-    <div className="mx-auto w-full space-y-5">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         actions={
@@ -297,22 +300,29 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
         </Alert>
       )}
       <KpiGrid metrics={metrics(data)} />
+      <UnderlineTabs
+        ariaLabel="Backup sections"
+        value={sectionTab}
+        onValueChange={(value) => setSectionTab(value as typeof sectionTab)}
+        tabs={[
+          { value: 'runs', label: `Backup runs (${data.runs.length})` },
+          { value: 'restores', label: `Restore requests (${data.restore_requests.length})` },
+        ]}
+      />
 
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <History className="size-4" /> Backup history
-          </CardTitle>
-          <CardDescription>
-            The last 50 full backups and weekly restore checks. Backups are encrypted and stored in
-            the off-site backup bucket.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      {sectionTab === 'runs' ? (
+        <SectionCard
+          title="Backup history"
+          description="The last 50 full backups and weekly restore checks. Backups are encrypted and stored off-site."
+          flush
+        >
           {data.runs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No backup has been recorded yet. The first runs tonight, or press Run backup now.
-            </p>
+            <EmptyState
+              bare
+              icon={DatabaseBackup}
+              title="No backups recorded yet"
+              description="The first scheduled run triggers tonight, or press Run backup now."
+            />
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -329,8 +339,8 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
                 </TableHeader>
                 <TableBody>
                   {data.runs.map((run) => (
-                    <TableRow key={run.id}>
-                      <TableCell className="text-xs">
+                    <TableRow key={run.id} className="hover:bg-slate-50/70">
+                      <TableCell className="text-xs tabular-nums">
                         {when(run.started_at ?? run.requested_at)}
                       </TableCell>
                       <TableCell>
@@ -342,8 +352,8 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
                       <TableCell title={run.error ?? undefined}>
                         <StatusBadge value={run.status} />
                       </TableCell>
-                      <TableCell className="text-xs">{size(run.size_bytes)}</TableCell>
-                      <TableCell className="text-xs">{duration(run)}</TableCell>
+                      <TableCell className="text-xs tabular-nums">{size(run.size_bytes)}</TableCell>
+                      <TableCell className="text-xs tabular-nums">{duration(run)}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">
                         {run.backup_name ?? (run.error ? run.error : '—')}
                       </TableCell>
@@ -356,22 +366,20 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <RotateCcw className="size-4" /> Restore requests
-          </CardTitle>
-          <CardDescription>
-            Restoring replaces live data, so it is never started from this page. A request alerts
-            the operators, who restore on the server and record the outcome here.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+        </SectionCard>
+      ) : (
+        <SectionCard
+          title="Restore requests"
+          description="Restoring replaces live data, so operators execute it on the server and record the outcome here."
+          flush
+        >
           {data.restore_requests.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No restore has been requested.</p>
+            <EmptyState
+              bare
+              icon={RotateCcw}
+              title="No restore requests"
+              description="Database restore requests submitted by Super Admins appear here."
+            />
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -387,8 +395,10 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
                 </TableHeader>
                 <TableBody>
                   {data.restore_requests.map((request) => (
-                    <TableRow key={request.id}>
-                      <TableCell className="text-xs">{when(request.created_at)}</TableCell>
+                    <TableRow key={request.id} className="hover:bg-slate-50/70">
+                      <TableCell className="text-xs tabular-nums">
+                        {when(request.created_at)}
+                      </TableCell>
                       <TableCell className="text-xs">{request.requested_by_name ?? '—'}</TableCell>
                       <TableCell className="text-xs">
                         {request.restore_to ? when(request.restore_to) : 'Latest'}
@@ -430,8 +440,8 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </SectionCard>
+      )}
 
       <Dialog open={restoreOpen} onOpenChange={setRestoreOpen}>
         <DialogContent>
@@ -510,6 +520,6 @@ export function BackupWorkspace({ spec }: { spec: PageSpec }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

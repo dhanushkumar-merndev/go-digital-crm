@@ -89,6 +89,8 @@ export function OwnerShowrooms({ spec }: { spec: PageSpec }) {
 const measures = {
   bookings: 'Bookings',
   booking_value: 'Booking value',
+  retailed: 'Retailed (paid in full)',
+  retail_value: 'Retailed value',
   delivered: 'Cars delivered',
   collected: 'Money received',
   leads: 'Leads',
@@ -99,7 +101,7 @@ const measures = {
 function Compare({ data }: { data: OwnerOverview }) {
   const [by, setBy] = useState<keyof typeof measures>('bookings');
   const view = useOwnerView();
-  const money = by === 'booking_value' || by === 'collected';
+  const money = by === 'booking_value' || by === 'retail_value' || by === 'collected';
   const chart = useMemo(
     () =>
       [...data.branches]
@@ -218,8 +220,9 @@ function Scorecard({
         ) : null}
       </span>
       <span className="mt-2 block text-xs text-muted-foreground">
-        {formatCompactCurrency(row.current.booking_value)} · {formatNumber(row.current.delivered)}{' '}
-        delivered · {formatNumber(row.current.leads)} leads
+        {formatCompactCurrency(row.current.booking_value)} · {formatNumber(row.current.retailed)}{' '}
+        retailed · {formatNumber(row.current.delivered)} delivered ·{' '}
+        {formatNumber(row.current.leads)} leads
       </span>
     </button>
   );

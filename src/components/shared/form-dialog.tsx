@@ -78,7 +78,7 @@ export function FormDialog({
               </Alert>
             ) : null}
           </div>
-          <DialogFooter className="items-center border-t border-slate-100 bg-slate-50/60 px-6 py-3.5 sm:justify-between">
+          <DialogFooter className="items-center border-t border-slate-100 bg-slate-50 px-6 py-3.5 before:hidden sm:justify-between">
             <div className="text-xs text-muted-foreground">{footerExtra}</div>
             <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
               <Button

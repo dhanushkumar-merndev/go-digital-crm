@@ -15,6 +15,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -967,7 +968,7 @@ function CampaignForm({
           </Button>
         </div>
       </fieldset>
-      <div className="flex justify-end gap-2">
+      <DialogFooter>
         <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
           Close
         </Button>
@@ -976,7 +977,7 @@ function CampaignForm({
             {save.isPending ? 'Saving…' : isNew ? 'Save draft' : 'Save changes'}
           </Button>
         )}
-      </div>
+      </DialogFooter>
     </form>
   );
 }

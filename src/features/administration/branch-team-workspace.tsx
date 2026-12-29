@@ -300,6 +300,8 @@ function BranchTable({
   onAccess: (record: BranchAdministrationRecord) => void;
   onBranding: (record: BranchAdministrationRecord) => void;
 }) {
+  // Logo and review-page pictures need file uploads, which a support session does not have.
+  const support = useWorkspaceSession()?.support ?? false;
   const columns = useMemo<ColumnDef<BranchAdministrationRecord>[]>(
     () => [
       {
@@ -391,7 +393,7 @@ function BranchTable({
                   Manage branch access
                 </DropdownMenuItem>
               )}
-              {permissions.canManageBranches && (
+              {permissions.canManageBranches && !support && (
                 <DropdownMenuItem onSelect={() => onBranding(row.original)}>
                   <Palette className="size-4" />
                   Feedback page
@@ -402,7 +404,14 @@ function BranchTable({
         ),
       },
     ],
-    [onAccess, onBranding, onEdit, permissions.canManageBranches, permissions.canManageUsers],
+    [
+      onAccess,
+      onBranding,
+      onEdit,
+      permissions.canManageBranches,
+      permissions.canManageUsers,
+      support,
+    ],
   );
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({

@@ -398,7 +398,7 @@ export function AllocateForBookingDialog({
             </div>
           )}
         </div>
-        <DialogFooter className="items-center border-t border-slate-100 bg-slate-50/60 px-6 py-3.5 sm:justify-between">
+        <DialogFooter className="items-center border-t border-slate-100 bg-slate-50 px-6 py-3.5 before:hidden sm:justify-between">
           <span className="text-xs text-muted-foreground">
             {chosen
               ? `${chosen.vin} · ${chosen.color ?? 'Colour not recorded'}`

@@ -2760,7 +2760,7 @@ function LeadTable({
                       disabled={!row.original.customer_id && !canLinkCustomer}
                       title={
                         !row.original.customer_id && !canLinkCustomer
-                          ? 'Ask an authorized employee to link this lead to a customer first.'
+                          ? 'Ask your manager to link this lead to a customer first.'
                           : undefined
                       }
                       onSelect={() => onProviderCall(row.original)}

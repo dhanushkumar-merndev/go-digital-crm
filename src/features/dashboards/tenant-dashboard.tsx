@@ -9,6 +9,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   CalendarClock,
+  CarFront,
   CircleAlert,
   Clock3,
   PhoneCall,
@@ -41,6 +42,7 @@ import {
 import { roleHasNavigationSlug, roleNavigation } from '@/config/navigation';
 import type { RoleKey } from '@/config/navigation/types';
 import type { PageSpec } from '@/lib/domain';
+import { formatCompactCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ManualDashboardRefreshLimitError } from '@/lib/query/cached-dashboard-api';
 import {
@@ -58,6 +60,7 @@ import {
 import { useTenantDashboard } from './use-tenant-dashboard';
 import { leadTemperatureVariant } from '@/features/leads/lead-temperature-variant';
 import { DashboardRefreshControl } from './dashboard-refresh-control';
+import { TargetProgressCard } from './target-progress-card';
 
 /** One tile per column on wide screens, whatever the role's tile count. */
 
@@ -67,7 +70,7 @@ const DASHBOARD_TIMEZONE = 'Asia/Kolkata';
 type KpiCard = {
   key: string;
   label: string;
-  value: number;
+  value: number | string;
   caption: string;
   icon: LucideIcon;
   tone: Tone;
@@ -179,15 +182,28 @@ function dashboardKpis(data: TenantDashboardResult, role: RoleKey): KpiCard[] {
       href: firstPage(role, ['test-drives']),
     });
   if (capabilities.bookings)
-    cards.push({
-      key: 'bookings_month',
-      label: 'Bookings this month',
-      value: kpis.bookings_month,
-      caption: 'Non-cancelled bookings',
-      icon: CalendarCheck2,
-      tone: 'amber',
-      href: firstPage(role, ['bookings', 'bookings-overview', 'bookings-delivery']),
-    });
+    cards.push(
+      {
+        key: 'bookings_month',
+        label: 'Bookings this month',
+        value: kpis.bookings_month,
+        caption: `Worth ${formatCompactCurrency(kpis.booking_value_month)}`,
+        icon: CalendarCheck2,
+        tone: 'amber',
+        href: firstPage(role, ['bookings', 'bookings-overview', 'bookings-delivery']),
+      },
+      {
+        key: 'retailed_month',
+        label: 'Retailed this month',
+        value: kpis.retailed_month ?? '—',
+        caption: kpis.retailed_month
+          ? `Paid in full, ${formatCompactCurrency(kpis.retail_value_month ?? 0)}`
+          : 'Cars paid in full',
+        icon: CarFront,
+        tone: 'emerald',
+        href: firstPage(role, ['bookings', 'bookings-overview', 'bookings-delivery']),
+      },
+    );
   if (capabilities.inventory && !cards.length)
     cards.push({
       key: 'available_stock',
@@ -204,7 +220,7 @@ function dashboardKpis(data: TenantDashboardResult, role: RoleKey): KpiCard[] {
         key: 'open_cases',
         label: 'Open cases',
         value: kpis.open_cases,
-        caption: 'Current authorized scope',
+        caption: 'Now, in your showrooms',
         icon: CircleAlert,
         tone: 'amber',
         href: caseList ? `${caseList}?status=OPEN` : undefined,
@@ -657,6 +673,10 @@ export function TenantDashboard({
           <MetricCard key={key} {...metric} />
         ))}
       </div>
+
+      {role === 'team-manager' || role === 'showroom-manager' || role === 'gm-sales' ? (
+        <TargetProgressCard role={role} />
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-12">
         <SectionCard

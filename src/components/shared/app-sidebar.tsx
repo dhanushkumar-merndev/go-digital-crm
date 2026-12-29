@@ -268,7 +268,7 @@ function SidebarContent({
               <DialogTitle>Help & support</DialogTitle>
               <DialogDescription>
                 {supportHref
-                  ? 'Open the authorized support workspace to review or manage support access.'
+                  ? 'Open the support page to see or answer a support request.'
                   : 'Contact your dealership Client Admin and share the page name and what you were trying to do. Platform support can access tenant data only through an approved support session.'}
               </DialogDescription>
             </DialogHeader>

@@ -125,8 +125,8 @@ export function AiCallFieldReviewWorkspace({ callId, role }: { callId: string; r
             <Sparkles className="mb-4 size-9 text-violet-600" />
             <h1 className="text-xl font-bold">No AI field review is ready</h1>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">
-              This call has no completed extraction run. When an authorized AI workflow produces
-              suggestions, they will appear here for human review.
+              AI has not read this call yet. Once it has, its suggestions appear here for you to
+              check.
             </p>
           </CardContent>
         </Card>

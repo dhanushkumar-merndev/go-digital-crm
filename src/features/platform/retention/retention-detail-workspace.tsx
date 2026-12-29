@@ -54,7 +54,7 @@ export function RetentionDetailWorkspace({ requestId }: { requestId: string }) {
       <PageShell>
         <ErrorState
           title="Deletion request is unavailable"
-          description="It may not exist, or your MFA session expired."
+          description="It may not exist, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">

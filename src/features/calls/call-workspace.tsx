@@ -335,8 +335,8 @@ function ManualCallDialog({
         <DialogHeader>
           <DialogTitle>Call customer</DialogTitle>
           <DialogDescription>
-            Choose an authorized customer or lead, then call normally, use a connected IVR, or log a
-            completed call.
+            Pick a customer or lead, then call from your phone, call through the CRM, or log a call
+            you already made.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -397,7 +397,7 @@ function ManualCallDialog({
                   onChange={(event) => setPartySearch(event.target.value)}
                   className="pl-9"
                   maxLength={160}
-                  placeholder="Search customer name, phone or UUID…"
+                  placeholder="Search customer name or phone…"
                   autoFocus
                 />
               </div>
@@ -497,7 +497,7 @@ function ManualCallDialog({
                   )}
                   {!selectedParty.lead_id ? (
                     <p className="text-xs text-amber-700">
-                      Link this customer to an authorized lead before calling through CRM.
+                      Link this customer to a lead before calling through the CRM.
                     </p>
                   ) : providerOptions.isSuccess && !providerOptions.data.length ? (
                     <p className="text-xs text-muted-foreground">

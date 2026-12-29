@@ -13,6 +13,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -349,7 +350,7 @@ export function WorkCreateDialog({
                       ? 'due time, assignee and follow-up details'
                       : 'time and assignee'
                   }.`
-              : 'The branch and team come from the selected authorized customer context.'}
+              : 'The branch and team come from the customer you pick.'}
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -379,8 +380,8 @@ export function WorkCreateDialog({
                   searchPlaceholder="Type at least 2 letters or phone digits"
                   emptyMessage={
                     hasSearchTerm
-                      ? 'No authorized customer or lead matches this search.'
-                      : 'Type at least 2 characters to search your authorized records.'
+                      ? 'No customer or lead matches this search.'
+                      : 'Type at least 2 letters or digits to search.'
                   }
                   aria-label="Customer or lead"
                   onValueChange={(value) => {
@@ -508,7 +509,7 @@ export function WorkCreateDialog({
             {validationError ?? safeMutationMessage(mutation.error)}
           </p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -520,7 +521,7 @@ export function WorkCreateDialog({
           >
             {mutation.isPending ? 'Saving…' : 'Save'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -780,7 +781,7 @@ export function WorkEditDialog({
         {mutation.isError && (
           <p className="mt-4 text-sm text-destructive">{safeMutationMessage(mutation.error)}</p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -790,7 +791,7 @@ export function WorkEditDialog({
           >
             {mutation.isPending ? 'Saving…' : 'Save changes'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -869,7 +870,7 @@ export function WorkActionDialog({
         {mutation.isError && (
           <p className="mt-4 text-sm text-destructive">{safeMutationMessage(mutation.error)}</p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Keep open
           </Button>
@@ -884,7 +885,7 @@ export function WorkActionDialog({
                 ? 'Mark complete'
                 : 'Confirm cancellation'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -1137,7 +1138,7 @@ export function FollowupCompleteDialog({
               {safeMutationMessage(complete.error ?? markLost.error)}
             </p>
           )}
-          <div className="mt-6 flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Keep open
             </Button>
@@ -1162,7 +1163,7 @@ export function FollowupCompleteDialog({
                         ? 'Next: schedule follow-up'
                         : 'Choose an outcome'}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       {chained && (

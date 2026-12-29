@@ -2,6 +2,7 @@
 import type { PageSpec } from '@/lib/domain';
 import { PageHeader } from '@/components/shared/page-header';
 import {
+  BadgeCheck,
   CalendarDays,
   CarFront,
   CheckCircle2,
@@ -12,6 +13,8 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { formatCompactCurrency } from '@/lib/format';
+import { useTargetProgress } from './target-progress-card';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
@@ -102,6 +105,7 @@ export function SalesConsultantPerformance({
       minIntervalMs: AGGREGATE_REALTIME_MIN_INTERVAL_MS,
     })),
   );
+  const targetProgress = useTargetProgress();
   if (query.isPending) return <SalesConsultantPerformanceSkeleton />;
   if (query.isError)
     return (
@@ -125,9 +129,24 @@ export function SalesConsultantPerformance({
   // between them, and the target. Talk time, connection rate, response time and
   // follow-ups ride on the tile they explain instead of taking a tile each.
   const outcome = telecallerKpis
-    ? { key: 'transferred', value: telecallerKpis.transferred, label: 'transfers' }
-    : { key: 'bookings', value: salesKpis?.bookings ?? 0, label: 'bookings' };
-  const outcomeTarget = d.targets[outcome.key];
+    ? { value: telecallerKpis.transferred, label: 'transfers' }
+    : { value: salesKpis?.bookings ?? 0, label: 'bookings' };
+  // Targets belong to a calendar month, so they are read for this month whatever dates are chosen.
+  const goals = targetProgress.data?.totals;
+  const monthly = (
+    telecallerKpis
+      ? ([['ENQUIRY', 'Leads given to Sales']] as const)
+      : ([
+          ['BOOKING', 'Bookings'],
+          ['RETAIL', 'Retailed'],
+          ['TEST_DRIVE', 'Test drives done'],
+          ['ENQUIRY', 'Leads received'],
+        ] as const)
+  ).flatMap(([key, label]) => {
+    const goal = goals?.[key];
+    return goal?.target ? [{ key, label, ...goal }] : [];
+  });
+  const mainGoal = goals?.ENQUIRY;
   const metrics: Metric[] = [
     {
       label: 'Leads assigned',
@@ -188,9 +207,18 @@ export function SalesConsultantPerformance({
             label: 'Bookings',
             value: String(salesKpis?.bookings ?? 0),
             // Bookings and test drives in one period are not one cohort, so no ratio.
-            helper: 'Created in the selected period',
+            helper: salesKpis?.booking_value
+              ? `Worth ${formatCompactCurrency(salesKpis.booking_value)}`
+              : 'Created in the selected period',
             icon: CarFront,
             tone: 'bg-green-50 text-green-600',
+          },
+          {
+            label: 'Retailed',
+            value: salesKpis?.retailed === undefined ? '—' : String(salesKpis.retailed),
+            helper: 'Cars paid in full in the period',
+            icon: BadgeCheck,
+            tone: 'bg-teal-50 text-teal-600',
           },
         ]),
     {
@@ -200,15 +228,20 @@ export function SalesConsultantPerformance({
       icon: CalendarDays,
       tone: 'bg-violet-50 text-violet-600',
     },
-    {
-      label: 'Target achievement',
-      value: outcomeTarget ? `${percent(outcome.value, outcomeTarget)}%` : '—',
-      helper: outcomeTarget
-        ? `${outcome.value} of ${outcomeTarget} ${outcome.label}`
-        : `No ${outcome.label} target set`,
-      icon: Clock3,
-      tone: 'bg-rose-50 text-rose-600',
-    },
+    // A consultant's targets have their own card on this page; a telecaller has one number.
+    ...(telecallerKpis
+      ? [
+          {
+            label: 'Target achievement',
+            value: mainGoal?.target ? `${percent(mainGoal.actual, mainGoal.target)}%` : '—',
+            helper: mainGoal?.target
+              ? `${mainGoal.actual} of ${mainGoal.target} transfers this month`
+              : 'No transfers target this month',
+            icon: Clock3,
+            tone: 'bg-rose-50 text-rose-600',
+          },
+        ]
+      : []),
   ];
   // Lead steps only: connected calls count calls, not leads, so they are a tile.
   const funnel = [
@@ -217,24 +250,8 @@ export function SalesConsultantPerformance({
     { name: 'Appointments', value: salesKpis?.appointments ?? 0 },
     { name: 'Test drives', value: salesKpis?.test_drives ?? 0 },
     { name: 'Bookings', value: salesKpis?.bookings ?? 0 },
+    ...(salesKpis?.retailed === undefined ? [] : [{ name: 'Retailed', value: salesKpis.retailed }]),
   ];
-  const summary: readonly (readonly [string, number, string])[] = telecallerKpis
-    ? [
-        ['leads', telecallerKpis.leads, 'Leads assigned'],
-        ['contacted', telecallerKpis.contacted, 'Leads contacted'],
-        ['connected_calls', telecallerKpis.connected_calls, 'Connected calls'],
-        ['qualified', telecallerKpis.qualified, 'Qualified leads'],
-        ['followups_completed', telecallerKpis.followups_completed, 'Follow-ups completed'],
-        ['transferred', telecallerKpis.transferred, 'Transferred to sales'],
-      ]
-    : ([
-        ['leads', d.kpis.leads, 'Leads assigned'],
-        ['contacted', d.kpis.contacted, 'Contacted'],
-        ['connected_calls', d.kpis.connected_calls, 'Connected calls'],
-        ['appointments', salesKpis?.appointments ?? 0, 'Appointments'],
-        ['test_drives', salesKpis?.test_drives ?? 0, 'Test drives'],
-        ['bookings', salesKpis?.bookings ?? 0, 'Bookings'],
-      ] as const);
   const rateOf = (label: string, part: number, whole: number) => ({
     label,
     part,
@@ -268,11 +285,9 @@ export function SalesConsultantPerformance({
           rateOf('Bookings', salesKpis?.bookings ?? 0, d.kpis.leads),
         ],
       };
-  // Progress against a target only; a metric without one is left out.
-  const targeted = summary.filter(([key]) => d.targets[key]);
 
   return (
-    <div className="mx-auto w-full space-y-5 pb-16">
+    <div className="mx-auto w-full space-y-5">
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Your activity, conversion and target achievement."
@@ -341,17 +356,12 @@ export function SalesConsultantPerformance({
         </Chart>
         <Chart
           title="Target progress"
-          description={
-            targeted.length
-              ? 'Your targets for this period'
-              : 'Monthly targets are in My targets below'
-          }
+          description={monthly.length ? 'This month' : 'No target is set for this month yet'}
         >
-          {targeted.length ? (
+          {monthly.length ? (
             <div className="space-y-4">
-              {targeted.map(([key, value, label]) => {
-                const target = d.targets[key];
-                const targetPercent = Math.round((value / target) * 100);
+              {monthly.map(({ key, label, actual, target }) => {
+                const targetPercent = Math.round((actual / target) * 100);
                 return (
                   <div key={key} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-xs">
@@ -359,7 +369,7 @@ export function SalesConsultantPerformance({
                       <span className="shrink-0 tabular-nums">
                         <span className="font-semibold text-heading">{targetPercent}%</span>
                         <span className="ml-1.5 text-[11px] text-muted-foreground">
-                          ({value} / {target})
+                          ({actual} / {target})
                         </span>
                       </span>
                     </div>
@@ -379,10 +389,10 @@ export function SalesConsultantPerformance({
               <span className="grid size-11 place-items-center rounded-full bg-blue-50 text-blue-600">
                 <Target className="size-5" />
               </span>
-              <p className="text-sm font-semibold text-heading">Monthly targets are below</p>
+              <p className="text-sm font-semibold text-heading">No target yet</p>
               <p className="max-w-64 text-xs leading-relaxed text-muted-foreground">
-                Your Team Manager or Sales Manager sets them for each month; see My targets at the
-                bottom of this page.
+                Your Team Manager or Sales Manager sets your targets for each month. They appear
+                here as soon as they are saved.
               </p>
             </div>
           )}
@@ -391,8 +401,8 @@ export function SalesConsultantPerformance({
       {telecaller ? <SalesHandoffReport preset="TELECALLER" range={range} /> : null}
       <p className="text-center text-xs text-muted-foreground">
         {telecaller
-          ? 'Activity is credited to the person who performed it, by activity date (IST). Leads contacted, qualified and transferred count distinct leads in the period. Targets are shown only for matching dates.'
-          : 'Performance is calculated from your authorized records for the selected period.'}
+          ? 'Activity is credited to the person who performed it, by activity date (IST). Leads contacted, qualified and transferred count distinct leads in the period. Targets are for this calendar month.'
+          : 'Counted from your own leads, calls and bookings in the selected period.'}
       </p>
     </div>
   );

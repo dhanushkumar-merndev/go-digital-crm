@@ -297,7 +297,7 @@ export function AuditLogWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Who changed what, when, across your authorized scope. Records cannot be edited."
+        description="Who changed what, when, in the showrooms you look after. Records cannot be edited."
       />
       <Card className="shadow-none">
         <CardContent className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">

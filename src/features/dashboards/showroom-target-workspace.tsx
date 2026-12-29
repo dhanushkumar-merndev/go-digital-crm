@@ -5,7 +5,14 @@ import { ErrorState } from '@/components/shared/page-states';
 import type { PageSpec } from '@/lib/domain';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { CalendarDays, CarFront, ChartNoAxesCombined, Target, Trophy } from 'lucide-react';
+import {
+  BadgeCheck,
+  CalendarDays,
+  CarFront,
+  ChartNoAxesCombined,
+  Target,
+  Trophy,
+} from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import {
@@ -62,7 +69,7 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Showroom target data is unavailable"
-          description="This page needs an authorized showroom branch and sales-view permission."
+          description="This page needs a showroom and the Sales Manager role. Ask your Client Admin."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -97,16 +104,27 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
       value: data.kpis.booking_target
         ? data.kpis.booking_target.toLocaleString('en-IN')
         : 'Not configured',
-      helper: `${data.kpis.bookings.toLocaleString('en-IN')} bookings this month`,
+      helper: `${data.kpis.bookings.toLocaleString('en-IN')} booked · ${
+        data.kpis.planned ? 'planned by your Client Admin' : 'sum of your teams'
+      }`,
       icon: CalendarDays,
       tone: 'bg-orange-50 text-orange-600',
+    },
+    {
+      label: 'Retail target',
+      value: data.kpis.retail_target
+        ? data.kpis.retail_target.toLocaleString('en-IN')
+        : 'Not configured',
+      helper: `${(data.kpis.retailed ?? 0).toLocaleString('en-IN')} paid in full this month`,
+      icon: BadgeCheck,
+      tone: 'bg-teal-50 text-teal-600',
     },
     {
       label: 'Test-drive target',
       value: data.kpis.drive_target
         ? data.kpis.drive_target.toLocaleString('en-IN')
         : 'Not configured',
-      helper: `${data.kpis.test_drives.toLocaleString('en-IN')} test drives this month`,
+      helper: `${data.kpis.test_drives.toLocaleString('en-IN')} test drives done this month`,
       icon: CarFront,
       tone: 'bg-violet-50 text-violet-600',
     },
@@ -115,11 +133,10 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
   const atRisk = data.consultants
     .filter(
       (consultant) =>
-        consultant.sales_target > 0 && consultant.sales_value < consultant.sales_target,
+        consultant.booking_target > 0 && consultant.bookings < consultant.booking_target,
     )
     .sort(
-      (left, right) =>
-        left.sales_value / left.sales_target - right.sales_value / right.sales_target,
+      (left, right) => left.bookings / left.booking_target - right.bookings / right.booking_target,
     )
     .slice(0, 4);
 
@@ -165,11 +182,14 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
         </Card>
         <Card className="shadow-none">
           <CardHeader>
-            <CardTitle className="text-base">Achievement progression</CardTitle>
+            <CardTitle className="text-base">
+              {salesAchievement === null ? 'Booked sales so far' : 'Achievement progression'}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <EChart
               kind="line"
+              money={salesAchievement === null}
               data={data.daily.map((day, index) => {
                 const cumulative = data.daily
                   .slice(0, index + 1)
@@ -186,10 +206,12 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
                       : (percent(day.target_to_date, data.kpis.sales_target) ?? 0),
                 };
               })}
-              seriesNames={['Actual %', 'Pacing %']}
+              seriesNames={salesAchievement === null ? ['Booked sales'] : ['Actual %', 'Pacing %']}
             />
             <p className="mt-2 text-xs text-muted-foreground">
-              Pacing is distributed evenly across the selected month; it is not a forecast.
+              {salesAchievement === null
+                ? 'Added up day by day. With a rupee target from your Client Admin this shows percent of target.'
+                : 'Pacing is distributed evenly across the selected month; it is not a forecast.'}
             </p>
           </CardContent>
         </Card>
@@ -242,25 +264,21 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Consultant</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Achieved</TableHead>
-                  <TableHead>Progress</TableHead>
+                  <TableHead>Booking target</TableHead>
                   <TableHead>Bookings</TableHead>
+                  <TableHead>Progress</TableHead>
+                  <TableHead>Booking value</TableHead>
                   <TableHead>Test drives</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.consultants.map((consultant) => {
-                  const achievement = percent(consultant.sales_value, consultant.sales_target);
+                  const achievement = percent(consultant.bookings, consultant.booking_target);
                   return (
                     <TableRow key={consultant.user_id}>
                       <TableCell className="font-medium">{consultant.full_name}</TableCell>
-                      <TableCell>
-                        {consultant.sales_target
-                          ? formatCompactCurrency(consultant.sales_target)
-                          : '—'}
-                      </TableCell>
-                      <TableCell>{formatCompactCurrency(consultant.sales_value)}</TableCell>
+                      <TableCell>{consultant.booking_target || '—'}</TableCell>
+                      <TableCell>{consultant.bookings}</TableCell>
                       <TableCell>
                         <Badge
                           variant={
@@ -270,7 +288,9 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
                           {achievement === null ? 'Target not set' : `${achievement.toFixed(0)}%`}
                         </Badge>
                       </TableCell>
-                      <TableCell>{consultant.bookings}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatCompactCurrency(consultant.sales_value)}
+                      </TableCell>
                       <TableCell>{consultant.test_drives}</TableCell>
                     </TableRow>
                   );
@@ -311,9 +331,9 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
                   </div>
                 </div>
                 <p className="mt-4 text-sm text-muted-foreground">
-                  {best.sales_target
-                    ? `${(percent(best.sales_value, best.sales_target) ?? 0).toFixed(1)}% of individual target`
-                    : 'Individual target is not configured.'}
+                  {best.booking_target
+                    ? `${best.bookings} of ${best.booking_target} bookings`
+                    : `${best.bookings} bookings, no target set yet.`}
                 </p>
               </>
             ) : (
@@ -336,13 +356,13 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
                 >
                   <span className="font-medium">{consultant.full_name}</span>
                   <span className="text-destructive">
-                    Gap {formatCompactCurrency(consultant.sales_target - consultant.sales_value)}
+                    {consultant.booking_target - consultant.bookings} bookings to go
                   </span>
                 </div>
               ))
             ) : (
               <p className="text-sm text-muted-foreground">
-                No configured individual targets are behind pace.
+                No consultant with a booking target is short of it.
               </p>
             )}
           </CardContent>
@@ -353,11 +373,17 @@ export function ShowroomTargetWorkspace({ spec }: { spec: PageSpec }) {
           </CardHeader>
           <CardContent className="flex flex-1 flex-col justify-between">
             <p className="text-3xl font-bold">
-              {salesAchievement === null ? '—' : `${salesAchievement.toFixed(1)}%`}
+              {salesAchievement !== null
+                ? `${salesAchievement.toFixed(1)}%`
+                : bookingAchievement !== null
+                  ? `${bookingAchievement.toFixed(1)}%`
+                  : '—'}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {salesAchievement === null
-                ? 'Configure a sales-value target to calculate achievement.'
+                ? bookingAchievement === null
+                  ? 'Set targets for your consultants below; the showroom target is their sum.'
+                  : `${Math.max(data.kpis.booking_target - data.kpis.bookings, 0)} bookings remaining to the showroom target.`
                 : `${formatCompactCurrency(Math.max(data.kpis.sales_target - data.kpis.sales_value, 0))} remaining to branch target.`}
             </p>
             <div className="mt-4 flex gap-2 text-xs">

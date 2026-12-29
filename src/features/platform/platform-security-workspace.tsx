@@ -89,7 +89,7 @@ export function PlatformSecurityWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Security events are unavailable"
-          description="This view requires an MFA-assured Super Admin session."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -107,9 +107,9 @@ export function PlatformSecurityWorkspace({ spec }: { spec: PageSpec }) {
       href: '/super-admin/users-access',
     },
     {
-      label: 'MFA coverage',
+      label: 'Admins with the code set up',
       value: `${coverage}%`,
-      helper: `${kpis.privileged_mfa_enrolled} of ${kpis.privileged_users} privileged users`,
+      helper: `${kpis.privileged_mfa_enrolled} of ${kpis.privileged_users} admins`,
       icon: KeyRound,
       tone: coverage < 100 ? 'warning' : 'success',
     },

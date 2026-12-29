@@ -25,11 +25,19 @@ struct ReportExport {
     lease_token: String,
 }
 
-fn escape_csv(value: &Value) -> String {
-    let text = match value {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
+/// One CSV cell. A text that a spreadsheet would run as a formula gets a leading quote mark.
+fn escape_csv(text: &str) -> String {
+    let mut chars = text.chars();
+    let formula = match chars.next() {
+        Some('=' | '@' | '\t' | '\r') => true,
+        // "+91 98…" and "-12" stay as they are.
+        Some('+' | '-') => chars.next().is_some_and(|next| !next.is_ascii_digit()),
+        _ => false,
+    };
+    let text = if formula {
+        format!("'{text}")
+    } else {
+        text.to_owned()
     };
     if text.contains(['"', ',', '\r', '\n']) {
         format!("\"{}\"", text.replace('"', "\"\""))
@@ -38,66 +46,127 @@ fn escape_csv(value: &Value) -> String {
     }
 }
 
-/// Same layout as the TS: three metadata lines, a blank line, then the rows with the
-/// union of their keys as columns in first-seen order.
-pub fn render_csv(payload: &Value) -> String {
-    let rows: Vec<&Map<String, Value>> = payload
-        .get("rows")
+/// A key in words: `RTO_COLLECTED_VS_PAID` and `collected_vs_paid` become "RTO collected vs paid" and
+/// "Collected vs paid".
+fn words(key: &str) -> String {
+    const SHORT: [&str; 17] = [
+        "ai", "crm", "csi", "do", "emi", "gst", "gstin", "id", "km", "kyc", "pan", "pdi", "rc",
+        "rto", "sla", "utr", "vin",
+    ];
+    let lower = key.to_lowercase();
+    let mut words: Vec<String> = lower
+        .split('_')
+        .filter(|word| !word.is_empty())
+        .map(|word| match word {
+            "mkt" => "marketing".to_owned(),
+            "care" => "customer care".to_owned(),
+            word if SHORT.contains(&word) => word.to_uppercase(),
+            word => word.to_owned(),
+        })
+        .collect();
+    if let Some(first) = words.first_mut() {
+        let mut chars = first.chars();
+        if let Some(letter) = chars.next() {
+            *first = letter.to_uppercase().chain(chars).collect();
+        }
+    }
+    words.join(" ")
+}
+
+/// A time from the database in Indian time; any other text stays as it is.
+fn readable_time(text: &str) -> Option<String> {
+    if text.len() < 20 || text.as_bytes().get(10) != Some(&b'T') {
+        return None;
+    }
+    let time = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+    let india = chrono::FixedOffset::east_opt(19_800)?;
+    Some(
+        time.with_timezone(&india)
+            .format("%Y-%m-%d %H:%M")
+            .to_string(),
+    )
+}
+
+/// The columns in the order the database gives them (`app_private.report_columns`), then any other
+/// key of a row in first-seen order.
+fn report_columns(payload: &Value, rows: &[&Map<String, Value>]) -> Vec<String> {
+    let mut columns: Vec<String> = payload
+        .get("columns")
         .and_then(Value::as_array)
-        .map(|rows| rows.iter().filter_map(Value::as_object).collect())
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default();
-    let mut columns: Vec<&str> = Vec::new();
-    for row in &rows {
+    for row in rows {
         for key in row.keys() {
-            if !columns.contains(&key.as_str()) {
-                columns.push(key);
+            if !columns.contains(key) {
+                columns.push(key.clone());
             }
         }
     }
-    let text = |key: &str| payload.get(key).cloned().unwrap_or(Value::Null);
-    let branch = match text("branch_id") {
-        Value::Null => json!("All authorized branches"),
-        other => other,
-    };
-    let mut lines = vec![
-        format!("Report,{}", escape_csv(&text("report_key"))),
-        format!("Branch ID,{}", escape_csv(&branch)),
-        format!("Generated at,{}", escape_csv(&text("generated_at"))),
-        String::new(),
-    ];
-    if columns.is_empty() {
-        return format!("{}\r\nNo aggregate rows\r\n", lines.join("\r\n"));
+    columns
+}
+
+/// The branch by name; the whole dealership when the report has none.
+fn report_branch(payload: &Value) -> String {
+    match (payload.get("branch_name"), payload.get("branch_id")) {
+        (Some(Value::String(name)), _) => name.clone(),
+        (_, None | Some(Value::Null)) => "All branches".to_owned(),
+        (_, Some(id)) => cell_text(id),
     }
-    lines.push(
-        columns
+}
+
+/// Three metadata lines, a blank line, then the rows.
+pub fn render_csv(payload: &Value) -> String {
+    let table = report_table(payload);
+    let line = |cells: &[String]| {
+        cells
             .iter()
-            .map(|column| escape_csv(&json!(column)))
+            .map(|cell| escape_csv(cell))
             .collect::<Vec<_>>()
-            .join(","),
-    );
-    for row in rows {
-        lines.push(
-            columns
-                .iter()
-                .map(|column| escape_csv(row.get(*column).unwrap_or(&Value::Null)))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+            .join(",")
+    };
+    let mut lines: Vec<String> = table
+        .meta
+        .iter()
+        .map(|(label, value)| line(&[label.clone(), value.clone()]))
+        .collect();
+    lines.push(String::new());
+    if table.columns.is_empty() {
+        lines.push(NOTHING.to_owned());
+    } else {
+        lines.push(line(&table.columns));
+        lines.extend(table.rows.iter().map(|row| line(&row_text(row))));
     }
     format!("{}\r\n", lines.join("\r\n"))
 }
 
-/// The report as text: metadata lines, the column names and the cell text of each row.
+const NOTHING: &str = "Nothing in this period";
+
+fn row_text(row: &[Value]) -> Vec<String> {
+    row.iter().map(cell_text).collect()
+}
+
+/// The report: metadata lines, the column names in words and the cells of each row.
 struct ReportTable {
     meta: Vec<(String, String)>,
     columns: Vec<String>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<Value>>,
 }
 
 fn cell_text(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
-        Value::String(text) => text.clone(),
+        Value::String(text) => readable_time(text).unwrap_or_else(|| text.clone()),
+        Value::Bool(yes) => if *yes { "Yes" } else { "No" }.to_owned(),
+        Value::Number(number) => {
+            let text = number.to_string();
+            text.strip_suffix(".0").map(str::to_owned).unwrap_or(text)
+        }
         other => other.to_string(),
     }
 }
@@ -108,35 +177,24 @@ fn report_table(payload: &Value) -> ReportTable {
         .and_then(Value::as_array)
         .map(|rows| rows.iter().filter_map(Value::as_object).collect())
         .unwrap_or_default();
-    let mut columns: Vec<String> = Vec::new();
-    for row in &rows {
-        for key in row.keys() {
-            if !columns.contains(key) {
-                columns.push(key.clone());
-            }
-        }
-    }
+    let columns = report_columns(payload, &rows);
     let text = |key: &str| cell_text(payload.get(key).unwrap_or(&Value::Null));
-    let branch = match payload.get("branch_id") {
-        None | Some(Value::Null) => "All authorized branches".to_owned(),
-        Some(other) => cell_text(other),
-    };
     ReportTable {
         meta: vec![
-            ("Report".into(), text("report_key")),
-            ("Branch ID".into(), branch),
-            ("Generated at".into(), text("generated_at")),
+            ("Report".into(), words(&text("report_key"))),
+            ("Branch".into(), report_branch(payload)),
+            ("Made on".into(), text("generated_at")),
         ],
         rows: rows
             .iter()
             .map(|row| {
                 columns
                     .iter()
-                    .map(|column| cell_text(row.get(column).unwrap_or(&Value::Null)))
+                    .map(|column| row.get(column).cloned().unwrap_or(Value::Null))
                     .collect()
             })
             .collect(),
-        columns,
+        columns: columns.iter().map(|column| words(column)).collect(),
     }
 }
 
@@ -159,23 +217,22 @@ pub fn render_xlsx(payload: &Value) -> Result<Vec<u8>, String> {
     }
     row += 1;
     if table.columns.is_empty() {
-        sheet
-            .write_string(row, 0, "No aggregate rows")
-            .map_err(err)?;
+        sheet.write_string(row, 0, NOTHING).map_err(err)?;
     } else {
         for (index, column) in table.columns.iter().enumerate() {
             sheet
-                .write_string_with_format(row, index as u16, column.replace('_', " "), &bold)
+                .write_string_with_format(row, index as u16, column, &bold)
                 .map_err(err)?;
         }
         for cells in &table.rows {
             row += 1;
             for (index, cell) in cells.iter().enumerate() {
-                match cell.parse::<f64>() {
-                    Ok(number) if !cell.is_empty() => {
-                        sheet.write_number(row, index as u16, number).map_err(err)?
-                    }
-                    _ => sheet.write_string(row, index as u16, cell).map_err(err)?,
+                // Only real numbers: a phone, policy or chassis number made of digits stays text.
+                match cell.as_f64() {
+                    Some(number) => sheet.write_number(row, index as u16, number).map_err(err)?,
+                    None => sheet
+                        .write_string(row, index as u16, cell_text(cell))
+                        .map_err(err)?,
                 };
             }
         }
@@ -191,6 +248,9 @@ fn pdf_text(text: &str) -> String {
         .map(|c| match c {
             '(' | ')' | '\\' => format!("\\{c}"),
             ' '..='~' => c.to_string(),
+            '₹' => "Rs ".to_owned(),
+            '–' | '—' | '·' => "-".to_owned(),
+            '‘' | '’' => "'".to_owned(),
             _ => "?".to_owned(),
         })
         .collect()
@@ -200,23 +260,34 @@ fn pdf_text(text: &str) -> String {
 /// by hand with the PDF base font, so no font file or PDF library is needed.
 pub fn render_pdf(payload: &Value) -> Vec<u8> {
     const LINES_PER_PAGE: usize = 46;
-    const MAX_WIDTH: usize = 24;
+    // The page is 762 points wide inside its margins and a Courier letter is 0.6 of the font size.
+    const PAGE_WIDTH: f64 = 762.0;
+    const SMALLEST: f64 = 5.5;
     let table = report_table(payload);
-    let widths: Vec<usize> = table
+    let rows: Vec<Vec<String>> = table.rows.iter().map(|row| row_text(row)).collect();
+    let natural: Vec<usize> = table
         .columns
         .iter()
         .enumerate()
         .map(|(index, column)| {
-            table
-                .rows
-                .iter()
+            rows.iter()
                 .map(|row| row[index].chars().count())
                 .chain([column.chars().count()])
                 .max()
                 .unwrap_or(0)
-                .min(MAX_WIDTH)
         })
         .collect();
+    let total = |cap: usize| -> usize {
+        natural.iter().map(|width| (*width).min(cap)).sum::<usize>()
+            + 2 * natural.len().saturating_sub(1)
+    };
+    // Many columns: first a smaller letter, then shorter cells, so the last column is still on the page.
+    let mut cap = 24;
+    while cap > 6 && total(cap) as f64 * 0.6 * SMALLEST > PAGE_WIDTH {
+        cap -= 1;
+    }
+    let widths: Vec<usize> = natural.iter().map(|width| (*width).min(cap)).collect();
+    let font = (PAGE_WIDTH / (total(cap).max(1) as f64 * 0.6)).clamp(SMALLEST, 9.0);
     let line = |cells: &[String]| -> String {
         cells
             .iter()
@@ -235,12 +306,11 @@ pub fn render_pdf(payload: &Value) -> Vec<u8> {
         .collect();
     body.push(String::new());
     if table.columns.is_empty() {
-        body.push("No aggregate rows".into());
+        body.push(NOTHING.into());
     } else {
-        let header: Vec<String> = table.columns.iter().map(|c| c.replace('_', " ")).collect();
-        body.push(line(&header));
-        body.push("-".repeat(line(&header).chars().count()));
-        body.extend(table.rows.iter().map(|row| line(row)));
+        body.push(line(&table.columns));
+        body.push("-".repeat(total(cap)));
+        body.extend(rows.iter().map(|row| line(row)));
     }
     let pages: Vec<&[String]> = body.chunks(LINES_PER_PAGE).collect();
 
@@ -261,7 +331,7 @@ pub fn render_pdf(payload: &Value) -> Vec<u8> {
             number + 1,
             pages.len()
         )));
-        stream.push_str(") Tj /F1 9 Tf 0 -22 Td 11 TL");
+        stream.push_str(&format!(") Tj /F1 {font:.1} Tf 0 -22 Td 11 TL"));
         for text in lines.iter() {
             stream.push_str(&format!(" ({}) '", pdf_text(text)));
         }
@@ -319,6 +389,14 @@ fn render(payload: &Value) -> Result<(Vec<u8>, &'static str, &'static str), Fail
     }
 }
 
+/// `rto-collected-vs-paid-2026-12-29.xlsx`: the report and the Indian day it was made.
+fn file_name(report_key: &str, extension: &str) -> String {
+    let now = readable_time(&chrono::Utc::now().to_rfc3339()).unwrap_or_default();
+    let day = now.split(' ').next().unwrap_or_default();
+    let name = words(report_key).to_lowercase().replace(' ', "-");
+    format!("{name}-{day}.{extension}")
+}
+
 async fn process(ctx: &JobCtx, deps: &Deps, item: &ReportExport) -> Result<(), Failure> {
     let payload = ctx
         .rpc(
@@ -363,7 +441,7 @@ async fn process(ctx: &JobCtx, deps: &Deps, item: &ReportExport) -> Result<(), F
     .bind(item.id)
     .bind(&bucket)
     .bind(&key)
-    .bind(format!("{report}-aggregate-report.{extension}"))
+    .bind(file_name(&item.report_key, extension))
     .bind(size)
     .bind(&checksum)
     .bind(item.requested_by)
@@ -480,7 +558,7 @@ mod tests {
         let pdf = String::from_utf8(render_pdf(&sample())).unwrap_or_default();
         assert!(pdf.starts_with("%PDF-1.4\n") && pdf.ends_with("%%EOF\n"));
         assert!(pdf.contains("/Count 1"));
-        assert!(pdf.contains("Walk-in \\(?\\)"));
+        assert!(pdf.contains("Walk-in \\(Rs \\)"));
         // Every xref offset points at the start of its object.
         let xref = pdf.rfind("xref\n").unwrap_or_default();
         for (index, line) in pdf[xref..]
@@ -509,19 +587,58 @@ mod tests {
     }
 
     #[test]
-    fn renders_like_the_ts() {
+    fn a_csv_reads_like_a_report() {
         let csv = render_csv(&json!({
-            "report_key": "LEAD_FUNNEL", "branch_id": null, "generated_at": "2026-11-13T00:00:00Z",
-            "rows": [{ "stage": "New", "count": 4 }, { "stage": "Say \"hi\", ok", "extra": null }]
+            "report_key": "RTO_COLLECTED_VS_PAID", "branch_id": null, "generated_at": "2026-11-13T00:00:00+00:00",
+            "rows": [{ "stage": "New", "lead_count": 4.0, "asked_at": "2026-11-12T20:00:00.5+00:00" },
+                     { "stage": "Say \"hi\", ok", "rc_handed": true }]
         }));
         assert_eq!(
             csv,
-            "Report,LEAD_FUNNEL\r\nBranch ID,All authorized branches\r\nGenerated at,2026-11-13T00:00:00Z\r\n\r\n\
-             stage,count,extra\r\nNew,4,\r\n\"Say \"\"hi\"\", ok\",,\r\n"
+            "Report,RTO collected vs paid\r\nBranch,All branches\r\nMade on,2026-11-13 05:30\r\n\r\n\
+             Stage,Lead count,Asked at,RC handed\r\nNew,4,2026-11-13 01:30,\r\n\"Say \"\"hi\"\", ok\",,,Yes\r\n"
         );
         assert!(
             render_csv(&json!({ "report_key": "X", "rows": [] }))
-                .ends_with("\r\nNo aggregate rows\r\n")
+                .ends_with("\r\nNothing in this period\r\n")
         );
+    }
+
+    #[test]
+    fn a_name_cannot_run_as_a_formula() {
+        assert_eq!(escape_csv("=1+1"), "'=1+1");
+        assert_eq!(escape_csv("+cmd|x"), "'+cmd|x");
+        assert_eq!(escape_csv("+919876543210"), "+919876543210");
+        assert_eq!(escape_csv("-12.5"), "-12.5");
+    }
+
+    #[test]
+    fn a_wide_report_stays_on_the_page() {
+        let row: Map<String, Value> = (0..14)
+            .map(|i| (format!("column_{i:02}"), json!("x".repeat(30))))
+            .collect();
+        let pdf = String::from_utf8(render_pdf(&json!({ "report_key": "X", "rows": [row] })))
+            .unwrap_or_default();
+        let widest = pdf
+            .lines()
+            .flat_map(|line| line.split(" (").skip(1))
+            .map(|text| text.trim_end_matches(") '").len())
+            .max()
+            .unwrap_or(0);
+        assert!(
+            pdf.contains("/F1 5.") && widest as f64 * 0.6 * 5.5 <= 770.0,
+            "{widest}"
+        );
+        assert!(pdf.contains("Column 13"));
+    }
+
+    #[test]
+    fn columns_follow_the_order_of_the_database() {
+        let csv = render_csv(&json!({
+            "report_key": "X", "branch_id": "b-1", "branch_name": "Mysuru", "columns": ["case", "customer", "km"],
+            "rows": [{ "km": 10, "case": "EX-1", "customer": "Ravi", "note": "late key" }]
+        }));
+        assert!(csv.contains("Branch,Mysuru\r\n"));
+        assert!(csv.ends_with("Case,Customer,KM,Note\r\nEX-1,Ravi,10,late key\r\n"));
     }
 }

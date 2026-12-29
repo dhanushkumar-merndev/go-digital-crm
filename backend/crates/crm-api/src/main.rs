@@ -291,6 +291,7 @@ fn cors() -> CorsLayer {
         // Sent through the `voice` bridge to the built-in voice server.
         "idempotency-key",
         "x-org-id",
+        "x-support-session",
     ];
     CorsLayer::new()
         .allow_origin(AllowOrigin::mirror_request())

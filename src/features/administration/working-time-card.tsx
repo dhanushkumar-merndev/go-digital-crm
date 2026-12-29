@@ -7,6 +7,7 @@ import { useHasAllBranches } from '@/components/providers/workspace-session-prov
 import { ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
 import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -154,13 +155,12 @@ export function WorkingTimeCard() {
             >
               <div className="grid gap-1.5">
                 <Label htmlFor="holiday-date">Date</Label>
-                <Input
+                <DatePickerInput
                   id="holiday-date"
-                  type="date"
-                  className="w-40"
-                  required
+                  className="w-44"
+                  clearable={false}
                   value={date}
-                  onChange={(event) => setDate(event.target.value)}
+                  onChange={setDate}
                 />
               </div>
               <div className="grid min-w-48 flex-1 gap-1.5">
@@ -191,7 +191,7 @@ export function WorkingTimeCard() {
                   </SelectContent>
                 </Select>
               </div>
-              <Button type="submit" variant="outline" disabled={add.isPending || !place}>
+              <Button type="submit" variant="outline" disabled={add.isPending || !place || !date}>
                 <Plus className="size-4" /> Add holiday
               </Button>
             </form>

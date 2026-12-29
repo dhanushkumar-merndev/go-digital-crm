@@ -1371,7 +1371,15 @@ async fn presign_upload(state: FnState, request: FnRequest) -> Response {
         tx.commit().await
     }
     .await;
-    if inserted.is_err() {
+    if let Err(error) = inserted {
+        if error.to_string().contains("PLAN_STORAGE_FULL") {
+            return fail(
+                "PLAN_STORAGE_FULL",
+                "Your plan's file storage is full. Ask Go Digital Marketing for a bigger plan.",
+                StatusCode::CONFLICT,
+                &request_id,
+            );
+        }
         return failed(&request_id);
     }
     let upload_url = presigner.presign_with_headers(

@@ -178,7 +178,7 @@ function workspaceMetrics(result: MarketingWorkspaceResult) {
     {
       label: 'Leads generated',
       value: String(kpis.leads_generated),
-      helper: 'Authorized scope',
+      helper: 'In your showrooms',
       icon: UsersRound,
       tone: 'blue' as const,
     },
@@ -275,6 +275,7 @@ function sourceColumns(): ColumnDef<MarketingRecord>[] {
     },
     { id: 'quotations', header: 'Quotations', cell: ({ row }) => source(row.original).quotations },
     { id: 'bookings', header: 'Bookings', cell: ({ row }) => source(row.original).bookings },
+    { id: 'retailed', header: 'Retailed', cell: ({ row }) => source(row.original).retailed },
     {
       id: 'conversion',
       header: 'Conversion',
@@ -711,7 +712,7 @@ export function MarketingWorkspace({ spec, slug }: { spec: PageSpec; slug: strin
         <div className="grid gap-4 xl:grid-cols-12">
           <SectionCard
             title="Source performance"
-            description="Leads and bookings by canonical source"
+            description="Leads and bookings by source"
             className="min-w-0 xl:col-span-7"
           >
             <EChart kind="bar" data={data.source_chart} seriesNames={['Leads', 'Bookings']} />

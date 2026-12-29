@@ -21,6 +21,7 @@ import { SegmentBar, type Segment } from '@/components/shared/meter';
 import { cn } from '@/lib/utils';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { TenantModuleEntitlementsSkeleton } from '@/components/skeletons';
+import { isCoreModule } from '@/config/navigation/modules';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -294,7 +295,8 @@ export function TenantModuleEntitlementsWorkspace({ spec }: { spec: PageSpec }) 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {modules.map((module) => {
           const validUntil = formatDate(module.valid_until);
-          const canSwitch = module.platform_enabled;
+          const core = isCoreModule(module.module_key);
+          const canSwitch = module.platform_enabled && !core;
           return (
             <Card
               key={module.module_key}
@@ -339,7 +341,9 @@ export function TenantModuleEntitlementsWorkspace({ spec }: { spec: PageSpec }) 
                 </div>
                 {!canSwitch ? (
                   <p className="text-xs text-muted-foreground">
-                    Not part of your plan. Ask Go Digital Marketing to add it.
+                    {core
+                      ? 'The core of the CRM. It is always on.'
+                      : 'Not part of your plan. Ask Go Digital Marketing to add it.'}
                   </p>
                 ) : null}
                 <Button
@@ -377,7 +381,7 @@ export function TenantModuleEntitlementsWorkspace({ spec }: { spec: PageSpec }) 
           title={`${switching.status === 'ENABLED' ? 'Turn off' : 'Turn on'} ${switching.name}`}
           description={
             switching.status === 'ENABLED'
-              ? `${switching.name} disappears from every user's sidebar. Its records stay and come back when you turn it on again.`
+              ? `${switching.name} disappears for every user and its work is refused. Bookings no longer wait for it. Its records stay and come back when you turn it on again.`
               : `${switching.name} comes back for every role that has access to it.`
           }
           confirmLabel={switching.status === 'ENABLED' ? 'Turn off' : 'Turn on'}

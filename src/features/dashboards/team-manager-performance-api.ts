@@ -20,6 +20,10 @@ const teamPerformanceSchema = z.object({
     test_drives: z.coerce.number().int().nonnegative(),
     quotations: z.coerce.number().int().nonnegative(),
     bookings: z.coerce.number().int().nonnegative(),
+    // Added with Retailed and amounts (202612290001); absent from an older cached copy.
+    booking_value: z.coerce.number().nonnegative().optional(),
+    retailed: z.coerce.number().int().nonnegative().optional(),
+    retail_value: z.coerce.number().nonnegative().optional(),
     conversion: z.coerce.number().nonnegative(),
   }),
   daily: z.array(
@@ -48,6 +52,8 @@ const teamPerformanceSchema = z.object({
       test_drives: z.coerce.number().int().nonnegative(),
       quotations: z.coerce.number().int().nonnegative(),
       bookings: z.coerce.number().int().nonnegative(),
+      booking_value: z.coerce.number().nonnegative().optional(),
+      retailed: z.coerce.number().int().nonnegative().optional(),
       conversion: z.coerce.number().nonnegative(),
     }),
   ),

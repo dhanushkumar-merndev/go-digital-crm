@@ -56,7 +56,7 @@ describe('access check cache in the web proxy', () => {
 
   it('is used by the proxy before calling the database, and forgotten on expiry', () => {
     expect(proxy).toContain('const accessKey = accessCheckKey(claimsData.claims);');
-    expect(proxy).toContain('const cached = readAccessCheck(accessKey);');
+    expect(proxy).toContain(': readAccessCheck(accessKey);');
     expect(proxy).toContain('rememberAccessCheck(accessKey, data);');
     expect(proxy).toContain('forgetAccessCheck(accessKey);');
     expect(proxy.indexOf('readAccessCheck(accessKey)')).toBeLessThan(

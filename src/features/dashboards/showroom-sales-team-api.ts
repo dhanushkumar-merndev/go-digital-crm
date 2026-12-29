@@ -15,6 +15,8 @@ const showroomSalesTeamSchema = z.object({
     active_leads: z.coerce.number().int().nonnegative(),
     test_drives: z.coerce.number().int().nonnegative(),
     bookings: z.coerce.number().int().nonnegative(),
+    retailed: z.coerce.number().int().nonnegative().optional(),
+    sales_value: z.coerce.number().nonnegative().optional(),
     conversion: z.coerce.number().nonnegative(),
   }),
   distribution: z.array(
@@ -37,6 +39,7 @@ const showroomSalesTeamSchema = z.object({
       test_drives: z.coerce.number().int().nonnegative(),
       quotations: z.coerce.number().int().nonnegative(),
       bookings: z.coerce.number().int().nonnegative(),
+      retailed: z.coerce.number().int().nonnegative().optional(),
       sales_value: z.coerce.number().nonnegative(),
       sales_target: z.coerce.number().nonnegative(),
     }),

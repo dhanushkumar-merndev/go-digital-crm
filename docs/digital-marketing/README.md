@@ -101,6 +101,14 @@ Facebook / Instagram webhook, YouTube and Google every 15 minutes
 The Ads campaign sheet also lists each ad (picture, status, dates, spend, results, preview link),
 read with the campaign figures (`202612230012_marketing_ad_level.sql`).
 
+## Meta leads: are they used? (owner decision 2026-12-29)
+
+Leads → Sources ends with a card for the leads Facebook and Instagram really gave us (typed-in leads are not
+counted): how many nobody contacted yet, how many are contacted, with Sales, booked, **won** (car paid in full) or
+lost, by campaign, with the value won. `get_meta_lead_results` reads leads only, for the caller's own branches. It is
+for people inside the dealership: **nothing is sent to Meta**. The GM (Lead Source Performance) and the Business Owner
+(Marketing) see the same card.
+
 ## Quiet-source alert
 
 Every hour (`minute.rs`, step `marketing_alerts`, `run_marketing_source_alerts`): a source and

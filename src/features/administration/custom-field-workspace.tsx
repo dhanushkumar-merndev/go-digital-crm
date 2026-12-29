@@ -14,6 +14,7 @@ import {
 import { CustomFieldsSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { humanizeEnum } from '@/lib/format';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -146,7 +147,7 @@ function CreateFieldDialog({
         <DialogHeader>
           <DialogTitle>Create custom field</DialogTitle>
           <DialogDescription>
-            Definitions apply across the organization and are audited.
+            A question of your own on the form you choose, for every branch.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -184,7 +185,7 @@ function CreateFieldDialog({
                 <SelectContent>
                   {customFieldTypes.map((value) => (
                     <SelectItem key={value} value={value}>
-                      {value.replace('_', ' ')}
+                      {humanizeEnum(value)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -541,7 +542,7 @@ export function CustomFieldWorkspace({ spec }: { spec: PageSpec }) {
                       </p>
                     ) : null}
                   </TableCell>
-                  <TableCell>{record.field_type.replace('_', ' ')}</TableCell>
+                  <TableCell>{humanizeEnum(record.field_type)}</TableCell>
                   <TableCell>{record.required ? 'Required' : 'Optional'}</TableCell>
                   <TableCell className="text-sm">
                     {record.visible_role_keys.length

@@ -28,7 +28,7 @@ function SheetContent({
       >
         {children}
         <DialogPrimitive.Close
-          className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+          className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:bg-muted focus-visible:text-foreground"
           aria-label="Close"
         >
           <X className="size-4" />

@@ -1,14 +1,16 @@
 'use client';
 
 import { TablePagination } from '@/components/shared/table-pagination';
-import { ErrorState } from '@/components/shared/page-states';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { SectionCard } from '@/components/shared/section-card';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { KeyRound, Search, ShieldCheck, UsersRound } from 'lucide-react';
+import { Building2, KeyRound, Search, ShieldCheck, UsersRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { PlatformUserAccessSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -47,7 +49,7 @@ export function DealershipUserDirectory() {
     return (
       <ErrorState
         title="Dealership users are unavailable"
-        description="This view requires an MFA-assured Super Admin session."
+        description="Try again. If it keeps failing, sign out and in again."
         onRetry={() => void query.refetch()}
       />
     );
@@ -62,59 +64,78 @@ export function DealershipUserDirectory() {
             value: data.kpis.total.toLocaleString('en-IN'),
             helper: 'Filtered platform view',
             icon: UsersRound,
+            tone: 'blue',
           },
           {
             label: 'Active',
             value: data.kpis.active.toLocaleString('en-IN'),
             helper: 'Current active profiles',
             icon: ShieldCheck,
+            tone: 'emerald',
           },
           {
-            label: 'MFA required',
+            label: 'Needs the code',
             value: data.kpis.mfa_required.toLocaleString('en-IN'),
             helper: 'Profile policy flag',
             icon: KeyRound,
+            tone: 'amber',
           },
           {
             label: 'Organizations',
             value: data.kpis.organizations.toLocaleString('en-IN'),
-            helper: 'Tenants with matching users',
-            icon: UsersRound,
+            helper: 'Dealerships with matching users',
+            icon: Building2,
+            tone: 'violet',
           },
         ]}
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b p-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="relative min-w-0 flex-1 md:max-w-sm">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <UnderlineTabs
+        ariaLabel="Filter dealership users by status"
+        value={status}
+        onValueChange={(value) => {
+          setStatus(value as typeof status);
+          setPage(1);
+        }}
+        tabs={[
+          { value: 'ALL', label: 'All users' },
+          { value: 'ACTIVE', label: 'Active' },
+          { value: 'INACTIVE', label: 'Inactive' },
+        ]}
+      />
+      <SectionCard
+        title="Dealership user directory"
+        description="Read-only across dealerships; users are managed by each dealership Client Admin."
+        flush
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-64 max-w-full">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
-                className="pl-9"
+                className="h-8 pl-8 pr-7 text-xs"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
                 maxLength={160}
-                placeholder="Name, email, employee ID, tenant…"
+                placeholder="Name, email, dealership…"
               />
+              {search ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-muted-foreground"
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                  }}
+                  aria-label="Clear user search"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              ) : null}
             </div>
-            <Select
-              value={status}
-              onValueChange={(value) => {
-                setStatus(value as typeof status);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger className="w-36">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All users</SelectItem>
-                <SelectItem value="ACTIVE">Active</SelectItem>
-                <SelectItem value="INACTIVE">Inactive</SelectItem>
-              </SelectContent>
-            </Select>
             <Select
               value={String(pageSize)}
               onValueChange={(value) => {
@@ -122,7 +143,7 @@ export function DealershipUserDirectory() {
                 setPage(1);
               }}
             >
-              <SelectTrigger className="w-28">
+              <SelectTrigger className="h-8 w-24 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -133,25 +154,40 @@ export function DealershipUserDirectory() {
                 ))}
               </SelectContent>
             </Select>
+            {search || status !== 'ALL' ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => {
+                  setSearch('');
+                  setStatus('ALL');
+                  setPage(1);
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : null}
           </div>
-        </CardHeader>
-        <CardContent className="overflow-x-auto p-0">
+        }
+      >
+        <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>User</TableHead>
                 <TableHead>Organization</TableHead>
                 <TableHead>Roles & scope</TableHead>
-                <TableHead>Branch access</TableHead>
-                <TableHead>MFA</TableHead>
+                <TableHead className="text-right">Branch access</TableHead>
+                <TableHead>Authenticator</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.records.map((user) => (
-                <TableRow key={user.id}>
+                <TableRow key={user.id} className="hover:bg-slate-50/70">
                   <TableCell>
-                    <p className="font-medium">{user.full_name}</p>
+                    <p className="font-medium text-heading">{user.full_name}</p>
                     <p className="text-xs text-muted-foreground">{user.email}</p>
                   </TableCell>
                   <TableCell>{user.organization_name}</TableCell>
@@ -167,7 +203,9 @@ export function DealershipUserDirectory() {
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell>{user.branch_count || '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {user.branch_count || '—'}
+                  </TableCell>
                   <TableCell>
                     <Badge variant={user.mfa_required ? 'success' : 'outline'}>
                       {user.mfa_required ? 'Required' : 'Optional'}
@@ -182,17 +220,33 @@ export function DealershipUserDirectory() {
               ))}
               {!data.records.length ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="py-10 text-center text-sm text-muted-foreground"
-                  >
-                    No users match the current platform filters.
+                  <TableCell colSpan={6} className="p-6">
+                    <EmptyState
+                      bare
+                      title="No users match these filters"
+                      description="Clear your search or switch status tab to see all users."
+                      action={
+                        search || status !== 'ALL' ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSearch('');
+                              setStatus('ALL');
+                              setPage(1);
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               ) : null}
             </TableBody>
           </Table>
-        </CardContent>
+        </div>
         <TablePagination
           page={page}
           pageSize={pageSize}
@@ -203,7 +257,7 @@ export function DealershipUserDirectory() {
             setPage(1);
           }}
         />
-      </Card>
+      </SectionCard>
     </div>
   );
 }

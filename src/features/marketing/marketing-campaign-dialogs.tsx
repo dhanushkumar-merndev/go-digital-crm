@@ -255,7 +255,7 @@ function CampaignForm({
           <Select value={effectiveScope} onValueChange={setScopeValue}>
             <SelectTrigger>
               <SelectValue
-                placeholder={scope.isPending ? 'Loading branches…' : 'Select an authorized scope'}
+                placeholder={scope.isPending ? 'Loading branches…' : 'Choose a branch'}
               />
             </SelectTrigger>
             <SelectContent>

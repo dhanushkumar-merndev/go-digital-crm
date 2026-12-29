@@ -29,14 +29,16 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
+import { DashboardMoney } from './dashboard-money';
 import { KpiGrid } from '@/components/shared/kpi-grid';
 import { Meter, ScoreRing, healthTone, type MeterTone } from '@/components/shared/meter';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { PageRefreshButton } from '@/components/shared/page-refresh-button';
 import { PerformanceDateRangeSelector } from '@/components/shared/performance-date-range-selector';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { platformLoadError } from './platform-load-error';
 import { SectionCard } from '@/components/shared/section-card';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { PlatformDashboardSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
@@ -276,7 +278,7 @@ function PlatformScore({
             href="/super-admin/platform-health"
           />
           <Meter
-            label="MFA on admin accounts"
+            label="Admins with the code set up"
             part={insights.security.privileged_mfa}
             whole={insights.security.privileged}
             icon={ShieldCheck}
@@ -783,14 +785,14 @@ function SecuritySupport({ insights }: { insights: PlatformDashboardInsights }) 
   return (
     <SectionCard
       title="Security and support"
-      description="Privileged MFA coverage, sign-in incidents (24h), and live support access."
+      description="Authenticator codes, sign-in problems in 24 hours, and open support."
       actionHref="/super-admin/security"
       actionLabel="Security"
       className="min-w-0 xl:col-span-5"
     >
       <div className="flex h-full flex-col gap-4">
         <Meter
-          label="MFA on admin accounts"
+          label="Admins with the code set up"
           part={security.privileged_mfa}
           whole={security.privileged}
           icon={KeyRound}
@@ -933,7 +935,7 @@ function ActivityFeed({ insights }: { insights: PlatformDashboardInsights }) {
   return (
     <SectionCard
       title="Recent platform activity"
-      description="Latest governance, tenant, and credit changes across the platform."
+      description="The latest changes across the platform."
       actionHref="/super-admin/audit-logs"
       actionLabel="Audit logs"
       className="min-w-0 xl:col-span-7"
@@ -1045,6 +1047,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
     { resource: 'support', queryKeys: [['platform-dashboard']] },
   ]);
   const [range, setRange] = useState<PerformanceDateRange>(() => performanceRangeForLastDays(30));
+  const [sectionTab, setSectionTab] = useState<'growth' | 'commercial' | 'health'>('growth');
   const dashboard = useQuery({ queryKey: ['platform-dashboard'], queryFn: fetchPlatformDashboard });
   const health = useQuery({
     queryKey: ['platform-dashboard', 'health'],
@@ -1068,7 +1071,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
     const failed = dashboard.isError ? dashboard : insights;
     const loadError = platformLoadError(failed.error, failed.errorUpdatedAt);
     return (
-      <div className="space-y-6">
+      <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Platform dashboard is unavailable"
@@ -1079,7 +1082,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
             void insights.refetch();
           }}
         />
-      </div>
+      </PageShell>
     );
   }
   const data = dashboard.data;
@@ -1091,7 +1094,7 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
   const metrics = live.data?.available ? live.data : null;
 
   return (
-    <div className="mx-auto w-full space-y-5 pb-8">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
         description="Platform health, dealership onboarding, commercial usage, and items needing attention."
@@ -1113,382 +1116,407 @@ export function PlatformDashboard({ spec }: { spec: PageSpec }) {
       {/* Headline KPI strip */}
       <KpiGrid metrics={platformHeadlineMetrics(data)} />
 
+      <DashboardMoney />
+
       {/* 1-2. Health and what needs you */}
       <div className="grid gap-4 xl:grid-cols-12">
         <PlatformScore kpis={data.kpis} insights={info} health={health.data} now={now} />
         <NeedsYou data={data} insights={info} health={health.data} />
       </div>
 
-      {/* 3. Lifecycle and churn risk */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <Lifecycle insights={info} periodLabel={periodLabel} />
-        <GoingQuiet insights={info} now={now} />
-      </div>
+      <UnderlineTabs
+        ariaLabel="Platform dashboard sections"
+        value={sectionTab}
+        onValueChange={(value) => setSectionTab(value as typeof sectionTab)}
+        tabs={[
+          { value: 'growth', label: 'Growth & Activity' },
+          { value: 'commercial', label: 'Commercial & Plans' },
+          { value: 'health', label: 'Health, Security & Logs' },
+        ]}
+      />
 
-      {/* 4. Growth and engagement */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard
-          title="Dealership growth"
-          description={`New sign-ups vs dealerships approved to go live · ${rangeDays > 90 ? '12 months' : '30 days'}`}
-          className="min-w-0 xl:col-span-7"
-        >
-          <EChart
-            kind="bar"
-            data={growth}
-            series={[
-              { name: 'New sign-ups', values: growth.map((point) => point.value) },
-              { name: 'Activated', values: growth.map((point) => point.secondary) },
-            ]}
-            colors={['#93c5fd', '#2563eb']}
-            className="h-[260px]"
-          />
-        </SectionCard>
-        <SectionCard
-          title="Most active dealerships"
-          description={`Top dealerships by leads created · ${periodLabel}`}
-          actionHref="/super-admin/dealerships"
-          actionLabel="View all"
-          className="min-w-0 xl:col-span-5"
-        >
-          {info.active_tenants.some((tenant) => tenant.leads > 0) ? (
-            <RankedBars
-              items={info.active_tenants.map((tenant) => ({
-                id: tenant.id,
-                name: tenant.name,
-                value: tenant.leads,
-                href: `/super-admin/dealerships/${tenant.id}`,
-              }))}
-              barClassName="bg-blue-500"
-              valueLabel="leads"
-            />
-          ) : (
-            <EmptyState
-              bare
-              title="No leads in this period"
-              description="Lead volume across dealerships will appear here."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-      </div>
-
-      <SectionCard
-        title="Platform activity"
-        description="Daily leads created and background jobs completed across all dealerships · 30 days"
-      >
-        <EChart
-          kind="line"
-          data={data.usage_30d}
-          seriesNames={['Leads', 'Background jobs']}
-          className="h-[240px]"
-        />
-      </SectionCard>
-
-      {/* 5. Commercial */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <CreditsWallet insights={info} periodLabel={periodLabel} />
-        <SectionCard
-          title="Top Credit users"
-          description={`Highest credit consumption by dealership · ${periodLabel}`}
-          actionHref="/super-admin/credits-usage"
-          actionLabel="All usage"
-          className="min-w-0 xl:col-span-4"
-        >
-          {info.credits.top.length ? (
-            <RankedBars
-              items={info.credits.top.map((tenant) => ({
-                id: tenant.id,
-                name: tenant.name,
-                value: tenant.value,
-                href: `/super-admin/credits-usage/${tenant.id}`,
-              }))}
-              barClassName="bg-violet-500"
-              valueLabel="Credits"
-            />
-          ) : (
-            <EmptyState
-              bare
-              title="No Credits used in this period"
-              description="Dealership AI, email, and call credit usage appears here."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-        <SectionCard
-          title="Plan mix"
-          description="Distribution of dealerships across subscription plans."
-          actionHref="/super-admin/plans-features"
-          actionLabel="Plans"
-          className="min-w-0 xl:col-span-4"
-        >
-          {info.plan_mix.length ? (
-            (() => {
-              const planPalette = [
-                '#2563eb',
-                '#0ea5e9',
-                '#14b8a6',
-                '#f59e0b',
-                '#ef4444',
-                '#8b5cf6',
-              ];
-              const totalPlans = info.plan_mix.reduce((sum, item) => sum + item.value, 0);
-              return (
-                <div className="flex h-full flex-col items-center gap-4 sm:flex-row">
-                  <EChart
-                    kind="donut"
-                    hideLegend
-                    data={info.plan_mix}
-                    colors={planPalette}
-                    className="size-36 shrink-0"
-                  />
-                  <div className="w-full min-w-0 flex-1 text-xs">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      <span>Plan</span>
-                      <span>Count · Share</span>
-                    </div>
-                    {info.plan_mix.map((slice, index) => {
-                      const share = totalPlans ? Math.round((slice.value / totalPlans) * 100) : 0;
-                      return (
-                        <div
-                          key={slice.name}
-                          className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-0"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: planPalette[index % planPalette.length],
-                              }}
-                            />
-                            <span
-                              className="truncate font-medium text-heading-soft"
-                              title={slice.name}
-                            >
-                              {slice.name}
-                            </span>
-                          </span>
-                          <span className="shrink-0 tabular-nums">
-                            <span className="font-semibold text-heading">
-                              {formatNumber(slice.value)}
-                            </span>
-                            <span className="ml-1 text-[11px] text-muted-foreground">{share}%</span>
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <EmptyState
-              bare
-              title="No dealerships yet"
-              description="Subscription plan distribution appears once dealerships are created."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <SectionCard
-          title="Module adoption"
-          description="Share of live dealerships with each platform module enabled."
-          actionHref="/super-admin/modules-entitlements"
-          actionLabel="Modules"
-        >
-          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-            {info.module_adoption.map((module) => (
-              <Meter
-                key={module.key}
-                label={module.name}
-                part={module.enabled}
-                whole={module.total}
-                tone="info"
-              />
-            ))}
+      {sectionTab === 'growth' ? (
+        <div className="space-y-5">
+          <div className="grid gap-4 xl:grid-cols-12">
+            <Lifecycle insights={info} periodLabel={periodLabel} />
+            <GoingQuiet insights={info} now={now} />
           </div>
-        </SectionCard>
 
-        {/* 6. Provider health */}
-        <SectionCard
-          title="Provider health"
-          description="Connection status breakdown across all dealerships by provider."
-          actionHref="/super-admin/integrations-providers"
-          actionLabel="Providers"
-        >
-          {info.providers.length ? (
-            (() => {
-              const totals = info.providers.reduce(
-                (acc, provider) => ({
-                  healthy: acc.healthy + provider.healthy,
-                  warning: acc.warning + provider.warning,
-                  failed: acc.failed + provider.failed,
-                }),
-                { healthy: 0, warning: 0, failed: 0 },
-              );
-              return (
-                <div className="flex h-full flex-col gap-3">
-                  <EChart
-                    kind="bar"
-                    stacked
-                    data={info.providers.map((provider) => ({
-                      name: formatProviderName(provider.provider),
-                      value: 0,
-                    }))}
-                    series={[
-                      {
-                        name: 'Healthy',
-                        values: info.providers.map((provider) => provider.healthy),
-                      },
-                      {
-                        name: 'Warning',
-                        values: info.providers.map((provider) => provider.warning),
-                      },
-                      {
-                        name: 'Failing',
-                        values: info.providers.map((provider) => provider.failed),
-                      },
-                    ]}
-                    colors={['#10b981', '#f59e0b', '#f43f5e']}
-                    tooltipTotals={info.providers.map(
-                      (provider) => provider.healthy + provider.warning + provider.failed,
-                    )}
-                    className="min-h-[260px] flex-1"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-muted-foreground">
-                    <span>
-                      {formatNumber(totals.healthy + totals.warning + totals.failed)} total
-                      connections across {info.providers.length} providers
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3 font-medium tabular-nums">
-                      <span className="text-emerald-700">{totals.healthy} healthy</span>
-                      <span className="text-amber-700">{totals.warning} warning</span>
-                      <span className={totals.failed ? 'text-rose-700' : 'text-muted-foreground'}>
-                        {totals.failed} failing
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <EmptyState
-              bare
-              title="No dealership has connected a provider"
-              description="Provider connection health appears once dealerships connect channels."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-      </div>
+          <div className="grid gap-4 xl:grid-cols-12">
+            <SectionCard
+              title="Dealership growth"
+              description={`New sign-ups vs dealerships approved to go live · ${rangeDays > 90 ? '12 months' : '30 days'}`}
+              className="min-w-0 xl:col-span-7"
+            >
+              <EChart
+                kind="bar"
+                data={growth}
+                series={[
+                  { name: 'New sign-ups', values: growth.map((point) => point.value) },
+                  { name: 'Activated', values: growth.map((point) => point.secondary) },
+                ]}
+                colors={['#93c5fd', '#2563eb']}
+                className="h-[260px]"
+              />
+            </SectionCard>
+            <SectionCard
+              title="Most active dealerships"
+              description={`Top dealerships by leads created · ${periodLabel}`}
+              actionHref="/super-admin/dealerships"
+              actionLabel="View all"
+              className="min-w-0 xl:col-span-5"
+            >
+              {info.active_tenants.some((tenant) => tenant.leads > 0) ? (
+                <RankedBars
+                  items={info.active_tenants.map((tenant) => ({
+                    id: tenant.id,
+                    name: tenant.name,
+                    value: tenant.leads,
+                    href: `/super-admin/dealerships/${tenant.id}`,
+                  }))}
+                  barClassName="bg-blue-500"
+                  valueLabel="leads"
+                />
+              ) : (
+                <EmptyState
+                  bare
+                  title="No leads in this period"
+                  description="Lead volume across dealerships will appear here."
+                  className="h-full justify-center"
+                />
+              )}
+            </SectionCard>
+          </div>
 
-      {/* 7. System */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <SectionCard
-          title="API traffic · 24 hours"
-          description={
-            metrics
-              ? `${metrics.api.requests_per_second?.toFixed(1) ?? '—'} req/s · ${
-                  metrics.api.error_rate != null ? (metrics.api.error_rate * 100).toFixed(2) : '—'
-                }% error rate`
-              : 'Live Prometheus request and error rate.'
-          }
-          actionHref="/super-admin/platform-health"
-          actionLabel="Health"
-          className="min-w-0 xl:col-span-4"
-        >
-          {live.isPending ? (
-            <Skeleton className="h-[220px]" />
-          ) : metrics && metrics.requests_24h.length ? (
+          <SectionCard
+            title="Platform activity"
+            description="Daily leads created and background jobs completed across all dealerships · 30 days"
+          >
             <EChart
               kind="line"
-              data={metrics.requests_24h}
-              seriesNames={['Requests', 'Errors']}
-              className="h-[220px]"
+              data={data.usage_30d}
+              seriesNames={['Leads', 'Background jobs']}
+              className="h-[240px]"
             />
-          ) : (
-            <EmptyState
-              bare
-              icon={Activity}
-              title="Live metrics unavailable"
-              description="Prometheus is not answering right now, so live API traffic cannot be shown."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-        <SectionCard
-          title="Background jobs"
-          description={
-            health.data?.failed_jobs_24h.length
-              ? `Failing (24h): ${health.data.failed_jobs_24h.map((job) => `${job.task} × ${job.count}`).join(', ')}`
-              : `Succeeded vs failed worker jobs · ${periodLabel}`
-          }
-          actionHref="/super-admin/platform-health"
-          actionLabel="Queue"
-          className="min-w-0 xl:col-span-4"
-        >
-          <EChart
-            kind="bar"
-            stacked
-            data={info.jobs_daily.map((day) => ({ name: day.name, value: 0 }))}
-            series={[
-              { name: 'Succeeded', values: info.jobs_daily.map((day) => day.done) },
-              { name: 'Failed', values: info.jobs_daily.map((day) => day.failed) },
-            ]}
-            colors={['#10b981', '#f43f5e']}
-            tooltipTotals={info.jobs_daily.map((day) => day.done + day.failed)}
-            className="h-[220px]"
-          />
-        </SectionCard>
-        <SectionCard
-          title="Storage"
-          description={`${formatBytes(info.storage.bytes)} used across ${info.storage.files.toLocaleString('en-IN')} files`}
-          actionHref="/super-admin/data-retention"
-          actionLabel="Retention"
-          className="min-w-0 xl:col-span-4"
-        >
-          {info.storage.top.length ? (
-            <div className="space-y-1.5">
-              {info.storage.top.map((tenant) => (
-                <Link
-                  key={tenant.id}
-                  href={`/super-admin/dealerships/${tenant.id}`}
-                  className={cn(rankedRowClassName, 'space-y-1.5')}
-                >
-                  <div className="flex justify-between gap-2 text-xs">
-                    <span className="truncate font-medium text-heading-soft">{tenant.name}</span>
-                    <span className="shrink-0 font-semibold tabular-nums text-heading">
-                      {formatBytes(tenant.bytes)}
-                    </span>
-                  </div>
-                  <Progress
-                    value={Math.max(
-                      2,
-                      (tenant.bytes / Math.max(1, info.storage.top[0].bytes)) * 100,
-                    )}
-                    indicatorClassName="bg-sky-500"
-                  />
-                </Link>
+          </SectionCard>
+        </div>
+      ) : null}
+
+      {sectionTab === 'commercial' ? (
+        <div className="space-y-5">
+          <div className="grid gap-4 xl:grid-cols-12">
+            <CreditsWallet insights={info} periodLabel={periodLabel} />
+            <SectionCard
+              title="Top Credit users"
+              description={`Highest credit consumption by dealership · ${periodLabel}`}
+              actionHref="/super-admin/credits-usage"
+              actionLabel="All usage"
+              className="min-w-0 xl:col-span-4"
+            >
+              {info.credits.top.length ? (
+                <RankedBars
+                  items={info.credits.top.map((tenant) => ({
+                    id: tenant.id,
+                    name: tenant.name,
+                    value: tenant.value,
+                    href: `/super-admin/credits-usage/${tenant.id}`,
+                  }))}
+                  barClassName="bg-violet-500"
+                  valueLabel="Credits"
+                />
+              ) : (
+                <EmptyState
+                  bare
+                  title="No Credits used in this period"
+                  description="Dealership AI, email, and call credit usage appears here."
+                  className="h-full justify-center"
+                />
+              )}
+            </SectionCard>
+            <SectionCard
+              title="Plan mix"
+              description="Distribution of dealerships across subscription plans."
+              actionHref="/super-admin/plans-features"
+              actionLabel="Plans"
+              className="min-w-0 xl:col-span-4"
+            >
+              {info.plan_mix.length ? (
+                (() => {
+                  const planPalette = [
+                    '#2563eb',
+                    '#0ea5e9',
+                    '#14b8a6',
+                    '#f59e0b',
+                    '#ef4444',
+                    '#8b5cf6',
+                  ];
+                  const totalPlans = info.plan_mix.reduce((sum, item) => sum + item.value, 0);
+                  return (
+                    <div className="flex h-full flex-col items-center gap-4 sm:flex-row">
+                      <EChart
+                        kind="donut"
+                        hideLegend
+                        data={info.plan_mix}
+                        colors={planPalette}
+                        className="size-36 shrink-0"
+                      />
+                      <div className="w-full min-w-0 flex-1 text-xs">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          <span>Plan</span>
+                          <span>Count · Share</span>
+                        </div>
+                        {info.plan_mix.map((slice, index) => {
+                          const share = totalPlans
+                            ? Math.round((slice.value / totalPlans) * 100)
+                            : 0;
+                          return (
+                            <div
+                              key={slice.name}
+                              className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-0"
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className="size-2 shrink-0 rounded-full"
+                                  style={{
+                                    backgroundColor: planPalette[index % planPalette.length],
+                                  }}
+                                />
+                                <span
+                                  className="truncate font-medium text-heading-soft"
+                                  title={slice.name}
+                                >
+                                  {slice.name}
+                                </span>
+                              </span>
+                              <span className="shrink-0 tabular-nums">
+                                <span className="font-semibold text-heading">
+                                  {formatNumber(slice.value)}
+                                </span>
+                                <span className="ml-1 text-[11px] text-muted-foreground">
+                                  {share}%
+                                </span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <EmptyState
+                  bare
+                  title="No dealerships yet"
+                  description="Subscription plan distribution appears once dealerships are created."
+                  className="h-full justify-center"
+                />
+              )}
+            </SectionCard>
+          </div>
+
+          <SectionCard
+            title="Module adoption"
+            description="Share of live dealerships with each platform module enabled."
+            actionHref="/super-admin/modules-entitlements"
+            actionLabel="Modules"
+          >
+            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+              {info.module_adoption.map((module) => (
+                <Meter
+                  key={module.key}
+                  label={module.name}
+                  part={module.enabled}
+                  whole={module.total}
+                  tone="info"
+                />
               ))}
             </div>
-          ) : (
-            <EmptyState
-              bare
-              title="Nothing stored yet"
-              description="Object storage usage by dealership appears once files are uploaded."
-              className="h-full justify-center"
-            />
-          )}
-        </SectionCard>
-      </div>
+          </SectionCard>
+        </div>
+      ) : null}
 
-      {/* 8. Security, support and activity */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        <SecuritySupport insights={info} />
-        <ActivityFeed insights={info} />
-      </div>
-    </div>
+      {sectionTab === 'health' ? (
+        <div className="space-y-5">
+          <SectionCard
+            title="Provider health"
+            description="Connection status breakdown across all dealerships by provider."
+            actionHref="/super-admin/integrations-providers"
+            actionLabel="Providers"
+          >
+            {info.providers.length ? (
+              (() => {
+                const totals = info.providers.reduce(
+                  (acc, provider) => ({
+                    healthy: acc.healthy + provider.healthy,
+                    warning: acc.warning + provider.warning,
+                    failed: acc.failed + provider.failed,
+                  }),
+                  { healthy: 0, warning: 0, failed: 0 },
+                );
+                return (
+                  <div className="flex h-full flex-col gap-3">
+                    <EChart
+                      kind="bar"
+                      stacked
+                      data={info.providers.map((provider) => ({
+                        name: formatProviderName(provider.provider),
+                        value: 0,
+                      }))}
+                      series={[
+                        {
+                          name: 'Healthy',
+                          values: info.providers.map((provider) => provider.healthy),
+                        },
+                        {
+                          name: 'Warning',
+                          values: info.providers.map((provider) => provider.warning),
+                        },
+                        {
+                          name: 'Failing',
+                          values: info.providers.map((provider) => provider.failed),
+                        },
+                      ]}
+                      colors={['#10b981', '#f59e0b', '#f43f5e']}
+                      tooltipTotals={info.providers.map(
+                        (provider) => provider.healthy + provider.warning + provider.failed,
+                      )}
+                      className="min-h-[260px] flex-1"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-muted-foreground">
+                      <span>
+                        {formatNumber(totals.healthy + totals.warning + totals.failed)} total
+                        connections across {info.providers.length} providers
+                      </span>
+                      <div className="flex flex-wrap items-center gap-3 font-medium tabular-nums">
+                        <span className="text-emerald-700">{totals.healthy} healthy</span>
+                        <span className="text-amber-700">{totals.warning} warning</span>
+                        <span className={totals.failed ? 'text-rose-700' : 'text-muted-foreground'}>
+                          {totals.failed} failing
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <EmptyState
+                bare
+                title="No dealership has connected a provider"
+                description="Provider connection health appears once dealerships connect channels."
+                className="h-full justify-center"
+              />
+            )}
+          </SectionCard>
+
+          <div className="grid gap-4 xl:grid-cols-12">
+            <SectionCard
+              title="API traffic · 24 hours"
+              description={
+                metrics
+                  ? `${metrics.api.requests_per_second?.toFixed(1) ?? '—'} req/s · ${
+                      metrics.api.error_rate != null
+                        ? (metrics.api.error_rate * 100).toFixed(2)
+                        : '—'
+                    }% error rate`
+                  : 'Live Prometheus request and error rate.'
+              }
+              actionHref="/super-admin/platform-health"
+              actionLabel="Health"
+              className="min-w-0 xl:col-span-4"
+            >
+              {live.isPending ? (
+                <Skeleton className="h-[220px]" />
+              ) : metrics && metrics.requests_24h.length ? (
+                <EChart
+                  kind="line"
+                  data={metrics.requests_24h}
+                  seriesNames={['Requests', 'Errors']}
+                  className="h-[220px]"
+                />
+              ) : (
+                <EmptyState
+                  bare
+                  icon={Activity}
+                  title="Live metrics unavailable"
+                  description="The monitor is not answering right now, so live traffic cannot be shown."
+                  className="h-full justify-center"
+                />
+              )}
+            </SectionCard>
+            <SectionCard
+              title="Background jobs"
+              description={
+                health.data?.failed_jobs_24h.length
+                  ? `Failing (24h): ${health.data.failed_jobs_24h.map((job) => `${job.task} × ${job.count}`).join(', ')}`
+                  : `Succeeded vs failed worker jobs · ${periodLabel}`
+              }
+              actionHref="/super-admin/platform-health"
+              actionLabel="Queue"
+              className="min-w-0 xl:col-span-4"
+            >
+              <EChart
+                kind="bar"
+                stacked
+                data={info.jobs_daily.map((day) => ({ name: day.name, value: 0 }))}
+                series={[
+                  { name: 'Succeeded', values: info.jobs_daily.map((day) => day.done) },
+                  { name: 'Failed', values: info.jobs_daily.map((day) => day.failed) },
+                ]}
+                colors={['#10b981', '#f43f5e']}
+                tooltipTotals={info.jobs_daily.map((day) => day.done + day.failed)}
+                className="h-[220px]"
+              />
+            </SectionCard>
+            <SectionCard
+              title="Storage"
+              description={`${formatBytes(info.storage.bytes)} used across ${info.storage.files.toLocaleString('en-IN')} files`}
+              actionHref="/super-admin/data-retention"
+              actionLabel="Retention"
+              className="min-w-0 xl:col-span-4"
+            >
+              {info.storage.top.length ? (
+                <div className="space-y-1.5">
+                  {info.storage.top.map((tenant) => (
+                    <Link
+                      key={tenant.id}
+                      href={`/super-admin/dealerships/${tenant.id}`}
+                      className={cn(rankedRowClassName, 'space-y-1.5')}
+                    >
+                      <div className="flex justify-between gap-2 text-xs">
+                        <span className="truncate font-medium text-heading-soft">
+                          {tenant.name}
+                        </span>
+                        <span className="shrink-0 font-semibold tabular-nums text-heading">
+                          {formatBytes(tenant.bytes)}
+                        </span>
+                      </div>
+                      <Progress
+                        value={Math.max(
+                          2,
+                          (tenant.bytes / Math.max(1, info.storage.top[0].bytes)) * 100,
+                        )}
+                        indicatorClassName="bg-sky-500"
+                      />
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  bare
+                  title="Nothing stored yet"
+                  description="Object storage usage by dealership appears once files are uploaded."
+                  className="h-full justify-center"
+                />
+              )}
+            </SectionCard>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-12">
+            <SecuritySupport insights={info} />
+            <ActivityFeed insights={info} />
+          </div>
+        </div>
+      ) : null}
+    </PageShell>
   );
 }

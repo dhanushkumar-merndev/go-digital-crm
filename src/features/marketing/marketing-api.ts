@@ -12,6 +12,8 @@ const sourceRecord = z.object({
   test_drives: number,
   quotations: number,
   bookings: number,
+  /** Leads whose car is paid in full. */
+  retailed: number.default(0),
   conversion: number,
   spend: money,
   cost_per_lead: money,

@@ -25,6 +25,7 @@ const roleModules: Partial<Record<RoleKey, string>> = {
   'customer-care': 'customer-care',
   'customer-relationship-executive': 'customer-care',
   'digital-marketing': 'marketing',
+  'digital-marketing-executive': 'marketing',
 };
 
 const slugModules: Record<string, string> = {
@@ -39,10 +40,19 @@ const slugModules: Record<string, string> = {
   exchange: 'exchange',
 };
 
+/** The owner reads several departments; only the pages about one of them follow its switch. */
+const ownerModules: Record<string, string> = { stock: 'inventory', marketing: 'marketing' };
+
+/** The core of the CRM. The server never switches these off. */
+export function isCoreModule(moduleKey: string) {
+  return moduleKey === 'customers' || moduleKey === 'leads';
+}
+
 export function moduleForPage(role: RoleKey, slug: string): string | null {
   // A department's dashboard and reports are part of that department.
   const roleModule = roleModules[role];
   if (roleModule) return roleModule;
+  if (role === 'business-owner' && ownerModules[slug]) return ownerModules[slug];
   return slugModules[slug] ?? null;
 }
 

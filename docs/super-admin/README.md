@@ -188,7 +188,7 @@ One Credits wallet per dealership (1 Credit = ₹1; §20.1).
 ### Support Sessions (`support-sessions`, detail `support-sessions/<id>`)
 
 See section 5. The list shows every request and session by status. The request dialog picks
-the dealership, purpose, capabilities and duration (at most the Platform Settings maximum,
+the dealership, purpose, the parts to open and duration (at most the Platform Settings maximum,
 never over 60 minutes). Every approver of that dealership (the Business Owner and any Client
 Admin allowed to approve) is emailed, and any one of them can accept or decline. The
 detail page shows the timeline, every action taken in the session with before and after
@@ -293,6 +293,21 @@ downloadable as CSV. No customer data appears in any of them. Each run is audite
 
 ---
 
+### Added 2026-12-28
+
+| Page (slug)                       | What it does                                                                                                                                                                      | Behind it                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| My Alerts (`my-alerts`)           | Reviews waiting, late payments, no Credits, backups, broken connections, dealerships gone quiet. One row per problem, closed when fixed. Bell always; email for the serious ones. | `platform_incidents`, `detect_platform_incidents` (worker, every 5 minutes), `platform_emails` |
+| Setup Progress (`setup-progress`) | 8 steps from first sign-in to first booking; who is stuck and where.                                                                                                              | `get_platform_setup_progress`                                                                  |
+| Payments (`payments`)             | Price per plan or dealership, free trial, bills, payments received, who is late. Recorded only: no gateway, no GST invoice. Late means reminders, never a lock.                   | `organization_billing`, `platform_bills`, `platform_payments`                                  |
+| Profit (`profit`)                 | What each dealership pays less calls and emails. AI cost is "Not known".                                                                                                          | `get_platform_profit`                                                                          |
+| Announcements (`announcements`)   | One message as a bar in all or chosen dealerships; each person can close it.                                                                                                      | `platform_announcements`                                                                       |
+
+- Plans: `grant_monthly_plan_credits` once a month; limits stop only new additions (`get_platform_plan_usage`).
+- Module switch: `has_permission` is false for a module that is off (`permission_module`).
+- Business Owners, Onboarding Reviews, Support Sessions and Audit Logs have pictures (`get_platform_page_pictures`);
+  the dashboard shows the money once a price is set.
+
 ## 4. Business Owner onboarding
 
 `src/features/auth/business-owner-onboarding.tsx` is a stepper: business information,
@@ -332,12 +347,21 @@ sequenceDiagram
   (trigger `audit_logs_tag_support`).
 - Passwords, MFA secrets and stored provider secrets cannot be revealed during a session.
 
-Known limit: tenant configuration screens take the organisation from the caller's own
-profile, so the Super Admin cannot yet open a dealership's Client Admin screens inside the
-session. The session, consent, maintenance mode, banner, control screen and audit tagging all
-work; tenant-context pages for the Super Admin are the next step.
-
 ---
+
+### Fixing something inside a session (2026-12-28)
+
+1. The request names parts: Branches, Teams and lead sharing, Car models and lists, Custom fields, Automation rules,
+   Connection health (`app_private.support_areas`: label, permissions and the exact functions).
+2. After the dealership accepts, the session page shows those parts. Each opens the dealership's own settings page at
+   `/super-admin/support-sessions/<request>/<part>`, with its own cache.
+3. The browser adds `x-support-session: <session>:<part>` only to calls on that part's list. crm-api calls
+   `enter_support_call` first in the same transaction: session live, part accepted, function listed. A change is audited
+   as `support.changed`, next to the function's own audit row.
+4. Outside this gate an open session gives no access. `/functions/v1` handlers do not know the header, so provider
+   connections, uploads, users and passwords stay closed.
+
+Tests: `npm run test:support-that-fixes:sql`, `test:platform-plans:sql`, `test:platform-billing:sql`, `test:platform-alerts:sql`.
 
 ## 6. Backend inventory
 

@@ -3,7 +3,16 @@
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import type { PageSpec } from '@/lib/domain';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
-import { CarFront, ClipboardCheck, FileText, Target, Trophy, Users } from 'lucide-react';
+import {
+  BadgeCheck,
+  CarFront,
+  ClipboardCheck,
+  FileText,
+  IndianRupee,
+  Target,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
@@ -24,7 +33,7 @@ import { usePersistedQuery } from '@/lib/query/persisted-query';
 import { TeamManagerPerformanceSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatNumber, formatPercent } from '@/lib/format';
+import { formatCompactCurrency, formatNumber, formatPercent } from '@/lib/format';
 import { SectionCard } from '@/components/shared/section-card';
 import { performanceRangeForLastDays } from '@/lib/performance-date-range';
 import {
@@ -157,6 +166,22 @@ export function TeamManagerPerformance({
       tone: 'bg-emerald-50 text-emerald-600',
     },
     {
+      label: 'Booking value',
+      value: kpis.booking_value === undefined ? '—' : formatCompactCurrency(kpis.booking_value),
+      helper: 'Quotation price of those bookings',
+      icon: IndianRupee,
+      tone: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      label: 'Retailed',
+      value: kpis.retailed === undefined ? '—' : formatNumber(kpis.retailed),
+      helper: kpis.retail_value
+        ? `Paid in full, ${formatCompactCurrency(kpis.retail_value)}`
+        : 'Cars paid in full in period',
+      icon: BadgeCheck,
+      tone: 'bg-cyan-50 text-cyan-600',
+    },
+    {
       label: showroom ? 'Showroom conversion' : 'Team conversion',
       value: `${kpis.conversion.toFixed(1)}%`,
       helper: 'Bookings per lead in period',
@@ -171,9 +196,10 @@ export function TeamManagerPerformance({
     { name: 'Test drive', value: kpis.test_drives },
     { name: 'Quotation', value: kpis.quotations },
     { name: 'Booking', value: kpis.bookings },
+    ...(kpis.retailed === undefined ? [] : [{ name: 'Retailed', value: kpis.retailed }]),
   ];
   const showTeam = showroom || new Set(data.leaderboard.map((member) => member.team_name)).size > 1;
-  const columnCount = showTeam ? 11 : 10;
+  const columnCount = showTeam ? 13 : 12;
   // Ranked on bookings, which only a consultant makes; a telecaller in the top
   // three read as a 0% "top performer". Nobody idle in the period is a top performer.
   const leaders = data.leaderboard
@@ -192,8 +218,8 @@ export function TeamManagerPerformance({
           showroom
             ? 'Every telecaller and sales consultant in your showroom teams, compared on the same period.'
             : showHandoffs
-              ? 'Compare your team members on real, authorized activity and their handoffs to Sales.'
-              : 'Compare your team members on real, authorized activity.'
+              ? 'Compare your team members on their work and what they gave to Sales.'
+              : 'Compare your team members on their work.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -227,7 +253,7 @@ export function TeamManagerPerformance({
         {funnelNarrows(funnel) ? (
           <SectionCard
             title="Conversion funnel"
-            description="From leads created in the period to bookings"
+            description="From leads created in the period to retailed cars"
           >
             <PipelineFunnel stages={funnel} valueLabel="Leads" />
           </SectionCard>
@@ -277,7 +303,7 @@ export function TeamManagerPerformance({
                   Bookings <b className="ml-1 text-foreground">{member.bookings}</b>
                 </span>
                 <span>
-                  Calls <b className="ml-1 text-foreground">{member.calls}</b>
+                  Retailed <b className="ml-1 text-foreground">{member.retailed ?? '—'}</b>
                 </span>
                 <span>
                   Drives <b className="ml-1 text-foreground">{member.test_drives}</b>
@@ -309,6 +335,8 @@ export function TeamManagerPerformance({
               <TableHead>Test drives</TableHead>
               <TableHead>Quotations</TableHead>
               <TableHead>Bookings</TableHead>
+              <TableHead>Booking value</TableHead>
+              <TableHead>Retailed</TableHead>
               <TableHead>Conversion</TableHead>
             </TableRow>
           </TableHeader>
@@ -343,6 +371,10 @@ export function TeamManagerPerformance({
                 <TableCell>{member.test_drives}</TableCell>
                 <TableCell>{member.quotations}</TableCell>
                 <TableCell>{member.bookings}</TableCell>
+                <TableCell className="tabular-nums">
+                  {member.booking_value ? formatCompactCurrency(member.booking_value) : '—'}
+                </TableCell>
+                <TableCell>{member.retailed ?? '—'}</TableCell>
                 <TableCell>
                   {isTelecallerMember(member) ? (
                     <span className="text-muted-foreground" title="Telecallers hand leads to Sales">
@@ -439,6 +471,8 @@ export function TeamOverviewCard() {
               <TableHead className="text-right">Test drives</TableHead>
               <TableHead className="text-right">Quotations</TableHead>
               <TableHead className="text-right">Bookings</TableHead>
+              <TableHead className="text-right">Booking value</TableHead>
+              <TableHead className="text-right">Retailed</TableHead>
               <TableHead className="text-right">Conversion</TableHead>
             </TableRow>
           </TableHeader>
@@ -455,6 +489,10 @@ export function TeamOverviewCard() {
                 <TableCell className="text-right">{formatNumber(member.test_drives)}</TableCell>
                 <TableCell className="text-right">{formatNumber(member.quotations)}</TableCell>
                 <TableCell className="text-right">{formatNumber(member.bookings)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {member.booking_value ? formatCompactCurrency(member.booking_value) : '—'}
+                </TableCell>
+                <TableCell className="text-right">{member.retailed ?? '—'}</TableCell>
                 <TableCell className="text-right">
                   {isTelecallerMember(member) ? '—' : formatPercent(member.conversion)}
                 </TableCell>
@@ -462,7 +500,7 @@ export function TeamOverviewCard() {
             ))}
             {!query.data.leaderboard.length && (
               <TableRow>
-                <TableCell colSpan={9} className="p-0">
+                <TableCell colSpan={11} className="p-0">
                   <EmptyState
                     bare
                     title="No active members in your managed team"

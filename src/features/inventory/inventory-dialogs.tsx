@@ -221,7 +221,7 @@ export function StockIntakeDialog({
         <FormDialogField label="Branch" required>
           <Select value={branchId} onValueChange={setBranchId}>
             <SelectTrigger className="bg-white">
-              <SelectValue placeholder="Select authorized branch" />
+              <SelectValue placeholder="Choose the branch" />
             </SelectTrigger>
             <SelectContent>
               {branches.map((branch) => (
@@ -536,9 +536,9 @@ export function StockUnitDetailSheet({
             <Alert variant="destructive">
               <TriangleAlert className="size-4" />
               <div>
-                <AlertTitle>Stock unit unavailable</AlertTitle>
+                <AlertTitle>This car could not be opened</AlertTitle>
                 <AlertDescription>
-                  The unit may be outside your authorized branch scope.
+                  It may have been removed, or it belongs to a showroom you do not have.
                 </AlertDescription>
               </div>
             </Alert>
@@ -679,7 +679,7 @@ export function StockUnitDetailSheet({
               {permissions.canUpdate && data.status !== 'DELIVERED' && (
                 <FormDialogSection
                   title="Edit permitted details"
-                  description="VIN and chassis remain immutable identifiers."
+                  description="The VIN and chassis number cannot be changed."
                   columns={1}
                 >
                   <form

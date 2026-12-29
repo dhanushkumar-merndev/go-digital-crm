@@ -56,7 +56,7 @@ export function BusinessOwnerDetailWorkspace({ userId }: { userId: string }) {
       <PageShell>
         <ErrorState
           title="Business Owner is unavailable"
-          description="The owner may have been removed, or your MFA session expired."
+          description="The owner may have been removed, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">
@@ -130,7 +130,7 @@ export function BusinessOwnerDetailWorkspace({ userId }: { userId: string }) {
         <SectionCard title="Account">
           <dl className="grid grid-cols-2 gap-4">
             <Fact label="Phone">{profile.phone ?? '—'}</Fact>
-            <Fact label="MFA">
+            <Fact label="Authenticator code">
               {account.mfa_enrolled ? (
                 <Badge variant="success">Enrolled</Badge>
               ) : (
@@ -157,7 +157,7 @@ export function BusinessOwnerDetailWorkspace({ userId }: { userId: string }) {
                   {organization.name}
                 </Link>
               </Fact>
-              <Fact label="Tenant status">
+              <Fact label="Dealership status">
                 <StatusBadge value={organization.status} />
               </Fact>
               <Fact label="Slug">
@@ -180,7 +180,10 @@ export function BusinessOwnerDetailWorkspace({ userId }: { userId: string }) {
               </div>
             </dl>
           ) : (
-            <EmptyState title="No dealership" description="This user is not linked to a tenant." />
+            <EmptyState
+              title="No dealership"
+              description="This user is not linked to a dealership."
+            />
           )}
         </SectionCard>
       </div>

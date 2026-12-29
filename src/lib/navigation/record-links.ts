@@ -74,6 +74,9 @@ export function notificationDetailHref(
     if (resourceType === 'owner_alert_credits') return '/business-owner/credits-usage';
     return '/business-owner/showroom-performance';
   }
+  if (resourceType === 'platform_incident') return '/super-admin/my-alerts';
+  if (resourceType === 'platform_bill')
+    return role === 'business-owner' ? '/business-owner/credits-usage' : null;
   // Connection, Credits, backup and other system alerts are listed with their fix link.
   if (resourceType === 'admin_incident') return `/${role}/alerts-notifications`;
   if (resourceType === 'finance_case') {

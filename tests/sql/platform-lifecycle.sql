@@ -38,13 +38,13 @@ begin
   -- Support session: asked for, limited, accepted, closed.
   perform pg_temp.act(boss);
   perform pg_temp.want('support longer than an hour is refused', pg_temp.answer(format(
-    'select public.request_support_session(%L, %L, array[%L], 90)::text', org, 'Fix the lead form', 'integration.manage')), '^refused INVALID_SUPPORT_DURATION');
+    'select public.request_support_session(%L, %L, array[%L], 90)::text', org, 'Fix the lead form', 'area:automation')), '^refused INVALID_SUPPORT_DURATION');
   perform pg_temp.want('the Super Admin sees nothing before consent', pg_temp.answer(format(may, 'integration.manage')), '^false');
   perform pg_temp.system();
   update public.support_access_requests set status = 'REJECTED' where organization_id = org and status = 'PENDING';
   perform pg_temp.act(boss);
   perform pg_temp.want('support is requested', pg_temp.answer(format(
-    'select public.request_support_session(%L, %L, array[%L], 30)::text', org, 'Fix the lead form', 'integration.manage')), '^(?!refused)');
+    'select public.request_support_session(%L, %L, array[%L], 30)::text', org, 'Fix the lead form', 'area:automation')), '^(?!refused)');
   select id into request from public.support_access_requests where organization_id = org and status = 'PENDING';
   perform pg_temp.want('the Super Admin cannot accept it', pg_temp.answer(format(
     'select public.decide_support_session_request(%L, %L, null)::text', request, 'APPROVE')), '^refused');
@@ -61,6 +61,8 @@ begin
   perform pg_temp.want('staff are blocked during support', pg_temp.answer(format(may, 'lead.view')), '^false');
   select id into session from public.support_sessions where organization_id = org order by starts_at desc limit 1;
   perform pg_temp.act(boss);
+  perform pg_temp.want('an open session alone gives nothing', pg_temp.answer(format(may, 'integration.manage')), '^false');
+  perform public.enter_support_call(session, 'automation', 'get_admin_automations');
   perform pg_temp.want('support has what was accepted', pg_temp.answer(format(may, 'integration.manage')), '^true');
   perform pg_temp.want('and nothing else', pg_temp.answer(format(may, 'finance.view')), '^false');
   perform pg_temp.act('finance-manager@demo.go-digital.invalid');

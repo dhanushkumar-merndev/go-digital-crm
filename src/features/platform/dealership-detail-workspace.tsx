@@ -73,6 +73,7 @@ import {
   type PlatformDealershipAdminSummary,
 } from './dealership-detail-api';
 import { TenantStatusDialog, tenantStatusActions } from './dealership-workspace';
+import { PlanUsageCard } from './plan-usage-card';
 import { SeatLimitsCard } from './seat-limits-card';
 
 function dateTime(value: string) {
@@ -103,7 +104,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
       <PageShell>
         <ErrorState
           title="Dealership detail is unavailable"
-          description="Confirm Super Admin MFA access and that the dealership still exists."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => {
             void query.refetch();
             void summary.refetch();
@@ -273,6 +274,8 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
 
       <KpiGrid metrics={metrics} />
 
+      <PlanUsageCard organizationId={organization.id} />
+
       <SeatLimitsCard organizationId={organization.id} organizationName={organization.name} />
 
       <div className="grid gap-5 xl:grid-cols-2">
@@ -300,7 +303,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
         </SectionCard>
         <SectionCard
           title="Connected integrations"
-          description="Tenant connections by provider. Secrets are never shown."
+          description="Their connections. Keys are never shown."
         >
           {platform.integrations.length ? (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -325,11 +328,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
         </SectionCard>
       </div>
 
-      <SectionCard
-        title="Status history"
-        description="Every tenant status change with its reason."
-        flush
-      >
+      <SectionCard title="Status history" description="Every status change with its reason." flush>
         <Table>
           <TableHeader>
             <TableRow>
@@ -443,9 +442,7 @@ export function DealershipDetailWorkspace({ organizationId }: { organizationId: 
         <Card className="overflow-hidden shadow-none">
           <CardHeader className="border-b">
             <CardTitle className="text-base">Recent activity</CardTitle>
-            <CardDescription>
-              Sanitized tenant audit events; credentials and payloads remain hidden.
-            </CardDescription>
+            <CardDescription>Who did what in this dealership. Keys stay hidden.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-0 p-0">
             {query.data.recent_activity.map((event) => (

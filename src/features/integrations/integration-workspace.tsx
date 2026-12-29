@@ -40,6 +40,7 @@ import { IntegrationWorkspaceSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ConnectionLimitNotice } from '@/features/platform/plan-usage-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -2862,8 +2863,8 @@ function ProviderAssetMappingDialog({
         <DialogHeader>
           <DialogTitle>Map provider assets</DialogTitle>
           <DialogDescription>
-            Assign each external page, account, campaign, form or location to an authorized CRM
-            branch and optional team.
+            Choose which branch, and team if you like, each page, account, campaign, form or
+            location belongs to.
           </DialogDescription>
         </DialogHeader>
         {connection.provider_key === 'google_ads' && googleCustomers.length > 0 && (
@@ -3866,6 +3867,7 @@ export function IntegrationWorkspace({ spec, role }: { spec: PageSpec; role: str
           </AlertDescription>
         </Alert>
       )}
+      <ConnectionLimitNotice />
       <KpiGrid metrics={toMetrics(apps.data.kpis)} />
       <UnderlineTabs
         ariaLabel="Integration views"

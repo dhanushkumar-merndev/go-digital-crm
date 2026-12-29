@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
@@ -189,8 +190,7 @@ export function AssetLibraryWorkspace({ spec, isLead }: { spec: PageSpec; isLead
         )}
       >
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-          <img src={url} alt="" className="size-full object-cover" />
+          <StoredPicture src={url} alt="" className="size-full object-cover" />
         ) : video ? (
           <Video className={iconClass} />
         ) : urls.isPending ? (
@@ -400,8 +400,7 @@ export function AssetLibraryWorkspace({ spec, isLead }: { spec: PageSpec; isLead
                       <Video className="size-8" />
                     </div>
                   ) : urls.data?.[opened.object_file_id] ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-                    <img
+                    <StoredPicture
                       src={urls.data[opened.object_file_id]}
                       alt={opened.name}
                       className="max-h-[480px] w-full object-contain"

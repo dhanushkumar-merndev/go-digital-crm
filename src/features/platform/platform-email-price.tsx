@@ -134,7 +134,7 @@ export function PlatformEmailPriceCard() {
         {query.isPending ? <Skeleton className="h-20 w-full" /> : null}
         {query.isError ? (
           <p className="text-sm text-muted-foreground">
-            The email price is unavailable. Confirm Super Admin MFA access.
+            The email price is unavailable. Try again, or sign out and in again.
           </p>
         ) : null}
         {data ? (
@@ -316,7 +316,7 @@ export function OrganizationEmailPriceDialog({
         ) : null}
         {query.isError ? (
           <p className="text-sm text-muted-foreground">
-            The price is unavailable. Confirm Super Admin MFA access.
+            The price is unavailable. Try again, or sign out and in again.
           </p>
         ) : null}
       </DialogContent>

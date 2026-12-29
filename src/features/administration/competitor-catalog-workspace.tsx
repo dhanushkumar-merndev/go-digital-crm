@@ -121,7 +121,7 @@ export function CompetitorCatalogWorkspace({ spec }: { spec: PageSpec }) {
       toast.add({
         type: 'success',
         title: 'Competitor profile saved',
-        description: 'Sales comparison now uses this tenant-owned catalog data.',
+        description: 'The sales comparison uses it from now on.',
       });
     },
     onError: () =>
@@ -131,6 +131,9 @@ export function CompetitorCatalogWorkspace({ spec }: { spec: PageSpec }) {
         description: 'Check the required vehicle fields and try again.',
       }),
   });
+  const complete =
+    [form.manufacturer, form.model, form.variant].every((value) => value.trim()) &&
+    (form.price === '' || Number(form.price) >= 0);
   if (query.isPending) return <CompetitorCatalogSkeleton />;
   if (query.isError || !query.data)
     return (
@@ -446,8 +449,8 @@ export function CompetitorCatalogWorkspace({ spec }: { spec: PageSpec }) {
             <Button variant="outline" onClick={() => setSelected(undefined)}>
               Cancel
             </Button>
-            <Button disabled={save.isPending} onClick={() => save.mutate()}>
-              Save profile
+            <Button disabled={save.isPending || !complete} onClick={() => save.mutate()}>
+              {save.isPending ? 'Saving…' : 'Save profile'}
             </Button>
           </DialogFooter>
         </DialogContent>

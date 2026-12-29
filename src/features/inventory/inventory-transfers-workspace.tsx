@@ -586,7 +586,7 @@ function SendCarDialog({
         mutation.mutate();
       }}
     >
-      <FormDialogSection title="Car from your branch">
+      <FormDialogSection title="Car from your branch" columns={1}>
         <FormDialogField label="Find a free car" hint="VIN, model or colour">
           <Input value={searchText} onChange={(event) => setSearchText(event.target.value)} />
         </FormDialogField>

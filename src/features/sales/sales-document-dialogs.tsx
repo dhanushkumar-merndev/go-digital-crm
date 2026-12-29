@@ -854,9 +854,7 @@ export function SalesDocumentActionDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>
-            This transition is validated, version-checked and written to the audit timeline.
-          </DialogDescription>
+          <DialogDescription>The change is saved on the customer’s timeline.</DialogDescription>
         </DialogHeader>
         <form
           className="mt-5 space-y-4"

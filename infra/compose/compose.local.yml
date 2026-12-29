@@ -34,6 +34,9 @@ services:
       - postgres
       - -c
       - shared_preload_libraries=pg_stat_statements
+      # As on the servers (compose.prod.yml): compiling a query costs more than it saves here.
+      - -c
+      - jit=off
       - -c
       - max_connections=200
       - -c

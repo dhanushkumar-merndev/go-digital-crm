@@ -11,6 +11,10 @@ const showroomTargetSchema = z.object({
     sales_value: z.coerce.number().nonnegative(),
     booking_target: z.coerce.number().nonnegative(),
     bookings: z.coerce.number().int().nonnegative(),
+    // True while no consultant has a target and the Client Admin's plan is shown.
+    planned: z.boolean().nullish(),
+    retail_target: z.coerce.number().nonnegative().optional(),
+    retailed: z.coerce.number().int().nonnegative().optional(),
     drive_target: z.coerce.number().nonnegative(),
     test_drives: z.coerce.number().int().nonnegative(),
   }),
@@ -36,6 +40,7 @@ const showroomTargetSchema = z.object({
       sales_value: z.coerce.number().nonnegative(),
       bookings: z.coerce.number().int().nonnegative(),
       test_drives: z.coerce.number().int().nonnegative(),
+      booking_target: z.coerce.number().nonnegative().default(0),
     }),
   ),
 });

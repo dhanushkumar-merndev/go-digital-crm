@@ -186,6 +186,9 @@ select pg_temp.expect_error(format('select public.update_operational_case(%L, %L
 select pg_temp.act_as(:'fin', '00000000-0000-4000-8000-00000000e004');
 select pg_temp.expect_error(format('select public.get_exchange_case_detail(%L)', :'case1'),
   'EXCHANGE_PERMISSION_REQUIRED', 'another desk cannot read Exchange cases');
+-- With Exchange on there too, or the module switch refuses first.
+update public.organization_module_entitlements e set enabled = true from public.modules m, public.profiles p
+where m.id = e.module_id and m.module_key = 'exchange' and p.id = :'other' and e.organization_id = p.organization_id;
 select pg_temp.act_as(:'other', '00000000-0000-4000-8000-00000000e006');
 select pg_temp.expect_error(format('select public.get_exchange_case_detail(%L)', :'case1'),
   'EXCHANGE_CASE_NOT_FOUND', 'another dealership cannot read the case');

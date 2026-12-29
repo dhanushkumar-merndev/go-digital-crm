@@ -1,3 +1,5 @@
+'use client';
+
 import { Blocks } from 'lucide-react';
 import { PageShell } from './page-header';
 import { EmptyState } from './page-states';

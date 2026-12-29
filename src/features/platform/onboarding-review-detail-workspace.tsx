@@ -150,7 +150,7 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
       <PageShell>
         <ErrorState
           title="This submission is unavailable"
-          description="It may not exist, or your MFA session expired."
+          description="It may not exist, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">
@@ -328,7 +328,7 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
             <Fact label="Business Owner">{show(organization?.owner?.full_name)}</Fact>
             <Fact label="Owner email">{show(organization?.owner?.email)}</Fact>
             <Fact label="Owner phone">{show(organization?.owner?.phone)}</Fact>
-            <Fact label="Owner MFA">
+            <Fact label="Owner's authenticator code">
               {organization?.owner?.mfa_enrolled ? (
                 <Badge variant="success">Enrolled</Badge>
               ) : (
@@ -370,7 +370,7 @@ export function OnboardingReviewDetailWorkspace({ submissionId }: { submissionId
               </Fact>
             </div>
             <Fact label="Plan">{show(organization?.plan)}</Fact>
-            <Fact label="Tenant status">
+            <Fact label="Dealership status">
               {organization ? <StatusBadge value={organization.status} /> : '—'}
             </Fact>
           </dl>

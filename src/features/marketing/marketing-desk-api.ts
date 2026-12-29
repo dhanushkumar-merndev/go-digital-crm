@@ -302,6 +302,7 @@ const qualitySchema = z.object({
       test_drives: count,
       quotations: count,
       bookings: count,
+      retailed: count.optional(),
       lost: count,
       conversion: nullableNumber,
       duplicates_pct: nullableNumber,

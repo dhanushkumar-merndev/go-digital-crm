@@ -69,6 +69,7 @@ import {
   type LeadAnalyticsResponse,
 } from './marketing-desk-api';
 import { MarketingAdFieldMapping } from './marketing-ad-field-mapping';
+import { MetaLeadResults } from './meta-lead-results';
 import {
   dateOnly,
   dateTime,
@@ -190,6 +191,7 @@ export function LeadAnalytics({ spec, isLead }: { spec: PageSpec; isLead: boolea
             label={performanceRangeLabel(period)}
             previousLabel={previousRangeLabel(period.from, period.to)}
           />
+          {tab === 'QUALITY' ? <MetaLeadResults range={period} /> : null}
         </>
       )}
     </PageShell>
@@ -637,6 +639,7 @@ function Quality({
                 <TableHead className={cn(tableHead, 'text-right')}>Qualified</TableHead>
                 <TableHead className={cn(tableHead, 'text-right')}>Test drives</TableHead>
                 <TableHead className={cn(tableHead, 'text-right')}>Bookings</TableHead>
+                <TableHead className={cn(tableHead, 'text-right')}>Retailed</TableHead>
                 <TableHead className={cn(tableHead, 'text-right')}>Conversion</TableHead>
                 <TableHead className={cn(tableHead, 'text-right')}>Duplicates</TableHead>
                 <TableHead className={cn(tableHead, 'text-right')}>Cost / lead</TableHead>
@@ -654,6 +657,9 @@ function Quality({
                     {whole(row.test_drives)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{whole(row.bookings)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.retailed === undefined ? '—' : whole(row.retailed)}
+                  </TableCell>
                   <TableCell className="text-right font-semibold tabular-nums text-heading">
                     <div className="flex items-center justify-end gap-2">
                       {row.conversion !== null ? (
@@ -977,7 +983,7 @@ function ConnectionStrip({ data, onOpen }: { data: LeadAnalyticsAlerts; onOpen: 
   if (!problems && !quiet) return null;
   const parts = [
     problems
-      ? `${whole(problems)} lead connection${problems === 1 ? '' : 's'} need attention`
+      ? `${whole(problems)} ${problems === 1 ? 'lead connection needs' : 'lead connections need'} attention`
       : null,
     quiet ? quietText(data.open) : null,
   ].filter(Boolean);

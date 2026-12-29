@@ -101,7 +101,7 @@ function ProviderErrors({ providers }: { providers: PlatformProvider[] }) {
   return (
     <SectionCard
       title="Failed provider events"
-      description="Webhook and sync events that ran out of retries. Payloads are never shown."
+      description="Leads and messages that failed after every try. Customer details are never shown."
       action={
         <Select
           value={providerKey}
@@ -227,7 +227,7 @@ function ProvidersTab() {
     return (
       <ErrorState
         title="Providers are unavailable"
-        description="A Super Admin session with MFA is required."
+        description="Try again. If it keeps failing, sign out and in again."
         onRetry={() => void query.refetch()}
       />
     );
@@ -294,7 +294,7 @@ function ProvidersTab() {
       </div>
       <SectionCard
         title="Providers"
-        description="Each adapter across every dealership. Platform credentials stay in server configuration and are never shown here."
+        description="Every service your dealerships connect to. Keys are never shown."
         flush
       >
         {providers.length ? (
@@ -416,7 +416,7 @@ export function PlatformIntegrationWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Provider adapters across every dealership, and each dealership's connections. Credentials and provider payloads are never shown."
+        description="Are the connections working? For every service and every dealership. Keys are never shown."
       />
       <UnderlineTabs
         ariaLabel="Provider views"

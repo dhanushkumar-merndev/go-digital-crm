@@ -21,6 +21,8 @@ const imageErrorMessages: Record<string, string> = {
   IMAGE_TYPE_INVALID: 'Use a JPG, PNG or WebP photo.',
   IMAGE_SIZE_INVALID: 'The photo must be under 5 MB.',
   PERMISSION_DENIED: 'You cannot add photos here.',
+  PLAN_STORAGE_FULL:
+    'Your plan’s file storage is full. Ask Go Digital Marketing for a bigger plan.',
   ACCESS_NOT_READY: 'Your access is still loading. Try again in a moment.',
   IMAGE_UPLOAD_FAILED:
     'The photo could not be sent to storage. Check your connection and try again; if it keeps failing, tell your administrator.',

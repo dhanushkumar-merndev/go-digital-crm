@@ -89,6 +89,8 @@ const dashboardSchema = z.object({
     test_drives_today: metricSchema,
     quotations_pending: metricSchema,
     bookings_month: metricSchema,
+    // Absent from a dashboard cached before 202612290001.
+    retailed_month: metricSchema.optional(),
     target_achievement: metricSchema,
   }),
   attention: z.array(attentionItemSchema),

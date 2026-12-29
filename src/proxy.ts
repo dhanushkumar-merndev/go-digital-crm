@@ -188,7 +188,8 @@ async function gate(
   // A page view and the prefetches for the links on it share one answer for a few seconds
   // (src/lib/auth/access-check-cache.ts) instead of one database call each.
   const accessKey = accessCheckKey(claimsData.claims);
-  const cached = readAccessCheck(accessKey);
+  // Opened right after accepting support, when the kept answer is the old one.
+  const cached = pathname === SUPPORT_CONTROL_PATH ? null : readAccessCheck(accessKey);
   let data: AccessContext;
   if (isAccessContext(cached)) {
     data = cached;

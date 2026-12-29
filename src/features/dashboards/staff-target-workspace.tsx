@@ -89,7 +89,7 @@ function metricsFor(person: StaffTargetPerson): readonly StaffTargetMetric[] {
 }
 
 /** Achieved against target: the number, then a thin bar once a target exists. */
-function AchievementCell({ actual, target }: { actual: number; target: number }) {
+export function AchievementCell({ actual, target }: { actual: number; target: number }) {
   const share = target > 0 ? Math.min(100, (actual / target) * 100) : 0;
   return (
     <div className="min-w-20 space-y-1">
@@ -519,7 +519,11 @@ function TargetEditor({
     meta: { toast: false },
     onSuccess: async () => {
       requestId.current = null;
-      await queryClient.invalidateQueries({ queryKey: ['staff-targets'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['staff-targets'] }),
+        queryClient.invalidateQueries({ queryKey: ['target-progress'] }),
+        queryClient.invalidateQueries({ queryKey: ['showroom-target'] }),
+      ]);
       onOpenChange(false);
     },
   });

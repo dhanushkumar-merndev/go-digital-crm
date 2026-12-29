@@ -21,7 +21,7 @@ only names the concrete components.
 - **Text colours:** `text-heading` for titles and KPI numbers, `text-heading-soft` for labels, table headers and cells, `--label` for filter labels.
 - **KPIs:** `KpiGrid`, with columns that divide evenly (4 or 6, never 7). Use `FilterMetricCard` when clicking a KPI filters the list below it.
 - **Charts:** `EChart` only. Lines are for trends over time; use bar for comparisons, donut for shares and funnel for stages, and don't default to lines. For a small donut, use `hideLegend` and write the legend beside it with counts and percentages.
-- **Images:** `CatalogThumbnail`, with URLs from `useCatalogCoverUrls` / `useObjectImageUrls` / `resolveEntityImageUrl` (`lib/media-urls.ts`). Fall back to `fallbackVehicleImage`.
+- **Images:** `CatalogThumbnail`, with URLs from `useCatalogCoverUrls` / `useObjectImageUrls` / `resolveEntityImageUrl` (`lib/media-urls.ts`). Fall back to `fallbackVehicleImage`. Any other stored picture: `StoredPicture`, which shows a plain mark when it cannot load.
 
 ## Lists
 

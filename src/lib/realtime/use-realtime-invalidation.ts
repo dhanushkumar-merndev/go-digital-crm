@@ -2,7 +2,7 @@
 
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { listenToTopic } from './shared-channel';
 import {
   platformRealtimeTopic,
   tenantRealtimeTopic,
@@ -48,10 +48,9 @@ export function useTenantRealtimeInvalidation(
 
   useEffect(() => {
     if (!organizationId) return;
-    const supabase = createClient();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const lastRuns = new Map<string, number>();
-    const channels = stableItems.map((subscription, index) => {
+    const stops = stableItems.map((subscription, index) => {
       const invalidate = (event?: { payload?: { table?: string } }) => {
         const table = event?.payload?.table;
         const queryKeys = !event
@@ -93,34 +92,12 @@ export function useTenantRealtimeInvalidation(
         if (timers.has(timerKey)) return;
         schedule(timerKey, queryKeys, REALTIME_INVALIDATION_DEBOUNCE_MS);
       };
-      const channel = supabase
-        .channel(tenantRealtimeTopic(organizationId, subscription.resource), {
-          config: { private: true },
-        })
-        .on('broadcast', { event: 'insert' }, invalidate)
-        .on('broadcast', { event: 'update' }, invalidate);
-      return { channel, invalidate };
-    });
-    let cancelled = false;
-    void supabase.realtime.setAuth().then(() => {
-      if (!cancelled)
-        channels.forEach(({ channel, invalidate }) => {
-          let joined = false;
-          channel.subscribe((status) => {
-            if (status !== 'SUBSCRIBED') return;
-            // Catch changes missed while the socket was down. The first join is
-            // skipped: the page has just fetched, and each channel confirming
-            // a moment apart used to chain one reload per channel on open.
-            if (joined) invalidate();
-            joined = true;
-          });
-        });
+      return listenToTopic(tenantRealtimeTopic(organizationId, subscription.resource), invalidate);
     });
     return () => {
-      cancelled = true;
+      stops.forEach((stop) => stop());
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
-      channels.forEach(({ channel }) => void supabase.removeChannel(channel));
     };
   }, [organizationId, queryClient, stableItems]);
 }
@@ -131,9 +108,8 @@ export function usePlatformRealtimeInvalidation(subscriptions: PlatformSubscript
   const stableItems = useMemo(() => JSON.parse(stableKey) as PlatformSubscription[], [stableKey]);
 
   useEffect(() => {
-    const supabase = createClient();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    const channels = stableItems.map((subscription, index) => {
+    const stops = stableItems.map((subscription, index) => {
       const invalidate = () => {
         const timerKey = `${subscription.resource}:${index}`;
         const pending = timers.get(timerKey);
@@ -147,20 +123,12 @@ export function usePlatformRealtimeInvalidation(subscriptions: PlatformSubscript
           }, REALTIME_INVALIDATION_DEBOUNCE_MS),
         );
       };
-      return supabase
-        .channel(platformRealtimeTopic(subscription.resource), { config: { private: true } })
-        .on('broadcast', { event: 'insert' }, invalidate)
-        .on('broadcast', { event: 'update' }, invalidate);
-    });
-    let cancelled = false;
-    void supabase.realtime.setAuth().then(() => {
-      if (!cancelled) channels.forEach((channel) => channel.subscribe());
+      return listenToTopic(platformRealtimeTopic(subscription.resource), invalidate);
     });
     return () => {
-      cancelled = true;
+      stops.forEach((stop) => stop());
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
-      channels.forEach((channel) => void supabase.removeChannel(channel));
     };
   }, [queryClient, stableItems]);
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast, Toaster } from '@/components/ui/toast';
 import { QUERY_GC_TIME_MS, QUERY_STALE_TIME_MS } from '@/lib/query/cache-policy';
 import { clearPersistedQueries } from '@/lib/query/persisted-query';
+import { planErrorText } from '@/lib/plan-errors';
 import { createClient, hasSupabaseConfig } from '@/lib/supabase/client';
 import { installRandomUuidFallback } from '@/lib/uuid';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -30,9 +31,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               priority: 'high',
               title: 'Could not save changes',
               description:
-                meta?.errorToastDescription && error instanceof Error
+                planErrorText(error) ??
+                (meta?.errorToastDescription && error instanceof Error
                   ? error.message
-                  : 'Please review the details and try again.',
+                  : 'Please review the details and try again.'),
             });
           },
         }),

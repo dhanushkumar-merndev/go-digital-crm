@@ -15,6 +15,7 @@ import { LiveCallBar } from '@/features/calls/live-call-bar';
 import { voiceCallingEnabled } from '@/features/calling/voice-flag';
 import { VoiceDeskBar } from '@/features/calling/voice-desk-bar';
 import { VoiceDeskProvider } from '@/features/calling/voice-desk-provider';
+import { AnnouncementBar } from '@/features/platform/announcement-bar';
 import { SupportSessionBanner } from '@/features/platform/support/support-session-banner';
 import { cn } from '@/lib/utils';
 import { OwnerQuestionHost } from '@/features/owner/owner-question-host';
@@ -69,7 +70,11 @@ export function CrmShell({
       <div className="min-h-screen lg:min-w-[1280px]">
         <AppSidebar role={role} previewMode={previewMode} navigationAccess={access} />
         <AppHeader role={role} previewMode={previewMode} />
-        {role === 'super-admin' && !previewMode ? <SupportSessionBanner /> : null}
+        {previewMode ? null : role === 'super-admin' ? (
+          <SupportSessionBanner />
+        ) : (
+          <AnnouncementBar />
+        )}
         <main className={cn('px-4 py-5 md:px-6 lg:ml-[252px] lg:px-8', desk && 'pb-20')}>
           <div className="mx-auto w-full max-w-[1604px]">
             <AllBranchesGate role={role} access={access}>

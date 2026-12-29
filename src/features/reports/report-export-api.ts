@@ -85,6 +85,8 @@ export async function requestReportExport(
 }
 const previewSchema = z.object({
   total: z.coerce.number(),
+  /** The order the server gives the columns; the file uses the same. */
+  columns: z.array(z.string()).default([]),
   rows: z.array(z.record(z.string(), z.unknown())),
 });
 /** The first ten rows, without making a file. */
@@ -134,5 +136,7 @@ const reportRequestErrors: Record<string, string> = {
 
 export function reportRequestErrorText(error: unknown) {
   const message = (error as { message?: string } | null)?.message ?? '';
+  if (message.includes('PLAN_REPORT_LIMIT'))
+    return 'All reports of your plan are used this month. Ask Go Digital Marketing for a bigger plan.';
   return reportRequestErrors[message] ?? 'The report could not be requested. Try again.';
 }

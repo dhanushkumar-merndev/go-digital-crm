@@ -20,6 +20,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { TargetProgressCard } from './target-progress-card';
 import { EChart } from '@/components/charts/e-chart';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { kpiGridColumns } from '@/components/shared/kpi-grid';
@@ -857,6 +858,8 @@ export function TelecallerDashboard({ spec }: { spec: PageSpec }) {
           <MetricCard key={metric.key} metric={metric} />
         ))}
       </div>
+
+      <TargetProgressCard role="telecaller" />
 
       <div className="grid gap-4 xl:grid-cols-12">
         <div className="space-y-4 min-w-0 xl:col-span-8">

@@ -390,8 +390,11 @@ function Filters({
           <label className="min-w-0 space-y-1.5">
             <span className="block text-[10px] font-medium text-label">Branch</span>
             {branches.length === 1 ? (
-              <div className="flex h-9 items-center truncate rounded-md border bg-muted/30 px-3 text-sm">
-                {branches[0]?.name}
+              <div
+                className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-xs"
+                title={branches[0]?.name}
+              >
+                <span className="truncate">{branches[0]?.name}</span>
               </div>
             ) : (
               <Select
@@ -401,10 +404,10 @@ function Filters({
                 }
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="All authorized branches" />
+                  <SelectValue placeholder="All my branches" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All authorized branches</SelectItem>
+                  <SelectItem value="all">All my branches</SelectItem>
                   {branches.map((branch) => (
                     <SelectItem key={branch.id} value={branch.id}>
                       {branch.name}

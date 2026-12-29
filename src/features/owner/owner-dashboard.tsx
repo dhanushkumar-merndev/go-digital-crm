@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BadgeCheck,
   BadgeIndianRupee,
   CalendarCheck2,
   CarFront,
@@ -36,6 +37,7 @@ import {
   businessOperationsSchema,
   fetchBusinessOperationsOverview,
 } from '@/features/dashboards/business-overview-api';
+import { TargetProgressCard } from '@/features/dashboards/target-progress-card';
 import type { PageSpec } from '@/lib/domain';
 import { formatCompactCurrency, formatNumber, formatPercent, humanizeEnum } from '@/lib/format';
 import {
@@ -49,6 +51,7 @@ import {
   useOwnerOverview,
   useOwnerRealtime,
   type OwnerAttention,
+  type OwnerMeasure,
   type OwnerOverview,
   type OwnerRecordKind,
 } from './owner-api';
@@ -108,6 +111,7 @@ function Dashboard({ spec }: { spec: PageSpec }) {
             <MonthTarget data={data} className="xl:col-span-4" />
             <MonthBars data={data} className="xl:col-span-8" />
           </div>
+          <TargetProgressCard role="business-owner" />
           <div className="grid gap-4 xl:grid-cols-2">
             <SameLeadsFunnel funnel={data.funnel} />
             <DailyChart daily={data.daily} />
@@ -289,6 +293,10 @@ function NeedsYou({ data, failed }: { data: OwnerAttention | undefined; failed: 
   );
 }
 
+/** A value card opens the list of the cars behind it. */
+const listOf = (measure: OwnerMeasure): OwnerRecordKind =>
+  measure === 'booking_value' ? 'bookings' : measure === 'retail_value' ? 'retailed' : measure;
+
 function Numbers({ data }: { data: OwnerOverview }) {
   const open = useOpenRecords();
   const { current, previous } = data.totals;
@@ -305,11 +313,20 @@ function Numbers({ data }: { data: OwnerOverview }) {
       '#ea580c',
       formatCompactCurrency,
     ],
+    ['retailed', 'Retailed (paid in full)', BadgeCheck, 'cyan', '#0891b2', formatNumber],
+    [
+      'retail_value',
+      'Retailed value',
+      BadgeIndianRupee,
+      'violet',
+      '#7c3aed',
+      formatCompactCurrency,
+    ],
     ['collected', 'Money received', HandCoins, 'emerald', '#059669', formatCompactCurrency],
     ['delivered', 'Cars delivered', PackageCheck, 'emerald', '#059669', formatNumber],
   ] as const;
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
       {cards.map(([key, label, icon, tone, color, format]) => (
         <TrendCard
           key={key}
@@ -322,7 +339,7 @@ function Numbers({ data }: { data: OwnerOverview }) {
           change={changeOf(current[key], previous[key])}
           against={against}
           note={previous[key] ? undefined : `none in ${periodText(data.periods.previous)}`}
-          onOpen={() => open({ kind: key === 'booking_value' ? 'bookings' : key, title: label })}
+          onOpen={() => open({ kind: listOf(key), title: label })}
         />
       ))}
     </div>
@@ -369,7 +386,8 @@ function MonthTarget({ data, className }: { data: OwnerOverview; className?: str
           </p>
           <p className="text-sm font-medium text-heading-soft">cars booked so far</p>
           <p className="max-w-60 text-xs text-muted-foreground">
-            No target is set for this month. Your Client Admin sets it in Targets & Approval Rules.
+            No target is set for this month. Team Managers and Sales Managers set it for each
+            consultant; until then your Client Admin can plan one for a showroom.
           </p>
         </>
       )}
@@ -412,6 +430,8 @@ function MonthBars({ data, className }: { data: OwnerOverview; className?: strin
 const rankings = {
   bookings: 'Bookings',
   booking_value: 'Booking value',
+  retailed: 'Retailed',
+  retail_value: 'Retailed value',
   delivered: 'Delivered',
   leads: 'Leads',
   conversion: 'Leads that booked (%)',
@@ -468,7 +488,7 @@ function ShowroomRanking({ data }: { data: OwnerOverview }) {
       <EChart
         kind="bar"
         horizontal
-        money={by === 'booking_value'}
+        money={by === 'booking_value' || by === 'retail_value'}
         data={rows}
         seriesNames={[rankings[by]]}
         className="h-[260px]"

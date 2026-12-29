@@ -1,11 +1,13 @@
 'use client';
 
+import { CatalogThumbnail } from '@/components/shared/catalog-thumbnail';
 import { PageHeader } from '@/components/shared/page-header';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  BadgeCheck,
   ArrowRight,
   BellRing,
   CalendarClock,
@@ -27,6 +29,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { TargetProgressCard } from './target-progress-card';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import { fallbackVehicleImage } from '@/lib/vehicle-image';
 import {
@@ -79,8 +82,9 @@ import { toneStyles, type Tone } from './dashboard-tone';
 import { RefreshIcon } from '@/components/shared/refresh-icon';
 import { DashboardRefreshControl } from './dashboard-refresh-control';
 
-type DashboardMetric =
-  SalesConsultantDashboardResult['metrics'][keyof SalesConsultantDashboardResult['metrics']];
+type DashboardMetric = NonNullable<
+  SalesConsultantDashboardResult['metrics'][keyof SalesConsultantDashboardResult['metrics']]
+>;
 
 const metricDefinitions: Array<{
   key: keyof SalesConsultantDashboardResult['metrics'];
@@ -88,7 +92,6 @@ const metricDefinitions: Array<{
   icon: LucideIcon;
   tone: Tone;
   href: string;
-  suffix?: string;
 }> = [
   {
     key: 'leads_assigned_today',
@@ -143,12 +146,11 @@ const metricDefinitions: Array<{
     href: '/sales-consultant/bookings',
   },
   {
-    key: 'target_achievement',
-    label: 'Target achievement',
-    icon: Target,
-    tone: 'rose',
-    href: '/sales-consultant/performance',
-    suffix: '%',
+    key: 'retailed_month',
+    label: 'Retailed this month',
+    icon: BadgeCheck,
+    tone: 'cyan',
+    href: '/sales-consultant/bookings',
   },
 ];
 
@@ -375,12 +377,9 @@ function scheduleItemAriaLabel(
 function MetricCard({
   definition,
   metric,
-  unsetCaption,
 }: {
   definition: (typeof metricDefinitions)[number];
   metric: DashboardMetric;
-  /** Set when the number has nothing behind it, e.g. no target for the month. */
-  unsetCaption?: string;
 }) {
   const Icon = definition.icon;
   const positive = metric.change >= 0;
@@ -409,24 +408,19 @@ function MetricCard({
             </p>
           </div>
           <p className="mt-3 text-center text-[26px] font-bold leading-none tracking-tight text-heading">
-            {unsetCaption ? '—' : metric.value}
-            {unsetCaption ? null : definition.suffix}
+            {metric.value}
           </p>
-          {unsetCaption ? (
-            <p className="mt-3 text-center text-[10px] text-muted-foreground">{unsetCaption}</p>
-          ) : (
-            <p
-              className={cn(
-                'mt-3 flex items-center justify-center gap-1 text-[10px] font-semibold',
-                positive ? 'text-emerald-600' : 'text-rose-600',
-              )}
-            >
-              <TrendIcon className="size-3" /> {Math.abs(metric.change)}%
-              <span className="font-normal text-muted-foreground">
-                vs {metric.comparison === 'YESTERDAY' ? 'yesterday' : 'last month'}
-              </span>
-            </p>
-          )}
+          <p
+            className={cn(
+              'mt-3 flex items-center justify-center gap-1 text-[10px] font-semibold',
+              positive ? 'text-emerald-600' : 'text-rose-600',
+            )}
+          >
+            <TrendIcon className="size-3" /> {Math.abs(metric.change)}%
+            <span className="font-normal text-muted-foreground">
+              vs {metric.comparison === 'YESTERDAY' ? 'yesterday' : 'last month'}
+            </span>
+          </p>
         </CardContent>
       </Card>
     </Link>
@@ -572,17 +566,7 @@ function TopModels({
               href={`/sales-consultant/stock-check?q=${encodeURIComponent(model.name)}`}
               className="grid grid-cols-[52px_1fr_auto_auto] items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-slate-50"
             >
-              <span
-                role="img"
-                aria-label={`${model.name} inventory vehicle`}
-                className="h-8 w-12 rounded-md bg-slate-100 bg-contain bg-center bg-no-repeat"
-                style={(() => {
-                  const image = imageFor(model);
-                  return image
-                    ? { backgroundImage: `url(${JSON.stringify(image).slice(1, -1)})` }
-                    : undefined;
-                })()}
-              />
+              <CatalogThumbnail src={imageFor(model) ?? ''} alt={model.name} size="sm" />
               <span className="min-w-0">
                 <span className="block truncate text-xs font-semibold text-heading-soft">
                   {model.name}
@@ -991,19 +975,14 @@ export function SalesConsultantDashboard({ spec }: { spec: PageSpec }) {
           <MetricCard
             key={definition.key}
             definition={definition}
-            metric={data.metrics[definition.key]}
-            // Achievement is bookings over the month's booking target, so
-            // bookings with 0% can only mean no target is set.
-            unsetCaption={
-              definition.key === 'target_achievement' &&
-              data.metrics.target_achievement.value === 0 &&
-              data.metrics.bookings_month.value > 0
-                ? 'No booking target set'
-                : undefined
+            metric={
+              data.metrics[definition.key] ?? { value: 0, change: 0, comparison: 'LAST_MONTH' }
             }
           />
         ))}
       </div>
+
+      <TargetProgressCard role="sales-consultant" />
 
       <div className="grid gap-4 xl:grid-cols-12">
         <div className="space-y-4 min-w-0 xl:col-span-8">

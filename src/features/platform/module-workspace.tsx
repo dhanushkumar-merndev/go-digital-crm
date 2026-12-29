@@ -18,6 +18,7 @@ import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { ModuleWorkspaceSkeleton } from '@/components/skeletons';
+import { isCoreModule } from '@/config/navigation/modules';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -102,7 +103,7 @@ function ModuleCatalog() {
       toast.add({
         type: 'error',
         title: 'Module update failed',
-        description: 'Your MFA session may have expired. Sign in again and retry.',
+        description: 'Try again. If it keeps failing, sign out and in again.',
       }),
   });
   const result = query.data;
@@ -111,7 +112,7 @@ function ModuleCatalog() {
     return (
       <ErrorState
         title="Modules could not be loaded"
-        description="A Super Admin session with a verified authenticator code is required."
+        description="Try again. If it keeps failing, sign out and in again."
         onRetry={() => void query.refetch()}
       />
     );
@@ -138,7 +139,7 @@ function ModuleCatalog() {
       icon: ShieldCheck,
     },
     {
-      label: 'Enabled entitlements',
+      label: 'Switched on',
       value: result.kpis.enabled_entitlements.toLocaleString('en-IN'),
       helper: 'Dealership × module',
     },
@@ -215,14 +216,18 @@ function ModuleCatalog() {
                   </TableCell>
                   <TableCell>{module.usage_last_30_days.toLocaleString('en-IN')}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant={module.active ? 'outline' : 'default'}
-                      size="sm"
-                      disabled={mutation.isPending}
-                      onClick={() => setConfirming(module)}
-                    >
-                      {module.active ? 'Disable' : 'Enable'}
-                    </Button>
+                    {isCoreModule(module.module_key) ? (
+                      <span className="text-xs text-muted-foreground">Always on</span>
+                    ) : (
+                      <Button
+                        variant={module.active ? 'outline' : 'default'}
+                        size="sm"
+                        disabled={mutation.isPending}
+                        onClick={() => setConfirming(module)}
+                      >
+                        {module.active ? 'Disable' : 'Enable'}
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -318,8 +323,8 @@ function TenantEntitlements({
   if (page.isError || !page.data)
     return (
       <ErrorState
-        title="Entitlements could not be loaded"
-        description="A Super Admin session with a verified authenticator code is required."
+        title="Modules could not be loaded"
+        description="Try again. If it keeps failing, sign out and in again."
         onRetry={() => void page.refetch()}
       />
     );
@@ -456,17 +461,21 @@ function TenantEntitlements({
                         : '—'}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant={row.enabled ? 'outline' : 'default'}
-                        onClick={() => {
-                          setTarget(row);
-                          setValidUntil('');
-                          setError(null);
-                        }}
-                      >
-                        {row.enabled ? 'Turn off' : 'Turn on'}
-                      </Button>
+                      {isCoreModule(row.module_key) ? (
+                        <span className="text-xs text-muted-foreground">Always on</span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant={row.enabled ? 'outline' : 'default'}
+                          onClick={() => {
+                            setTarget(row);
+                            setValidUntil('');
+                            setError(null);
+                          }}
+                        >
+                          {row.enabled ? 'Turn off' : 'Turn on'}
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -500,7 +509,8 @@ function TenantEntitlements({
             target.enabled ? (
               <>
                 <span className="font-medium text-foreground">{target.organization_name}</span>{' '}
-                loses this module&apos;s pages. Its data is kept.
+                loses this module&apos;s pages, and the server refuses its work too. Its data is
+                kept, and bookings no longer wait for it.
               </>
             ) : (
               <>
@@ -529,7 +539,7 @@ function TenantEntitlements({
                   : null,
               reason,
             });
-            toast.add({ type: 'success', title: 'Entitlement saved' });
+            toast.add({ type: 'success', title: 'Module saved' });
             setTarget(null);
             void queryClient.invalidateQueries({ queryKey: ['platform-entitlements'] });
             void queryClient.invalidateQueries({ queryKey: ['platform-module-workspace'] });
@@ -583,7 +593,7 @@ export function ModuleWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="The module catalog, and which modules each dealership has. Turning a module off hides its pages; data is never deleted."
+        description="The module catalog, and which modules each dealership has. Off means the pages go and the server refuses the work; data is never deleted."
       />
       <UnderlineTabs
         ariaLabel="Modules views"
@@ -594,7 +604,7 @@ export function ModuleWorkspace({ spec }: { spec: PageSpec }) {
         }}
         tabs={[
           { value: 'catalog', label: 'Module catalog' },
-          { value: 'tenants', label: 'Dealership entitlements' },
+          { value: 'tenants', label: 'By dealership' },
         ]}
       />
       {view === 'catalog' ? (

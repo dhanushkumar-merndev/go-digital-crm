@@ -1,16 +1,22 @@
 'use client';
 
-import { formatCompactCurrency, formatNumber } from '@/lib/format';
-import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { formatCompactCurrency } from '@/lib/format';
+import { ErrorState } from '@/components/shared/page-states';
 import {
   useWorkspaceSession,
   workspaceQueryScope,
 } from '@/components/providers/workspace-session-provider';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { PageSpec } from '@/lib/domain';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CarFront, ChartNoAxesCombined, Target, Trophy } from 'lucide-react';
+import {
+  BadgeCheck,
+  CalendarDays,
+  CarFront,
+  ChartNoAxesCombined,
+  Target,
+  Trophy,
+} from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { KpiGrid } from '@/components/shared/kpi-grid';
@@ -60,7 +66,7 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="GM target data is unavailable"
-          description="Confirm your GM Sales Executive role, authorized branch scope, and the target workspace migration."
+          description="Refresh the page. If it stays like this, ask your Client Admin to check your role and branches."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -98,11 +104,20 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
       tone: 'bg-orange-50 text-orange-600',
     },
     {
+      label: 'Retail target',
+      value: data.kpis.retail_target
+        ? data.kpis.retail_target.toLocaleString('en-IN')
+        : 'Not configured',
+      helper: `${(data.kpis.retailed ?? 0).toLocaleString('en-IN')} paid in full this month`,
+      icon: BadgeCheck,
+      tone: 'bg-teal-50 text-teal-600',
+    },
+    {
       label: 'Test-drive target',
       value: data.kpis.drive_target
         ? data.kpis.drive_target.toLocaleString('en-IN')
         : 'Not configured',
-      helper: `${data.kpis.test_drives.toLocaleString('en-IN')} scheduled this month`,
+      helper: `${data.kpis.test_drives.toLocaleString('en-IN')} done this month`,
       icon: CarFront,
       tone: 'bg-violet-50 text-violet-600',
     },
@@ -167,7 +182,7 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
       </div>
       <SectionCard
         title="Showroom target attainment"
-        description="Only branch-level targets are included; individual and team targets remain separate."
+        description="Bookings, retailed and test drives are the sum of the consultants' targets in each showroom. Until they have targets, the number your Client Admin planned is shown."
         flush
         contentClassName="overflow-x-auto"
       >
@@ -179,6 +194,7 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
               <TableHead className="text-right">Booked sales</TableHead>
               <TableHead>Attainment</TableHead>
               <TableHead className="text-right">Bookings</TableHead>
+              <TableHead className="text-right">Retailed</TableHead>
               <TableHead className="text-right">Test drives</TableHead>
             </TableRow>
           </TableHeader>
@@ -206,6 +222,10 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
                     {branch.booking_target ? ` / ${branch.booking_target}` : ''}
                   </TableCell>
                   <TableCell className="text-right">
+                    {branch.retailed ?? '—'}
+                    {branch.retail_target ? ` / ${branch.retail_target}` : ''}
+                  </TableCell>
+                  <TableCell className="text-right">
                     {branch.test_drives}
                     {branch.drive_target ? ` / ${branch.drive_target}` : ''}
                   </TableCell>
@@ -214,7 +234,7 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
             })}
             {!data.branches.length ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                   No accessible active showrooms are available.
                 </TableCell>
               </TableRow>
@@ -223,60 +243,5 @@ export function GmTargetWorkspace({ spec }: { spec: PageSpec }) {
         </Table>
       </SectionCard>
     </div>
-  );
-}
-
-/**
- * The GM dashboard's showroom target vs actual (PRD 54.5 §1), for the current
- * month under the Targets page's query key.
- */
-export function GmShowroomTargetsCard() {
-  const session = useWorkspaceSession();
-  const [month] = useState(currentMonth);
-  const query = useQuery({
-    queryKey: ['gm-target', ...workspaceQueryScope(session), month],
-    queryFn: ({ signal }) => fetchGmTarget(month, signal),
-    staleTime: 60_000,
-  });
-  const branches = query.data?.branches ?? [];
-  const kpis = query.data?.kpis;
-  return (
-    <SectionCard
-      title="Showroom targets this month"
-      description={
-        kpis && kpis.booking_target
-          ? `${formatNumber(kpis.bookings)} of ${formatNumber(kpis.booking_target)} bookings across your showrooms`
-          : 'Bookings against each showroom target'
-      }
-      actionHref="/gm-sales/targets"
-      actionLabel="Targets"
-    >
-      {query.isPending ? (
-        <Skeleton className="h-[280px] rounded-lg" />
-      ) : query.isError || !query.data ? (
-        <ErrorState
-          className="border-0"
-          title="Targets are unavailable"
-          onRetry={() => void query.refetch()}
-        />
-      ) : branches.some((branch) => branch.booking_target > 0) ? (
-        <EChart
-          kind="bar"
-          data={branches.map((branch) => ({
-            name: branch.name,
-            value: branch.booking_target,
-            secondary: branch.bookings,
-          }))}
-          seriesNames={['Booking target', 'Booked']}
-          className="h-[280px]"
-        />
-      ) : (
-        <EmptyState
-          bare
-          title="No showroom targets set this month"
-          description="Allocate monthly booking targets to your showrooms on Targets."
-        />
-      )}
-    </SectionCard>
   );
 }

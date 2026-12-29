@@ -227,7 +227,7 @@ export function LeadAssignmentWorkspace({
   const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / pageSize));
   const isShowroom = audience === 'SHOWROOM_MANAGER';
   const queueScopeLabel = isShowroom
-    ? 'Only unassigned leads in your authorized showroom branches are shown.'
+    ? 'Only leads nobody has yet, in your showrooms.'
     : 'Only leads in your managed team queue are shown.';
 
   if (query.isPending) return <LeadAssignmentSkeleton />;
@@ -237,7 +237,7 @@ export function LeadAssignmentWorkspace({
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Lead assignment is unavailable"
-          description="Confirm your active manager role, authorized scope and lead assignment permission."
+          description="Refresh the page. If it stays like this, ask your Client Admin to check your role."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -365,7 +365,7 @@ export function LeadAssignmentWorkspace({
                   {selectedLead
                     ? `Who can take this ${selectedLead.assignment_kind === 'FRESH' ? 'new lead (telecallers)' : 'qualified lead (sales consultants)'} is listed first, with live workload.`
                     : isShowroom
-                      ? 'Live workload in your authorized showroom teams.'
+                      ? 'Who has how much work in your teams now.'
                       : 'Live workload within your managed teams.'}
                 </CardDescription>
               </CardHeader>

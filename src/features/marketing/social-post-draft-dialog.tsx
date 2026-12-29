@@ -149,7 +149,7 @@ function SocialPostDraftDialog({
               Scope
               <Select value={scopeValue} onValueChange={setScopeValue}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select an authorized scope" />
+                  <SelectValue placeholder="Choose a branch" />
                 </SelectTrigger>
                 <SelectContent>
                   {options.can_use_organization_scope ? (

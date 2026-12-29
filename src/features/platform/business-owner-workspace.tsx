@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { PagePictures } from './page-pictures';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -118,7 +119,7 @@ function toMetrics(kpis: BusinessOwnerPage['kpis']): Metric[] {
       href: '/super-admin/business-owners?account=INVITED',
     },
     {
-      label: 'MFA enrolled',
+      label: 'Authenticator code set up',
       value: format(kpis.mfa_enrolled),
       helper: `${mfaShare}% of owners`,
       icon: ShieldCheck,
@@ -391,7 +392,7 @@ export function BusinessOwnerWorkspace({ spec }: { spec: PageSpec }) {
       },
       {
         id: 'tenant',
-        header: 'Tenant status',
+        header: 'Dealership',
         cell: ({ row }) => <StatusBadge value={row.original.tenant_status} />,
       },
       {
@@ -419,7 +420,7 @@ export function BusinessOwnerWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Business Owners could not be loaded"
-          description="A Super Admin session with a verified authenticator code is required."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void owners.refetch()}
         />
       </PageShell>
@@ -432,6 +433,7 @@ export function BusinessOwnerWorkspace({ spec }: { spec: PageSpec }) {
         description="The person behind each dealership. New owners are created with their dealership; you never see their password."
       />
       <KpiGrid metrics={toMetrics(owners.data.kpis)} />
+      <PagePictures page="owners" />
       <Card className="overflow-hidden shadow-none">
         <CardHeader className="border-b p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">

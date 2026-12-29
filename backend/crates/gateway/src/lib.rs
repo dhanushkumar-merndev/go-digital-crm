@@ -177,6 +177,32 @@ async fn call_function(
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct SupportCall<'a> {
+    session: &'a str,
+    area: &'a str,
+}
+
+/// `x-support-session: <session id>:<area>`, sent only from the Super Admin's support
+/// workspace. A malformed value is refused, never ignored: the caller meant a dealership.
+fn support_call(headers: &HeaderMap) -> Result<Option<SupportCall<'_>>, GatewayError> {
+    let Some(value) = headers.get("x-support-session") else {
+        return Ok(None);
+    };
+    value
+        .to_str()
+        .ok()
+        .and_then(|text| text.split_once(':'))
+        .filter(|(session, area)| {
+            session.len() == 36
+                && session.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+                && (1..=30).contains(&area.len())
+                && area.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        })
+        .map(|(session, area)| Some(SupportCall { session, area }))
+        .ok_or_else(|| GatewayError::new(StatusCode::FORBIDDEN, "42501", "SUPPORT_CALL_DENIED"))
+}
+
 async fn call_inner(
     state: &GatewayState,
     name: &str,
@@ -195,6 +221,17 @@ async fn call_inner(
         .begin_as(&ctx, read_only, state.wrote_recently(&ctx))
         .await
         .map_err(|error| GatewayError::from_sqlx(&error, ctx.role))?;
+    // Work inside an accepted support session: the database checks the session, the area and
+    // this function, records a change, and only then does the call see the dealership.
+    if let Some(call) = support_call(headers)? {
+        sqlx::query("select public.enter_support_call($1::uuid, $2, $3)")
+            .bind(call.session)
+            .bind(call.area)
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| GatewayError::from_sqlx(&error, ctx.role))?;
+    }
     let mut query = sqlx::query_scalar::<_, Option<String>>(&prepared.sql);
     if let Some(args) = &prepared.args_json {
         query = query.bind(args.clone());
@@ -388,6 +425,36 @@ mod limit_tests {
         // The page's own data calls still go through.
         for _ in 0..60 {
             assert!(data.take("user-1").is_ok());
+        }
+    }
+}
+
+#[cfg(test)]
+mod support_tests {
+    use super::*;
+
+    fn with(value: &'static str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-support-session", header::HeaderValue::from_static(value));
+        headers
+    }
+
+    #[test]
+    fn a_support_header_is_read_whole_or_refused() {
+        assert!(matches!(support_call(&HeaderMap::new()), Ok(None)));
+        let headers = with("0b8f7b1e-5a51-4b5e-9d0e-0d7c1a2b3c4d:custom_fields");
+        let call = support_call(&headers).ok().flatten().unwrap();
+        assert_eq!(call.session, "0b8f7b1e-5a51-4b5e-9d0e-0d7c1a2b3c4d");
+        assert_eq!(call.area, "custom_fields");
+        for bad in [
+            "",
+            "custom_fields",
+            "0b8f7b1e-5a51-4b5e-9d0e-0d7c1a2b3c4d",
+            "0b8f7b1e-5a51-4b5e-9d0e-0d7c1a2b3c4d:",
+            "0b8f7b1e-5a51-4b5e-9d0e-0d7c1a2b3c4d:Teams",
+            "not-a-session:teams",
+        ] {
+            assert!(support_call(&with(bad)).is_err(), "{bad}");
         }
     }
 }

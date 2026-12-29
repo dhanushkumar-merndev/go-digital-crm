@@ -58,7 +58,8 @@ select pg_temp.act_as(:'owner');
 create temp table files as select count(*) as n from public.report_exports;
 select pg_temp.expect((select sum((r ->> 'lead_count')::int) from jsonb_array_elements(public.preview_report('LEADS', null, :'to_day', :'to_day') -> 'rows') r) is not distinct from
   (select nullif(count(*), 0) from public.leads where organization_id = :'org' and deleted_at is null and (created_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date), 'the Leads report follows the period');
-select pg_temp.expect(public.preview_report('SALES', null, '2020-01-01', '2020-01-31') = '{"rows": [], "total": 0}', 'an empty period is empty');
+select pg_temp.expect(public.preview_report('SALES', null, '2020-01-01', '2020-01-31') = '{"rows": [], "total": 0, "columns": []}', 'an empty period is empty');
+select pg_temp.expect(public.preview_report('LEADS') -> 'columns' = '["source", "lifecycle_status", "lead_count"]', 'a report gives its columns in a sensible order');
 select pg_temp.expect((select count(*) from public.report_exports) = n and auth.uid() = :'owner', 'no file is made and the person stays the same') from files;
 select pg_temp.expect(pg_temp.error_of('select public.preview_report(''FINANCE_PAYOUT'')') = 'REPORT_EXPORT_PERMISSION_REQUIRED', 'a report they may not make cannot be previewed');
 select pg_temp.expect(pg_temp.error_of('select public.get_report_export_payload(gen_random_uuid())') = 'SERVICE_ROLE_REQUIRED', 'the preview does not open the door behind it');

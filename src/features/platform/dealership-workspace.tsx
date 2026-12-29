@@ -305,7 +305,7 @@ function ProvisionDealershipDialog({
       onOpenChange={onOpenChange}
       size="xl"
       title="Create dealership"
-      description="Creates an isolated tenant in Onboarding and emails its first Business Owner a one-time setup link to set a password, enrol TOTP MFA, and submit company details."
+      description="Creates the dealership and emails its Business Owner a one-time link to set a password and send their company details."
       pending={mutation.isPending}
       submitLabel="Create dealership & invite owner"
       pendingLabel="Creating and inviting…"
@@ -344,7 +344,7 @@ function ProvisionDealershipDialog({
           />
         </FormDialogField>
         <FormDialogField
-          label="Tenant slug"
+          label="Short name for links"
           required
           hint="Permanent lowercase identifier. Check it before creating."
         >
@@ -427,7 +427,7 @@ function ProvisionDealershipDialog({
 
       <FormDialogSection
         title="Initial Business Owner"
-        description="Must set a password and complete TOTP MFA before onboarding opens."
+        description="Sets a password first, then fills in the company details."
       >
         <div className="grid items-start gap-3 sm:col-span-2 sm:grid-cols-3">
           <FormDialogField label="Owner name" required>
@@ -466,7 +466,7 @@ function ProvisionDealershipDialog({
 
       <FormDialogSection
         title="Plan & modules"
-        description="The plan's modules become this dealership's starting entitlements. You can override single modules later."
+        description="The plan decides which parts of the CRM they get. You can change single parts later."
       >
         <FormDialogField label="Initial plan" optional className="sm:col-span-2">
           <Select
@@ -1086,7 +1086,7 @@ function DealershipTable({
                         No dealerships match this view
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Try clearing filters or picking another status. Soft-deleted tenants appear
+                        Try clearing filters or picking another status. Deleted dealerships appear
                         only under Soft deleted.
                       </p>
                     </TableCell>

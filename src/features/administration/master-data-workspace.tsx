@@ -579,8 +579,7 @@ export function MasterDataWorkspace({
                 {editing ? 'Edit' : 'Add'} {categoryLabel}
               </DialogTitle>
               <DialogDescription>
-                Manage the dealership vehicle catalog. Saved stock colours and sales document
-                snapshots are preserved.
+                What your teams pick from. Stock and quotations already made stay as they are.
               </DialogDescription>
             </DialogHeader>
 
@@ -708,7 +707,7 @@ export function MasterDataWorkspace({
                     createMutation.isPending
                   }
                 >
-                  {createMutation.isPending ? 'Saving…' : 'Save record'}
+                  {createMutation.isPending ? 'Saving…' : 'Save'}
                 </Button>
               </DialogFooter>
             </form>

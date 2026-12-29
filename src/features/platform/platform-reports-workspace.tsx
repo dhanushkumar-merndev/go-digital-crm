@@ -17,6 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { humanizeEnum } from '@/lib/format';
+import { plainAction } from '@/lib/plain-action';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -40,10 +42,13 @@ const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 const isoTimestamp = /^\d{4}-\d{2}-\d{2}T/;
 
-function cellText(value: PlatformReport['rows'][number][string]) {
+function cellText(value: PlatformReport['rows'][number][string], key?: string) {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'number') return value.toLocaleString('en-IN');
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  // Statuses come as codes: UNDER_REVIEW reads as "Under review".
+  if (key?.includes('status') && /^[A-Z_]+$/.test(value)) return humanizeEnum(value);
+  if (key === 'action' || key === 'event') return plainAction(value);
   return isoTimestamp.test(value) ? dateTime.format(new Date(value)) : value;
 }
 
@@ -96,7 +101,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Platform reports across every dealership. Aggregates only; no customer data."
+        description="Reports across every dealership. Totals only; no customer details."
       />
       <Card className="shadow-none">
         <CardContent className="grid gap-3 p-4 md:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)_auto] md:items-end">
@@ -142,7 +147,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
       {query.isError ? (
         <ErrorState
           title="This report could not be built"
-          description="A Super Admin session with MFA is required, and the range can be at most two years."
+          description="Choose two years or less and try again."
           onRetry={() => void query.refetch()}
         />
       ) : !data ? (
@@ -191,7 +196,7 @@ export function PlatformReportsWorkspace({ spec }: { spec: PageSpec }) {
                               typeof row[column.key] === 'number' ? 'tabular-nums' : undefined
                             }
                           >
-                            {cellText(row[column.key])}
+                            {cellText(row[column.key], column.key)}
                           </TableCell>
                         ))}
                       </TableRow>

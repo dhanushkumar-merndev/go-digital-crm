@@ -21,6 +21,9 @@ const kpiSchema = z.object({
   calls_today: z.coerce.number().int().nonnegative(),
   bookings_month: z.coerce.number().int().nonnegative(),
   booking_value_month: z.coerce.number().nonnegative(),
+  // Absent from a dashboard cached before 202612290001.
+  retailed_month: z.coerce.number().int().nonnegative().optional(),
+  retail_value_month: z.coerce.number().nonnegative().optional(),
   test_drives_today: z.coerce.number().int().nonnegative(),
   available_stock: z.coerce.number().int().nonnegative(),
   open_cases: z.coerce.number().int().nonnegative(),

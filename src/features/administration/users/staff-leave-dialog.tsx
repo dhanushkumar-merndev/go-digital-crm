@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -151,26 +152,24 @@ export function StaffLeaveDialog({
         >
           <div className="grid gap-1.5">
             <Label htmlFor="leave-from">First day</Label>
-            <Input
+            <DatePickerInput
               id="leave-from"
-              type="date"
-              required
+              clearable={false}
               value={startsOn}
-              onChange={(event) => {
-                setStartsOn(event.target.value);
-                if (event.target.value > endsOn) setEndsOn(event.target.value);
+              onChange={(day) => {
+                setStartsOn(day);
+                if (day > endsOn) setEndsOn(day);
               }}
             />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="leave-to">Last day</Label>
-            <Input
+            <DatePickerInput
               id="leave-to"
-              type="date"
-              required
+              clearable={false}
               min={startsOn}
               value={endsOn}
-              onChange={(event) => setEndsOn(event.target.value)}
+              onChange={setEndsOn}
             />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">

@@ -560,7 +560,8 @@ const familyConfig: Record<
     },
   },
   support: {
-    description: 'Request and control explicit, time-limited, fully audited support access.',
+    description:
+      'Support visits: only after the dealership accepts, one hour at most, everything recorded.',
     columns: columns(
       ['reference', 'Session'],
       ['branch', 'Dealership'],

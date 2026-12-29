@@ -339,12 +339,16 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
     group: 'Platform',
     items: items([
       ['Dashboard', 'dashboard', 'LayoutDashboard'],
+      ['My Alerts', 'my-alerts', 'BellRing'],
       ...group('Tenants', 'Building2', [
         ['Dealerships', 'dealerships', 'Building2'],
         ['Onboarding Reviews', 'onboarding-reviews', 'ClipboardCheck'],
         ['Business Owners', 'business-owners', 'UserRoundCheck'],
+        ['Setup Progress', 'setup-progress', 'ListChecks'],
       ]),
       ...group('Commercial', 'Coins', [
+        ['Payments', 'payments', 'BadgeIndianRupee'],
+        ['Profit', 'profit', 'ChartNoAxesCombined'],
         ['Plans & Features', 'plans-features', 'PanelsTopLeft'],
         ['Modules & Entitlements', 'modules-entitlements', 'Blocks'],
         ['Credits & Usage', 'credits-usage', 'Coins'],
@@ -353,6 +357,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
         ['Integrations & Providers', 'integrations-providers', 'Cable'],
         ...calling(['Calling', 'calling', 'PhoneCall']),
         ['Support Sessions', 'support-sessions', 'LifeBuoy'],
+        ['Announcements', 'announcements', 'Megaphone'],
         ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
         ['Platform Health', 'platform-health', 'Activity'],
       ]),

@@ -225,6 +225,37 @@ export async function fetchSupportControl(signal?: AbortSignal) {
   return supportControlSchema.parse(data);
 }
 
+const supportAccessSchema = z.object({
+  session: z
+    .object({
+      id: z.uuid(),
+      organization_id: z.uuid(),
+      organization_name: z.string(),
+      expires_at: z.string(),
+    })
+    .nullable(),
+  areas: z.array(
+    z.object({
+      area: z.string(),
+      label: z.string(),
+      help: z.string(),
+      permissions: z.array(z.string()),
+      functions: z.array(z.string()),
+    }),
+  ),
+});
+export type SupportAccess = z.infer<typeof supportAccessSchema>;
+
+/** The areas the dealership accepted, while this Super Admin's own session is open. */
+export async function fetchSupportAccess(requestId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_support_workspace_access', {
+    target_request_id: requestId,
+  });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return supportAccessSchema.parse(data);
+}
+
 const activeSupportSchema = z.array(
   z.object({
     session_id: z.uuid(),

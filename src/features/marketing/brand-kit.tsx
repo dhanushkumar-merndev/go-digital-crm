@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, ImagePlus, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { FormDialogField } from '@/components/shared/form-dialog';
 import { ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
@@ -588,8 +589,7 @@ function LogoSlot({
         )}
       >
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-          <img src={url} alt={label} className="size-full object-contain" />
+          <StoredPicture src={url} alt={label} className="size-full object-contain" />
         ) : (
           <span className="text-xs">{filled ? 'Loading…' : 'No logo yet'}</span>
         )}

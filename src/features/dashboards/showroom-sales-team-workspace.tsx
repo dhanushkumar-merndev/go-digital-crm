@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { PageSpec } from '@/lib/domain';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { CircleDot, UsersRound } from 'lucide-react';
+import { BadgeCheck, CircleDot, IndianRupee, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import {
@@ -36,7 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import type { Metric } from '@/lib/domain';
-import { formatNumber } from '@/lib/format';
+import { formatCompactCurrency, formatNumber } from '@/lib/format';
 import { performanceRangeForLastDays, performanceRangeLabel } from '@/lib/performance-date-range';
 import { fetchShowroomSalesTeam } from './showroom-sales-team-api';
 
@@ -77,7 +77,7 @@ export function ShowroomSalesTeamWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Showroom team data is unavailable"
-          description="This page needs an authorized branch and manager sales permissions."
+          description="This page needs a showroom and the Sales Manager role. Ask your Client Admin."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -119,6 +119,21 @@ export function ShowroomSalesTeamWorkspace({ spec }: { spec: PageSpec }) {
       helper: `Created in ${performanceRangeLabel(range)}`,
       icon: CircleDot,
       tone: 'bg-orange-50 text-orange-600',
+    },
+    {
+      label: 'Booking value',
+      value:
+        data.kpis.sales_value === undefined ? '—' : formatCompactCurrency(data.kpis.sales_value),
+      helper: 'Quotation price of those bookings',
+      icon: IndianRupee,
+      tone: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      label: 'Retailed',
+      value: data.kpis.retailed === undefined ? '—' : String(data.kpis.retailed),
+      helper: `Paid in full in ${performanceRangeLabel(range)}`,
+      icon: BadgeCheck,
+      tone: 'bg-teal-50 text-teal-600',
     },
     {
       label: 'Team conversion',
@@ -194,16 +209,14 @@ export function ShowroomSalesTeamWorkspace({ spec }: { spec: PageSpec }) {
                 <TableHead>Test drives</TableHead>
                 <TableHead>Quotes</TableHead>
                 <TableHead>Bookings</TableHead>
+                <TableHead>Booking value</TableHead>
+                <TableHead>Retailed</TableHead>
                 <TableHead>Conversion</TableHead>
-                <TableHead>Target</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.records.map((record) => {
                 const conversion = percent(record.bookings, record.active_leads);
-                const target = record.sales_target
-                  ? percent(record.sales_value, record.sales_target)
-                  : null;
                 const active =
                   record.calls + record.test_drives + record.quotations + record.bookings > 0;
                 return (
@@ -223,6 +236,10 @@ export function ShowroomSalesTeamWorkspace({ spec }: { spec: PageSpec }) {
                     <TableCell>{record.test_drives}</TableCell>
                     <TableCell>{record.quotations}</TableCell>
                     <TableCell>{record.bookings}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {record.sales_value ? formatCompactCurrency(record.sales_value) : '—'}
+                    </TableCell>
+                    <TableCell>{record.retailed ?? '—'}</TableCell>
                     <TableCell>
                       {/* Telecallers hand leads to Sales; bookings per lead is a consultant's number. */}
                       {record.member_type === 'TELECALLER_BDC' ? (
@@ -231,14 +248,13 @@ export function ShowroomSalesTeamWorkspace({ spec }: { spec: PageSpec }) {
                         `${conversion.toFixed(1)}%`
                       )}
                     </TableCell>
-                    <TableCell>{target === null ? 'Not set' : `${target.toFixed(0)}%`}</TableCell>
                   </TableRow>
                 );
               })}
               {!data.records.length && (
                 <TableRow>
                   <TableCell
-                    colSpan={11}
+                    colSpan={12}
                     className="py-12 text-center text-sm text-muted-foreground"
                   >
                     No active team members are assigned to this showroom.
@@ -352,6 +368,8 @@ export function ShowroomTeamOverviewCard() {
               <TableHead className="text-right">Test drives</TableHead>
               <TableHead className="text-right">Quotations</TableHead>
               <TableHead className="text-right">Bookings</TableHead>
+              <TableHead className="text-right">Booking value</TableHead>
+              <TableHead className="text-right">Retailed</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -366,6 +384,10 @@ export function ShowroomTeamOverviewCard() {
                 <TableCell className="text-right">{formatNumber(member.test_drives)}</TableCell>
                 <TableCell className="text-right">{formatNumber(member.quotations)}</TableCell>
                 <TableCell className="text-right">{formatNumber(member.bookings)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {member.sales_value ? formatCompactCurrency(member.sales_value) : '—'}
+                </TableCell>
+                <TableCell className="text-right">{member.retailed ?? '—'}</TableCell>
               </TableRow>
             ))}
           </TableBody>

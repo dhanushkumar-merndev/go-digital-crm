@@ -372,7 +372,7 @@ function TestDriveTable({
             </p>
             <p className="text-xs text-muted-foreground">
               {row.original.quotation_status
-                ? `Quotation ${label(row.original.quotation_status)}`
+                ? `Quotation ${label(row.original.quotation_status).toLowerCase()}`
                 : 'Quotation pending'}
             </p>
           </div>

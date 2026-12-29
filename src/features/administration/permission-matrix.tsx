@@ -1,9 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { Search } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -51,33 +48,33 @@ export function PermissionMatrix({
   permissions,
   selected,
   limitReached,
+  search,
   onChange,
 }: {
   permissions: Permission[];
   selected: string[];
   limitReached: boolean;
+  /** The dialog's one search box: a module name, or a permission inside it. */
+  search: string;
   onChange: (next: string[]) => void;
 }) {
-  const [search, setSearch] = useState('');
   const allModules = [...new Set(permissions.map((permission) => permission.module))].sort();
   const term = search.trim().toLowerCase();
   const modules = term
-    ? allModules.filter((module) => module.replaceAll('-', ' ').toLowerCase().includes(term))
+    ? allModules.filter(
+        (module) =>
+          module.replaceAll('-', ' ').toLowerCase().includes(term) ||
+          permissions.some(
+            (permission) =>
+              permission.module === module &&
+              `${permission.permission_key} ${permission.description}`.toLowerCase().includes(term),
+          ),
+      )
     : allModules;
   const chosen = new Set(selected);
 
   return (
     <div className="space-y-2">
-      <div className="relative max-w-xs">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Filter modules…"
-          className="h-8 bg-white pl-8 text-xs"
-          aria-label="Filter permission modules"
-        />
-      </div>
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>

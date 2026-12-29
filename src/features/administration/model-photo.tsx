@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Loader2, Pencil, ToggleLeft, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useWorkspaceSession } from '@/components/providers/workspace-session-provider';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
@@ -89,6 +89,11 @@ function ModelCard({
   const session = useWorkspaceSession();
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  // A photo that cannot be loaded falls back to the sample drawing, and says so.
+  const [failed, setFailed] = useState<string | null>(null);
+  const broken = Boolean(photo.src) && failed === photo.src;
+  const src = broken ? fallbackVehicleImage(row.model_name ?? row.name) : photo.src;
+  const sample = photo.sample || broken;
   const save = useMutation({
     meta: { toast: false },
     mutationFn: async (file: File | null) => {
@@ -124,12 +129,13 @@ function ModelCard({
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white">
       <div className="relative aspect-[16/10] bg-slate-50">
-        {photo.src ? (
+        {src ? (
           // A short-lived signed link, so a plain <img>.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={photo.src}
-            alt={photo.sample ? `Sample picture for ${row.name}` : `${row.brand_name} ${row.name}`}
+            src={src}
+            onError={() => setFailed(photo.src)}
+            alt={sample ? `Sample picture for ${row.name}` : `${row.brand_name} ${row.name}`}
             loading="lazy"
             className={cn(
               'absolute inset-0 size-full object-cover',
@@ -137,12 +143,14 @@ function ModelCard({
             )}
           />
         ) : null}
-        {photo.sample ? (
+        {sample ? (
           <span className="absolute left-2.5 top-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-medium text-heading-soft">
             Sample picture
           </span>
         ) : null}
-        <div className="absolute bottom-2.5 right-2.5 flex gap-1.5">
+        <div
+          className={cn('absolute bottom-2.5 right-2.5 flex gap-1.5', session?.support && 'hidden')}
+        >
           {row.photo_object_file_id ? (
             <Button
               size="icon"

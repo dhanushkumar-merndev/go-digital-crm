@@ -5,7 +5,16 @@ import type { PageSpec } from '@/lib/domain';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { BarChart3, CarFront, FileText, PhoneCall, Trophy, UsersRound } from 'lucide-react';
+import {
+  BadgeCheck,
+  BarChart3,
+  CarFront,
+  FileText,
+  IndianRupee,
+  PhoneCall,
+  Trophy,
+  UsersRound,
+} from 'lucide-react';
 import { EChart } from '@/components/charts/e-chart';
 import { PipelineFunnel } from '@/components/charts/pipeline-funnel';
 import {
@@ -36,7 +45,7 @@ import {
 } from '@/lib/query/cache-policy';
 import { usePersistedQuery } from '@/lib/query/persisted-query';
 import { useTenantRealtimeInvalidation } from '@/lib/realtime/use-realtime-invalidation';
-import { formatNumber, formatPercent } from '@/lib/format';
+import { formatCompactCurrency, formatNumber, formatPercent } from '@/lib/format';
 import { fetchGmSalesAnalytics, gmSalesAnalyticsSchema } from './gm-sales-analytics-api';
 import { TeamSalesValue } from './team-sales-value';
 import { funnelNarrows } from './sales-consultant-performance';
@@ -55,12 +64,12 @@ const views: Array<{ value: GmSalesAnalyticsView; label: string; description: st
   {
     value: 'sales-performance',
     label: 'Performance',
-    description: 'Organization-wide sales activity within your authorized branch scope.',
+    description: 'Sales activity across your showrooms.',
   },
   {
     value: 'showroom-comparison',
     label: 'Showroom comparison',
-    description: 'Compare branch activity using only live, scope-authorized CRM records.',
+    description: 'Compare your showrooms side by side.',
   },
   {
     value: 'consultant-ranking',
@@ -167,6 +176,25 @@ export function GmSalesAnalyticsWorkspace({ spec }: { spec: PageSpec }) {
       icon: Trophy,
       tone: 'bg-orange-50 text-orange-600',
     },
+    {
+      label: 'Booking value',
+      value:
+        data.kpis.booking_value === undefined
+          ? '—'
+          : formatCompactCurrency(data.kpis.booking_value),
+      helper: 'Quotation price of those bookings',
+      icon: IndianRupee,
+      tone: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      label: 'Retailed',
+      value: data.kpis.retailed === undefined ? '—' : data.kpis.retailed.toLocaleString('en-IN'),
+      helper: data.kpis.retail_value
+        ? `Paid in full, ${formatCompactCurrency(data.kpis.retail_value)}`
+        : 'Cars paid in full in period',
+      icon: BadgeCheck,
+      tone: 'bg-teal-50 text-teal-600',
+    },
   ];
 
   return (
@@ -212,6 +240,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
     { name: 'Test drive', value: kpis.test_drives },
     { name: 'Quotation', value: kpis.quotations },
     { name: 'Booking', value: kpis.bookings },
+    ...(kpis.retailed === undefined ? [] : [{ name: 'Retailed', value: kpis.retailed }]),
   ];
   return (
     <div className="grid gap-5 xl:grid-cols-12">
@@ -234,7 +263,7 @@ function PerformanceContent({ data }: { data: Analytics }) {
       {funnelNarrows(funnel) ? (
         <SectionCard
           title="Sales funnel"
-          description="From leads created in the period to bookings"
+          description="From leads created in the period to retailed cars"
           className="min-w-0 xl:col-span-5"
         >
           <PipelineFunnel stages={funnel} valueLabel="Leads" chartClassName="h-[320px]" />
@@ -267,8 +296,8 @@ function ShowroomComparison({ data }: { data: Analytics }) {
     <div className="space-y-5">
       <div className="grid gap-5 xl:grid-cols-2">
         <SectionCard
-          title="Bookings by showroom"
-          description="Test drives and bookings in the period"
+          title="Bookings and retailed by showroom"
+          description="Test drives, bookings and cars paid in full in the period"
         >
           <EChart
             kind="bar"
@@ -276,6 +305,7 @@ function ShowroomComparison({ data }: { data: Analytics }) {
             series={[
               { name: 'Test drives', values: branches.map((branch) => branch.test_drives) },
               { name: 'Bookings', values: branches.map((branch) => branch.bookings) },
+              { name: 'Retailed', values: branches.map((branch) => branch.retailed ?? 0) },
             ]}
             className="h-[300px]"
           />
@@ -320,7 +350,7 @@ function BranchTable({ data, compact = false }: { data: Analytics; compact?: boo
   return (
     <SectionCard
       title="Branch performance"
-      description="Only branches in the GM's current authorized scope are included."
+      description="The showrooms you look after, best first."
       action={<BarChart3 className="size-4 text-blue-600" />}
       flush
       contentClassName="overflow-x-auto"
@@ -334,6 +364,8 @@ function BranchTable({ data, compact = false }: { data: Analytics; compact?: boo
             <TableHead>Test drives</TableHead>
             <TableHead>Quotations</TableHead>
             <TableHead>Bookings</TableHead>
+            <TableHead>Booking value</TableHead>
+            <TableHead>Retailed</TableHead>
             {showLost ? <TableHead>Lost</TableHead> : null}
             <TableHead>Conversion</TableHead>
           </TableRow>
@@ -347,6 +379,10 @@ function BranchTable({ data, compact = false }: { data: Analytics; compact?: boo
               <TableCell>{branch.test_drives}</TableCell>
               <TableCell>{branch.quotations}</TableCell>
               <TableCell>{branch.bookings}</TableCell>
+              <TableCell className="tabular-nums">
+                {branch.booking_value ? formatCompactCurrency(branch.booking_value) : '—'}
+              </TableCell>
+              <TableCell>{branch.retailed ?? '—'}</TableCell>
               {showLost ? <TableCell>{branch.lost ?? '—'}</TableCell> : null}
               <TableCell>
                 <Badge variant={branch.conversion >= 10 ? 'success' : 'outline'}>
@@ -358,7 +394,7 @@ function BranchTable({ data, compact = false }: { data: Analytics; compact?: boo
           {!data.branches.length ? (
             <TableRow>
               <TableCell
-                colSpan={showLost ? 8 : 7}
+                colSpan={showLost ? 10 : 9}
                 className="py-10 text-center text-sm text-muted-foreground"
               >
                 No accessible active branches are available.
@@ -369,8 +405,8 @@ function BranchTable({ data, compact = false }: { data: Analytics; compact?: boo
       </Table>
       {compact ? null : (
         <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-          Sorted by bookings, then leads. This does not infer or display unavailable revenue/target
-          values.
+          Sorted by bookings, then leads. Retailed counts cars whose payments reached the quotation
+          price in the period.
         </p>
       )}
     </SectionCard>
@@ -396,6 +432,8 @@ function ConsultantTable({ data }: { data: Analytics }) {
             <TableHead>Drives</TableHead>
             <TableHead>Quotes</TableHead>
             <TableHead>Bookings</TableHead>
+            <TableHead>Booking value</TableHead>
+            <TableHead>Retailed</TableHead>
             <TableHead>Conversion</TableHead>
           </TableRow>
         </TableHeader>
@@ -417,6 +455,10 @@ function ConsultantTable({ data }: { data: Analytics }) {
               <TableCell>{member.test_drives}</TableCell>
               <TableCell>{member.quotations}</TableCell>
               <TableCell>{member.bookings}</TableCell>
+              <TableCell className="tabular-nums">
+                {member.booking_value ? formatCompactCurrency(member.booking_value) : '—'}
+              </TableCell>
+              <TableCell>{member.retailed ?? '—'}</TableCell>
               <TableCell>
                 <Badge variant={member.conversion >= 10 ? 'success' : 'outline'}>
                   {member.conversion.toFixed(1)}%
@@ -426,7 +468,7 @@ function ConsultantTable({ data }: { data: Analytics }) {
           ))}
           {!data.consultants.length ? (
             <TableRow>
-              <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={11} className="py-10 text-center text-sm text-muted-foreground">
                 No active consultants are visible in your current scope.
               </TableCell>
             </TableRow>
@@ -442,7 +484,7 @@ function ModelTable({ data }: { data: Analytics }) {
   const detailed = data.models.some((model) => model.bookings !== undefined);
   const stock = Boolean(data.stock_visible);
   const top = data.models.slice(0, 10);
-  const columns = 2 + (detailed ? 5 : 0) + (stock ? 2 : 0);
+  const columns = 2 + (detailed ? 6 : 0) + (stock ? 2 : 0);
   return (
     <div className="space-y-5">
       <SectionCard
@@ -484,6 +526,7 @@ function ModelTable({ data }: { data: Analytics }) {
                   <TableHead className="text-right">Test drives</TableHead>
                   <TableHead className="text-right">Quotations</TableHead>
                   <TableHead className="text-right">Bookings</TableHead>
+                  <TableHead className="text-right">Retailed</TableHead>
                   <TableHead className="text-right">Lost</TableHead>
                   <TableHead className="text-right">Conversion</TableHead>
                 </>
@@ -511,6 +554,9 @@ function ModelTable({ data }: { data: Analytics }) {
                     </TableCell>
                     <TableCell className="text-right">
                       {formatNumber(model.bookings ?? 0)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {model.retailed === undefined ? '—' : formatNumber(model.retailed)}
                     </TableCell>
                     <TableCell className="text-right">{formatNumber(model.lost ?? 0)}</TableCell>
                     <TableCell className="text-right">

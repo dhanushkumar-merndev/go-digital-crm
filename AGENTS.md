@@ -254,6 +254,8 @@ Approved screenshots establish this general layout language:
 - Dialog/AlertDialog for focused mutations/confirmations
 - no decorative gradients unless the approved reference explicitly requires one
 - do not use excessive shadows/animation
+- a dialog's buttons go in `DialogFooter`, which stays in view while a long form scrolls
+- a car picture uses `CatalogThumbnail`, which falls back to the sample picture when a photo cannot load
 
 ### 5.3 Charts
 
@@ -1081,6 +1083,10 @@ Example:
 ```
 
 Mutations invalidate only affected keys.
+
+Live updates go through `useTenantRealtimeInvalidation` / `usePlatformRealtimeInvalidation`, which share one feed per
+topic (`shared-channel.ts`). Never open a second channel for a topic yourself: the client returns the same channel and
+the second `subscribe` throws.
 
 ### 11.9 Virtualization
 
@@ -1912,6 +1918,15 @@ redirects to Showroom Performance.
 15. Platform Settings
 16. Reports
 
+Added 2026-12-28: My Alerts, Setup Progress, Payments, Profit and Announcements.
+
+- **Plans:** monthly Credits are added once a month; user, branch, storage, connection and report limits stop only
+  new additions, with a warning at 80%.
+- **Module off is off on the server too** (`has_permission`), and data is kept. A step whose module is off counts as
+  "kept outside the CRM", so bookings and deliveries never wait for it. Customers and leads are never off.
+- **Payments are only recorded** (no gateway, no GST invoice). A late dealership gets reminders; nobody is locked out
+  automatically. A cost we do not know (AI) reads "Not known", never ₹0.
+
 Super Admin is platform-level and does not normally work dealership leads.
 What each page does, the backend behind it and the full tenant lifecycle:
 `docs/super-admin/README.md`.
@@ -2241,6 +2256,10 @@ by a person (the database refuses otherwise). Both roles reply directly, without
 Manager edits reply and keyword rules. A keyword message is one private message per person per post,
 Facebook and Instagram only.
 
+Meta leads (product decision 2026-12-29): `get_meta_lead_results` shows what became of the leads Facebook and Instagram
+gave us (not contacted, contacted, with Sales, booked, won, lost), by campaign. Leads only: no catalogue or stock, and
+**nothing is sent back to Meta**. Marketing (Leads → Sources), the GM and the Business Owner see it.
+
 AI brand kit (product decision 2026-12-22): one per dealership, Manager only (Settings → AI brand kit).
 AI reads the brand guideline PDF (2 Credits, refunded on failure) and proposes the image guidance;
 nothing changes until the Manager presses Use this, and earlier guidance can be put back. The real logo
@@ -2322,6 +2341,17 @@ Possible metrics:
 - bookings
 - deliveries
 - revenue/booking value
+
+Targets add up (product decision 2026-12-29): a Team Manager's target is the sum of their consultants' targets
+(`staff_targets`), a showroom's is the sum of its teams, the dealership's is the sum of its showrooms. A showroom
+with no consultant targets falls back to the Client Admin's plan, then to the monthly model units
+(`app_private.showroom_targets` is the only place that decides). Every sales role, the GM and the Business Owner see
+achieved against target on their dashboard (`get_target_progress`); the owner's card lists every showroom. A
+test-drive target counts drives finished, on the day they finished.
+
+**Booked and retailed** are both shown wherever bookings are, with their value, to consultants, Team Managers,
+Sales Managers, GM and Business Owner. Retailed = a booking not cancelled whose payments have reached its total,
+counted on the day of the last payment (`app_private.retail_rows`). `npm run test:retailed-targets:sql`.
 
 ### Approvals
 
@@ -2477,6 +2507,13 @@ Support session stores:
 - termination reason
 
 Support session must not reveal passwords, MFA secrets or provider secrets.
+
+Working inside a session (product decision 2026-12-28): the request names parts in plain words
+(`app_private.support_areas`), never permission keys. The Super Admin opens the dealership's own settings page under
+`/super-admin/support-sessions/<request>/<part>`; each call carries `x-support-session`, and `enter_support_call`
+checks the session, the part and the function before it runs, and audits every change. Outside that gate an open
+session gives no access. Connecting a provider, users, roles and sign-in rules are not parts. A new part needs its
+functions listed there and a check in `tests/sql/support-that-fixes.sql`.
 
 ---
 
@@ -2798,6 +2835,9 @@ Do not use `select('*')` in production list queries.
 - user gets short-lived download URL after authorization
 - report generation is auditable
 - report queries must enforce tenant/scope
+- a made report is seen and downloaded only by its maker, and by people above the maker in that branch who may make
+  that report themselves (`app_private.may_read_report`; `npm run test:report-visibility:sql`)
+- the database gives the column order (`app_private.report_columns`); preview, CSV, Excel and PDF all use it
 
 ---
 

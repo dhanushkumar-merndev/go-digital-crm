@@ -8,6 +8,7 @@ import {
 } from '@/components/providers/workspace-session-provider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { humanizeEnum } from '@/lib/format';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -111,8 +112,8 @@ export function CustomFieldEditDialog({
         <DialogHeader>
           <DialogTitle>Edit {record.label}</DialogTitle>
           <DialogDescription>
-            {record.module} · <span className="font-mono">{record.field_key}</span> ·{' '}
-            {record.field_type.replace('_', ' ')}. The key and type cannot change once values exist.
+            {humanizeEnum(record.module)} · {humanizeEnum(record.field_type)}. The type cannot
+            change once someone has filled it.
           </DialogDescription>
         </DialogHeader>
         <form

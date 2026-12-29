@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -22,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -192,7 +194,7 @@ export function BranchEditorDialog({
         <DialogHeader>
           <DialogTitle>{record ? 'Edit branch' : 'Create branch'}</DialogTitle>
           <DialogDescription>
-            Branch identity, contact, operating hours, and status are audited together.
+            Name, address, contact and working hours of this showroom.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -300,15 +302,8 @@ export function BranchEditorDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Status</Label>
-            <Button
-              type="button"
-              variant={active ? 'default' : 'outline'}
-              className="w-full justify-start"
-              onClick={() => setActive((value) => !value)}
-            >
-              {active ? 'Active' : 'Inactive'}
-            </Button>
+            <Label htmlFor="branch-active">Status</Label>
+            <ActiveSwitch id="branch-active" active={active} onChange={setActive} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="branch-latitude">Latitude (optional)</Label>
@@ -339,24 +334,40 @@ export function BranchEditorDialog({
         </div>
         {!active && record?.active && (
           <div className="mt-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-            Deactivation succeeds only after every active dependency has been moved, closed, or
-            unmapped.
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />A branch can be switched off only
+            after its people, open work and connections have been moved or closed.
           </div>
         )}
         {(validationError || mutationMessage) && (
           <p className="mt-4 text-sm text-destructive">{validationError ?? mutationMessage}</p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={mutation.isPending}>
             {mutation.isPending ? 'Saving…' : record ? 'Save branch' : 'Create branch'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ActiveSwitch({
+  id,
+  active,
+  onChange,
+}: {
+  id: string;
+  active: boolean;
+  onChange: (active: boolean) => void;
+}) {
+  return (
+    <div className="flex h-9 items-center gap-2.5">
+      <Switch id={id} checked={active} onCheckedChange={onChange} />
+      <span className="text-sm">{active ? 'Active' : 'Inactive'}</span>
+    </div>
   );
 }
 
@@ -424,8 +435,8 @@ export function TeamEditorDialog({
         <DialogHeader>
           <DialogTitle>{record ? 'Edit team' : 'Create team'}</DialogTitle>
           <DialogDescription>
-            Configure separate fresh-lead and qualified-lead assignment modes. Round Robin remains
-            the default.
+            Who leads the team, and how new and qualified leads are shared in it. Round Robin gives
+            them out in turn.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -514,15 +525,8 @@ export function TeamEditorDialog({
           </div>
           {record && (
             <div className="space-y-2 sm:col-span-2">
-              <Label>Status</Label>
-              <Button
-                type="button"
-                variant={active ? 'default' : 'outline'}
-                className="w-full justify-start"
-                onClick={() => setActive((value) => !value)}
-              >
-                {active ? 'Active' : 'Inactive'}
-              </Button>
+              <Label htmlFor="team-active">Status</Label>
+              <ActiveSwitch id="team-active" active={active} onChange={setActive} />
             </div>
           )}
         </div>
@@ -531,14 +535,14 @@ export function TeamEditorDialog({
             {validationError ?? safeAdministrationMutationMessage(mutation.error)}
           </p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={mutation.isPending || options.isPending}>
             {mutation.isPending ? 'Saving…' : record ? 'Save team' : 'Create team'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -599,8 +603,8 @@ export function TeamMembersDialog({
         <DialogHeader>
           <DialogTitle>Manage {team.name} members</DialogTitle>
           <DialogDescription>
-            Role and branch eligibility are enforced by the database. Moving a member is atomic and
-            audited.
+            Only people of this branch with a sales role can join. A person is in one team at a
+            time.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 space-y-4">
@@ -755,8 +759,8 @@ export function BranchAccessDialog({
         <DialogHeader>
           <DialogTitle>{branch.name} access</DialogTitle>
           <DialogDescription>
-            Explicit access is supplemental to assignment and team scope. Inherited access must be
-            changed at its source.
+            Give someone extra access to this branch. Access that comes from their role is changed
+            in Users.
           </DialogDescription>
         </DialogHeader>
         <div className="relative mt-4">
@@ -789,8 +793,8 @@ export function BranchAccessDialog({
                   <TableCell>{user.roles}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
-                      {user.explicit_access && <Badge variant="secondary">Explicit</Badge>}
-                      {user.inherited_access && <Badge variant="outline">Inherited</Badge>}
+                      {user.explicit_access && <Badge variant="secondary">Extra</Badge>}
+                      {user.inherited_access && <Badge variant="outline">From role</Badge>}
                       {!user.explicit_access && !user.inherited_access && (
                         <span className="text-muted-foreground">None</span>
                       )}
@@ -803,7 +807,7 @@ export function BranchAccessDialog({
                       onClick={() => mutation.mutate({ user, requestId: crypto.randomUUID() })}
                       disabled={mutation.isPending}
                     >
-                      {user.explicit_access ? 'Revoke explicit' : 'Grant explicit'}
+                      {user.explicit_access ? 'Remove access' : 'Give access'}
                     </Button>
                   </TableCell>
                 </TableRow>

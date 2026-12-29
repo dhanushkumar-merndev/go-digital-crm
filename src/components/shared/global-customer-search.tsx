@@ -109,7 +109,7 @@ function CustomerSearchDialog({
               }}
               className="h-10 bg-white pl-9 pr-9 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
               placeholder="Customer name, mobile, email, or customer ID"
-              aria-label="Search authorized customers"
+              aria-label="Search customers"
             />
             {results.isFetching ? (
               <LoaderCircle className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />

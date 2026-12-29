@@ -13,16 +13,17 @@ import {
   Plus,
   ScrollText,
   Search,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { EChart } from '@/components/charts/e-chart';
-import { EmptyState } from '@/components/shared/page-states';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { SectionCard } from '@/components/shared/section-card';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PlatformAiUsageSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -133,105 +134,110 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
         }
       />
       {query.isPending ? <PlatformAiUsageSkeleton /> : null}
+      {query.isError ? (
+        <ErrorState
+          title="Credit usage is unavailable"
+          description="Try again, or sign out and in again."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      ) : null}
       {data ? <PlatformWalletCard data={data} /> : null}
       {data ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base">Credit usage over time</CardTitle>
-              <CardDescription>Consumption recorded by day</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Credit usage over time" description="Consumption recorded by day">
+            <EChart
+              kind="line"
+              data={data.daily.map((day) => ({ name: day.name, value: 0 }))}
+              series={[{ name: 'Credits used', values: data.daily.map((day) => day.value) }]}
+              colors={['#2563eb']}
+              className="h-[300px]"
+            />
+          </SectionCard>
+          <SectionCard
+            title="Usage by feature"
+            description="What the Credits were spent on in this period"
+          >
+            {data.features.length ? (
               <EChart
-                kind="line"
-                data={data.daily.map((day) => ({ name: day.name, value: 0 }))}
-                series={[{ name: 'Credits used', values: data.daily.map((day) => day.value) }]}
-                colors={['#2563eb']}
+                kind="donut"
+                data={data.features.map((feature) => ({
+                  name: featureLabel(feature.name),
+                  value: feature.value,
+                }))}
                 className="h-[300px]"
               />
-            </CardContent>
-          </Card>
-          <Card className="shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base">Usage by feature</CardTitle>
-              <CardDescription>What the Credits were spent on in this period</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {data.features.length ? (
-                <EChart
-                  kind="donut"
-                  data={data.features.map((feature) => ({
-                    name: featureLabel(feature.name),
-                    value: feature.value,
-                  }))}
-                  className="h-[300px]"
-                />
-              ) : (
-                <EmptyState
-                  bare
-                  title="Nothing used in this period"
-                  description="No dealership spent Credits on AI, email or tracking."
-                  className="h-[300px]"
-                />
-              )}
-            </CardContent>
-          </Card>
-          <Card className="shadow-none min-w-0 xl:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-base">Top dealerships by usage · {data.days}d</CardTitle>
-              <CardDescription>The ten that used the most Credits in this period</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {data.top_tenants.length ? (
-                <EChart
-                  kind="bar"
-                  data={data.top_tenants.map((tenant) => ({
-                    name: tenant.name,
-                    value: tenant.value,
-                  }))}
-                  className="h-[280px]"
-                />
-              ) : (
-                <p className="py-10 text-center text-sm text-muted-foreground">
-                  No Credits were used in this period.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+            ) : (
+              <EmptyState
+                bare
+                title="Nothing used in this period"
+                description="No dealership spent Credits on AI, email or tracking."
+                className="h-[300px]"
+              />
+            )}
+          </SectionCard>
+          <SectionCard
+            title={`Top dealerships by usage · ${data.days}d`}
+            description="The ten that used the most Credits in this period"
+            className="min-w-0 xl:col-span-2"
+          >
+            {data.top_tenants.length ? (
+              <EChart
+                kind="bar"
+                data={data.top_tenants.map((tenant) => ({
+                  name: tenant.name,
+                  value: tenant.value,
+                }))}
+                className="h-[280px]"
+              />
+            ) : (
+              <EmptyState
+                bare
+                title="No Credits were used in this period"
+                description="Dealership credit consumption will appear here."
+              />
+            )}
+          </SectionCard>
         </div>
       ) : null}
       <PlatformEmailPriceCard />
-      <Card className="shadow-none">
-        <CardContent className="p-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(event) => {
-                setSearchInput(event.target.value);
-                setPage(1);
-              }}
-              className="pl-9"
-              placeholder="Search dealership"
-              aria-label="Search dealership credit usage"
-            />
-          </div>
-        </CardContent>
-      </Card>
-      {query.isError ? (
-        <Card className="shadow-none">
-          <CardContent className="p-10 text-center text-sm text-muted-foreground">
-            Credit usage is unavailable. Confirm Super Admin MFA access.
-          </CardContent>
-        </Card>
-      ) : null}
       {data ? (
-        <Card className="overflow-hidden shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base">Credits by dealership</CardTitle>
-            <CardDescription>25 dealerships per server page</CardDescription>
-          </CardHeader>
-          <CardContent className="overflow-x-auto p-0">
+        <SectionCard
+          title="Credits by dealership"
+          description="25 dealerships per server page"
+          flush
+          action={
+            <div className="relative w-64 max-w-full">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(event) => {
+                  setSearchInput(event.target.value);
+                  setPage(1);
+                }}
+                className="h-8 pl-8 pr-7 text-xs"
+                placeholder="Search dealership…"
+                aria-label="Search dealership credit usage"
+              />
+              {searchInput ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-muted-foreground"
+                  onClick={() => {
+                    setSearchInput('');
+                    setPage(1);
+                  }}
+                  aria-label="Clear dealership search"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              ) : null}
+            </div>
+          }
+        >
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -245,7 +251,7 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
               </TableHeader>
               <TableBody>
                 {data.organizations.map((organization) => (
-                  <TableRow key={organization.id}>
+                  <TableRow key={organization.id} className="hover:bg-slate-50/70">
                     <TableCell>
                       <Link
                         className="font-medium text-blue-700 hover:underline"
@@ -254,8 +260,12 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                         {organization.name}
                       </Link>
                     </TableCell>
-                    <TableCell>{organization.used_period.toLocaleString('en-IN')}</TableCell>
-                    <TableCell>{organization.daily_average.toLocaleString('en-IN')}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {organization.used_period.toLocaleString('en-IN')}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {organization.daily_average.toLocaleString('en-IN')}
+                    </TableCell>
                     <TableCell className="min-w-44">
                       <div className="flex items-center gap-2">
                         <div className="min-w-0 flex-1">
@@ -320,19 +330,34 @@ export function PlatformAiUsageWorkspace({ spec }: { spec: PageSpec }) {
                 ))}
                 {!data.organizations.length ? (
                   <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="py-10 text-center text-sm text-muted-foreground"
-                    >
-                      No dealerships match this server-side search.
+                    <TableCell colSpan={6} className="p-6">
+                      <EmptyState
+                        bare
+                        title="No dealerships match this search"
+                        description="Clear the search filter to view every dealership."
+                        action={
+                          searchInput ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSearchInput('');
+                                setPage(1);
+                              }}
+                            >
+                              Clear search
+                            </Button>
+                          ) : undefined
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>
             </Table>
-          </CardContent>
+          </div>
           <TablePagination page={page} pageSize={25} total={data.total} onPageChange={setPage} />
-        </Card>
+        </SectionCard>
       ) : null}
       {allocationOrganization ? (
         <CreditGrantDialog
@@ -371,67 +396,65 @@ function featureLabel(key: string) {
   return words ? words[0].toUpperCase() + words.slice(1) : 'Other';
 }
 
-/** The whole platform's Credits in one card: how much is left of what was given out. */
+/** The whole platform's Credits in one panel: how much is left of what was given out. */
 function PlatformWalletCard({ data }: { data: PlatformAiUsage }) {
   const { kpis } = data;
   const left = Math.max(0, kpis.remaining);
   const share = kpis.allocated ? Math.round((left / kpis.allocated) * 100) : 0;
   const tone = share >= 40 ? 'bg-emerald-500' : share >= 15 ? 'bg-amber-500' : 'bg-rose-500';
   return (
-    <Card className="shadow-none">
-      <CardContent className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+    <SectionCard
+      title="Platform Credit wallet"
+      description={`${share}% left · 1 Credit = ₹1 · calling has its own wallet`}
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-center">
         <div>
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Coins className="size-4" /> Credits left across all dealerships
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Coins className="size-3.5" /> Credits left across all dealerships
           </p>
-          <p className="mt-1 text-3xl font-semibold tabular-nums">
+          <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-heading">
             {left.toLocaleString('en-IN')}
             <span className="ml-2 text-sm font-normal text-muted-foreground">
               of {kpis.allocated.toLocaleString('en-IN')} given out
             </span>
           </p>
           <div className="mt-3">
-            <Progress value={share} indicatorClassName={tone} className="h-3" />
+            <Progress value={share} indicatorClassName={tone} className="h-2.5" />
           </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            {share}% left · 1 Credit = ₹1 · calling has its own wallet
-          </p>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 divide-x divide-slate-100 rounded-lg border border-slate-200/90 bg-slate-50/40">
           {[
             {
-              label: `Used · ${data.days} days`,
+              label: `Used · ${data.days}d`,
               value: kpis.used_period,
               icon: BrainCircuit,
-              className: 'bg-blue-50 text-blue-700',
+              color: 'text-blue-600',
             },
             {
-              label: `Today · avg ${kpis.average_daily_usage.toLocaleString('en-IN')}`,
+              label: `Today (avg ${kpis.average_daily_usage.toLocaleString('en-IN')})`,
               value: kpis.used_today,
               icon: CalendarClock,
-              className: 'bg-violet-50 text-violet-700',
+              color: 'text-violet-600',
             },
             {
               label: `Low (< ${kpis.low_threshold.toLocaleString('en-IN')})`,
               value: kpis.low_balance_tenants,
               icon: AlertTriangle,
-              className: kpis.low_balance_tenants
-                ? 'bg-amber-50 text-amber-700'
-                : 'bg-emerald-50 text-emerald-700',
+              color: kpis.low_balance_tenants ? 'text-amber-600' : 'text-emerald-600',
             },
           ].map((tile) => (
-            <div key={tile.label} className="rounded-lg border p-3">
-              <span className={cn('grid size-8 place-items-center rounded-lg', tile.className)}>
-                <tile.icon className="size-4" />
-              </span>
-              <p className="mt-2 text-xl font-semibold tabular-nums">
+            <div key={tile.label} className="px-3.5 py-3">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <tile.icon className={cn('size-3.5 shrink-0', tile.color)} />
+                <span className="truncate">{tile.label}</span>
+              </div>
+              <p className="mt-1.5 text-xl font-bold tabular-nums text-heading">
                 {tile.value.toLocaleString('en-IN')}
               </p>
-              <p className="truncate text-xs text-muted-foreground">{tile.label}</p>
             </div>
           ))}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   );
 }

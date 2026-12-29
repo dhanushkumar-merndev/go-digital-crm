@@ -22,6 +22,8 @@ export const ownerMeasures = [
   'test_drives',
   'bookings',
   'booking_value',
+  'retailed',
+  'retail_value',
   'cancelled',
   'delivered',
   'collected',
@@ -391,6 +393,7 @@ export type OwnerRecordKind =
   | 'unanswered'
   | 'test_drives'
   | 'bookings'
+  | 'retailed'
   | 'cancelled'
   | 'consultant'
   | 'delivered'

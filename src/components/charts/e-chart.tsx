@@ -70,7 +70,7 @@ function optionFor(
       ...base,
       grid: {
         left: 8 * scale,
-        right: 40 * scale,
+        right: (extra.money ? 56 : 40) * scale,
         top: base.series.length > 1 ? 30 * scale : 6 * scale,
         bottom: 4 * scale,
         containLabel: true,

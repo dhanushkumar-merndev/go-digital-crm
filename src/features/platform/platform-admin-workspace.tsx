@@ -168,7 +168,7 @@ function SuperAdminList() {
     return (
       <ErrorState
         title="Super Admins could not be loaded"
-        description="This view requires an MFA-assured Super Admin session."
+        description="Try again. If it keeps failing, sign out and in again."
         onRetry={() => void query.refetch()}
       />
     );

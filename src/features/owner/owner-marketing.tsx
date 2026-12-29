@@ -11,6 +11,7 @@ import {
 import { useMemo, useState } from 'react';
 import { EChart } from '@/components/charts/e-chart';
 import { PageShell } from '@/components/shared/page-header';
+import { MetaLeadResults } from '@/features/marketing/meta-lead-results';
 import type { PageSpec } from '@/lib/domain';
 import { formatCompactCurrency, formatDayMonth, formatNumber, formatPercent } from '@/lib/format';
 import {
@@ -77,6 +78,7 @@ function Marketing({ spec }: { spec: PageSpec }) {
               <Campaigns data={data} />
               <Spenders data={data} oneShowroom={Boolean(view.branchId)} />
             </div>
+            <MetaLeadResults range={view.range} branchId={view.branchId} />
           </>
         )}
       </OwnerBody>

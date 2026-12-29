@@ -412,7 +412,13 @@ export function TenantTargetConfigurationWorkspace({
             <DialogHeader>
               <DialogTitle>Set model target</DialogTitle>
               <DialogDescription>
-                {selected?.model.name} · {selected?.month}
+                {selected?.model.name} ·{' '}
+                {selected
+                  ? new Date(`${selected.month}-01T12:00:00Z`).toLocaleDateString('en-IN', {
+                      month: 'long',
+                      year: 'numeric',
+                    })
+                  : ''}
               </DialogDescription>
             </DialogHeader>
             <form

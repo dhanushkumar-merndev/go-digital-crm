@@ -213,7 +213,7 @@ function metricsFor(signals: PlatformHealthSignals, live: Live | null): Metric[]
       helper: 'API 5xx share, last 5 minutes',
     },
     {
-      label: 'Queue backlog',
+      label: 'Work waiting',
       value: number(signals.jobs.ready),
       icon: ListOrdered,
       tone: signals.jobs.oldest_ready_seconds > 300 ? 'amber' : 'blue',
@@ -251,7 +251,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
       <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
-          description="Platform health signals are unavailable. A Super Admin session with MFA is required."
+          description="Platform health signals are unavailable. Try again. If it keeps failing, sign out and in again."
           onRetry={() => {
             void workspace.refetch();
             void signals.refetch();
@@ -275,7 +275,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Live service metrics from Prometheus, and the job queue, database, storage and integration signals recorded in Postgres."
+        description="Is everything running? Calls to the server, background work, storage and connections."
         meta={
           <span className="text-xs text-muted-foreground">
             Checked {when(signals.data.generated_at)}
@@ -286,8 +286,8 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
         <Alert className="border-amber-200 bg-amber-50 text-amber-900">
           <AlertTitle>Live metrics unavailable</AlertTitle>
           <AlertDescription>
-            Prometheus did not answer ({liveReason ?? 'request failed'}). The database signals below
-            are current; request rates, latency and alerts are not shown.
+            The live numbers did not arrive ({liveReason ?? 'no answer'}). The numbers below are
+            current; request rates, latency and alerts are not shown.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -314,7 +314,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
           {live ? (
             <EChart kind="line" data={live.requests_24h} seriesNames={['Requests', 'Errors']} />
           ) : (
-            <EmptyState bare title="No live metrics" description="Prometheus is not answering." />
+            <EmptyState bare title="No live numbers" description="The monitor is not answering." />
           )}
         </SectionCard>
         <SectionCard
@@ -324,7 +324,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
           {live ? (
             <EChart kind="line" data={live.jobs_24h} seriesNames={['Succeeded', 'Failed']} />
           ) : (
-            <EmptyState bare title="No live metrics" description="Prometheus is not answering." />
+            <EmptyState bare title="No live numbers" description="The monitor is not answering." />
           )}
         </SectionCard>
       </div>
@@ -411,7 +411,7 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
         </SectionCard>
         <SectionCard
           title="Connections needing attention"
-          description="Status only; credentials and payloads stay hidden"
+          description="Only the status; keys stay hidden"
           actionLabel="All integrations"
           actionHref="/super-admin/integrations-providers"
           flush

@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Check, Video } from 'lucide-react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { cn } from '@/lib/utils';
 import { getMarketingAssetUrl } from './marketing-asset-upload-api';
 
@@ -75,8 +76,7 @@ export function AssetPicker({
             onSelect={() => onChange(asset.id)}
           >
             {url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-              <img src={url} alt="" className="size-full object-cover" />
+              <StoredPicture src={url} alt="" className="size-full object-cover" />
             ) : video ? (
               <Video className="size-5 text-slate-400" />
             ) : (

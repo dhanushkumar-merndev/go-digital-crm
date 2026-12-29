@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Copy, ImageIcon, Sparkles, Video } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -641,8 +642,11 @@ function Preview({
       </p>
       <div className="rounded-md border border-slate-200 bg-white p-2.5">
         {media === 'image' && pictureUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-          <img src={pictureUrl} alt="" className="mb-2 max-h-48 w-full rounded object-cover" />
+          <StoredPicture
+            src={pictureUrl}
+            alt=""
+            className="mb-2 max-h-48 w-full rounded object-cover"
+          />
         ) : media ? (
           <div className="mb-2 grid h-28 place-items-center rounded bg-slate-100 text-slate-400">
             {media === 'video' ? <Video className="size-6" /> : <ImageIcon className="size-6" />}

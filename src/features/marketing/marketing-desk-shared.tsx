@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { ImageIcon, Mail, MessageCircle, MessageSquareText } from 'lucide-react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/components/ui/toast';
 import {
@@ -125,8 +126,7 @@ export function PostPicture({
       style={{ width: size, height: size }}
     >
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-        <img src={url} alt={label} className="size-full object-cover" />
+        <StoredPicture src={url} alt={label} className="size-full object-cover" />
       ) : (
         <ImageIcon className="size-1/2" aria-label="No picture" />
       )}

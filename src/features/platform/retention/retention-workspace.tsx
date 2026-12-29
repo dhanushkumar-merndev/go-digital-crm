@@ -3,10 +3,19 @@
 import Link from 'next/link';
 import { fetchPlatformSettings } from '../platform-settings-api';
 import { TablePagination } from '@/components/shared/table-pagination';
-import { ErrorState } from '@/components/shared/page-states';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { CalendarClock, MoreHorizontal, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+  CalendarClock,
+  CheckCircle2,
+  MoreHorizontal,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
@@ -51,6 +60,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/toast';
 import { platformErrorText } from '../reason-dialog';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Metric, PageSpec } from '@/lib/domain';
@@ -112,21 +122,29 @@ function toMetrics(kpis: Awaited<ReturnType<typeof fetchRetentionWorkspace>>['kp
       label: 'Awaiting approval',
       value: kpis.awaiting_approval.toLocaleString('en-IN'),
       helper: 'Requires a different Super Admin',
+      icon: CalendarClock,
+      tone: kpis.awaiting_approval > 0 ? 'amber' : 'emerald',
     },
     {
       label: 'Scheduled',
       value: kpis.scheduled.toLocaleString('en-IN'),
       helper: 'Approved and not on hold',
+      icon: CheckCircle2,
+      tone: 'blue',
     },
     {
       label: 'Legal hold',
       value: kpis.on_hold.toLocaleString('en-IN'),
-      helper: 'Purge eligibility paused',
+      helper: 'Deletion is paused',
+      icon: ShieldAlert,
+      tone: 'violet',
     },
     {
       label: 'Requires attention',
       value: kpis.attention.toLocaleString('en-IN'),
       helper: 'Purging or failed',
+      icon: Trash2,
+      tone: kpis.attention > 0 ? 'rose' : 'emerald',
     },
   ];
 }
@@ -192,7 +210,7 @@ function RequestDeletionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>Request tenant deletion</DialogTitle>
+          <DialogTitle>Delete a dealership</DialogTitle>
           <DialogDescription>
             Access is suspended immediately. A different Super Admin must approve the permanent
             purge, which cannot start before the retention date.
@@ -227,7 +245,7 @@ function RequestDeletionDialog({
                 }}
                 className="pl-9"
                 maxLength={160}
-                placeholder="Search dealership name or tenant slug…"
+                placeholder="Search dealership name or short name…"
               />
             </div>
           </label>
@@ -279,7 +297,7 @@ function RequestDeletionDialog({
               required
             />
             <span className="text-xs font-normal text-muted-foreground">
-              Restoration is available only before this window expires and before purge starts.
+              Restoration is available only until the permanent deletion starts.
             </span>
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
@@ -294,7 +312,7 @@ function RequestDeletionDialog({
               maxLength={1000}
               rows={4}
               required
-              placeholder="Record the authorized reason without including credentials or secrets."
+              placeholder="Why this is done. Do not write passwords or keys here."
             />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
@@ -311,8 +329,8 @@ function RequestDeletionDialog({
             <Alert variant="destructive">
               <AlertTitle>Deletion request was not created</AlertTitle>
               <AlertDescription>
-                The tenant may have an active support session, maintenance state, or another open
-                deletion request. No partial suspension was committed.
+                The dealership may have an active support session, maintenance state, or another
+                open deletion request. No partial suspension was committed.
               </AlertDescription>
             </Alert>
           )}
@@ -340,11 +358,11 @@ function defaultExtensionValue(purgeAfter: string) {
 function actionTitle(action: RetentionAction, decision: 'APPROVE' | 'REJECT') {
   if (action.kind === 'review')
     return decision === 'APPROVE' ? 'Approve permanent purge' : 'Reject deletion request';
-  if (action.kind === 'restore') return 'Restore tenant access';
+  if (action.kind === 'restore') return 'Restore dealership access';
   if (action.kind === 'hold')
     return action.record.legal_hold ? 'Release legal hold' : 'Apply legal hold';
   if (action.kind === 'extend') return 'Extend retention window';
-  return 'Requeue failed purge';
+  return 'Try the deletion again';
 }
 
 // What the retention RPCs refuse with, in words the reviewer can act on.
@@ -434,7 +452,7 @@ function RetentionActionDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="APPROVE">Approve scheduled purge</SelectItem>
-                  <SelectItem value="REJECT">Reject and restore tenant</SelectItem>
+                  <SelectItem value="REJECT">Reject and restore the dealership</SelectItem>
                 </SelectContent>
               </Select>
               <span className="text-xs font-normal text-muted-foreground">
@@ -444,7 +462,7 @@ function RetentionActionDialog({
           )}
           {action.kind === 'extend' && (
             <label className="grid gap-1.5 text-sm font-medium">
-              New purge date
+              New deletion date
               <Input
                 type="datetime-local"
                 value={purgeAfter}
@@ -544,7 +562,7 @@ function RetentionActions({
         )}
         {canRestore(record) && (
           <DropdownMenuItem onSelect={() => onAction({ kind: 'restore', record })}>
-            Restore tenant
+            Restore dealership
           </DropdownMenuItem>
         )}
         {holdable && (
@@ -561,7 +579,7 @@ function RetentionActions({
         )}
         {requeueable && (
           <DropdownMenuItem onSelect={() => onAction({ kind: 'requeue', record })}>
-            Requeue failed purge
+            Try the deletion again
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -695,19 +713,49 @@ function RetentionTable({
 
   return (
     <Card className="overflow-hidden shadow-none">
-      <CardHeader className="border-b p-4">
+      <CardHeader className="space-y-3 border-b p-4">
+        <UnderlineTabs
+          ariaLabel="Filter retention requests"
+          value={
+            ['open', 'pending-approval', 'legal-hold', 'failed', 'all'].includes(query.status)
+              ? query.status
+              : 'all'
+          }
+          onValueChange={(status) =>
+            onQueryChange({ status: status as RetentionStatusFilter, page: 1 })
+          }
+          tabs={[
+            { value: 'open', label: 'Open requests' },
+            { value: 'pending-approval', label: 'Awaiting approval' },
+            { value: 'legal-hold', label: 'Legal hold' },
+            { value: 'failed', label: 'Failed' },
+            { value: 'all', label: 'All' },
+          ]}
+        />
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="relative min-w-0 flex-1 xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query.search}
               onChange={(event) => onQueryChange({ search: event.target.value, page: 1 })}
-              className="pl-9"
+              className="pl-9 pr-8"
               maxLength={160}
               placeholder="Search dealership, slug or request UUID…"
             />
+            {query.search ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground"
+                onClick={() => onQueryChange({ search: '', page: 1 })}
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </Button>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               value={query.status}
               onValueChange={(status) =>
@@ -756,6 +804,15 @@ function RetentionTable({
                 <SelectItem value="100">100 rows</SelectItem>
               </SelectContent>
             </Select>
+            {query.search || query.status !== 'open' ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onQueryChange({ search: '', status: 'open', page: 1 })}
+              >
+                Clear filters
+              </Button>
+            ) : null}
           </div>
         </div>
       </CardHeader>
@@ -788,11 +845,23 @@ function RetentionTable({
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={columns.length} className="h-44 text-center">
-                    <p className="font-medium">No retention requests match this view</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Try another workflow state or page-local search.
-                    </p>
+                  <TableCell colSpan={columns.length} className="p-6">
+                    <EmptyState
+                      bare
+                      title="No retention requests match this view"
+                      description="Try another workflow state or clear the search filter."
+                      action={
+                        query.search || query.status !== 'open' ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onQueryChange({ search: '', status: 'open', page: 1 })}
+                          >
+                            Reset view
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               )}
@@ -825,7 +894,6 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
   });
   const [requestOpen, setRequestOpen] = useState(() => requestTenantId !== '');
   const [action, setAction] = useState<RetentionAction | null>(null);
-  const [successMessage, setSuccessMessage] = useState('');
   const debouncedSearch = useDebouncedValue(query.search, 300);
   const requestQuery = useMemo(
     () => ({ ...query, search: debouncedSearch }),
@@ -864,60 +932,49 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
     );
 
   return (
-    <div className="mx-auto w-full">
+    <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        className="mb-6"
         actions={
-          <>
-            <div className="shrink-0">
-              <Button variant="destructive" onClick={() => setRequestOpen(true)}>
-                <Trash2 className="size-4" />
-                Request tenant deletion
-              </Button>
-            </div>
-          </>
+          <Button variant="destructive" onClick={() => setRequestOpen(true)}>
+            <Trash2 className="size-4" />
+            Delete a dealership
+          </Button>
         }
       />
-      <div className="space-y-6">
-        {successMessage && (
-          <Alert>
-            <AlertTitle>Retention workflow updated</AlertTitle>
-            <AlertDescription>{successMessage}</AlertDescription>
-          </Alert>
-        )}
-        <Alert>
-          <ShieldAlert className="size-4" />
-          <AlertTitle>Controlled deletion boundary</AlertTitle>
-          <AlertDescription>
-            Tenant access is soft-deleted first. Permanent purge requires dual control, an expired
-            retention window, no legal hold, successful Tigris/Auth cleanup, and a final checksum
-            manifest. Provider-owned OAuth revocation remains a separately staged adapter action and
-            is recorded explicitly in that manifest; local encrypted credentials are still removed.
-          </AlertDescription>
-        </Alert>
-        <KpiGrid metrics={toMetrics(retention.data.kpis)} />
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <CalendarClock className="size-4" />
-          Purge execution is handled by the retry-safe scheduled worker; this page never deletes
-          provider data directly.
-        </div>
-        <RetentionTable
-          data={retention.data}
-          query={query}
-          onQueryChange={changeQuery}
-          onAction={selectAction}
-          isFetching={retention.isFetching}
-        />
+      <Alert>
+        <ShieldAlert className="size-4" />
+        <AlertTitle>Controlled deletion boundary</AlertTitle>
+        <AlertDescription>
+          Tenant access is soft-deleted first. Permanent purge requires dual control, an expired
+          retention window, no legal hold, successful Tigris/Auth cleanup, and a final checksum
+          manifest. Provider-owned OAuth revocation remains a separately staged adapter action and
+          is recorded explicitly in that manifest; local encrypted credentials are still removed.
+        </AlertDescription>
+      </Alert>
+      <KpiGrid metrics={toMetrics(retention.data.kpis)} />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <CalendarClock className="size-4" />
+        Purge execution is handled by the retry-safe scheduled worker; this page never deletes
+        provider data directly.
       </div>
+      <RetentionTable
+        data={retention.data}
+        query={query}
+        onQueryChange={changeQuery}
+        onAction={selectAction}
+        isFetching={retention.isFetching}
+      />
       <RequestDeletionDialog
         initialOrganizationId={requestTenantId}
         open={requestOpen}
         onOpenChange={setRequestOpen}
         onCompleted={() => {
-          setSuccessMessage(
-            'Tenant access was suspended and the deletion request awaits approval.',
-          );
+          toast.add({
+            type: 'success',
+            title: 'Retention workflow updated',
+            description: 'Tenant access was suspended and the deletion request awaits approval.',
+          });
           refresh();
         }}
       />
@@ -927,11 +984,15 @@ export function RetentionWorkspace({ spec }: { spec: PageSpec }) {
           action={action}
           onClose={() => setAction(null)}
           onCompleted={(message) => {
-            setSuccessMessage(message);
+            toast.add({
+              type: 'success',
+              title: 'Retention workflow updated',
+              description: message,
+            });
             refresh();
           }}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

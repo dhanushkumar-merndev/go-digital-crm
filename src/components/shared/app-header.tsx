@@ -162,6 +162,8 @@ export function AppHeader({ role, previewMode }: { role: RoleKey; previewMode: b
     ],
     queryFn: ({ signal }) => fetchHeaderNotifications(signal),
     enabled: !previewMode && hasSupabaseConfig(),
+    // Dealership users hear about new ones live; the platform has no such channel.
+    refetchInterval: role === 'super-admin' ? 2 * 60_000 : false,
     staleTime: 60_000,
   });
   const profileAvatar = useQuery({

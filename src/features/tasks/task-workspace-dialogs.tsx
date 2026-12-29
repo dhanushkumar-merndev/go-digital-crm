@@ -674,9 +674,7 @@ export function TaskActionDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{action === 'complete' ? 'Complete task' : 'Cancel task'}</DialogTitle>
-          <DialogDescription>
-            This action is version-checked and recorded in the customer and audit timelines.
-          </DialogDescription>
+          <DialogDescription>It is saved on the customer’s timeline.</DialogDescription>
         </DialogHeader>
         <form
           className="mt-5 space-y-4"

@@ -1,7 +1,9 @@
 'use client';
 
-import { ErrorState } from '@/components/shared/page-states';
+import { EmptyState, ErrorState } from '@/components/shared/page-states';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
+import { SectionCard } from '@/components/shared/section-card';
+import { UnderlineTabs } from '@/components/shared/underline-tabs';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Blocks, CheckCircle2, Coins, Plus, ShieldCheck } from 'lucide-react';
@@ -10,6 +12,14 @@ import { SubscriptionPlanSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -21,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import type { Metric, PageSpec } from '@/lib/domain';
+import { formatCurrency } from '@/lib/format';
 import {
   Select,
   SelectContent,
@@ -33,6 +44,7 @@ import {
   fetchSubscriptionPlanWorkspace,
   planDetailsOf,
   planLimitFields,
+  planPriceFields,
   saveSubscriptionPlan,
   supportLevelLabels,
   type PlanDetails,
@@ -43,7 +55,9 @@ import {
 const number = new Intl.NumberFormat('en-IN');
 
 /** "50 users", "Unlimited" */
-function limitText(value: number | null | undefined, unit: string) {
+function limitText(value: number | null | undefined, unit: string, key?: string) {
+  // No monthly Credits means none are added, not that they are free.
+  if (key === 'monthly_credit_allowance' && !value) return 'None';
   if (value === null || value === undefined) return 'Unlimited';
   return unit ? `${number.format(value)} ${unit}` : number.format(value);
 }
@@ -94,7 +108,7 @@ function PlanDialog({
       toast.add({
         type: 'error',
         title: 'Plan not saved',
-        description: 'Check your Super Admin MFA session and retry.',
+        description: 'Try again. If it keeps failing, sign out and in again.',
       }),
   });
   const toggleModule = (moduleId: string) =>
@@ -109,8 +123,8 @@ function PlanDialog({
           <DialogTitle>{plan ? 'Edit subscription plan' : 'Create subscription plan'}</DialogTitle>
           <DialogDescription>
             What a dealership on this plan gets: limits, support level and modules. Leave a limit
-            empty for unlimited. Changing a plan does not change dealerships already on it until you
-            re-apply it from the dealership.
+            empty for unlimited. New limits and monthly Credits apply at once to every dealership on
+            the plan; modules change only when you re-apply the plan from the dealership.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -149,6 +163,27 @@ function PlanDialog({
               rows={2}
             />
           </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {planPriceFields.map((field) => (
+              <label key={field.key} className="grid gap-1.5 text-sm font-medium">
+                {field.label}
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="No price set"
+                  value={details[field.key] ?? ''}
+                  onChange={(event) =>
+                    setDetails({
+                      ...details,
+                      [field.key]:
+                        event.target.value === '' ? null : Math.max(0, Number(event.target.value)),
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {planLimitFields.map((field) => (
               <label key={field.key} className="grid gap-1.5 text-sm font-medium">
@@ -158,7 +193,7 @@ function PlanDialog({
                   type="number"
                   min={0}
                   inputMode="numeric"
-                  placeholder="Unlimited"
+                  placeholder={field.key === 'monthly_credit_allowance' ? 'None' : 'Unlimited'}
                   value={details[field.key] ?? ''}
                   onChange={(event) =>
                     setDetails({
@@ -253,6 +288,7 @@ function PlanDialog({
 export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<SubscriptionPlan | null | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const query = useQuery({
     queryKey: ['platform-subscription-plans'],
     queryFn: ({ signal }) => fetchSubscriptionPlanWorkspace(signal),
@@ -282,7 +318,7 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       toast.add({
         type: 'error',
         title: 'Plan update failed',
-        description: 'Please retry after confirming your MFA session.',
+        description: 'Try again. If it keeps failing, sign out and in again.',
       }),
   });
   if (query.isPending) return <SubscriptionPlanSkeleton />;
@@ -291,7 +327,7 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       <PageShell>
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
-          description="Subscription plans are unavailable. Confirm Super Admin MFA access and deploy the plan workspace migration."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void query.refetch()}
         />
       </PageShell>
@@ -301,173 +337,213 @@ export function SubscriptionPlanWorkspace({ spec }: { spec: PageSpec }) {
       label: 'Total plans',
       value: workspace.kpis.total_plans.toLocaleString('en-IN'),
       icon: Coins,
+      tone: 'blue',
     },
     {
       label: 'Active plans',
       value: workspace.kpis.active_plans.toLocaleString('en-IN'),
       icon: CheckCircle2,
+      tone: 'emerald',
     },
     {
       label: 'Plan-module assignments',
       value: workspace.kpis.module_assignments.toLocaleString('en-IN'),
       icon: Blocks,
+      tone: 'violet',
     },
     {
       label: 'Dealerships without a plan',
       value: workspace.kpis.tenants_without_plan.toLocaleString('en-IN'),
       helper: 'Assign one from the dealership page',
       icon: ShieldCheck,
-      tone: workspace.kpis.tenants_without_plan ? 'warning' : 'default',
+      tone: workspace.kpis.tenants_without_plan ? 'amber' : 'emerald',
       href: '/super-admin/dealerships',
     },
   ];
+  const shownPlans = workspace.plans.filter((plan) =>
+    statusFilter === 'active' ? plan.active : statusFilter === 'inactive' ? !plan.active : true,
+  );
   const moduleRows = workspace.available_modules.filter((module) =>
-    workspace.plans.some((plan) => plan.modules.some((candidate) => candidate.id === module.id)),
+    shownPlans.some((plan) => plan.modules.some((candidate) => candidate.id === module.id)),
   );
   return (
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Plans and the features each one includes."
+        description="Plans, limits, and module availability across dealerships."
         actions={
-          <>
-            <Button onClick={() => setEditing(null)}>
-              <Plus className="size-4" /> Create plan
-            </Button>
-          </>
+          <Button onClick={() => setEditing(null)}>
+            <Plus className="size-4" /> Create plan
+          </Button>
         }
       />
       <KpiGrid metrics={metrics} />
-      <div className="grid gap-4 xl:grid-cols-4">
-        {workspace.plans.map((plan) => (
-          <Card key={plan.id} className="shadow-none">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-3">
-                <CardTitle className="text-base">{plan.name}</CardTitle>
-                <Badge variant={plan.active ? 'success' : 'outline'}>
-                  {plan.active ? 'Active' : 'Inactive'}
-                </Badge>
-              </div>
-              <CardDescription>
-                {plan.description ||
-                  `${plan.modules.length} modules · ${supportLevelLabels[plan.support_level]}`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                {planLimitFields.map((field) => (
-                  <div key={field.key} className="contents">
-                    <dt className="text-muted-foreground">{field.label}</dt>
-                    <dd className="text-right font-medium">
-                      {limitText(plan[field.key], field.unit)}
+      <UnderlineTabs
+        ariaLabel="Filter plans by availability"
+        value={statusFilter}
+        onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        tabs={[
+          { value: 'all', label: `All plans (${workspace.plans.length})` },
+          {
+            value: 'active',
+            label: `Active (${workspace.plans.filter((plan) => plan.active).length})`,
+          },
+          {
+            value: 'inactive',
+            label: `Inactive (${workspace.plans.filter((plan) => !plan.active).length})`,
+          },
+        ]}
+      />
+      {shownPlans.length ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {shownPlans.map((plan) => (
+            <Card key={plan.id} className="flex h-full flex-col border-slate-200/90 shadow-none">
+              <CardHeader className="border-b border-slate-100 pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base">{plan.name}</CardTitle>
+                  <Badge variant={plan.active ? 'success' : 'outline'}>
+                    {plan.active ? 'Active' : 'Inactive'}
+                  </Badge>
+                </div>
+                <CardDescription className="line-clamp-2">
+                  {plan.description ||
+                    `${plan.modules.length} modules · ${supportLevelLabels[plan.support_level]}`}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col gap-3 p-4">
+                <div>
+                  <p className="text-xl font-bold tabular-nums text-heading">
+                    {plan.price_monthly_inr === null
+                      ? 'No price set'
+                      : `${formatCurrency(plan.price_monthly_inr)} / mo`}
+                  </p>
+                  {plan.price_yearly_inr !== null ? (
+                    <p className="text-xs text-muted-foreground">
+                      or {formatCurrency(plan.price_yearly_inr)} / year
+                    </p>
+                  ) : null}
+                </div>
+                <dl className="divide-y divide-slate-100 border-t border-slate-100 text-xs">
+                  {planLimitFields.map((field) => (
+                    <div key={field.key} className="flex items-center justify-between py-1.5">
+                      <dt className="text-muted-foreground">{field.label}</dt>
+                      <dd className="font-medium tabular-nums text-heading">
+                        {limitText(plan[field.key], field.unit, field.key)}
+                      </dd>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between py-1.5">
+                    <dt className="text-muted-foreground">Modules</dt>
+                    <dd className="font-medium tabular-nums text-heading">{plan.modules.length}</dd>
+                  </div>
+                  <div className="flex items-center justify-between py-1.5">
+                    <dt className="text-muted-foreground">Dealerships</dt>
+                    <dd className="font-medium tabular-nums text-heading">
+                      {number.format(plan.tenant_count)}
                     </dd>
                   </div>
-                ))}
-                <dt className="text-muted-foreground">Dealerships</dt>
-                <dd className="text-right font-medium">{number.format(plan.tenant_count)}</dd>
-              </dl>
-              <div className="flex flex-wrap gap-1.5">
-                {plan.modules.slice(0, 6).map((module) => (
-                  <Badge key={module.id} variant="secondary">
-                    {module.name}
-                  </Badge>
-                ))}
-                {plan.modules.length > 6 ? (
-                  <Badge variant="outline">+{plan.modules.length - 6} more</Badge>
-                ) : null}
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => setEditing(plan)}
-                >
-                  Edit plan
-                </Button>
-                <Button
-                  variant={plan.active ? 'outline' : 'default'}
-                  size="sm"
-                  disabled={toggle.isPending}
-                  onClick={() => toggle.mutate(plan)}
-                >
-                  {plan.active ? 'Deactivate' : 'Activate'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader>
-          <CardTitle className="text-base">Feature comparison</CardTitle>
-          <CardDescription>Limits and modules side by side.</CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto p-0">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="border-y bg-muted/30">
-              <tr>
-                <th className="p-3 text-left font-medium">Feature</th>
-                {workspace.plans.map((plan) => (
-                  <th key={plan.id} className="p-3 text-center font-medium">
+                </dl>
+                <div className="mt-auto flex gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setEditing(plan)}
+                  >
+                    Edit plan
+                  </Button>
+                  <Button
+                    variant={plan.active ? 'outline' : 'default'}
+                    size="sm"
+                    disabled={toggle.isPending}
+                    onClick={() => toggle.mutate(plan)}
+                  >
+                    {plan.active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <SectionCard title="Plans">
+          <EmptyState
+            bare
+            title="No plans in this status"
+            description="Switch tabs or create a new subscription plan."
+          />
+        </SectionCard>
+      )}
+      <SectionCard
+        title="Feature comparison"
+        description="Limits, support tier, and included modules side by side."
+        flush
+      >
+        <div className="overflow-x-auto">
+          <Table className="min-w-[720px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Feature</TableHead>
+                {shownPlans.map((plan) => (
+                  <TableHead key={plan.id} className="text-center">
                     {plan.name}
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {planLimitFields.map((field) => (
-                <tr key={field.key} className="border-b bg-muted/10">
-                  <td className="p-3 font-medium">
+                <TableRow key={field.key} className="bg-slate-50/40">
+                  <TableCell className="font-medium">
                     {field.label}
                     {field.unit ? ` (${field.unit})` : ''}
-                  </td>
-                  {workspace.plans.map((plan) => (
-                    <td key={plan.id} className="p-3 text-center">
-                      {limitText(plan[field.key], '')}
-                    </td>
+                  </TableCell>
+                  {shownPlans.map((plan) => (
+                    <TableCell key={plan.id} className="text-center tabular-nums">
+                      {limitText(plan[field.key], '', field.key)}
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-              <tr className="border-b bg-muted/10">
-                <td className="p-3 font-medium">Support</td>
-                {workspace.plans.map((plan) => (
-                  <td key={plan.id} className="p-3 text-center">
+              <TableRow className="bg-slate-50/40">
+                <TableCell className="font-medium">Support</TableCell>
+                {shownPlans.map((plan) => (
+                  <TableCell key={plan.id} className="text-center">
                     {supportLevelLabels[plan.support_level]}
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
               {moduleRows.map((module) => (
-                <tr key={module.id} className="border-b">
-                  <td className="p-3">
-                    <p className="font-medium">{module.name}</p>
+                <TableRow key={module.id} className="hover:bg-slate-50/70">
+                  <TableCell>
+                    <p className="font-medium text-heading">{module.name}</p>
                     <p className="font-mono text-xs text-muted-foreground">{module.module_key}</p>
-                  </td>
-                  {workspace.plans.map((plan) => (
-                    <td key={plan.id} className="p-3 text-center">
+                  </TableCell>
+                  {shownPlans.map((plan) => (
+                    <TableCell key={plan.id} className="text-center">
                       {plan.modules.some((candidate) => candidate.id === module.id) ? (
                         <Badge variant="success">Included</Badge>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
-                    </td>
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
               {!moduleRows.length ? (
-                <tr>
-                  <td
-                    colSpan={workspace.plans.length + 1}
+                <TableRow>
+                  <TableCell
+                    colSpan={Math.max(2, shownPlans.length + 1)}
                     className="p-10 text-center text-sm text-muted-foreground"
                   >
-                    No module assignments have been configured.
-                  </td>
-                </tr>
+                    No module assignments have been configured for these plans.
+                  </TableCell>
+                </TableRow>
               ) : null}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
+            </TableBody>
+          </Table>
+        </div>
+      </SectionCard>
       {editing !== undefined ? (
         <PlanDialog workspace={workspace} plan={editing} onClose={() => setEditing(undefined)} />
       ) : null}

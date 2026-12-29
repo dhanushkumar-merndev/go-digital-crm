@@ -45,7 +45,7 @@ export function TenantCreditDetailWorkspace({ organizationId }: { organizationId
       <PageShell>
         <ErrorState
           title="Credits are unavailable for this dealership"
-          description="It may have been deleted, or your MFA session expired."
+          description="It may have been deleted, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">
@@ -154,7 +154,7 @@ export function TenantCreditDetailWorkspace({ organizationId }: { organizationId
         </SectionCard>
       </div>
       <SectionCard
-        title="Ledger"
+        title="Credit history"
         description="Every allocation, adjustment, use and expiry. Rows are never edited or deleted."
         flush
       >

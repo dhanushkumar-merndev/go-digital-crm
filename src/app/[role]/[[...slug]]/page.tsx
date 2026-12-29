@@ -14,6 +14,11 @@ import { AutomationRuleDetailWorkspace } from '@/features/administration/automat
 import { CustomFieldWorkspace } from '@/features/administration/custom-field-workspace';
 import { MasterDataWorkspace } from '@/features/administration/master-data-workspace';
 import { SecurityWorkspace } from '@/features/administration/security-workspace';
+import { PaymentsWorkspace } from '@/features/platform/payments-workspace';
+import { ProfitWorkspace } from '@/features/platform/profit-workspace';
+import { MyAlertsWorkspace } from '@/features/platform/my-alerts-workspace';
+import { SetupProgressWorkspace } from '@/features/platform/setup-progress-workspace';
+import { AnnouncementsWorkspace } from '@/features/platform/announcements-workspace';
 import { TenantAiUsageWorkspace } from '@/features/administration/tenant-ai-usage-workspace';
 import { TenantModuleEntitlementsWorkspace } from '@/features/administration/tenant-module-entitlements-workspace';
 import { TargetsApprovalWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
@@ -36,6 +41,7 @@ import {
   customerRelationshipDeskSlugs,
 } from '@/features/customer-relationship/customer-relationship-desk';
 import { MarketingWorkspace } from '@/features/marketing/marketing-workspace';
+import { MetaLeadResults } from '@/features/marketing/meta-lead-results';
 import { MarketingDesk, marketingDeskSlugs } from '@/features/marketing/marketing-desk';
 import { ReportExportWorkspace } from '@/features/reports/report-export-workspace';
 import { ReportEmailSettingsCard } from '@/features/reports/report-email-settings-card';
@@ -102,10 +108,7 @@ import {
   ShowroomTeamOverviewCard,
 } from '@/features/dashboards/showroom-sales-team-workspace';
 import { GmSalesAnalyticsWorkspace } from '@/features/dashboards/gm-sales-analytics-workspace';
-import {
-  GmShowroomTargetsCard,
-  GmTargetWorkspace,
-} from '@/features/dashboards/gm-target-workspace';
+import { GmTargetWorkspace } from '@/features/dashboards/gm-target-workspace';
 import { RoleWorkspace } from '@/features/administration/role-workspace';
 import { UserWorkspace } from '@/features/administration/users/user-workspace';
 import { IntegrationWorkspace } from '@/features/integrations/integration-workspace';
@@ -207,8 +210,8 @@ export default async function RolePage({ params }: Props) {
     !isLocalPreviewMode()
   )
     return <AutomationRuleDetailWorkspace ruleId={slug[1]} role={role} />;
-  if (role === 'super-admin' && slug.length === 2 && !isLocalPreviewMode()) {
-    const detail = superAdminDetailRoute(slug[0], slug[1]);
+  if (role === 'super-admin' && slug.length >= 2 && !isLocalPreviewMode()) {
+    const detail = superAdminDetailRoute(slug[0], slug[1], slug.slice(2));
     if (detail) return detail;
   }
   if (slug.length !== 1) notFound();
@@ -239,6 +242,16 @@ export default async function RolePage({ params }: Props) {
     return <PlatformAiUsageWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'plans-features' && !isLocalPreviewMode())
     return <SubscriptionPlanWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'payments' && !isLocalPreviewMode())
+    return <PaymentsWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'profit' && !isLocalPreviewMode())
+    return <ProfitWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'my-alerts' && !isLocalPreviewMode())
+    return <MyAlertsWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'setup-progress' && !isLocalPreviewMode())
+    return <SetupProgressWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'announcements' && !isLocalPreviewMode())
+    return <AnnouncementsWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'platform-health' && !isLocalPreviewMode())
     return <PlatformHealthWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'dealerships' && !isLocalPreviewMode())
@@ -433,7 +446,12 @@ export default async function RolePage({ params }: Props) {
   )
     return <MarketingDesk key={`${role}:${slug[0]}`} spec={spec} role={role} slug={slug[0]} />;
   if (role === 'gm-sales' && slug[0] === 'lead-source-performance' && !isLocalPreviewMode())
-    return <MarketingWorkspace spec={spec} slug={slug[0]} />;
+    return (
+      <div className="mx-auto w-full space-y-5">
+        <MarketingWorkspace spec={spec} slug={slug[0]} />
+        <MetaLeadResults />
+      </div>
+    );
   if (role === 'gm-sales' && slug[0] === 'targets' && !isLocalPreviewMode())
     return (
       <div className="mx-auto w-full space-y-5">
@@ -537,7 +555,6 @@ export default async function RolePage({ params }: Props) {
   if (role === 'gm-sales' && slug[0] === 'dashboard' && !isLocalPreviewMode())
     return (
       <TenantDashboard spec={spec} role={role}>
-        <GmShowroomTargetsCard />
         <AdPerformanceCard />
       </TenantDashboard>
     );

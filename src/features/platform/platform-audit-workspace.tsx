@@ -8,6 +8,8 @@ import { useState } from 'react';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { EmptyState, ErrorState } from '@/components/shared/page-states';
+import { plainAction } from '@/lib/plain-action';
+import { PagePictures } from './page-pictures';
 import { SectionCard } from '@/components/shared/section-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { AuditLogWorkspaceSkeleton, DealershipDetailSkeleton } from '@/components/skeletons';
@@ -106,7 +108,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
     <PageShell>
       <PageHeader
         spec={{ ...spec, primaryAction: undefined }}
-        description="Every audited action on the platform and in every dealership. Rows are written by the system and cannot be edited or deleted."
+        description="Who did what, on the platform and in every dealership. Nothing here can be changed or deleted."
       />
       {organizationId ? (
         <Card className="shadow-none">
@@ -131,7 +133,32 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
           </CardContent>
         </Card>
       ) : null}
-      <SectionCard title="Events" flush>
+      <PagePictures page="audit" />
+      <SectionCard
+        title="Events"
+        flush
+        action={
+          scope !== 'ALL' || action || resource || actor || from || to ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 px-2 text-xs"
+              onClick={() =>
+                change(() => {
+                  setScope('ALL');
+                  setAction('');
+                  setResource('');
+                  setActor('');
+                  setFrom('');
+                  setTo('');
+                })
+              }
+            >
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      >
         <div className="grid gap-3 border-b p-4 md:grid-cols-3 xl:grid-cols-5">
           <Select
             value={scope}
@@ -148,7 +175,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
           </Select>
           <Input
             value={action}
-            placeholder="Action, e.g. tenant."
+            placeholder="What happened, e.g. billing"
             aria-label="Action starts with"
             onChange={(e) => change(() => setAction(e.target.value))}
           />
@@ -182,7 +209,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
         ) : query.isError || !query.data ? (
           <ErrorState
             title="Audit log is unavailable"
-            description="This view requires an MFA-assured Super Admin session."
+            description="Try again. If it keeps failing, sign out and in again."
             onRetry={() => void query.refetch()}
           />
         ) : query.data.rows.length ? (
@@ -221,7 +248,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
                       ) : null}
                     </TableCell>
                     <TableCell>
-                      <span className="font-medium">{row.action}</span>
+                      <span className="font-medium">{plainAction(row.action)}</span>
                       {row.support_session_id ? (
                         <Badge variant="warning" className="ml-2">
                           support
@@ -229,7 +256,7 @@ export function PlatformAuditWorkspace({ spec }: { spec: PageSpec }) {
                       ) : null}
                     </TableCell>
                     <TableCell className="max-w-56 text-xs">
-                      {row.resource_type}
+                      {plainAction(row.resource_type)}
                       {row.resource_id ? (
                         <span className="block truncate font-mono text-muted-foreground">
                           {row.resource_id}
@@ -293,7 +320,7 @@ export function PlatformAuditEventWorkspace({ eventId }: { eventId: number }) {
       <PageShell>
         <ErrorState
           title="Audit event is unavailable"
-          description="It may not exist, or your MFA session expired."
+          description="It may not exist, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">

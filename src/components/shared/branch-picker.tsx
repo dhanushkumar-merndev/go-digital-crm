@@ -34,8 +34,11 @@ export function BranchPicker({
       value={value ?? (allLabel ? ALL : undefined)}
       onValueChange={(next) => onChange(next === ALL ? null : next)}
     >
-      <SelectTrigger className="h-9 w-52 bg-background text-xs" aria-label="Branch">
-        <Building2 className="size-4 text-muted-foreground" />
+      <SelectTrigger
+        className="h-9 w-56 bg-background text-xs [&>span]:line-clamp-1 [&>span]:flex-1 [&>span]:text-left"
+        aria-label="Branch"
+      >
+        <Building2 className="mr-2 size-4 shrink-0 text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

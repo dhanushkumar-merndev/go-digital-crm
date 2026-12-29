@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Clock3, LifeBuoy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Clock3, LifeBuoy } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
@@ -20,9 +20,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
+import { plainAction } from '@/lib/plain-action';
 import { formatCountdown, useCountdown } from '@/hooks/use-countdown';
 import { ReasonDialog } from '../reason-dialog';
 import { fetchSupportSessionDetail, terminateSupportSession } from '../support-session-api';
+import { supportAreaLabel, supportAreaPages } from './support-areas';
 
 const dateTime = new Intl.DateTimeFormat('en-IN', {
   day: '2-digit',
@@ -71,7 +73,7 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
       <PageShell>
         <ErrorState
           title="Support session is unavailable"
-          description="It may not exist, or your MFA session expired."
+          description="It may not exist, or you need to sign in again."
           onRetry={() => void query.refetch()}
           action={
             <Button asChild size="sm" variant="ghost">
@@ -116,14 +118,33 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
         <Card className="border-amber-300 bg-amber-50 shadow-none">
           <CardContent className="flex flex-wrap items-center gap-4 p-4 text-amber-950">
             <LifeBuoy className="size-5" />
-            <span className="font-medium">
-              The dealership is in support maintenance. Staff cannot use the CRM until this ends.
-            </span>
+            <span className="font-medium">Their staff cannot use the CRM until this ends.</span>
             <span className="ml-auto flex items-center gap-2 tabular-nums">
               <Clock3 className="size-4" /> {formatCountdown(left)} left
             </span>
           </CardContent>
         </Card>
+      ) : null}
+      {session?.live ? (
+        <SectionCard
+          title="Fix something"
+          description="Open a part the dealership accepted. Passwords and provider keys are never shown."
+        >
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {request.permissions
+              .filter((permission) => supportAreaPages[permission.replace('area:', '')])
+              .map((permission) => (
+                <Link
+                  key={permission}
+                  href={`/super-admin/support-sessions/${requestId}/${supportAreaPages[permission.replace('area:', '')].slug}`}
+                  className="flex items-center justify-between rounded-lg border p-4 text-sm font-medium hover:border-primary/40 hover:bg-primary/5"
+                >
+                  {supportAreaLabel(permission)}
+                  <ArrowRight className="size-4 text-muted-foreground" />
+                </Link>
+              ))}
+          </div>
+        </SectionCard>
       ) : null}
       <Card className="shadow-none">
         <CardContent className="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-4">
@@ -152,11 +173,11 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
             value={<span className="font-mono text-xs">{session?.id ?? '—'}</span>}
           />
           <div className="md:col-span-2 min-w-0 xl:col-span-4">
-            <p className="text-xs text-muted-foreground">Allowed actions</p>
+            <p className="text-xs text-muted-foreground">Allowed parts</p>
             <div className="mt-1 flex flex-wrap gap-1">
               {request.permissions.map((permission) => (
-                <Badge key={permission} variant="outline" className="font-mono text-[11px]">
-                  {permission}
+                <Badge key={permission} variant="outline">
+                  {supportAreaLabel(permission)}
                 </Badge>
               ))}
             </div>
@@ -165,7 +186,7 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
       </Card>
       <SectionCard
         title="Timeline"
-        description={`${events.length} event(s), ${supportActions} made by support inside the window. Rows are read from the audit log and cannot be changed.`}
+        description={`${events.length} recorded, ${supportActions} by support during the session. Nothing here can be changed.`}
         flush
       >
         {events.length ? (
@@ -188,7 +209,7 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <span className="font-medium">{event.action}</span>
+                        <span className="font-medium">{plainAction(event.action)}</span>
                         {event.support_action ? <Badge variant="warning">support</Badge> : null}
                       </div>
                     </TableCell>
@@ -245,7 +266,7 @@ export function SupportSessionDetailWorkspace({ requestId }: { requestId: string
                 queryClient.invalidateQueries({ queryKey: ['support-workspace'] }),
               ]);
             } catch {
-              setEndError('The session could not be ended. Verify MFA and retry.');
+              setEndError('The session could not be ended. Try again.');
             }
           }}
         />

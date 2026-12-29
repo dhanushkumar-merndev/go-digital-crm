@@ -161,7 +161,7 @@ function SeatLimitsForm({
       toast.add({
         type: 'error',
         title: 'Limits were not saved',
-        description: 'Check your Super Admin MFA session and the values, then retry.',
+        description: 'Check the numbers and try again.',
       }),
   });
 

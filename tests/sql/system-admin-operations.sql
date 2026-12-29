@@ -97,6 +97,17 @@ $$;
 select pg_temp.add_user(:'ca', 'ops-one@test.invalid', :'r_sa', 'ONE_BRANCH', :'b1') as sa1 \gset
 insert into auth.sessions (id, user_id, aal, created_at, updated_at) values (gen_random_uuid(), :'sa1', 'aal2', now(), now());
 
+-- ── Auto call: the connection and its scripts (202612280018) ─────────────────────────────
+select pg_temp.act_as(:'sa');
+select public.save_voice_ai_connection(:'org', null, 'Ops voice', 'ALL_BRANCHES', '{}', null) ->> 'connection_id' as ops_voice \gset
+select pg_temp.expect((select status::text from public.connected_accounts where id = :'ops_voice') = 'CONNECTED', 'an all-branches System Administrator adds the Auto call connection');
+select public.save_voice_ai_connection(:'org', :'ops_voice', 'Ops voice', 'ONE_BRANCH', array[:'b1']::uuid[], null);
+select pg_temp.expect((select scope_mode::text from public.connected_accounts where id = :'ops_voice') = 'ONE_BRANCH', 'and changes its branches');
+select pg_temp.expect_error(format($q$update public.connected_accounts set status = 'PENDING' where id = %L$q$, :'ops_voice'), 'CONNECTED_ACCOUNT_SERVER_FIELDS_IMMUTABLE', 'any other write is still guarded');
+select pg_temp.expect(public.get_ai_voice_agent_settings() ? 'agents', 'and opens the scripts');
+select pg_temp.act_as(:'sa1');
+select pg_temp.expect_error(format($q$select public.save_voice_ai_connection(%L, null, 'Ops voice 2', 'ALL_BRANCHES', '{}', null)$q$, :'org'), 'BRANCH_SCOPE_DENIED', 'one of one branch cannot save it for every branch');
+
 create function pg_temp.alert(branch uuid) returns jsonb language sql as $$
   select jsonb_build_object('name', 'Ops check', 'event_type', 'LEAD_LOST', 'branch_id', branch,
     'severity', 'INFO', 'notify_owner', true, 'enabled', true);

@@ -178,7 +178,7 @@ export function LeadBulkImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="xl">
         <DialogHeader>
-          <DialogTitle>Import Telecaller leads</DialogTitle>
+          <DialogTitle>Import leads</DialogTitle>
           <DialogDescription>
             Download the CSV template, keep the header names unchanged, and upload up to 250 leads.
             Required columns are customer_name, phone and source.
@@ -437,7 +437,11 @@ export function LeadBulkImportDialog({
               ) : (
                 <Upload className="size-4" />
               )}
-              {submit.isPending ? 'Queueing…' : `Import ${validRows.length} leads`}
+              {submit.isPending
+                ? 'Queueing…'
+                : validRows.length
+                  ? `Import ${validRows.length} lead${validRows.length === 1 ? '' : 's'}`
+                  : 'Import leads'}
             </Button>
           ) : null}
         </DialogFooter>

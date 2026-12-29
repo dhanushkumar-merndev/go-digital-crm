@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { PageHeader } from '@/components/shared/page-header';
 import { AiImageCreationSkeleton } from '@/components/skeletons';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -562,8 +563,7 @@ export function AiImageCreationWorkspace({
                     <li key={item.id} className="flex items-start gap-3 px-4 py-3">
                       <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-400">
                         {url ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-                          <img src={url} alt="" className="size-full object-cover" />
+                          <StoredPicture src={url} alt="" className="size-full object-cover" />
                         ) : (
                           <Sparkles className="size-4" />
                         )}
@@ -654,8 +654,11 @@ function ResultTile({
         aria-label={`Preview image ${ordinal}`}
       >
         {url ? (
-          // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-          <img src={url} alt={`Generated image ${ordinal}`} className="size-full object-cover" />
+          <StoredPicture
+            src={url}
+            alt={`Generated image ${ordinal}`}
+            className="size-full object-cover"
+          />
         ) : (
           <ImagePlus className="size-5" />
         )}

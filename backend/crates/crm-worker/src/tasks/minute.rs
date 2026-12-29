@@ -75,6 +75,30 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
             },
         ),
         (
+            "plan_credits",
+            if minute % 10 == 8 {
+                tasks::plan_credits(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
+            "platform_bills",
+            if minute % 30 == 6 {
+                tasks::platform_bills(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
+            "module_usage",
+            if minute == 41 {
+                tasks::module_usage(ctx).boxed()
+            } else {
+                idle()
+            },
+        ),
+        (
             "support_session_expiry",
             tasks::support_session_expiry(ctx).boxed(),
         ),
@@ -83,6 +107,10 @@ pub async fn run(ctx: &JobCtx, deps: &Arc<Deps>) -> JobResult {
         ("report_email", super::report_email::run(ctx, deps).boxed()),
         ("admin_alerts", super::admin_alerts::run(ctx, deps).boxed()),
         ("owner_desk", super::owner_desk::run(ctx, deps).boxed()),
+        (
+            "platform_alerts",
+            super::platform_alerts::run(ctx, deps).boxed(),
+        ),
         (
             "stock_order_reminders",
             if minute % 30 == 11 {

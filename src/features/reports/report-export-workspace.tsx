@@ -48,6 +48,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -167,7 +168,9 @@ function ReportPreview({
     staleTime: 60_000,
     retry: false,
   });
-  const columns = Object.keys(query.data?.rows[0] ?? {});
+  const columns = query.data?.columns.length
+    ? query.data.columns
+    : Object.keys(query.data?.rows[0] ?? {});
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-4xl">
@@ -213,14 +216,14 @@ function ReportPreview({
         ) : (
           <p className="py-8 text-center text-sm text-muted-foreground">Nothing in this period.</p>
         )}
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
           <Button disabled={!query.data?.rows.length} onClick={onCreate}>
             Make the file
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

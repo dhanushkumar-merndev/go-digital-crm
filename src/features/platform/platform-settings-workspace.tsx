@@ -49,7 +49,7 @@ const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeSty
 function errorText(error: unknown) {
   const message = error instanceof Error ? error.message : '';
   if (message === 'INVALID_PLATFORM_SETTING') return 'That value is outside the allowed range.';
-  if (message === 'PLATFORM_ADMIN_REQUIRED') return 'Verify your authenticator code and retry.';
+  if (message === 'PLATFORM_ADMIN_REQUIRED') return 'Try again.';
   return 'The change could not be saved.';
 }
 
@@ -260,7 +260,7 @@ function GeneralTab({ settings }: { settings: PlatformSettings['settings'] }) {
         <NumberSetting
           settings={settings}
           settingKey="default_retention_days"
-          label="Default retention before purge"
+          label="Days a deleted dealership is kept"
           help="Pre-filled when a dealership is soft deleted. Each request can still choose."
           min={30}
           max={3650}
@@ -600,7 +600,7 @@ export function PlatformSettingsWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Platform settings are unavailable"
-          description="This view requires an MFA-assured Super Admin session."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void query.refetch()}
         />
       </PageShell>

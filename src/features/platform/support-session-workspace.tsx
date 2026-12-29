@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client';
 import { replaceQueryString } from '@/lib/navigation/replace-query-string';
 import { useCallback, useMemo, useState } from 'react';
 import { KpiGrid } from '@/components/shared/kpi-grid';
+import { PagePictures } from './page-pictures';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { SupportSessionSkeleton } from '@/components/skeletons';
@@ -20,6 +21,7 @@ import { toast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -69,6 +71,7 @@ import {
   type SupportStatusFilter,
   type SupportWorkspaceQuery,
 } from './support-session-query';
+import { supportAreaLabel } from './support/support-areas';
 
 type SupportWorkspaceRole = 'super-admin' | 'business-owner' | 'client-admin';
 
@@ -94,12 +97,12 @@ function toMetrics(kpis: SupportWorkspaceResult['kpis']): Metric[] {
     {
       label: 'Pending requests',
       value: kpis.pending.toLocaleString('en-IN'),
-      helper: 'Awaiting tenant decision',
+      helper: 'The dealership has not answered yet',
     },
     {
       label: 'Active sessions',
       value: kpis.active.toLocaleString('en-IN'),
-      helper: 'Approved maintenance windows',
+      helper: 'Open right now',
     },
     {
       label: 'Expiring soon',
@@ -109,7 +112,7 @@ function toMetrics(kpis: SupportWorkspaceResult['kpis']): Metric[] {
     {
       label: 'Sessions this month',
       value: kpis.sessions_this_month.toLocaleString('en-IN'),
-      helper: 'Approved support access',
+      helper: 'Accepted by a dealership',
     },
   ];
 }
@@ -161,7 +164,6 @@ function SupportRequestDialog({
   }
   const [purpose, setPurpose] = useState(initialPurpose);
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
-  const [permissionSearch, setPermissionSearch] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
   const debouncedTenantSearch = useDebouncedValue(tenantSearch, 300);
   const tenantOptions = useQuery({
@@ -173,14 +175,6 @@ function SupportRequestDialog({
     queryKey: ['support-capabilities'],
     queryFn: fetchSupportCapabilities,
   });
-  const normalizedPermissionSearch = permissionSearch.trim().toLowerCase();
-  const filteredCapabilities = (capabilities.data ?? []).filter(
-    (capability) =>
-      !normalizedPermissionSearch ||
-      capability.permission_key.toLowerCase().includes(normalizedPermissionSearch) ||
-      capability.module.toLowerCase().includes(normalizedPermissionSearch) ||
-      capability.description.toLowerCase().includes(normalizedPermissionSearch),
-  );
   const mutation = useMutation({
     mutationFn: createSupportRequest,
     onSuccess: () => {
@@ -199,10 +193,10 @@ function SupportRequestDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>Request tenant support access</DialogTitle>
+          <DialogTitle>Ask for support access</DialogTitle>
           <DialogDescription>
-            The Business Owner must approve this exact capability set and time limit before any
-            tenant access is granted.
+            Nothing opens until the Business Owner or Client Admin accepts. While you work, their
+            staff see a maintenance page.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -282,7 +276,7 @@ function SupportRequestDialog({
           </div>
 
           <label className="grid gap-1.5 text-sm font-medium">
-            Support purpose
+            What is it for?
             <Textarea
               value={purpose}
               onChange={(event) => setPurpose(event.target.value)}
@@ -290,68 +284,57 @@ function SupportRequestDialog({
               maxLength={500}
               rows={3}
               required
-              placeholder="Describe the exact issue and why tenant access is required."
+              placeholder="For example: the MG Road branch gets no leads, I will check the lead sharing."
             />
             <span className="text-xs font-normal text-muted-foreground">
-              {purpose.trim().length}/500 characters; recorded in the audit trail.
+              {purpose.trim().length}/500 characters. The dealership reads this.
             </span>
           </label>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-sm font-medium" htmlFor="support-capability-search">
-                Approved capabilities ({selectedPermissions.length}/20)
-              </label>
-              <Input
-                id="support-capability-search"
-                value={permissionSearch}
-                onChange={(event) => setPermissionSearch(event.target.value)}
-                className="h-8 w-full sm:w-56"
-                maxLength={80}
-                placeholder="Filter capabilities"
-              />
-            </div>
-            <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border p-3">
-              {capabilities.isPending && (
-                <p className="text-sm text-muted-foreground">Loading capability catalog…</p>
-              )}
-              {capabilities.isError && (
-                <p className="text-sm text-destructive">Capability catalog is unavailable.</p>
-              )}
-              {filteredCapabilities.map((capability) => {
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">What you need to open</legend>
+            {capabilities.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {capabilities.isError && (
+              <p className="text-sm text-destructive">
+                The list could not be loaded. Close and try again.
+              </p>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(capabilities.data ?? []).map((capability) => {
                 const selected = selectedPermissions.includes(capability.permission_key);
-                const selectionLimitReached = selectedPermissions.length >= 20 && !selected;
                 return (
-                  <Button
+                  <label
                     key={capability.permission_key}
-                    type="button"
-                    disabled={selectionLimitReached}
-                    aria-pressed={selected}
-                    variant={selected ? 'secondary' : 'outline'}
-                    className="h-auto w-full flex-col items-stretch whitespace-normal p-3 text-left"
-                    onClick={() =>
-                      setSelectedPermissions((current) =>
-                        selected
-                          ? current.filter((key) => key !== capability.permission_key)
-                          : [...current, capability.permission_key],
-                      )
-                    }
+                    className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5"
                   >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{capability.permission_key}</span>
-                      <Badge variant="outline">{capability.module}</Badge>
+                    <Checkbox
+                      checked={selected}
+                      onCheckedChange={() =>
+                        setSelectedPermissions((current) =>
+                          selected
+                            ? current.filter((key) => key !== capability.permission_key)
+                            : [...current, capability.permission_key],
+                        )
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium">{capability.module}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {capability.description}
+                      </span>
                     </span>
-                    <span className="mt-1 block text-xs text-muted-foreground">
-                      {capability.description}
-                    </span>
-                  </Button>
+                  </label>
                 );
               })}
             </div>
-          </div>
+            <p className="text-xs text-muted-foreground">
+              Ask only for what you need. Passwords, codes and provider keys are never part of it.
+            </p>
+          </fieldset>
 
           <label className="grid gap-1.5 text-sm font-medium">
-            Access duration
+            For how long?
             <Select
               value={String(durationMinutes)}
               onValueChange={(value) => setDurationMinutes(Number(value))}
@@ -373,7 +356,8 @@ function SupportRequestDialog({
             <Alert variant="destructive">
               <AlertTitle>Support request not created</AlertTitle>
               <AlertDescription>
-                The tenant may already have a pending request, or your MFA session may need renewal.
+                This dealership may already have a request waiting, or you may need to sign in
+                again.
               </AlertDescription>
             </Alert>
           )}
@@ -382,7 +366,7 @@ function SupportRequestDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!valid || mutation.isPending}>
-              {mutation.isPending ? 'Requesting…' : 'Send approval request'}
+              {mutation.isPending ? 'Sending…' : 'Send request'}
             </Button>
           </DialogFooter>
         </form>
@@ -398,14 +382,14 @@ function SupportDecisionDialog({
 }: {
   record: SupportSessionRecord;
   onClose: () => void;
-  onDecided: () => void;
+  onDecided: (decision: 'APPROVE' | 'REJECT') => void;
 }) {
   const [decision, setDecision] = useState<'APPROVE' | 'REJECT'>('APPROVE');
   const [decisionNote, setDecisionNote] = useState('');
   const mutation = useMutation({
     mutationFn: decideSupportRequest,
     onSuccess: () => {
-      onDecided();
+      onDecided(decision);
       onClose();
     },
   });
@@ -415,9 +399,9 @@ function SupportDecisionDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Review support access</DialogTitle>
+          <DialogTitle>Let support in?</DialogTitle>
           <DialogDescription>
-            This decision changes the dealership to maintenance mode for the approved window.
+            While support works, your staff see a maintenance page. You can end it at any time.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 space-y-4">
@@ -427,12 +411,12 @@ function SupportDecisionDialog({
             <div className="mt-3 flex flex-wrap gap-1.5">
               {record.permissions.map((permission) => (
                 <Badge key={permission} variant="outline">
-                  {permission}
+                  {supportAreaLabel(permission)}
                 </Badge>
               ))}
             </div>
             <p className="mt-3 text-xs font-medium text-muted-foreground">
-              Requested window: {record.duration_minutes} minutes
+              They ask for {record.duration_minutes} minutes
             </p>
           </div>
           <label className="grid gap-1.5 text-sm font-medium">
@@ -445,28 +429,27 @@ function SupportDecisionDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="APPROVE">Approve time-limited access</SelectItem>
-                <SelectItem value="REJECT">Reject request</SelectItem>
+                <SelectItem value="APPROVE">Accept</SelectItem>
+                <SelectItem value="REJECT">Decline</SelectItem>
               </SelectContent>
             </Select>
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
-            Decision note{' '}
-            {decision === 'REJECT' && <span className="text-destructive">Required</span>}
+            Note {decision === 'REJECT' && <span className="text-destructive">Required</span>}
             <Textarea
               value={decisionNote}
               onChange={(event) => setDecisionNote(event.target.value)}
               minLength={decision === 'REJECT' ? 3 : undefined}
               maxLength={500}
               rows={3}
-              placeholder="Record the decision context."
+              placeholder="For example: please finish before 5 pm."
             />
           </label>
           {mutation.isError && (
             <Alert variant="destructive">
-              <AlertTitle>Decision not saved</AlertTitle>
+              <AlertTitle>Your answer was not saved</AlertTitle>
               <AlertDescription>
-                The request may already be decided, or another support session is active.
+                It may already be answered, or another support session is open.
               </AlertDescription>
             </Alert>
           )}
@@ -480,7 +463,7 @@ function SupportDecisionDialog({
               disabled={!noteValid || mutation.isPending}
               onClick={() => mutation.mutate({ requestId: record.id, decision, decisionNote })}
             >
-              {mutation.isPending ? 'Saving…' : 'Confirm decision'}
+              {mutation.isPending ? 'Saving…' : 'Save my answer'}
             </Button>
           </DialogFooter>
         </div>
@@ -617,7 +600,7 @@ function SupportSessionTable({
           <div className="max-w-[320px]">
             <p className="line-clamp-2 text-sm">{row.original.purpose}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {row.original.permissions.slice(0, 2).join(', ')}
+              {row.original.permissions.slice(0, 2).map(supportAreaLabel).join(', ')}
               {row.original.permissions.length > 2
                 ? ` +${row.original.permissions.length - 2}`
                 : ''}
@@ -865,7 +848,7 @@ export function SupportSessionWorkspace({
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="Support controls are unavailable"
-          description="A current MFA session and the platform, Business Owner or support-approver authority are required."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void workspace.refetch()}
           retrying={workspace.isFetching}
         />
@@ -906,7 +889,10 @@ export function SupportSessionWorkspace({
         </Alert>
       )}
       {role === 'super-admin' ? (
-        <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
+        <>
+          <KpiGrid metrics={toMetrics(workspace.data.kpis)} />
+          <PagePictures page="support" />
+        </>
       ) : workspace.data.kpis.active === 0 ? (
         <Card className="flex items-start gap-3 p-4 shadow-none">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-emerald-600" />
@@ -950,7 +936,11 @@ export function SupportSessionWorkspace({
         <SupportDecisionDialog
           record={reviewRecord}
           onClose={() => setReviewRecord(null)}
-          onDecided={() => refresh('Support decision recorded')}
+          onDecided={(decision) => {
+            // The CRM closes for everyone at once; load the screen that shows what support does.
+            if (decision === 'APPROVE') window.location.assign('/access/support-control');
+            else refresh('Request declined');
+          }}
         />
       )}
       {endRecord && (

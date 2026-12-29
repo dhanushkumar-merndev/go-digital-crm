@@ -31,6 +31,8 @@ const resultSchema = z.object({
       integration_limit: z.number().int().nullable(),
       report_limit: z.number().int().nullable(),
       support_level: z.enum(['STANDARD', 'PRIORITY', 'DEDICATED']),
+      price_monthly_inr: z.coerce.number().nullable(),
+      price_yearly_inr: z.coerce.number().nullable(),
       tenant_count: z.coerce.number().int().nonnegative(),
       modules: z.array(moduleSchema.extend({ limits: z.record(z.string(), z.unknown()) })),
     }),
@@ -56,8 +58,14 @@ export const planLimitFields = [
   { key: 'integration_limit', label: 'Integrations', unit: '' },
   { key: 'report_limit', label: 'Reports / month', unit: '' },
 ] as const;
+/** What a dealership pays, in rupees. Empty means no price set yet. */
+export const planPriceFields = [
+  { key: 'price_monthly_inr', label: 'Price / month (₹)' },
+  { key: 'price_yearly_inr', label: 'Price / year (₹)' },
+] as const;
+export type PlanPriceKey = (typeof planPriceFields)[number]['key'];
 export type PlanLimitKey = (typeof planLimitFields)[number]['key'];
-export type PlanDetails = Partial<Record<PlanLimitKey, number | null>> & {
+export type PlanDetails = Partial<Record<PlanLimitKey | PlanPriceKey, number | null>> & {
   description?: string | null;
   support_level?: 'STANDARD' | 'PRIORITY' | 'DEDICATED';
 };
@@ -78,6 +86,8 @@ export function planDetailsOf(plan: SubscriptionPlan): PlanDetails {
     monthly_credit_allowance: plan.monthly_credit_allowance,
     integration_limit: plan.integration_limit,
     report_limit: plan.report_limit,
+    price_monthly_inr: plan.price_monthly_inr,
+    price_yearly_inr: plan.price_yearly_inr,
   };
 }
 

@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { PlanUsageCard } from '@/features/platform/plan-usage-card';
 import { ReasonDialog } from '@/features/platform/reason-dialog';
 import type { Metric, PageSpec } from '@/lib/domain';
 import { formatDateTime, formatDayMonth, formatNumber } from '@/lib/format';
@@ -175,7 +176,12 @@ function FeatureSwitches({ data }: { data: TenantAiUsage }) {
   );
 }
 
-export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
+export function TenantAiUsageWorkspace({
+  spec,
+}: {
+  spec: PageSpec;
+  /** The Business Owner also sees what the dealership pays for the CRM. */
+}) {
   const session = useWorkspaceSession();
   const [days, setDays] = useState<AiUsagePeriod>(30);
   const [hoveredUserIndex, setHoveredUserIndex] = useState<number | null>(null);
@@ -316,6 +322,7 @@ export function TenantAiUsageWorkspace({ spec }: { spec: PageSpec }) {
           </div>
         </div>
       </SectionCard>
+      <PlanUsageCard />
       <KpiGrid metrics={metrics} />
       <div className="grid gap-5 xl:grid-cols-12">
         <SectionCard

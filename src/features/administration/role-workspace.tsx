@@ -389,6 +389,7 @@ function RoleEditorDialog({
                 permissions={permissions.data}
                 selected={selectedDelegablePermissions}
                 limitReached={selectedDelegablePermissions.length >= MAX_ROLE_PERMISSIONS}
+                search={permissionSearch}
                 onChange={setSelectedPermissions}
               />
             )}

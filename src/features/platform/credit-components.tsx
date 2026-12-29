@@ -155,7 +155,7 @@ export function CreditGrantDialog({
           </DialogTitle>
           <DialogDescription>
             {organization.name} · current balance {number.format(organization.balance)} Credits.
-            Every change is a new ledger row; nothing is edited or deleted.
+            Every change is kept in the history; nothing is edited or deleted.
           </DialogDescription>
         </DialogHeader>
         {confirming ? (
@@ -390,9 +390,7 @@ export function CreditLedgerTable({ organizationId }: { organizationId: string }
   const data = query.data;
   if (query.isError)
     return (
-      <p className="p-4 text-sm text-destructive">
-        The ledger could not be loaded. Verify your authenticator code and retry.
-      </p>
+      <p className="p-4 text-sm text-destructive">The history could not be loaded. Try again.</p>
     );
   if (data && !data.entries.length)
     return (

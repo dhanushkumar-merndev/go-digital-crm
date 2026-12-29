@@ -20,6 +20,7 @@ pub mod meta_ads;
 pub mod minute;
 pub mod outbox;
 pub mod owner_desk;
+pub mod platform_alerts;
 pub mod portal_inbox;
 pub mod provider_events;
 pub mod push;
@@ -210,6 +211,34 @@ pub async fn credit_expiry(ctx: &JobCtx) -> StepResult {
         .await
         .map_err(|error| error.to_string())?;
     Ok(json!({ "expired_allocations": if data.is_null() { json!(0) } else { data } }))
+}
+
+/// Once a month each dealership gets the Credits its plan promises (migration 202612280010). The
+/// database keeps one grant per dealership and month, so asking again adds nothing.
+/// Bills appear 10 days before they are due; the Business Owner is reminded, never blocked.
+pub async fn platform_bills(ctx: &JobCtx) -> StepResult {
+    let made = ctx
+        .rpc("make_platform_bills", json!({}))
+        .await
+        .map_err(|error| error.to_string())?;
+    let reminded = ctx
+        .rpc("remind_platform_bills", json!({}))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(json!({ "made": made, "reminded": reminded }))
+}
+
+pub async fn plan_credits(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("grant_monthly_plan_credits", json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Counts the work done in each module today and yesterday (migration 202612280010).
+pub async fn module_usage(ctx: &JobCtx) -> StepResult {
+    ctx.rpc("record_module_usage", json!({}))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// Asks whoever ordered a car whether it has arrived, on its expected date and again two

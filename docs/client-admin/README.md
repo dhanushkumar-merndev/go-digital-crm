@@ -64,6 +64,12 @@ Fixed with it: the Call / log picker (`get_call_party_options`) timed out for pe
 leads; telecallers of older dealerships could not finish a logged call (`call.update` missing); a Team
 Manager could not move a lead already with Sales.
 
+## 1c. Added 2026-12-28
+
+Credits & Usage shows what the plan allows (users, branches, storage, connections, reports) and warns at 80%; a full
+limit stops only new additions. A module the Super Admin switched off is refused by the server too, and its data is kept.
+A bar under the header shows announcements from Go Digital.
+
 ## 2. Pages
 
 ### Dashboard (`/client-admin/dashboard`)

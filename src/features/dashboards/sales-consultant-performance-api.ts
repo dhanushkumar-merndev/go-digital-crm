@@ -16,6 +16,8 @@ const schema = z.object({
     appointments: z.coerce.number(),
     test_drives: z.coerce.number(),
     bookings: z.coerce.number(),
+    booking_value: z.coerce.number().optional(),
+    retailed: z.coerce.number().optional(),
     average_response_seconds: z.coerce.number(),
   }),
   daily: z.array(

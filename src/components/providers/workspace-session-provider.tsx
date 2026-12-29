@@ -21,6 +21,8 @@ export type WorkspaceSession = {
   sessionExpiresAt: string | null;
   /** Minutes without use after which the website signs out; 0 is off. */
   idleMinutes?: number;
+  /** Set only inside a support session: things that need more than database settings are hidden. */
+  support?: boolean;
   sessionPolicy: 'STANDARD_7_DAYS' | 'SENSITIVE_3_HOURS' | null;
 };
 

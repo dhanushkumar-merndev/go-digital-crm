@@ -128,7 +128,7 @@ export function SmsFallbackCampaignDialog({ onComplete }: { onComplete: () => vo
               />
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
-              Authorized scope
+              Branch
               <Select value={selectedScope} onValueChange={setScope}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select scope" />

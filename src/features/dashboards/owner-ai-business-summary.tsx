@@ -34,6 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { OwnerBillsCard } from '@/features/platform/owner-bills-card';
+import { PlanUsageCard } from '@/features/platform/plan-usage-card';
 import { fetchOwnerAiBusinessSummary } from './owner-ai-business-summary-api';
 import { PlatformEmailUsageCard } from './platform-email-usage-card';
 
@@ -243,6 +245,12 @@ export function OwnerAiBusinessSummaryWorkspace({
         />
       )}
       <KpiGrid metrics={metrics} />
+      {view === 'CREDITS' ? (
+        <>
+          <PlanUsageCard />
+          <OwnerBillsCard />
+        </>
+      ) : null}
       {showCredits ? <PlatformEmailUsageCard /> : null}
       {showCredits ? (
         <div className="grid gap-4 xl:grid-cols-12">

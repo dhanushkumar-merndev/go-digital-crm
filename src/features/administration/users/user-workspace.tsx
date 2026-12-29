@@ -52,6 +52,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -526,7 +527,7 @@ function UserEditorDialog({
               />
               {record && (
                 <span className="text-xs font-normal text-muted-foreground">
-                  Auth email changes require a separate verified identity workflow.
+                  The sign-in email cannot be changed here.
                 </span>
               )}
             </label>
@@ -720,38 +721,45 @@ function UserEditorDialog({
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Button
-              type="button"
-              variant={form.active ? 'secondary' : 'destructive'}
-              aria-pressed={form.active}
-              onClick={() => {
-                setRequestId('');
-                setForm((current) => ({ ...current, active: !current.active }));
-              }}
-            >
-              {form.active ? <UserCheck className="size-4" /> : <UserX className="size-4" />}
-              {form.active ? 'Account active' : 'Account inactive'}
-            </Button>
-            <Button
-              type="button"
-              variant={effectiveMfa ? 'secondary' : 'outline'}
-              aria-pressed={effectiveMfa}
-              disabled={Boolean(selectedRole?.mfa_required)}
-              onClick={() => {
-                setRequestId('');
-                setForm((current) => ({ ...current, mfaRequired: !current.mfaRequired }));
-              }}
-            >
-              <ShieldCheck className="size-4" />
-              {effectiveMfa ? 'TOTP MFA required' : 'Require TOTP MFA'}
-            </Button>
+            <label className="flex items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2.5 text-sm">
+              <span>
+                <span className="block font-medium">Account active</span>
+                <span className="block text-xs text-muted-foreground">
+                  {form.active ? 'This person can sign in.' : 'This person cannot sign in.'}
+                </span>
+              </span>
+              <Switch
+                checked={form.active}
+                onCheckedChange={(active) => {
+                  setRequestId('');
+                  setForm((current) => ({ ...current, active }));
+                }}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2.5 text-sm">
+              <span>
+                <span className="block font-medium">Authenticator code</span>
+                <span className="block text-xs text-muted-foreground">
+                  {selectedRole?.mfa_required
+                    ? 'Always asked for this role.'
+                    : 'Asked at sign-in, from their phone app.'}
+                </span>
+              </span>
+              <Switch
+                checked={effectiveMfa}
+                disabled={Boolean(selectedRole?.mfa_required)}
+                onCheckedChange={(mfaRequired) => {
+                  setRequestId('');
+                  setForm((current) => ({ ...current, mfaRequired }));
+                }}
+              />
+            </label>
           </div>
           {!form.active && (
             <Alert variant="destructive">
               <AlertTitle>CRM access will be blocked</AlertTitle>
               <AlertDescription>
-                The Auth identity and tenant history remain retained. Reactivation is available from
-                this workspace.
+                Their history is kept, and you can switch the account on again here.
               </AlertDescription>
             </Alert>
           )}
@@ -919,7 +927,7 @@ function UserTable({
             <p className="truncate text-sm">
               {row.original.data_scope === 'ORGANIZATION' ||
               row.original.data_scope === 'ALL_BRANCHES'
-                ? 'All authorized branches'
+                ? 'All my branches'
                 : row.original.branches.map((branch) => branch.name).join(', ') || 'Scope-derived'}
             </p>
             <p className="truncate text-xs text-muted-foreground">

@@ -33,7 +33,7 @@ function DialogContent({
           // A grid track sizes to its widest child, so one unbroken URL or token
           // used to widen the whole dialog and push its buttons off-screen. The
           // single minmax(0,1fr) track and min-w-0 children keep it to the width.
-          'fixed left-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden [&>*]:mt-0 [&>*]:min-w-0 rounded-xl border bg-background p-6 shadow-xl outline-none',
+          'fixed left-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden [&>*]:mt-0 [&>*]:min-w-0 rounded-xl border bg-background p-6 shadow-xl outline-none has-[[data-dialog-footer]]:pb-0',
           dialogSizes[size],
           className,
         )}
@@ -57,9 +57,13 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end',
+        // Stays in view while a long form scrolls under it, so its buttons are never below the
+        // screen. It carries the dialog's bottom padding, so nothing
+        // shows under it; the fade is visible only over scrolled text.
+        'sticky bottom-0 z-10 flex flex-col-reverse gap-2 bg-background pb-6 pt-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-gradient-to-t before:from-background before:to-transparent sm:flex-row sm:flex-wrap sm:justify-end',
         className,
       )}
+      data-dialog-footer=""
       {...props}
     />
   );

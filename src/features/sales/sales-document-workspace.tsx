@@ -305,61 +305,70 @@ function TableFrame<T>({
                     })
                   }
                 >
-                  <Select
-                    value={query.model || 'all'}
-                    onValueChange={(model) =>
-                      onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="All models" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All models</SelectItem>
-                      {bookingOptions?.models.map((model) => (
-                        <SelectItem key={model} value={model}>
-                          {model}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={query.status}
-                    onValueChange={(status) =>
-                      onQueryChange({ status: status as SalesDocumentQuery['status'], page: 1 })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {statuses.map((status) => (
-                        <SelectItem key={status} value={status}>
-                          {status === 'awaiting-allocation' ? 'Stock awaited' : label(status)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {role === 'sales-consultant' ? null : bookingOptions?.branches.length ===
-                    1 ? null : (
+                  <div className="grid gap-1 text-xs font-medium text-label">
+                    <span>Model</span>
                     <Select
-                      value={query.branchId || 'all'}
-                      onValueChange={(branchId) =>
-                        onQueryChange({ branchId: branchId === 'all' ? '' : branchId, page: 1 })
+                      value={query.model || 'all'}
+                      onValueChange={(model) =>
+                        onQueryChange({ model: model === 'all' ? '' : model, page: 1 })
                       }
                     >
                       <SelectTrigger className="w-full">
-                        <SelectValue placeholder="All authorized branches" />
+                        <SelectValue placeholder="All models" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All authorized branches</SelectItem>
-                        {bookingOptions?.branches.map((branch) => (
-                          <SelectItem key={branch.id} value={branch.id}>
-                            {branch.name}
+                        <SelectItem value="all">All models</SelectItem>
+                        {bookingOptions?.models.map((model) => (
+                          <SelectItem key={model} value={model}>
+                            {model}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="grid gap-1 text-xs font-medium text-label">
+                    <span>Status</span>
+                    <Select
+                      value={query.status}
+                      onValueChange={(status) =>
+                        onQueryChange({ status: status as SalesDocumentQuery['status'], page: 1 })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {statuses.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {status === 'awaiting-allocation' ? 'Stock awaited' : label(status)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {role === 'sales-consultant' ? null : bookingOptions?.branches.length ===
+                    1 ? null : (
+                    <div className="grid gap-1 text-xs font-medium text-label">
+                      <span>Branch</span>
+                      <Select
+                        value={query.branchId || 'all'}
+                        onValueChange={(branchId) =>
+                          onQueryChange({ branchId: branchId === 'all' ? '' : branchId, page: 1 })
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="All my branches" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All my branches</SelectItem>
+                          {bookingOptions?.branches.map((branch) => (
+                            <SelectItem key={branch.id} value={branch.id}>
+                              {branch.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   )}
                   <div className="grid gap-1 text-xs font-medium text-label">
                     <span>Booked from</span>

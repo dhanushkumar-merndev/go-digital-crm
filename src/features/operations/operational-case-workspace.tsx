@@ -120,7 +120,7 @@ function metrics(result: OperationalCaseWorkspaceResult, pathname: string) {
     {
       label: 'Open cases',
       value: String(result.kpis.open),
-      helper: 'Current authorized scope',
+      helper: 'In your showrooms',
       href: tab('OPEN'),
     },
     {

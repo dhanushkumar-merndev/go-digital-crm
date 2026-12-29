@@ -11,9 +11,11 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { plainAction } from '@/lib/plain-action';
 import { formatCountdown, useCountdown } from '@/hooks/use-countdown';
 import { createClient } from '@/lib/supabase/client';
 import { fetchSupportControl, terminateSupportSession } from '../support-session-api';
+import { supportAreaLabel } from './support-areas';
 
 const time = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short' });
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -115,8 +117,8 @@ export function SupportControlScreen() {
                 <dt className="text-muted-foreground">Allowed</dt>
                 <dd className="flex flex-wrap gap-1">
                   {session.permissions.map((permission) => (
-                    <Badge key={permission} variant="outline" className="font-mono text-[11px]">
-                      {permission}
+                    <Badge key={permission} variant="outline">
+                      {supportAreaLabel(permission)}
                     </Badge>
                   ))}
                 </dd>
@@ -130,7 +132,7 @@ export function SupportControlScreen() {
                     {query.data.recent_actions.map((action) => (
                       <li key={action.id} className="flex justify-between gap-3 px-3 py-2">
                         <span>
-                          {action.action}{' '}
+                          {plainAction(action.action)}{' '}
                           <span className="text-muted-foreground">· {action.resource_type}</span>
                         </span>
                         <span className="text-xs text-muted-foreground">

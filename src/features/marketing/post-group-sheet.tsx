@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, Check, Pencil, Undo2, X, XCircle } from 'lucide-react';
 import { useState } from 'react';
+import { StoredPicture } from '@/components/shared/stored-picture';
 import { FormDialog, FormDialogField, FormDialogSection } from '@/components/shared/form-dialog';
 import { ErrorState } from '@/components/shared/page-states';
 import { SectionCard } from '@/components/shared/section-card';
@@ -145,7 +146,8 @@ function GroupBody({
         <GroupPicture fileId={group.picture_file_id} title={group.title} />
         {group.status === 'REJECTED' && group.rejection_reason ? (
           <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-            Not approved: {group.rejection_reason}. Edit it and send it again.
+            Not approved: {group.rejection_reason.replace(/[.\s]+$/, '')}. Edit it and send it
+            again.
           </p>
         ) : null}
         {waiting ? (
@@ -399,8 +401,7 @@ function GroupPicture({ fileId, title }: { fileId: string | null; title: string 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- short-lived private link
-        <img src={url} alt={title} className="max-h-80 w-full object-contain" />
+        <StoredPicture src={url} alt={title} className="max-h-80 w-full object-contain" />
       ) : (
         <div className="flex h-40 items-center justify-center">
           <PostPicture url={null} size={48} label={title} />

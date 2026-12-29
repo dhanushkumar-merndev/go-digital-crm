@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { DateRangeField } from '@/components/shared/date-range-dialog';
 import { FilterMetricCard, type FilterMetric } from '@/components/shared/filter-metric-card';
 import { kpiGridColumns } from '@/components/shared/kpi-grid';
+import { PagePictures } from './page-pictures';
 import { PageHeader, PageShell } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/page-states';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -378,7 +379,7 @@ export function OnboardingReviewWorkspace({ spec }: { spec: PageSpec }) {
         <PageHeader spec={{ ...spec, primaryAction: undefined }} />
         <ErrorState
           title="The onboarding review queue is unavailable"
-          description="A Super Admin session with a verified authenticator code is required."
+          description="Try again. If it keeps failing, sign out and in again."
           onRetry={() => void reviews.refetch()}
         />
       </PageShell>
@@ -409,6 +410,7 @@ export function OnboardingReviewWorkspace({ spec }: { spec: PageSpec }) {
         description="Check each dealership's company details and documents before it goes live. Every decision needs a reason and emails the owner."
       />
       <OnboardingStatusSummary kpis={kpis} status={query.status} onSelectStatus={selectStatus} />
+      <PagePictures page="reviews" />
 
       <div className="space-y-4">
         <UnderlineTabs
