@@ -80,6 +80,7 @@ import {
   fetchSalesDocumentPermissions,
   fetchSalesDocumentWorkspace,
   fetchBookingFilterOptions,
+  quotationExchangeValue,
   type BookingFilterOptions,
   type BookingRecord,
   type BookingWorkspaceResult,
@@ -729,9 +730,17 @@ export function SalesDocumentWorkspace({
       {
         accessorKey: 'total_amount',
         header: 'Amount',
-        cell: ({ getValue }) => (
-          <span className="font-semibold">{currency(getValue<number>())}</span>
-        ),
+        cell: ({ row }) => {
+          const oldCar = quotationExchangeValue(row.original.items);
+          return (
+            <div>
+              <span className="font-semibold">{currency(row.original.total_amount)}</span>
+              {oldCar > 0 ? (
+                <p className="text-xs text-muted-foreground">Old car {currency(oldCar)}</p>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         id: 'status',
@@ -815,6 +824,7 @@ export function SalesDocumentWorkspace({
                         expectedVersion: record.version,
                         items: null,
                         total: record.total_amount,
+                        exchange: quotationExchangeValue(record.items),
                         label: `${record.quotation_number} · ${record.customer_name}`,
                       })
                     }

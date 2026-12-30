@@ -65,7 +65,15 @@ import {
 } from './sales-document-api';
 import { isSalesDocumentVersionConflict } from './sales-document-query';
 
-const itemTypes = ['VEHICLE', 'ACCESSORY', 'INSURANCE', 'SERVICE', 'DISCOUNT', 'OTHER'] as const;
+const itemTypes = [
+  'VEHICLE',
+  'ACCESSORY',
+  'INSURANCE',
+  'SERVICE',
+  'DISCOUNT',
+  'EXCHANGE',
+  'OTHER',
+] as const;
 
 const emptyItem = (): QuotationItem => ({
   item_type: 'VEHICLE',
@@ -352,6 +360,8 @@ export type PricedBookingSource = {
   expectedVersion: number | null;
   items: QuotationItem[] | null;
   total: number;
+  /** The old car on the quotation: paid by the Exchange desk's credit, not off the price. */
+  exchange: number;
   label: string;
 };
 
@@ -440,9 +450,8 @@ export function BookingCreateDialog({
         'lead',
         leadId ?? null,
       ],
-      queryFn: ({ signal }) =>
-        fetchLeadBookableQuotations(workspaceSession!.organizationId!, leadId!, signal),
-      enabled: open && mode === 'lead' && Boolean(workspaceSession?.organizationId),
+      queryFn: ({ signal }) => fetchLeadBookableQuotations(leadId!, signal),
+      enabled: open && mode === 'lead',
     }),
   );
   // Held rather than derived: submit reads `selected.version` for the optimistic
@@ -492,6 +501,12 @@ export function BookingCreateDialog({
       : mode === 'lead'
         ? leadSelected?.total_amount
         : selected?.total_amount;
+  // An old car on the quotation always goes to the Exchange desk: nobody else can credit it.
+  const oldCar =
+    mode === 'priced'
+      ? priced!.exchange
+      : ((mode === 'lead' ? leadSelected?.exchange_value : selected?.exchange_value) ?? 0);
+  const withExchange = exchangeRequired || oldCar > 0;
   const ready = mode === 'priced' || (mode === 'lead' ? leadSelected : selected);
   const leadHasNoQuotation =
     mode === 'lead' && leadQuotations.isSuccess && leadQuotations.data.length === 0;
@@ -553,7 +568,7 @@ export function BookingCreateDialog({
             mutation.mutate({
               bookingAmount: Number(amount),
               financeRequired,
-              exchangeRequired,
+              exchangeRequired: withExchange,
               expectedDeliveryDate: deliveryDate || null,
               requestId: requestId.current,
               variantId: effectiveVariantId || null,
@@ -740,15 +755,22 @@ export function BookingCreateDialog({
             </Button>
             <Button
               type="button"
-              variant={exchangeRequired ? 'default' : 'outline'}
+              variant={withExchange ? 'default' : 'outline'}
+              disabled={oldCar > 0}
               onClick={() => {
                 requestId.current = null;
                 setExchangeRequired((value) => !value);
               }}
             >
-              Exchange {exchangeRequired ? 'required' : 'not required'}
+              Exchange {withExchange ? 'required' : 'not required'}
             </Button>
           </div>
+          {oldCar > 0 && bookingTotal ? (
+            <p className="text-xs text-muted-foreground">
+              Old car {currency(oldCar)}: the Exchange desk takes it in and credits it. The customer
+              pays {currency(Math.max(0, bookingTotal - oldCar))}.
+            </p>
+          ) : null}
           {mutation.isError && (
             <Alert variant="destructive">
               <AlertDescription>{bookingErrorMessage(mutation.error)}</AlertDescription>

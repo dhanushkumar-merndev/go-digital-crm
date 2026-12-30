@@ -38,7 +38,7 @@ import {
   type CareCustomerOption,
   type CareDepartment,
 } from './customer-relationship-api';
-import { useCareAction } from './customer-relationship-shared';
+import { complaintSavedText, useCareAction } from './customer-relationship-shared';
 
 /**
  * Log a complaint or query a customer raised by phone, walk-in, WhatsApp or email. The case is
@@ -70,7 +70,12 @@ export function OpenCareCaseDialog({
     queryFn: ({ signal }) => fetchCareCustomerOptions(search, signal),
     enabled: !picked && search.trim().length >= 2,
   });
-  const open = useCareAction(openCareCase, 'Case opened', (result) => onCreated(result.id));
+  const open = useCareAction(
+    openCareCase,
+    (input, result) =>
+      complaintSavedText('Case opened', input.complaint.department, result.department_sent),
+    (result) => onCreated(result.id),
+  );
   const ready = Boolean(picked) && subject.trim().length >= 3 && description.trim().length >= 5;
   return (
     <FormDialog

@@ -164,9 +164,9 @@ select pg_temp.expect_error(format('select public.update_care_call_work(%L, %s, 
 select public.update_care_call_work(:'day30', pg_temp.cv(:'day30'), 'TAKE') is not null as ignored \gset
 select public.record_care_call(:'day30', pg_temp.cv(:'day30'), 'SPOKE', pg_temp.happy(:'day30'), 5,
   'RC not received yet', jsonb_build_object('department', 'FINANCE', 'category', 'Finance / loan',
-  'description', 'Loan closure papers not received')) is not null as ignored \gset
+  'description', 'Loan closure papers not received')) ->> 'department_sent' as sent \gset
 select case_id as complaint from public.care_calls where id = :'day30' \gset
-select pg_temp.expect((select case_type = 'COMPLAINT' and status = 'IN_PROGRESS' and priority = 'HIGH'
+select pg_temp.expect((select case_type = 'COMPLAINT' and priority = 'HIGH'
     and channel = 'FOLLOWUP_CALL' and source_call_id = :'day30'::uuid and assigned_user_id = :'exe'::uuid
     from pg_temp.case_row(:'complaint')),
   'a score of 6 or less opens a complaint for the caller');
@@ -176,6 +176,13 @@ select pg_temp.expect((select count(*) from public.complaints where customer_cas
   'the complaint is in the complaints register');
 
 -- ------------------------------------------------------------------ the complaint goes to Finance
+-- The caller chose Finance on the call form: saving the call sends it, with nothing more to press (2026-12-30).
+select pg_temp.expect(:'sent' = 'true' and (select status = 'WITH_DEPARTMENT' and department = 'FINANCE'
+    and department_sent_by = :'exe'::uuid and department_note like 'Loan closure papers not received%' from pg_temp.case_row(:'complaint')),
+  'saving the call sends the complaint to the chosen department');
+select pg_temp.expect((select count(*) = 1 from public.notifications where user_id = :'fin'::uuid
+    and resource_id = :'complaint'::uuid), 'the Finance Manager is told once, by the call itself');
+select public.update_care_case_work(:'complaint', pg_temp.kv(:'complaint'), 'RECALL', 'Adding the loan number') is not null as ignored \gset
 select pg_temp.expect_error(format('select public.resolve_care_case(%L, %s, %L, false)', :'complaint', pg_temp.kv(:'complaint'),
   'Called the customer'), 'CUSTOMER_CARE_CUSTOMER_NOT_SATISFIED', 'a case is not resolved until the customer is satisfied');
 select public.send_care_case_to_department(:'complaint', pg_temp.kv(:'complaint'), 'FINANCE',
@@ -280,6 +287,28 @@ select public.close_care_case(:'rude_case', pg_temp.kv(:'rude_case'), 'Customer 
   'Consultant coached on handover') is not null as ignored \gset
 select pg_temp.expect((select status = 'CLOSED' and root_cause = 'STAFF_BEHAVIOUR' from pg_temp.case_row(:'rude_case')),
   'closed without the customer, root cause kept');
+
+-- ------------------------------------------------------------------ a department chosen while logging a complaint
+select public.open_care_case(:'customer', :'booking', jsonb_build_object('case_type', 'COMPLAINT', 'channel', 'WALK_IN',
+  'priority', 'NORMAL', 'department', 'FINANCE', 'subject', 'Loan papers missing',
+  'description', 'Customer has not received the loan closure papers.'), '00000000-0000-4000-8000-0000000cc003') as logged \gset
+select pg_temp.expect(((:'logged'::jsonb) ->> 'department_sent')::boolean and (:'logged'::jsonb) ->> 'status' = 'WITH_DEPARTMENT',
+  'logging a complaint for a department sends it there');
+select pg_temp.expect((public.open_care_case(:'customer', :'booking', jsonb_build_object('case_type', 'COMPLAINT', 'channel', 'WALK_IN',
+    'priority', 'NORMAL', 'department', 'FINANCE', 'subject', 'Loan papers missing',
+    'description', 'Customer has not received the loan closure papers.'), '00000000-0000-4000-8000-0000000cc003') ->> 'id')
+    = (:'logged'::jsonb) ->> 'id'
+  and (select count(*) = 1 from public.customer_care_events where case_id = ((:'logged'::jsonb) ->> 'id')::uuid and event = 'sent_to_department'),
+  'pressing Save twice sends it once');
+set local session_replication_role = replica;
+update public.profiles set active = false where id in (select app_private.care_department_managers(:'org', :'branch', 'FINANCE'));
+set local session_replication_role = origin;
+select public.open_care_case(:'customer', :'booking', jsonb_build_object('case_type', 'COMPLAINT', 'channel', 'CALL',
+  'priority', 'NORMAL', 'department', 'FINANCE', 'subject', 'Loan papers missing again',
+  'description', 'Customer has still not received the papers.'), '00000000-0000-4000-8000-0000000cc004') as kept \gset
+select pg_temp.expect(not ((:'kept'::jsonb) ->> 'department_sent')::boolean and (select status = 'IN_PROGRESS' and department = 'FINANCE'
+    and department_sent_at is null from pg_temp.case_row(((:'kept'::jsonb) ->> 'id')::uuid)),
+  'with no manager in that department the complaint is kept, and says it was not sent');
 select pg_temp.expect((select bool_or(item ->> 'root_cause' = 'STAFF_BEHAVIOUR')
     from jsonb_array_elements(public.get_customer_relationship_dashboard() -> 'root_causes') item),
   'the dashboard counts complaints by root cause');

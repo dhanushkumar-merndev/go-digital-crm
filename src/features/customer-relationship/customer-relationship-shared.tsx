@@ -14,10 +14,12 @@ import {
   caseStatusVariant,
   casePriorityLabels,
   casePriorityVariant,
+  departmentLabels,
   isCareConflict,
   type CareCallStatus,
   type CareCallType,
   type CareCaseStatus,
+  type CareDepartment,
   type CareEvent,
 } from './customer-relationship-api';
 
@@ -77,6 +79,18 @@ export function useCareAction<Input, Result>(
       if (isCareConflict(error)) invalidate();
     },
   });
+}
+
+/** Says where a new complaint went: to the chosen department, or why it is still with the desk. */
+export function complaintSavedText(
+  saved: string,
+  department: CareDepartment | null | undefined,
+  sent: boolean | undefined,
+) {
+  if (!department) return `${saved}. The complaint is with you.`;
+  return sent
+    ? `${saved}. The complaint is with ${departmentLabels[department]}.`
+    : `${saved}. ${departmentLabels[department]} has no manager in this branch, so the complaint is still with you.`;
 }
 
 const badge = 'rounded px-2 py-0 text-[11px]';

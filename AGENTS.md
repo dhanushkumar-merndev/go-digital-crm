@@ -2171,8 +2171,11 @@ booking with exchange required opens one. Workflow:
 When the old car is taken in, the agreed price less the loan payoff is credited to the booking as a
 payment of mode `EXCHANGE`, written only by the desk. Until then Delivery counts the accepted exchange
 as expected, and Delivered is refused until the old car is in (`DELIVERY_NEEDS_EXCHANGE_CAR`). The
-quotation's Exchange Value is filled from the agreed or offered price. Same people rules as Finance;
-only the Exchange Manager approves prices above the limit, cancels after pickup and edits settings.
+quotation's Exchange Value is filled from the agreed or offered price. Same people rules as Finance.
+The old car is a payment, never a lower price (2026-12-30): its quotation line is type `EXCHANGE`, which leaves
+the quotation and booking total alone, is not a discount and always opens the exchange case. Only a dealership
+without the Exchange module takes it off the price, and there it needs discount approval.
+`npm run test:exchange-money:sql`. Only the Exchange Manager approves prices above the limit, cancels after pickup and edits settings.
 What each page does: `docs/exchange/README.md`.
 
 ### Delivery
@@ -2212,7 +2215,9 @@ Escalations and Reviews are now tabs and their old slugs redirect):
 - My Performance
 
 A delivered car gets follow-up calls on day 1, 7 and 30 with questions and a 1–10 score; a score of 6
-or less or "not satisfied" opens a complaint. Complaints go to the department they are about, whose
+or less or "not satisfied" opens a complaint. A department chosen on the call or complaint form gets it as
+soon as the form is saved (kept with the desk, and said so, when that department has no manager in the branch).
+Complaints go to the department they are about, whose
 manager replies and marks it done from their side (`?complaint=<id>` opens the reply sheet anywhere);
 the desk resolves only with the customer's confirmation, then closes. Workflow:
 
@@ -2380,7 +2385,7 @@ Do not hard-code example rupee limits into production defaults unless configured
 
 Rules live in Targets & Approval Rules, for all branches or one (product decision 2026-12-26):
 
-- **Discounts:** one limit for everyone, or a rupee limit per role (Sales Consultant, Team Manager, Sales
+- **Discounts** (never the old car, §25 Exchange): one limit for everyone, or a rupee limit per role (Sales Consultant, Team Manager, Sales
   Manager, GM), never falling as the role rises. A request goes to the first role whose limit covers it;
   above the GM a Client Admin approves. Nobody approves above their own limit or their own request.
 - **Cancel a booking** and **move a lead that is already with Sales:** off by default. When on, someone

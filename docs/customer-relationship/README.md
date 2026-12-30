@@ -16,7 +16,9 @@ Relationship Manager) and `customer-relationship-executive`.
 - **Not reachable / switched off:** call again on a chosen day; after the last try (3 by default) the
   call is marked **Could not reach**. Asked to call back keeps it open until that day.
 - **Complaints go to the department they are about** (Sales, Finance, Insurance, RTO, Delivery,
-  Exchange). That department's manager is notified, opens the complaint from the notification or
+  Exchange). A department chosen on the call form or on **Log a complaint** gets it as soon as the form
+  is saved; with **Decide later**, or when that department has no manager in the branch, the case stays
+  with the desk until **Send to department**. That department's manager is notified, opens the complaint from the notification or
   Customer 360, **replies and marks it done from their side**; they can change nothing else. The case
   comes back to the desk, which calls the customer.
 - **Resolved needs the resolution and whether the customer is satisfied.** Close follows. Only the
@@ -56,7 +58,7 @@ Relationship Manager) and `customer-relationship-executive`.
 | 1   | Delivery           | Car delivered: the day 1, 7 and 30 calls appear, not taken, in the delivery branch.                                           | Due             |
 | 2   | Executive          | Take the call (or the Manager assigns). Call the customer; send the feedback link.                                            | Due             |
 | 3   | Executive          | Spoke: answer the questions, give the score, remarks. Low score or unhappy: the complaint opens (department, category, text). | Done            |
-| 4   | Executive          | Complaint: **Send to department** with a note.                                                                                | With department |
+| 4   | Executive          | Department chosen while saving: already sent. Else **Send to department** with a note.                                        | With department |
 | 5   | Department manager | Reply, **done from our side**.                                                                                                | In progress     |
 | 6   | Executive          | Call the customer back; **Resolve** with the resolution and the customer's confirmation.                                      | Resolved        |
 | 7   | Executive          | **Close**.                                                                                                                    | Closed          |

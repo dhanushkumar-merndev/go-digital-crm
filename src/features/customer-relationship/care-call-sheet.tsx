@@ -81,6 +81,7 @@ import {
   ScoreChip,
   SectionCard,
   dateOnly,
+  complaintSavedText,
   dateTime,
   useCareAction,
 } from './customer-relationship-shared';
@@ -360,7 +361,7 @@ function RecordCallForm({
         ? 'Saved. The call comes back on its next day.'
         : 'Call closed'
       : result.case_id
-        ? 'Call saved and a complaint opened'
+        ? complaintSavedText('Call saved', input.complaint?.department, result.department_sent)
         : 'Call saved',
   );
   const unanswered = detail.questions.filter(
@@ -531,7 +532,8 @@ function RecordCallForm({
           {unhappyNow ? (
             <p className="mb-3 rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-800">
               The customer is not satisfied, so a complaint opens when you save. It is yours to
-              follow up. Tell the department below if you already know who must act.
+              follow up. Choose the department that must act and it goes to their manager when you
+              save.
             </p>
           ) : (
             <label className="mb-3 flex items-center gap-2 text-sm text-heading">

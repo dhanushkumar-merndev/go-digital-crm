@@ -38,6 +38,8 @@ import {
   decideQuotationApproval,
   fetchQuotationApprovalSummary,
   fetchSalesDocumentWorkspace,
+  quotationDiscount,
+  quotationExchangeValue,
   type QuotationRecord,
 } from './sales-document-api';
 import { defaultSalesDocumentQuery } from './sales-document-query';
@@ -52,7 +54,7 @@ function dateTime(value: string) {
 }
 
 function discountOf(record: QuotationRecord) {
-  return record.items.reduce((total, item) => total + Math.abs(Math.min(item.adjustment, 0)), 0);
+  return quotationDiscount(record.items);
 }
 
 type ApprovalsTab = 'discounts' | 'requests' | 'answered';
@@ -387,6 +389,16 @@ function DiscountApprovals() {
                       {formatCurrency(discountOf(selected))}
                     </p>
                   </div>
+                  {quotationExchangeValue(selected.items) > 0 ? (
+                    <div className="col-span-2">
+                      <p className="text-xs text-muted-foreground">
+                        Old car (exchange), a payment and not a discount
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {formatCurrency(quotationExchangeValue(selected.items))}
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="approval-comment">

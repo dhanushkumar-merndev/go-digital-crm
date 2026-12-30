@@ -26,6 +26,28 @@ export const quotationItemSchema = z.object({
 });
 export type QuotationItem = z.infer<typeof quotationItemSchema>;
 
+/**
+ * The old car on a quotation. It is a payment, not a lower price: the total leaves it out and the
+ * Exchange desk credits it to the booking when the car is taken in.
+ */
+export function quotationExchangeValue(items: QuotationItem[]) {
+  return items.reduce(
+    (total, item) => total + (item.item_type === 'EXCHANGE' ? Math.abs(item.adjustment) : 0),
+    0,
+  );
+}
+
+/** What the dealership gives away: not the old car, and not accessories that are free to everyone. */
+export function quotationDiscount(items: QuotationItem[]) {
+  return items.reduce(
+    (total, item) =>
+      item.item_type === 'EXCHANGE' || item.free_offer
+        ? total
+        : total + Math.abs(Math.min(item.adjustment, 0)),
+    0,
+  );
+}
+
 export const quotationRecordSchema = z.object({
   id: z.uuid(),
   organization_id: z.uuid(),
@@ -274,6 +296,24 @@ export async function fetchQuotationVehicleOptions(branchId: string, signal?: Ab
   return quotationVehicleOptionsSchema.parse(data);
 }
 
+const quotationRulesSchema = z.object({
+  /** Without an Exchange desk the old car's value lowers the price and counts as a discount. */
+  exchange_desk: z.boolean(),
+  limit_by_role: z.boolean(),
+  limit_amount: z.coerce.number().nullable(),
+  limit_percent: z.coerce.number(),
+  owner_over: z.coerce.number().nullable(),
+});
+export type QuotationRules = z.infer<typeof quotationRulesSchema>;
+
+/** How much discount this person may give at the branch, and who takes the old car. */
+export async function fetchQuotationRules(branchId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_quotation_rules', { target_branch_id: branchId });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) throw error;
+  return quotationRulesSchema.parse(data);
+}
+
 const quotationVariantPricingSchema = z.object({
   ex_showroom_price: z.coerce.number().nullable().optional(),
   insurance_amount: z.coerce.number().nullable().optional(),
@@ -309,6 +349,7 @@ const bookingQuotationOptionSchema = z.object({
   assigned_user_id: z.uuid(),
   version: z.coerce.number().int().positive(),
   total_amount: z.coerce.number().positive(),
+  exchange_value: z.coerce.number().nonnegative().default(0),
   customer_name: z.string(),
   phone: nullableString,
   interested_model: nullableString,
@@ -459,6 +500,7 @@ const leadBookableQuotationSchema = z.object({
   status: z.enum(['DRAFT', 'SENT', 'ACCEPTED']),
   version: z.coerce.number().int().positive(),
   total_amount: z.coerce.number().positive(),
+  exchange_value: z.coerce.number().nonnegative().default(0),
 });
 export type LeadBookableQuotation = z.infer<typeof leadBookableQuotationSchema>;
 
@@ -467,21 +509,8 @@ export type LeadBookableQuotation = z.infer<typeof leadBookableQuotationSchema>;
  * and sent quotations are included because quick booking sends and accepts
  * them in the same save; anything awaiting or refused approval is not.
  */
-export async function fetchLeadBookableQuotations(
-  organizationId: string,
-  leadId: string,
-  signal?: AbortSignal,
-) {
-  const request = createClient()
-    .from('quotations')
-    .select('id,quotation_number,status,version,total_amount')
-    .eq('organization_id', organizationId)
-    .eq('lead_id', leadId)
-    .in('status', ['DRAFT', 'SENT', 'ACCEPTED'])
-    .not('approval_status', 'in', '(PENDING,REJECTED)')
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-    .limit(10);
+export async function fetchLeadBookableQuotations(leadId: string, signal?: AbortSignal) {
+  const request = createClient().rpc('get_lead_bookable_quotations', { target_lead_id: leadId });
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw error;
   return z.array(leadBookableQuotationSchema).parse(data ?? []);

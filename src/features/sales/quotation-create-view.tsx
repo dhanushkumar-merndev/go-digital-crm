@@ -43,6 +43,7 @@ import {
 } from '@/lib/query/option-query';
 import {
   fetchQuotationLeadOptions,
+  fetchQuotationRules,
   fetchQuotationVariantPricing,
   fetchQuotationVehicleOptions,
   saveQuotation,
@@ -129,7 +130,10 @@ function initialPricing(record?: QuotationRecord | null): PriceState {
     else if (item.item_type === 'SERVICE') values.service = String(item.unit_price);
     else if (item.item_type === 'OTHER' && description.includes('registration'))
       values.registration = String(item.unit_price);
-    else if (item.item_type === 'DISCOUNT' && description.includes('exchange'))
+    else if (
+      item.item_type === 'EXCHANGE' ||
+      (item.item_type === 'DISCOUNT' && description === 'exchange value')
+    )
       values.exchange = amount;
     else if (item.item_type === 'DISCOUNT' && description.includes('corporate'))
       values.corporate = amount;
@@ -297,6 +301,15 @@ export function QuotationCreateView({
     [enteredPrices, exchangeEdited, exchangePrefill],
   );
 
+  // The dealership's own discount limit for this person; 10% is only the default until it loads.
+  const rules = useQuery(
+    optionQueryOptions({
+      queryKey: ['quotation-rules', ...queryScope, branchId],
+      queryFn: ({ signal }) => fetchQuotationRules(branchId, signal),
+      enabled: Boolean(branchId),
+    }),
+  );
+
   const mutation = useMutation({ mutationFn: saveQuotation, onSuccess: onSaved });
   const salesConsultantCache = useSalesConsultantCache();
   // Book now prices, sends, accepts and books in one save for a customer who
@@ -314,16 +327,30 @@ export function QuotationCreateView({
     pickedAccessoryTotal +
     asAmount(prices.warranty) +
     asAmount(prices.service);
-  const adjustments =
-    asAmount(prices.exchange) +
+  // The old car is a payment the Exchange desk credits when it takes the car in, so it never lowers
+  // the price or counts as a discount. Without that desk nobody checks it, and it does both.
+  const exchangeDesk = rules.data?.exchange_desk ?? true;
+  const oldCar = exchangeDesk ? asAmount(prices.exchange) : 0;
+  const discounts =
+    (exchangeDesk ? 0 : asAmount(prices.exchange)) +
     asAmount(prices.corporate) +
     asAmount(prices.dealer) +
     asAmount(prices.additional);
   const gross = asAmount(prices.vehicle) + additions;
-  const total = Math.max(0, gross - adjustments);
-  const requiresApproval = gross > 0 && adjustments > gross * 0.1;
+  const total = Math.max(0, gross - discounts);
+  const discountLimit = Math.min(
+    rules.data?.limit_by_role
+      ? (rules.data.limit_amount ?? Infinity)
+      : (gross * (rules.data?.limit_percent ?? 10)) / 100,
+    rules.data?.owner_over ?? Infinity,
+  );
+  const requiresApproval = gross > 0 && discounts > discountLimit;
   const valid = Boolean(
-    leadId && model.trim() && validUntil && asAmount(prices.vehicle) > 0 && adjustments <= gross,
+    leadId &&
+    model.trim() &&
+    validUntil &&
+    asAmount(prices.vehicle) > 0 &&
+    discounts + oldCar <= gross,
   );
 
   const items = useMemo<QuotationItem[]>(() => {
@@ -366,17 +393,17 @@ export function QuotationCreateView({
         adjustment: 0,
         ...(line.kind === 'pack' ? { accessory_pack_id: line.id } : { accessory_id: line.id }),
       });
-    const adjustmentsToSave: Array<[PriceKey, string]> = [
-      ['exchange', 'Exchange Value'],
-      ['corporate', 'Corporate Offer'],
-      ['dealer', 'Dealer Discount'],
-      ['additional', 'Additional Discount'],
+    const adjustmentsToSave: Array<[PriceKey, string, QuotationItem['item_type']]> = [
+      ['exchange', 'Exchange Value', 'EXCHANGE'],
+      ['corporate', 'Corporate Offer', 'DISCOUNT'],
+      ['dealer', 'Dealer Discount', 'DISCOUNT'],
+      ['additional', 'Additional Discount', 'DISCOUNT'],
     ];
-    for (const [key, description] of adjustmentsToSave) {
+    for (const [key, description, itemType] of adjustmentsToSave) {
       const amount = asAmount(prices[key]);
       if (amount > 0)
         result.push({
-          item_type: 'DISCOUNT',
+          item_type: itemType,
           description,
           quantity: 1,
           unit_price: 0,
@@ -469,6 +496,7 @@ export function QuotationCreateView({
             expectedVersion: record?.version ?? null,
             items,
             total,
+            exchange: oldCar,
             label: [
               selected?.customer_name ?? record?.customer_name,
               [model, variant].filter(Boolean).join(' '),
@@ -711,21 +739,34 @@ export function QuotationCreateView({
             <CardContent className="space-y-4 text-sm">
               <SummaryRow label="Vehicle Price" value={asAmount(prices.vehicle)} />
               <SummaryRow label="Add-ons" value={additions} />
-              <SummaryRow label="Adjustments" value={-adjustments} negative />
+              <SummaryRow label="Discounts" value={-discounts} negative />
               <div className="border-t pt-4">
                 <div className="flex justify-between text-base text-blue-700">
                   <strong>Final On-Road Price</strong>
                   <strong>{money(total)}</strong>
                 </div>
               </div>
-              {requiresApproval && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  Discounts exceed 10%. Saving sends this quotation for manager approval.
+              {oldCar > 0 && (
+                <div className="space-y-2">
+                  <SummaryRow label="Old car (exchange)" value={-oldCar} negative />
+                  <div className="flex justify-between">
+                    <strong>Customer pays</strong>
+                    <strong>{money(Math.max(0, total - oldCar))}</strong>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    The old car is credited to the booking when the Exchange desk takes it in.
+                  </p>
                 </div>
               )}
-              {adjustments > 0 && (
+              {requiresApproval && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  The discount is above your limit of {money(discountLimit)}. Saving sends this
+                  quotation for approval.
+                </div>
+              )}
+              {discounts > 0 && (
                 <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-                  <CheckCircle2 className="size-4" /> Customer saves {money(adjustments)}
+                  <CheckCircle2 className="size-4" /> Customer saves {money(discounts)}
                 </div>
               )}
               <Button className="w-full" disabled={!valid || mutation.isPending} onClick={submit}>
@@ -817,7 +858,7 @@ function SummaryRow({
   return (
     <div className={`flex justify-between ${negative && value ? 'text-rose-600' : ''}`}>
       <span>{label}</span>
-      <strong>{negative && value ? `- ${money(Math.abs(value))}` : money(value)}</strong>
+      <strong>{negative && value ? `- ${money(Math.abs(value))}` : money(Math.abs(value))}</strong>
     </div>
   );
 }

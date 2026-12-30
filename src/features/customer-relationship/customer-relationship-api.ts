@@ -1035,7 +1035,14 @@ async function call<T>(name: string, args: Record<string, unknown>, schema: z.Zo
   return schema.parse(data);
 }
 const callResult = z
-  .object({ id, status: z.string(), version: z.coerce.number(), case_id: id.nullable().optional() })
+  .object({
+    id,
+    status: z.string(),
+    version: z.coerce.number(),
+    case_id: id.nullable().optional(),
+    /** The complaint the call opened went to the department chosen on the form. */
+    department_sent: z.boolean().optional(),
+  })
   .passthrough();
 const caseResult = z
   .object({
@@ -1043,6 +1050,7 @@ const caseResult = z
     status: z.string(),
     version: z.coerce.number(),
     case_number: z.string().optional(),
+    department_sent: z.boolean().optional(),
   })
   .passthrough();
 const bulkResult = z.object({ assigned: count, skipped: count });

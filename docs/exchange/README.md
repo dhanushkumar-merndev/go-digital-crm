@@ -38,6 +38,13 @@ name before the car goes to the used-car yard.
   (Accepted or Declined with a reason) and are told when the offer is ready, the price was approved
   and the car is taken in. The desk's internal valuation (market value, refurbishment) is not shown
   to Sales.
+- **The old car is a payment, not a lower price** (2026-12-30). On the quotation it is a line of type
+  `EXCHANGE`: the on-road price and the booking's value leave it out, and "Customer pays" shows the
+  price less the old car. It is not a discount, so it never asks for approval. A booking with such a
+  line always opens the exchange case, because only this desk can credit the car.
+- **Exchange module switched off:** there is no desk to check or credit the car, so its value lowers the
+  price and counts as a discount that needs approval above the limit. If the desk later takes that
+  car in, the amount already off the price is not credited again.
 - The **quotation's Exchange Value** is filled from the agreed price, or the current offer before the
   customer accepts, until the consultant types their own figure.
 - The old generic exchange desk and the old Sales request screen are retired (`USE_EXCHANGE_DESK`).
