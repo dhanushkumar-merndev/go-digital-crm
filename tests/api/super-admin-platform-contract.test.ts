@@ -28,6 +28,7 @@ describe('Super Admin navigation (AGENTS.md 24.9)', () => {
     'modules-entitlements',
     'credits-usage',
     'integrations-providers',
+    'support-tickets',
     'support-sessions',
     'platform-health',
     'users-access',

@@ -334,7 +334,7 @@ export function PlatformAuditEventWorkspace({ eventId }: { eventId: number }) {
   return (
     <PageShell>
       <PageHeader
-        title={event.action}
+        title={plainAction(event.action)}
         description={`${event.resource_type}${event.resource_id ? ` · ${event.resource_id}` : ''}`}
         actions={
           <div className="flex flex-wrap gap-2">

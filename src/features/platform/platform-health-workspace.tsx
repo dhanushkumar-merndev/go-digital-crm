@@ -20,6 +20,7 @@ import { SectionCard } from '@/components/shared/section-card';
 import { PlatformHealthSkeleton } from '@/components/skeletons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { humanizeEnum } from '@/lib/format';
+import { providerLabel } from './platform-provider-api';
 import { Badge } from '@/components/ui/badge';
 import { connectionProblem } from '@/features/integrations/connection-problem';
 import {
@@ -395,11 +396,18 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
               <TableBody>
                 {signals.data.failing_tasks.map((task) => (
                   <TableRow key={task.task}>
-                    <TableCell className="font-mono text-xs">{task.task}</TableCell>
+                    <TableCell className="font-medium" title={task.task}>
+                      {humanizeEnum(task.task.replaceAll('-', '_').toUpperCase())}
+                    </TableCell>
                     <TableCell>{number(task.failures)}</TableCell>
                     <TableCell className="text-xs">{when(task.last_failed_at)}</TableCell>
-                    <TableCell className="max-w-72 truncate text-xs text-muted-foreground">
-                      {task.last_error ?? '—'}
+                    <TableCell
+                      className="max-w-72 truncate text-xs text-muted-foreground"
+                      title={task.last_error ?? undefined}
+                    >
+                      {/^[A-Z0-9_]+$/.test(task.last_error ?? '')
+                        ? connectionProblem(task.last_error)
+                        : (task.last_error ?? '—')}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -431,7 +439,9 @@ export function PlatformHealthWorkspace({ spec }: { spec: PageSpec }) {
                   <TableRow key={connection.id}>
                     <TableCell>
                       <p className="font-medium">{connection.display_name}</p>
-                      <p className="text-xs text-muted-foreground">{connection.provider_key}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {providerLabel(connection.provider_key)}
+                      </p>
                     </TableCell>
                     <TableCell>{connection.organization_name}</TableCell>
                     <TableCell>

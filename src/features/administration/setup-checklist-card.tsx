@@ -75,7 +75,21 @@ export function SetupChecklistCard({ role }: { role: RoleKey }) {
     staleTime: 60_000,
   });
   if (!query.data) return null;
-  const rows = query.data.map((row) => ({ ...row, done: row.done ?? row.missing.length === 0 }));
+  // Nothing is "missing" from a branch that does not exist yet, so those steps wait for it.
+  const isMissing = (key: (typeof stepKeys)[number]) =>
+    query.data.some((row) => row.key === key && !(row.done ?? row.missing.length === 0));
+  const noBranch = isMissing('BRANCH');
+  const rows = query.data.map((row) => {
+    const waitsFor =
+      row.key === 'BRANCH' || row.key === 'LEAD_SOURCE'
+        ? null
+        : noBranch
+          ? 'Add a branch first.'
+          : row.key === 'PEOPLE' && !row.missing.length && isMissing('TEAM')
+            ? 'Add the team first.'
+            : null;
+    return { ...row, waitsFor, done: !waitsFor && (row.done ?? row.missing.length === 0) };
+  });
   const left = rows.filter((row) => !row.done);
   if (!left.length) return null;
   return (
@@ -100,7 +114,8 @@ export function SetupChecklistCard({ role }: { role: RoleKey }) {
                 </span>
                 {row.done ? null : (
                   <span className="block text-xs text-muted-foreground">
-                    {row.missing.length ? `${step.todo}: ${names(row.missing)}` : step.todo}
+                    {row.waitsFor ??
+                      (row.missing.length ? `${step.todo}: ${names(row.missing)}` : step.todo)}
                   </span>
                 )}
               </span>
@@ -108,7 +123,7 @@ export function SetupChecklistCard({ role }: { role: RoleKey }) {
           );
           return (
             <li key={row.key}>
-              {!row.done && roleHasNavigationSlug(role, step.slug) ? (
+              {!row.done && !row.waitsFor && roleHasNavigationSlug(role, step.slug) ? (
                 <Link
                   href={`/${role}/${step.slug}`}
                   className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50"

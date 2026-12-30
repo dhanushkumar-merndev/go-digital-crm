@@ -701,6 +701,7 @@ const descriptionOverrides: Partial<Record<string, string>> = {
   'backup-data': 'Backup status and data export requests for this dealership.',
   'ai-business-summary':
     'An AI summary of the business from aggregated CRM figures; generating uses Credits.',
+  'support-tickets': 'Everything dealerships write to you from Help & support, and your answers.',
   'onboarding-reviews':
     'Dealership onboarding submissions waiting for review, with their documents.',
   'plans-features': 'Commercial plans, their limits and the modules each one includes.',

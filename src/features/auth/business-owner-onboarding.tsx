@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  CircleHelp,
   Clock3,
   FileCheck2,
   LoaderCircle,
@@ -22,6 +23,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { PlatformActionError } from '@/features/platform/platform-function';
+import { HelpSheet } from '@/features/support/help-sheet';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import {
@@ -52,6 +54,7 @@ function without(record: Record<string, string>, key: string) {
 
 function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const [helpOpen, setHelpOpen] = useState(false);
   async function signOut() {
     try {
       await createClient().auth.signOut({ scope: 'local' });
@@ -61,19 +64,26 @@ function Shell({ children }: { children: ReactNode }) {
     }
   }
   return (
-    <main className="min-h-screen bg-muted/40 p-4 md:p-8">
+    <main className="min-h-[calc(100vh/var(--canvas-zoom,1))] bg-muted/40 p-4 md:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
             <Building2 className="size-4" /> Go Digital Marketing CRM
           </div>
-          <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-            <LogOut className="size-4" />
-            Sign out
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setHelpOpen(true)}>
+              <CircleHelp className="size-4" />
+              Help & support
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+              <LogOut className="size-4" />
+              Sign out
+            </Button>
+          </div>
         </div>
         {children}
       </div>
+      <HelpSheet open={helpOpen} onOpenChange={setHelpOpen} />
     </main>
   );
 }
@@ -235,7 +245,7 @@ export function BusinessOwnerOnboarding() {
     );
   if (!state)
     return (
-      <main className="grid min-h-screen place-items-center bg-muted/40 p-6">
+      <main className="grid min-h-[calc(100vh/var(--canvas-zoom,1))] place-items-center bg-muted/40 p-6">
         <LoaderCircle
           className="size-7 animate-spin text-primary"
           aria-label="Loading onboarding"

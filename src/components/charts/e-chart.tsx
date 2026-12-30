@@ -429,7 +429,7 @@ function optionFor(
   if (kind === 'bar')
     return {
       ...common,
-      color: ['#2563eb', '#bfdbfe'],
+      color: extra.colors ?? ['#2563eb', '#bfdbfe'],
       series: [
         {
           name: seriesNames?.[0] ?? 'Actual',
@@ -455,7 +455,7 @@ function optionFor(
     };
   return {
     ...common,
-    color: ['#2563eb', '#14b8a6'],
+    color: extra.colors ?? ['#2563eb', '#14b8a6'],
     series: [
       {
         name: seriesNames?.[0] ?? 'Current',

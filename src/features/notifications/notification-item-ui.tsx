@@ -31,5 +31,7 @@ export function notificationResourceLabel(resourceType: string | null) {
   if (resourceType === 'lead') return 'Open lead';
   if (resourceType === 'master_data_request') return 'Open requests';
   if (resourceType === 'stock_order') return 'Open orders';
-  return 'Open customer';
+  if (resourceType === 'support_ticket') return 'Open ticket';
+  // Desk cases, bills and alerts open their own page, not a customer.
+  return resourceType === 'customer' ? 'Open customer' : 'Open';
 }

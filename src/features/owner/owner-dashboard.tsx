@@ -55,6 +55,7 @@ import {
   type OwnerOverview,
   type OwnerRecordKind,
 } from './owner-api';
+import { OwnerFirstSteps } from './owner-first-steps';
 import {
   changeOf,
   ChartCard,
@@ -91,6 +92,7 @@ function Dashboard({ spec }: { spec: PageSpec }) {
         description="What needs you today, and how the dealership is doing."
         branches={data?.branches ?? []}
       />
+      {overview.data && !overview.data.branches.length ? <OwnerFirstSteps /> : null}
       <NeedsYou data={attention.data} failed={attention.isError} />
       {overview.isPending ? (
         <OwnerLoading />

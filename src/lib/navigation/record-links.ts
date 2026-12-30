@@ -75,6 +75,11 @@ export function notificationDetailHref(
     return '/business-owner/showroom-performance';
   }
   if (resourceType === 'platform_incident') return '/super-admin/my-alerts';
+  // A ticket opens in the Super Admin's list; our answer opens in Help & support.
+  if (resourceType === 'support_ticket')
+    return role === 'super-admin'
+      ? `/super-admin/support-tickets?ticket=${encodeURIComponent(resourceId)}`
+      : `/${role}/dashboard?help=${encodeURIComponent(resourceId)}`;
   if (resourceType === 'platform_bill')
     return role === 'business-owner' ? '/business-owner/credits-usage' : null;
   // Connection, Credits, backup and other system alerts are listed with their fix link.

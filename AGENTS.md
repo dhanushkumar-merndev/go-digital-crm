@@ -1924,6 +1924,9 @@ Added 2026-12-28: My Alerts, Setup Progress, Payments, Profit and Announcements.
   new additions, with a warning at 80%.
 - **Module off is off on the server too** (`has_permission`), and data is kept. A step whose module is off counts as
   "kept outside the CRM", so bookings and deliveries never wait for it. Customers and leads are never off.
+- **Support Tickets** (2026-12-30): everyone writes to us from **Help & support** in the sidebar, also an owner still
+  waiting for approval or suspended. A person sees their own tickets; the owner and all-branches admins see all of the
+  dealership's. The status follows who wrote last. Private notes never leave the Super Admin page. No attachments yet.
 - **Payments are only recorded** (no gateway, no GST invoice). A late dealership gets reminders; nobody is locked out
   automatically. A cost we do not know (AI) reads "Not known", never ₹0.
 

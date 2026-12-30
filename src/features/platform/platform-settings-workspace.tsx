@@ -315,6 +315,14 @@ function GeneralTab({ settings }: { settings: PlatformSettings['settings'] }) {
   );
 }
 
+function shortCode(name: string) {
+  return name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^[_0-9]+|_+$/g, '')
+    .slice(0, 60);
+}
+
 function DocumentTypeDialog({
   initial,
   onClose,
@@ -363,7 +371,14 @@ function DocumentTypeDialog({
                 id="doc-label"
                 value={form.label}
                 maxLength={120}
-                onChange={(event) => setForm({ ...form, label: event.target.value })}
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    label: event.target.value,
+                    // A new type gets its short code from the name; a saved one keeps it.
+                    key: editing ? form.key : shortCode(event.target.value),
+                  })
+                }
               />
             </div>
             <div className="grid gap-1.5">
@@ -377,7 +392,7 @@ function DocumentTypeDialog({
             </div>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="doc-key">Key</Label>
+            <Label htmlFor="doc-key">Short code</Label>
             <Input
               id="doc-key"
               value={form.key}
@@ -392,7 +407,7 @@ function DocumentTypeDialog({
               }
             />
             <span className="text-xs text-muted-foreground">
-              Stored with each uploaded file; it cannot change later.
+              Filled in from the name. It is stored with each file and cannot change later.
             </span>
           </div>
           <div className="grid gap-1.5">
@@ -454,7 +469,6 @@ function OnboardingTab({ types }: { types: OnboardingDocumentType[] }) {
           <TableRow>
             <TableHead>Order</TableHead>
             <TableHead>Document</TableHead>
-            <TableHead>Key</TableHead>
             <TableHead>Required</TableHead>
             <TableHead>Shown</TableHead>
             <TableHead className="text-right">
@@ -472,7 +486,6 @@ function OnboardingTab({ types }: { types: OnboardingDocumentType[] }) {
                   <p className="max-w-md text-xs text-muted-foreground">{type.description}</p>
                 ) : null}
               </TableCell>
-              <TableCell className="font-mono text-xs">{type.key}</TableCell>
               <TableCell>
                 {type.required ? (
                   <Badge>Required</Badge>

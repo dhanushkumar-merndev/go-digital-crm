@@ -194,6 +194,24 @@ Admin allowed to approve) is emailed, and any one of them can accept or decline.
 detail page shows the timeline, every action taken in the session with before and after
 values, and the termination reason (`get_support_session_detail`).
 
+### Support Tickets (`support-tickets`, one ticket `?ticket=<id>`)
+
+Every message a dealership wrote to us, answered in the same place.
+
+- **Dealership side:** "Help & support" at the bottom of every sidebar (`features/support/help-sheet.tsx`). The same
+  panel opens from the joining form, the "Application under review" screen and the locked screen, so an owner who is not
+  approved yet, or is suspended, can still write. Nobody else can write while their CRM is closed.
+- **Who sees what:** a person sees their own tickets. The Business Owner and all-branches Client Admin and System
+  Administrator see all of their dealership's. No other dealership sees anything.
+- **Status:** New (never answered), Needs an answer (they wrote last), Answered (we wrote last), Solved. A new message on a
+  solved ticket opens it again. Urgent ones come first, then the longest wait.
+- **Who is told:** a new ticket goes to every Super Admin's bell and, unless switched off in My Alerts, email. Several
+  messages before we answer are told once. Our answer goes to the person's bell and email.
+- **Private note:** only Super Admins see it; the database never sends it to the dealership. The dealership sees
+  "Go Digital support", not the name of who answered.
+- At most 10 new tickets a person a day. No files yet. The page they were on is kept, never its search text.
+- Backend: `202612300001_support_tickets.sql`. Test: `npm run test:support-tickets:sql`.
+
 ### Platform Health (`platform-health`)
 
 Two sources:
@@ -316,6 +334,11 @@ submit. Each step saves a draft (`save_tenant_onboarding_draft`, optimistic vers
 conflict), so the owner can leave and come back. Documents go straight to the private Tigris
 bucket through `presign-upload`, which allows an onboarding owner to upload their own
 company documents. The `onboarding-submit` function checks every required document type.
+
+After approval the owner's dashboard shows **Your next step** until the first showroom exists: invite the
+Client Admin, then who is still to accept, then who is setting up (`src/features/owner/owner-first-steps.tsx`).
+The Client Admin's checklist counts nothing as done while there is no branch. Credits of the plan arrive
+within 10 minutes of approval.
 
 ---
 

@@ -12,6 +12,7 @@ import { SectionCard } from '@/components/shared/section-card';
 import { TablePagination } from '@/components/shared/table-pagination';
 import { PlatformIntegrationSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
+import { failedEventName, failedEventReason } from '@/features/administration/failed-events-api';
 import { connectionProblem } from '@/features/integrations/connection-problem';
 import { Button } from '@/components/ui/button';
 import {
@@ -152,8 +153,13 @@ function ProviderErrors({ providers }: { providers: PlatformProvider[] }) {
                 <TableCell className="text-xs text-muted-foreground">
                   {row.connection_name}
                 </TableCell>
-                <TableCell className="font-mono text-xs">{row.event_type}</TableCell>
-                <TableCell className="font-mono text-xs">{row.safe_error_code ?? '—'}</TableCell>
+                <TableCell>{failedEventName(row.event_type)}</TableCell>
+                <TableCell
+                  className="min-w-64 max-w-md whitespace-normal text-xs"
+                  title={row.safe_error_code ?? undefined}
+                >
+                  {failedEventReason(row.safe_error_code)}
+                </TableCell>
                 <TableCell>{row.attempt_count}</TableCell>
                 <TableCell className="text-right">
                   <Button
@@ -192,7 +198,7 @@ function ProviderErrors({ providers }: { providers: PlatformProvider[] }) {
         title="Retry this event?"
         description={
           retrying
-            ? `${providerLabel(retrying.provider_key)} · ${retrying.event_type} for ${retrying.organization_name}. The worker processes it again on its next pass with a fresh attempt budget.`
+            ? `${providerLabel(retrying.provider_key)} · ${failedEventName(retrying.event_type)} for ${retrying.organization_name}. It is tried again within a minute.`
             : ''
         }
         confirmLabel="Retry event"
@@ -317,9 +323,6 @@ function ProvidersTab() {
                 <TableRow key={provider.provider_key}>
                   <TableCell>
                     <p className="font-medium">{providerLabel(provider.provider_key)}</p>
-                    <p className="font-mono text-xs text-muted-foreground">
-                      {provider.provider_key}
-                    </p>
                   </TableCell>
                   <TableCell className="text-xs">
                     {providerCatalog[provider.provider_key]?.type ?? '—'}

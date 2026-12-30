@@ -109,6 +109,8 @@ type HealthMeter = {
   icon: typeof ShieldCheck;
   href?: string;
   detail: string;
+  /** A dealership must have at least one, so none at all counts as 0%, not as "nothing to check". */
+  needed?: boolean;
 };
 
 /** Each meter is "how much of this is set up right"; the ring is their average. */
@@ -142,9 +144,12 @@ function healthMeters(data: AdminOverview, role: RoleKey): HealthMeter[] {
       whole: kpis.active_branches,
       icon: Network,
       href: pageHref(role, 'teams'),
+      needed: true,
       detail: kpis.branches_without_team
         ? 'Leads routed to a branch without a team wait unassigned'
-        : 'Every active branch can receive leads',
+        : kpis.active_branches
+          ? 'Every active branch can receive leads'
+          : 'No branch added yet',
     },
   ];
   if (data.organization_wide)
@@ -154,6 +159,7 @@ function healthMeters(data: AdminOverview, role: RoleKey): HealthMeter[] {
       whole: kpis.integrations_connected,
       icon: Cable,
       href: pageHref(role, 'integrations'),
+      needed: true,
       detail: kpis.integrations_connected
         ? kpis.integration_issues
           ? `${plural(kpis.integration_issues, 'connection')} reporting errors`
@@ -344,9 +350,11 @@ function AdminDashboardView({
     staleTime: 60_000,
   });
   const meters = healthMeters(data, role);
-  const scored = meters.filter((meter) => meter.whole > 0);
+  const scored = meters.filter((meter) => meter.whole > 0 || meter.needed);
   const score = scored.length
-    ? (scored.reduce((sum, meter) => sum + meter.part / meter.whole, 0) / scored.length) * 100
+    ? (scored.reduce((sum, meter) => sum + (meter.whole ? meter.part / meter.whole : 0), 0) /
+        scored.length) *
+      100
     : 100;
   const visibleSeries = activitySeries.filter(
     (entry) => data.organization_wide || entry.key !== 'integration_events',
@@ -385,7 +393,15 @@ function AdminDashboardView({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               {meters.map((meter) => (
-                <Meter key={meter.label} {...meter} />
+                <Meter
+                  key={meter.label}
+                  label={meter.label}
+                  part={meter.part}
+                  whole={meter.whole}
+                  icon={meter.icon}
+                  href={meter.href}
+                  detail={meter.detail}
+                />
               ))}
             </div>
           </div>

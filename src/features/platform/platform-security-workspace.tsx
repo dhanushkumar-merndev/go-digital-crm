@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/table';
 import { useCursorPages } from '@/hooks/use-cursor-pages';
 import type { Metric, PageSpec } from '@/lib/domain';
+import { plainAction } from '@/lib/plain-action';
 import { fetchPlatformSecurity, securityActions, type LogCursor } from './governance-api';
 
 const dateTime = new Intl.DateTimeFormat('en-IN', {
@@ -217,7 +218,7 @@ export function PlatformSecurityWorkspace({ spec }: { spec: PageSpec }) {
                       {dateTime.format(new Date(row.created_at))}
                     </TableCell>
                     <TableCell className="font-medium">
-                      {actionLabel[row.action] ?? row.action}
+                      {actionLabel[row.action] ?? plainAction(row.action)}
                     </TableCell>
                     <TableCell>
                       <Badge variant={riskVariant[row.risk]}>{row.risk.toLowerCase()}</Badge>

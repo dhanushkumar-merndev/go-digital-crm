@@ -4,7 +4,7 @@ import { Check, Copy, ExternalLink, Headset } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, humanizeEnum } from '@/lib/format';
 import type { DealershipRecord } from './dealership-api';
 
 type FailingConnection = DealershipRecord['failing_connection_list'][number];
@@ -79,7 +79,9 @@ export function explainConnectionError(
       fix: 'The dealership connects it again under Integrations.',
     };
   return {
-    problem: code ? `The provider reported ${code}.` : 'The connection is reporting an error.',
+    problem: code
+      ? `The provider reported: ${humanizeEnum(code)}.`
+      : 'The connection is reporting an error.',
     fix: 'Run Test connection under Integrations, then reconnect if it still fails.',
   };
 }
@@ -125,9 +127,11 @@ export function FailingConnections({ record }: { record: DealershipRecord }) {
               <p className="text-xs text-muted-foreground">{connection.display_name}</p>
               <p className="mt-1.5 text-xs">{problem}</p>
               <p className="text-xs font-medium">{fix}</p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {connection.error_code ? `${connection.error_code} · ` : ''}
-                last worked{' '}
+              <p
+                className="mt-1 text-[11px] text-muted-foreground"
+                title={connection.error_code ?? undefined}
+              >
+                Last worked{' '}
                 {connection.last_sync_at
                   ? formatDateTime(connection.last_sync_at)
                   : 'never recorded'}

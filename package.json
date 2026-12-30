@@ -39,6 +39,7 @@
     "test:retailed-targets:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/retailed-and-targets.sql",
     "test:report-visibility:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/report-visibility.sql",
     "test:platform-alerts:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/platform-alerts.sql",
+    "test:support-tickets:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/support-tickets.sql",
     "test:support-that-fixes:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/support-that-fixes.sql",
     "test:team-sales:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/team-sales-value.sql",
     "test:model-photo:sql": "docker exec -i gdm-local-db-1 psql -X -U postgres -q -v ON_ERROR_STOP=1 < tests/sql/vehicle-model-photo.sql",

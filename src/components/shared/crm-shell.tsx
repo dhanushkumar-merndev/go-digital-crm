@@ -19,6 +19,7 @@ import { AnnouncementBar } from '@/features/platform/announcement-bar';
 import { SupportSessionBanner } from '@/features/platform/support/support-session-banner';
 import { cn } from '@/lib/utils';
 import { OwnerQuestionHost } from '@/features/owner/owner-question-host';
+import { HelpHost } from '@/features/support/help-host';
 import { ComplaintReplyHost } from '@/features/customer-relationship/complaint-reply-host';
 import { AllBranchesGate } from './all-branches-gate';
 import { AppHeader } from './app-header';
@@ -87,6 +88,7 @@ export function CrmShell({
           <Suspense fallback={null}>
             <ComplaintReplyHost />
             <OwnerQuestionHost />
+            {role === 'super-admin' ? null : <HelpHost />}
           </Suspense>
         )}
       </div>

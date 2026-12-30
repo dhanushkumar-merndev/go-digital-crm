@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, CircleHelp, ShieldCheck } from 'lucide-react';
 import {
@@ -15,18 +15,8 @@ import { moduleForPage, roleIgnoresModules } from '@/config/navigation/modules';
 import type { NavItem, RoleKey } from '@/config/navigation/types';
 import { useDisabledModules } from '@/hooks/use-disabled-modules';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { HelpSheet } from '@/features/support/help-sheet';
 import { useUiStore } from '@/stores/ui-store';
 import { AppIcon } from './icon';
 
@@ -190,12 +180,6 @@ function SidebarContent({
       return !moduleKey || !disabledModules.has(moduleKey);
     },
   );
-  const supportHref =
-    role === 'super-admin'
-      ? '/super-admin/support-sessions'
-      : role === 'business-owner'
-        ? '/business-owner/support-maintenance'
-        : null;
   return (
     <>
       <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
@@ -253,42 +237,45 @@ function SidebarContent({
         })}
       </nav>
       <div className="border-t border-white/10 p-3">
-        <Dialog>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              className="flex h-9 w-full items-center gap-3 rounded-lg px-3 text-xs text-slate-400 hover:bg-white/5 hover:text-white"
-            >
-              <CircleHelp className="size-4" />
-              Help & support
-            </button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Help & support</DialogTitle>
-              <DialogDescription>
-                {supportHref
-                  ? 'Open the support page to see or answer a support request.'
-                  : 'Contact your dealership Client Admin and share the page name and what you were trying to do. Platform support can access tenant data only through an approved support session.'}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  Close
-                </Button>
-              </DialogClose>
-              {supportHref ? (
-                <Button asChild>
-                  <Link href={supportHref} onClick={onNavigate}>
-                    Open support workspace
-                  </Link>
-                </Button>
-              ) : null}
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <HelpButton role={role} previewMode={previewMode} onNavigate={onNavigate} />
       </div>
+    </>
+  );
+}
+
+const helpClass =
+  'flex h-9 w-full items-center gap-3 rounded-lg px-3 text-xs text-slate-400 hover:bg-white/5 hover:text-white';
+
+/** Everyone writes to us from here; the Super Admin goes to the list of what was written. */
+function HelpButton({
+  role,
+  previewMode,
+  onNavigate,
+}: {
+  role: RoleKey;
+  previewMode: boolean;
+  onNavigate?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (role === 'super-admin')
+    return (
+      <Link className={helpClass} href="/super-admin/support-tickets" onClick={onNavigate}>
+        <CircleHelp className="size-4" />
+        Support tickets
+      </Link>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className={helpClass}
+        disabled={previewMode}
+        onClick={() => setOpen(true)}
+      >
+        <CircleHelp className="size-4" />
+        Help & support
+      </button>
+      <HelpSheet open={open} onOpenChange={setOpen} />
     </>
   );
 }

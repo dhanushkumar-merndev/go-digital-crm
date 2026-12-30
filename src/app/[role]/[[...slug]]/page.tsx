@@ -19,6 +19,7 @@ import { ProfitWorkspace } from '@/features/platform/profit-workspace';
 import { MyAlertsWorkspace } from '@/features/platform/my-alerts-workspace';
 import { SetupProgressWorkspace } from '@/features/platform/setup-progress-workspace';
 import { AnnouncementsWorkspace } from '@/features/platform/announcements-workspace';
+import { SupportTicketsWorkspace } from '@/features/platform/support-tickets-workspace';
 import { TenantAiUsageWorkspace } from '@/features/administration/tenant-ai-usage-workspace';
 import { TenantModuleEntitlementsWorkspace } from '@/features/administration/tenant-module-entitlements-workspace';
 import { TargetsApprovalWorkspace } from '@/features/administration/tenant-target-configuration-workspace';
@@ -252,6 +253,8 @@ export default async function RolePage({ params }: Props) {
     return <SetupProgressWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'announcements' && !isLocalPreviewMode())
     return <AnnouncementsWorkspace spec={spec} />;
+  if (role === 'super-admin' && slug[0] === 'support-tickets' && !isLocalPreviewMode())
+    return <SupportTicketsWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'platform-health' && !isLocalPreviewMode())
     return <PlatformHealthWorkspace spec={spec} />;
   if (role === 'super-admin' && slug[0] === 'dealerships' && !isLocalPreviewMode())

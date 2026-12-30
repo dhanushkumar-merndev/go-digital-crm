@@ -51,8 +51,9 @@ describe('production web action routing', () => {
   });
 
   it('makes global help actionable and status labels non-interactive', () => {
-    expect(sidebar).toContain('<DialogTrigger asChild>');
-    expect(sidebar).toContain('<DialogTitle>Help & support</DialogTitle>');
+    // Help & support writes a ticket to us; the Super Admin's link opens the list of them.
+    expect(sidebar).toContain('<HelpSheet open={open} onOpenChange={setOpen} />');
+    expect(sidebar).toContain('href="/super-admin/support-tickets"');
     // A label that did nothing when pressed; removed 2026-12-28.
     expect(masterData).not.toContain('Server filtered');
     expect(notFound).toContain('<Link href="/">Return to CRM</Link>');

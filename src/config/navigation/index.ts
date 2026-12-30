@@ -356,6 +356,7 @@ export const roleNavigation: Record<RoleKey, RoleNavigation> = {
       ...group('Operations', 'LifeBuoy', [
         ['Integrations & Providers', 'integrations-providers', 'Cable'],
         ...calling(['Calling', 'calling', 'PhoneCall']),
+        ['Support Tickets', 'support-tickets', 'MessageCircleQuestion'],
         ['Support Sessions', 'support-sessions', 'LifeBuoy'],
         ['Announcements', 'announcements', 'Megaphone'],
         ['Vehicle Catalog', 'vehicle-catalog', 'CarFront'],
