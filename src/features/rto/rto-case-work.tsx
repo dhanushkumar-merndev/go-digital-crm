@@ -191,7 +191,12 @@ export function StepDialog({
     for (const field of spec.fields) {
       start[field.key] =
         spec.initial?.[field.key] ??
-        (field.kind === 'date' ? todayIso() : field.kind === 'checkbox' ? false : '');
+        (field.kind === 'checkbox'
+          ? false
+          : // A date in the future (valid till) starts empty: today would end it at once.
+            field.kind === 'date' && !field.future
+            ? todayIso()
+            : '');
     }
     return start;
   });

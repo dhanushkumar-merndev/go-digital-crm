@@ -73,6 +73,9 @@ export const leadSortOptions = {
 } as const;
 export type LeadSort = keyof typeof leadSortOptions;
 
+/** `owner` in the URL for leads that are with nobody yet. */
+export const LEAD_OWNER_NOBODY = 'none';
+
 export type LeadQuery = {
   page: number;
   pageSize: LeadPageSize;
@@ -87,6 +90,10 @@ export type LeadQuery = {
   followupTo: string;
   createdFrom: string;
   createdTo: string;
+  /** Manager filters: a showroom, a team, and a person or `LEAD_OWNER_NOBODY`. */
+  branch: string;
+  team: string;
+  owner: string;
   sort: LeadSort;
 };
 
@@ -104,6 +111,9 @@ export const defaultLeadQuery: LeadQuery = {
   followupTo: '',
   createdFrom: '',
   createdTo: '',
+  branch: '',
+  team: '',
+  owner: '',
   sort: 'updated:desc',
 };
 
@@ -141,6 +151,11 @@ export function getLeadStatusConstraint(
   return undefined;
 }
 
+/** An id from the URL or a saved filter; anything else means no filter. */
+export function leadPersonFilter(value: unknown) {
+  return typeof value === 'string' && isUuid(value) ? value : '';
+}
+
 export function parseLeadQuery(
   params: URLSearchParams,
   fallbackStatus: LeadStatusFilter = 'all',
@@ -172,6 +187,12 @@ export function parseLeadQuery(
     followupTo: (params.get('followupTo') ?? '').slice(0, 10),
     createdFrom: (params.get('createdFrom') ?? '').slice(0, 10),
     createdTo: (params.get('createdTo') ?? '').slice(0, 10),
+    branch: leadPersonFilter(params.get('branch')),
+    team: leadPersonFilter(params.get('team')),
+    owner:
+      params.get('owner') === LEAD_OWNER_NOBODY
+        ? LEAD_OWNER_NOBODY
+        : leadPersonFilter(params.get('owner')),
     sort: Object.hasOwn(leadSortOptions, sort ?? '') ? (sort as LeadSort) : 'updated:desc',
   };
 }
@@ -251,6 +272,9 @@ export function toLeadQueryString(query: LeadQuery) {
   if (query.followupTo) params.set('followupTo', query.followupTo);
   if (query.createdFrom) params.set('createdFrom', query.createdFrom);
   if (query.createdTo) params.set('createdTo', query.createdTo);
+  if (query.branch) params.set('branch', query.branch);
+  if (query.team) params.set('team', query.team);
+  if (query.owner) params.set('owner', query.owner);
   if (query.sort !== 'updated:desc') params.set('sort', query.sort);
   return params.toString();
 }

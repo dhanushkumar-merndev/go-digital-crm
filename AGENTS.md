@@ -1666,6 +1666,10 @@ Team Manager controls the team assignment mode.
 
 Showroom Manager can override/reassign within authorized scope.
 
+The consultant gets one bell and phone push per lead that becomes theirs, from a telecaller, a manager or the CRM
+(`lead.sent_to_you`, a trigger on `lead_assignments`; product decision 2027-01-02). None for a lead they take
+themselves, nor for a leaver's handed-over work, which has its own single message.
+
 Every assignment record stores:
 
 - previous owner
@@ -1789,6 +1793,10 @@ No separate Tasks page in MVP.
 15. Escalations
 16. Reports
 17. Users — optional, permission based
+
+Team Leads, Showroom Leads, Lost Leads and the GM's Sales Leads filter by showroom, team and person, or "Nobody
+yet" (2027-01-02); cards and tabs follow. The choices come from `get_lead_filter_people`, only inside the manager's
+own scope. `npm run test:lead-people:sql`.
 
 ### 24.5 GM Sales Executive — Web only
 

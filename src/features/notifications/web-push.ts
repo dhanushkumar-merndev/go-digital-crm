@@ -167,6 +167,7 @@ export async function setNotificationMute(eventType: string, muted: boolean) {
 const typeLabels: Record<string, string> = {
   LEAD_FIVE_MINUTE_SLA: 'New lead not called within 5 minutes',
   LEAD_SLA_BREACHED: 'Lead past its response time',
+  'lead.sent_to_you': 'New customer sent to you',
   FOLLOWUP_UPCOMING: 'Follow-up coming up',
   FOLLOWUP_DUE: 'Follow-up due now',
   CUSTOMER_DATE_REMINDER: 'Customer birthday or anniversary',

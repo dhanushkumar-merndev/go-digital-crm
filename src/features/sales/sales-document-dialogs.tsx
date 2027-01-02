@@ -798,6 +798,20 @@ type QuotationAction =
 type BookingAction =
   'AWAITING_ALLOCATION' | 'ALLOCATED' | 'READY_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
 
+const transitionLabel: Record<QuotationAction | BookingAction, string> = {
+  SENT: 'Mark as sent',
+  ACCEPTED: 'Mark as accepted',
+  REJECTED: 'Mark as rejected',
+  EXPIRED: 'Expire quotation',
+  APPROVED: 'Approve discount',
+  APPROVAL_REJECTED: 'Reject discount',
+  AWAITING_ALLOCATION: 'Mark as waiting for a car',
+  ALLOCATED: 'Mark as allocated',
+  READY_FOR_DELIVERY: 'Mark as ready for delivery',
+  DELIVERED: 'Mark as delivered',
+  CANCELLED: 'Cancel booking',
+};
+
 export function SalesDocumentActionDialog({
   record,
   action,
@@ -868,9 +882,7 @@ export function SalesDocumentActionDialog({
     action === 'EXPIRED' ||
     action === 'APPROVAL_REJECTED' ||
     action === 'CANCELLED';
-  const label = action
-    .replaceAll('_', ' ')
-    .replace(/\b\w/g, (character) => character.toUpperCase());
+  const label = transitionLabel[action];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -939,7 +951,7 @@ export function SalesDocumentActionDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={mutation.isPending || (needsReason && !reason.trim())}>
-              {mutation.isPending ? 'Saving…' : `Confirm ${label}`}
+              {mutation.isPending ? 'Saving…' : 'Confirm'}
             </Button>
           </DialogFooter>
         </form>

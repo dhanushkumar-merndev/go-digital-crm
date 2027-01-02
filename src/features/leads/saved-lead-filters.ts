@@ -1,5 +1,7 @@
 import {
+  LEAD_OWNER_NOBODY,
   leadBuyerTypeFilters,
+  leadPersonFilter,
   leadStageFilters,
   leadTemperatureFilters,
   type LeadBuyerTypeFilter,
@@ -22,6 +24,9 @@ export type SavedLeadFilterValues = Pick<
   | 'followupTo'
   | 'createdFrom'
   | 'createdTo'
+  | 'branch'
+  | 'team'
+  | 'owner'
 >;
 
 export type SavedLeadFilter = {
@@ -81,6 +86,11 @@ function validFilterValues(value: unknown): SavedLeadFilterValues | null {
     // Filters saved before the created-date range existed have no value here.
     createdFrom: text(filters.createdFrom, 10),
     createdTo: text(filters.createdTo, 10),
+    // Nor the showroom, team and person.
+    branch: leadPersonFilter(filters.branch),
+    team: leadPersonFilter(filters.team),
+    owner:
+      filters.owner === LEAD_OWNER_NOBODY ? LEAD_OWNER_NOBODY : leadPersonFilter(filters.owner),
   };
 }
 
@@ -112,6 +122,9 @@ export function savedLeadFilterValues(query: LeadQuery): SavedLeadFilterValues {
     followupTo: query.followupTo,
     createdFrom: query.createdFrom,
     createdTo: query.createdTo,
+    branch: query.branch,
+    team: query.team,
+    owner: query.owner,
   };
 }
 
@@ -127,6 +140,9 @@ export function emptySavedLeadFilterValues(): SavedLeadFilterValues {
     followupTo: '',
     createdFrom: '',
     createdTo: '',
+    branch: '',
+    team: '',
+    owner: '',
   };
 }
 

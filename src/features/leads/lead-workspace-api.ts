@@ -4,7 +4,11 @@ import { createClient } from '@/lib/supabase/client';
 import { readRpc } from '@/lib/supabase/read-rpc';
 import type { AssignmentMode } from './assignment-mode';
 import type { LeadQuery } from './lead-workspace-query';
-import { isLeadVersionConflict, LeadVersionConflictError } from './lead-workspace-query';
+import {
+  isLeadVersionConflict,
+  LEAD_OWNER_NOBODY,
+  LeadVersionConflictError,
+} from './lead-workspace-query';
 
 export type LeadRecord = {
   id: string;
@@ -176,6 +180,9 @@ export function toLeadMetaQuery(query: LeadQuery): LeadMetaQuery {
     followupTo: query.followupTo,
     createdFrom: query.createdFrom,
     createdTo: query.createdTo,
+    branch: query.branch,
+    team: query.team,
+    owner: query.owner,
   };
 }
 
@@ -200,6 +207,13 @@ async function callLeadWorkspace(
     target_followup_to: query.followupTo || null,
     target_created_from: query.createdFrom || null,
     target_created_to: query.createdTo || null,
+    ...(query.branch ? { target_branch_id: query.branch } : {}),
+    ...(query.team ? { target_team_id: query.team } : {}),
+    ...(query.owner === LEAD_OWNER_NOBODY
+      ? { target_unassigned: true }
+      : query.owner
+        ? { target_owner_id: query.owner }
+        : {}),
     target_include_records: parts.records,
     target_include_kpis: parts.kpis,
   });

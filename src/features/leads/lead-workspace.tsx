@@ -164,6 +164,7 @@ import {
   type LeadWorkspaceRecords,
   type LeadWorkspacePermissions,
 } from './lead-workspace-api';
+import { LeadPeopleFilter } from './lead-people-filter';
 import {
   getDefaultLeadStatus,
   getSalesMyLeadsDefaultStatus,
@@ -3316,7 +3317,10 @@ function LeadTable({
     query.followupFrom ||
     query.followupTo ||
     query.createdFrom ||
-    query.createdTo,
+    query.createdTo ||
+    query.branch ||
+    query.team ||
+    query.owner,
   );
   const savedFilterLimitReached = savedFilters.length >= MAX_SAVED_LEAD_FILTERS;
   const openSaveFilter = () => {
@@ -3603,6 +3607,15 @@ function LeadTable({
                 ) : null}
               </div>
             </div>
+            {/* Client Admin and the Business Owner read an older list without these. */}
+            {['team-manager', 'showroom-manager', 'gm-sales'].includes(role) ? (
+              <LeadPeopleFilter
+                value={query}
+                onChange={({ branch, team, owner }) =>
+                  onQueryChange({ branch, team, owner, page: 1 })
+                }
+              />
+            ) : null}
           </div>
         </CardHeader>
       </Card>
@@ -4689,7 +4702,11 @@ export function LeadWorkspace({
         onPersonalFlagChange={onPersonalFlagChange}
         onSaveSavedFilter={saveCurrentLeadFilter}
         onRemoveSavedFilter={removeSavedLeadFilter}
-        canAssign={!spec.readOnly && role === 'team-manager' && Boolean(permissions?.canAssign)}
+        canAssign={
+          !spec.readOnly &&
+          (role === 'team-manager' || role === 'showroom-manager') &&
+          Boolean(permissions?.canAssign)
+        }
         canUpdate={!spec.readOnly && Boolean(permissions?.canUpdate)}
         canScheduleFollowups={!spec.readOnly && Boolean(permissions?.canCreateFollowup)}
         canCreateTasks={

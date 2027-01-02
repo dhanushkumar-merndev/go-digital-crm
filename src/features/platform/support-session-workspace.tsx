@@ -177,6 +177,8 @@ function SupportRequestDialog({
   });
   const mutation = useMutation({
     mutationFn: createSupportRequest,
+    // The dialog shows its own error text.
+    meta: { toast: false },
     onSuccess: () => {
       onCreated();
       onClose();
