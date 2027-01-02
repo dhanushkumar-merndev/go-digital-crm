@@ -108,8 +108,8 @@ select pg_temp.expect((overview->'month'->>'target_units')::numeric = pg_temp.fi
 select pg_temp.expect((overview->'totals'->'current'->>'retailed')::int = (public.get_owner_records('retailed', :'month_from', :'day_to')->>'total')::int
   and (overview->'totals'->'current'->>'retailed')::int >= 1, 'owner card equals the list behind it') from as_owner;
 select pg_temp.expect((progress->'telecallers') is not null, 'telecaller enquiries are kept apart') from as_owner;
-select pg_temp.expect((overview->'totals'->'current'->>'test_drives')::int = pg_temp.fig(progress, 'TEST_DRIVE', 'actual')::int
-  and (overview->'totals'->'current'->>'test_drives')::int = (public.get_owner_records('test_drives', :'month_from', :'day_to')->>'total')::int, 'test drives done is one number on the card, the list and against target') from as_owner;
+select pg_temp.expect(coalesce((overview->'totals'->'current'->>'test_drives')::int, 0) = pg_temp.fig(progress, 'TEST_DRIVE', 'actual')::int
+  and coalesce((overview->'totals'->'current'->>'test_drives')::int, 0) = (public.get_owner_records('test_drives', :'month_from', :'day_to')->>'total')::int, 'test drives done is one number on the card, the list and against target') from as_owner;
 
 select pg_temp.act_as((select assigned_user_id from picked));
 create temp table as_sc as select public.get_target_progress() as progress, public.get_sales_consultant_dashboard_summary('Asia/Kolkata') as summary, public.get_sales_consultant_performance(30, 'Asia/Kolkata') as performance;

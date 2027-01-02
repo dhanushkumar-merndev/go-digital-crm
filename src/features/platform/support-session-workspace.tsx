@@ -762,7 +762,7 @@ function SupportSessionTable({
                   <TableCell colSpan={columns.length} className="h-36 text-center">
                     <p className="font-medium">No support request matches this view</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Change the page-local search or status filter.
+                      Change the search or status filter.
                     </p>
                   </TableCell>
                 </TableRow>

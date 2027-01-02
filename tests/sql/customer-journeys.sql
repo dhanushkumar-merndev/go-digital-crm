@@ -26,7 +26,8 @@ end $$;
 select id as org from public.organizations where name = 'Go Digital Demo Motors (Test Only)' \gset
 delete from public.approval_rules where organization_id = :'org';
 
--- A telecaller and a consultant of one team.
+-- A telecaller and a consultant of one team. The team with the fewest telecallers, because round robin may
+-- give a new lead to the other one.
 select tc.user_id as tc, sc.user_id as sc, t.id as team, t.branch_id as branch
 from public.teams t
 join lateral (select m.user_id from public.team_members m join public.profiles p on p.id = m.user_id and p.active
@@ -35,7 +36,10 @@ join lateral (select m.user_id from public.team_members m join public.profiles p
 join lateral (select m.user_id from public.team_members m join public.profiles p on p.id = m.user_id and p.active
   join public.user_role_assignments a on a.user_id = m.user_id and a.active join public.roles r on r.id = a.role_id and r.role_key = 'sales_consultant'
   where m.team_id = t.id and m.active and m.eligible_for_qualified_leads order by p.email limit 1) sc on true
-where t.organization_id = :'org' order by (t.branch_id = '4a274874-9f3f-41e9-ba61-c9b0b34cf20f') desc limit 1 \gset
+where t.organization_id = :'org' order by (t.branch_id = '4a274874-9f3f-41e9-ba61-c9b0b34cf20f') desc,
+  (select count(*) from public.team_members m join public.user_role_assignments a on a.user_id = m.user_id and a.active
+    join public.roles r on r.id = a.role_id and r.role_key = 'telecaller_bdc' where m.team_id = t.id and m.active), t.id
+limit 1 \gset
 select pg_temp.expect(:'tc' <> '' and :'sc' <> '', 'demo people found');
 
 create function pg_temp.new_lead(org uuid, branch uuid, team uuid, who text, phone text) returns uuid language plpgsql as $$

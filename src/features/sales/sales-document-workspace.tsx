@@ -530,7 +530,7 @@ function TableFrame<T>({
                     <TableCell colSpan={columns.length} className="h-44 text-center">
                       <p className="font-medium">No matching {kind}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Clear the page-local filters to broaden this scoped result.
+                        Clear the filters to see more.
                       </p>
                     </TableCell>
                   </TableRow>

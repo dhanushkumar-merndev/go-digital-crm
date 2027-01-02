@@ -32,7 +32,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   assignmentModeLabel,
@@ -623,8 +622,14 @@ export function TeamMembersDialog({
             onValueChange={(value) => {
               setUserId(value);
               const candidate = options.data?.users.find((user) => user.id === value);
-              setEligibleFresh(Boolean(candidate?.eligible_for_fresh_leads));
-              setEligibleQualified(Boolean(candidate?.eligible_for_qualified_leads));
+              // Someone new to this team starts with the leads their job needs.
+              setEligibleFresh(
+                candidate?.eligible_for_fresh_leads ?? candidate?.member_type === 'TELECALLER_BDC',
+              );
+              setEligibleQualified(
+                candidate?.eligible_for_qualified_leads ??
+                  candidate?.member_type === 'SALES_CONSULTANT',
+              );
               setMoveExisting(false);
             }}
           >
@@ -661,7 +666,7 @@ export function TeamMembersDialog({
                     variant={eligibleFresh ? 'default' : 'outline'}
                     onClick={() => setEligibleFresh((value) => !value)}
                   >
-                    Fresh-lead eligible
+                    Gets new leads
                   </Button>
                   <Button
                     type="button"
@@ -669,7 +674,7 @@ export function TeamMembersDialog({
                     variant={eligibleQualified ? 'default' : 'outline'}
                     onClick={() => setEligibleQualified((value) => !value)}
                   >
-                    Qualified-lead eligible
+                    Gets leads sent to Sales
                   </Button>
                 </div>
               )}

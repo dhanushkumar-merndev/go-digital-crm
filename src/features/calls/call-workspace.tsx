@@ -743,7 +743,7 @@ function CallDetailSheet({
     <div className="mx-auto w-full space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-heading">Sales Consultant Call</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-heading">Call details</h1>
         </div>
         <Button
           variant="outline"

@@ -591,7 +591,7 @@ function TaskTable({
                         <>
                           <p className="font-medium">No matching tasks</p>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Clear the page-local filters or create a lead-linked task.
+                            Clear the filters or create a lead-linked task.
                           </p>
                         </>
                       )}

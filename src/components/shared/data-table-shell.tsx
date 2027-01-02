@@ -187,7 +187,7 @@ export function DataTableShell({
                   <TableCell colSpan={spec.columns.length} className="h-44 text-center">
                     <p className="font-medium">No matching records</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Clear the filters or try another page-local search.
+                      Clear the filters or try another search.
                     </p>
                   </TableCell>
                 </TableRow>

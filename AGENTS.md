@@ -1838,6 +1838,11 @@ routing rules with a default team per branch, working hours and holidays, their 
 follow-up reasons, a switch per lead source, custom fields on leads and bookings, adding many users
 from a file, and a setup checklist. A System Administrator has these for their own branches.
 
+A telecaller added to a team gets new leads, and a consultant the leads sent to Sales, from the day they accept the
+invite; until then they are skipped like someone on leave. A right that every dealership's role needs is added to
+`app_private.late_default_permissions`, never only to the existing dealerships: demo ones carry extra rights and hide
+the gap. Test with `npm run test:new-dealership:sql`.
+
 Support & Maintenance is also on the Client Admin sidebar: an organization-wide Client Admin can
 accept or decline a Super Admin support request (§31). What each page does and the backend
 behind it: `docs/client-admin/README.md`.

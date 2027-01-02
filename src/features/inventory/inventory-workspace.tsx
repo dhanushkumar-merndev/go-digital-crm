@@ -876,7 +876,7 @@ function StockUnitTable({
       query={query}
       isFetching={isFetching}
       emptyTitle="No stock units match this view"
-      emptyDescription="Try another status, branch, stock age or page-local search."
+      emptyDescription="Try another status, branch, stock age or search."
       onQueryChange={onQueryChange}
     />
   );
@@ -1098,7 +1098,7 @@ function AllocationTable({
       query={query}
       isFetching={isFetching}
       emptyTitle="No allocations match this view"
-      emptyDescription="Try another allocation state, branch or page-local search."
+      emptyDescription="Try another allocation state, branch or search."
       onQueryChange={onQueryChange}
     />
   );
@@ -1220,7 +1220,7 @@ function MovementTable({
       query={query}
       isFetching={isFetching}
       emptyTitle="No stock movements match this view"
-      emptyDescription="Try another movement type, branch or page-local search."
+      emptyDescription="Try another movement type, branch or search."
       onQueryChange={onQueryChange}
     />
   );

@@ -45,6 +45,8 @@ select pg_temp.t('no new connection above the plan', pg_temp.code(format('insert
 select pg_temp.t('a full plan refuses an upload', pg_temp.code(format('insert into public.object_upload_intents (organization_id, resource_type, resource_id, bucket, object_key, file_name, expected_mime_type, expected_size_bytes, expected_checksum, requested_by, expires_at) values (%L, ''organization'', %L, ''b'', ''k-sql-test'', ''f'', ''image/png'', 2000000000, ''c'', %L, now())', pg_temp.org(), pg_temp.org(), pg_temp.person(pg_temp.org(), 'client_admin'))) = 'PLAN_STORAGE_FULL');
 select pg_temp.t('a small upload still works', pg_temp.code(format('insert into public.object_upload_intents (organization_id, resource_type, resource_id, bucket, object_key, file_name, expected_mime_type, expected_size_bytes, expected_checksum, requested_by, expires_at) values (%L, ''organization'', %L, ''b'', ''k-sql-test'', ''f'', ''image/png'', 2000, ''c'', %L, now())', pg_temp.org(), pg_temp.org(), pg_temp.person(pg_temp.org(), 'client_admin'))) not like 'PLAN%');
 select pg_temp.be(pg_temp.person(pg_temp.org(), 'client_admin'));
+-- The plan allows one a month: make it first, because early in a month none exists yet.
+select pg_temp.code('select public.request_report_export(''LEADS'')');
 select pg_temp.t('reports stop at the monthly limit', pg_temp.code('select public.request_report_export(''LEADS'')') = 'PLAN_REPORT_LIMIT');
 select pg_temp.t('admins see their plan usage', (public.get_my_plan_usage() ->> 'plan') = 'SQL test plan');
 select pg_temp.t('admins are warned', exists (select 1 from app_private.current_admin_problems() p where p.organization_id = pg_temp.org() and p.kind = 'PLAN_LIMIT' and p.detail like '%used.%'));

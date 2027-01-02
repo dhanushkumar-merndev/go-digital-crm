@@ -59,7 +59,7 @@ returns uuid language plpgsql as $$
 declare new_id uuid := gen_random_uuid();
 begin
   perform pg_temp.as_service();
-  insert into auth.users (id, email) values (new_id, add_user.email);
+  insert into auth.users (id, email, email_confirmed_at) values (new_id, add_user.email, now());
   perform public.provision_tenant_user(actor, new_id, add_user.email, split_part(add_user.email, '@', 1),
     null, null, role_id, scope, branch, branches, teams, true, false, gen_random_uuid(), mode);
   return new_id;

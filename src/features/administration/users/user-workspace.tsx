@@ -12,8 +12,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Upload,
-  UserCheck,
-  UserX,
   X,
 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -1210,9 +1208,15 @@ function UserTable({
               ) : (
                 <TableRow>
                   <TableCell colSpan={columns.length} className="h-36 text-center">
-                    <p className="font-medium">No user matches this view</p>
+                    <p className="font-medium">
+                      {data.kpis.total_users === 0
+                        ? 'No one added yet'
+                        : 'No user matches this view'}
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Change the page-local search or filters.
+                      {data.kpis.total_users === 0
+                        ? 'People you invite appear here.'
+                        : 'Change the search or filters.'}
                     </p>
                   </TableCell>
                 </TableRow>

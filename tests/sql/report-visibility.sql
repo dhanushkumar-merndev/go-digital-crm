@@ -62,4 +62,24 @@ select pg_temp.expect(not pg_temp.sees('delivery_executive', id), 'and still not
 select pg_temp.act_as(person) from people where role = 'rto_executive';
 select pg_temp.expect(pg_temp.error_of('select public.request_report_export(''RTO_COLLECTED_VS_PAID'')') = 'REPORT_EXPORT_PERMISSION_REQUIRED', 'an executive cannot make a manager''s report');
 select pg_temp.expect(pg_temp.error_of('select public.request_report_export(''RTO_PENDING'')') = 'no error', 'and can still make their own');
+
+-- A GM of two showrooms may choose "All my branches": the report holds those two and nothing else.
+select w.person as gm, array(select b.id from public.branches b where b.organization_id = :'org' and b.active and b.deleted_at is null
+  order by (select count(*) from public.leads l where l.branch_id = b.id) desc, b.id limit 2) as two from people w where w.role = 'gm_sales' \gset
+select pg_temp.act_as(null);
+update public.user_role_assignments set data_scope = 'SELECTED_BRANCHES', scope_branch_id = null, selected_branch_ids = :'two'::uuid[] where user_id = :'gm' and active;
+delete from public.user_branch_access where user_id = :'gm';
+insert into public.user_branch_access (organization_id, user_id, branch_id, granted_by, active) select :'org', :'gm', b, :'gm', true from unnest(:'two'::uuid[]) b;
+select pg_temp.act_as(:'gm');
+select pg_temp.expect(pg_temp.error_of('select public.request_report_export(''LEADS'')') = 'no error', 'a GM of two showrooms makes a report for both');
+select pg_temp.expect((select count(*) from public.report_exports e where e.requested_by = :'gm' and e.report_key = 'LEADS' and e.branch_id is null) > 0, 'it is saved as all of their showrooms');
+create function pg_temp.leads_of(person uuid, key text) returns bigint language plpgsql as $$
+declare made uuid := (select id from public.report_exports where requested_by = person and report_key = key order by created_at desc limit 1); total bigint;
+begin
+  perform pg_temp.act_as(null);
+  select sum((r ->> 'lead_count')::bigint) into total from jsonb_array_elements(public.get_report_export_payload(made) -> 'rows') r;
+  return total;
+end $$;
+select pg_temp.expect(pg_temp.leads_of(:'gm', 'LEADS') = (select count(*) from public.leads where organization_id = :'org' and deleted_at is null and branch_id = any(:'two'::uuid[])),
+  'with the leads of those two showrooms only');
 rollback;

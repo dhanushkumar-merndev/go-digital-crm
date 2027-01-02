@@ -1189,8 +1189,8 @@ function WorkTable({
                           <p className="font-medium">No matching work items</p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {kind === 'followups'
-                              ? 'Clear the page-local filters or select another status tab.'
-                              : 'Clear the page-local filters or schedule a new appointment if permitted.'}
+                              ? 'Clear the filters or select another status tab.'
+                              : 'Clear the filters or schedule a new appointment if permitted.'}
                           </p>
                         </TableCell>
                       </TableRow>

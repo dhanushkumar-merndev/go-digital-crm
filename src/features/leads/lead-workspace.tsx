@@ -3864,7 +3864,7 @@ function LeadTable({
                     <TableCell colSpan={columns.length} className="h-44 text-center">
                       <p className="font-medium">No leads match this view</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Try a different status or page-local search.
+                        Try a different status or search.
                       </p>
                     </TableCell>
                   </TableRow>

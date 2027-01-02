@@ -590,7 +590,7 @@ function TestDriveTable({
                     <TableCell colSpan={columns.length} className="h-44 text-center">
                       <p className="font-medium">No matching test drives</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Clear the page-local filters or select another status tab.
+                        Clear the filters or select another status tab.
                       </p>
                     </TableCell>
                   </TableRow>
