@@ -256,16 +256,18 @@ impl TtsProvider for SarvamTts {
                         }
                     }
                     Some("error") => {
-                        let message = v["data"]["message"]
+                        let mut message = v["data"]["message"]
                             .as_str()
                             .or_else(|| v["data"]["error"].as_str())
                             .unwrap_or("tts error")
                             .to_owned();
-                        record_error("tts", "error_message");
-                        // The utterance that failed will not complete.
-                        if let Some(id) = pending.pop_front() {
-                            let _ = evt_tx.send(TtsEvent::Done { id }).await;
+                        let code = v["data"]["code"].as_i64().map(|c| c.to_string());
+                        if let Some(code) = &code {
+                            message = format!("{code}: {message}");
                         }
+                        record_error("tts", code.as_deref().unwrap_or("error_message"));
+                        // The reason goes out before the utterance is closed:
+                        // `synthesize` stops at the first of the two.
                         if evt_tx
                             .send(TtsEvent::Error {
                                 message,
@@ -275,6 +277,12 @@ impl TtsProvider for SarvamTts {
                             .is_err()
                         {
                             break;
+                        }
+                        // The utterance that failed will not complete.
+                        if let Some(id) = pending.pop_front() {
+                            if evt_tx.send(TtsEvent::Done { id }).await.is_err() {
+                                break;
+                            }
                         }
                     }
                     _ => {}
@@ -309,5 +317,64 @@ mod tests {
         assert_eq!(v["data"]["speech_sample_rate"], 8000);
         assert_eq!(v["data"]["output_audio_codec"], "wav");
         assert_eq!(v["data"]["enable_preprocessing"], true);
+    }
+
+    /// A local stand-in for Sarvam: answers the first `flush` with `replies`.
+    async fn fake_sarvam(replies: Vec<Value>) -> SarvamTts {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            while let Some(Ok(msg)) = ws.next().await {
+                let Message::Text(t) = msg else { continue };
+                if t.as_str().contains("\"flush\"") {
+                    for r in &replies {
+                        ws.send(Message::Text(r.to_string().into())).await.unwrap();
+                    }
+                }
+            }
+        });
+        SarvamTts::new(SarvamTtsConfig {
+            url: format!("ws://{addr}/ws"),
+            api_key: "test-key".into(),
+            codec: TtsCodec::Mulaw,
+        })
+    }
+
+    async fn speak(replies: Vec<Value>) -> Result<Bytes, ProviderError> {
+        let voice = Voice {
+            language: "pa-IN".into(),
+            model: "bulbul:v4-flash".into(),
+            speaker: "anand_pa_customer".into(),
+            pace: 1.0,
+        };
+        let sarvam = fake_sarvam(replies).await;
+        crate::tts::synthesize(&sarvam, &voice, "hello", Duration::from_secs(5)).await
+    }
+
+    fn audio() -> Value {
+        json!({"type": "audio", "data": {"audio": STANDARD.encode([0xffu8; 160])}})
+    }
+
+    #[tokio::test]
+    async fn a_refused_line_says_why() {
+        let refused = json!({"type": "error", "data": {"message": "No credits left", "code": 402}});
+        let err = speak(vec![refused]).await.unwrap_err().to_string();
+        assert!(err.contains("No credits left"), "{err}");
+        assert!(err.contains("402"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_line_cut_short_by_an_error_is_not_used() {
+        let error = json!({"type": "error", "data": {"message": "stopped"}});
+        let err = speak(vec![audio(), error]).await.unwrap_err().to_string();
+        assert!(err.contains("stopped"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_finished_line_gives_its_audio() {
+        let done = json!({"type": "event", "data": {"event_type": "final"}});
+        assert_eq!(speak(vec![audio(), done]).await.unwrap().len(), 160);
     }
 }

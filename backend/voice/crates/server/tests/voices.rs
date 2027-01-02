@@ -144,7 +144,7 @@ async fn voice_picker_and_daily_sync() {
     assert_eq!(status, 201, "{a}");
     assert_eq!(a["tts_model"], "bulbul:v4-flash");
     let (_, st) = call(&h.app, "GET", "/v1/admin/voices", Some(ROOT), &[], None).await;
-    assert_eq!(st["last_sync"]["counts"]["bulbul:v4-flash"], 223);
+    assert_eq!(st["last_sync"]["counts"]["bulbul:v4-flash"], 262);
 
     // Stored: a restart (a fresh load) offers the new voice too.
     let rows: (i64,) = sqlx::query_as("SELECT count(*) FROM tts_voice_sync")
@@ -161,7 +161,7 @@ async fn a_broken_docs_page_keeps_the_last_good_list() {
         .lines()
         .map(|l| {
             if l.contains("Allowed values:") {
-                // Keep 60 personas of 222.
+                // Keep 67 personas of 261, after the 37 v3 names.
                 let keep: Vec<&str> = l.split(", ").take(104).collect();
                 keep.join(", ")
             } else {
@@ -181,6 +181,6 @@ async fn a_broken_docs_page_keeps_the_last_good_list() {
     let (_, opts) = call(&h.app, "GET", "/v1/options", Some(ROOT), &[], None).await;
     assert_eq!(
         opts["tts_catalog"][1]["voices"].as_array().unwrap().len(),
-        222
+        261
     );
 }

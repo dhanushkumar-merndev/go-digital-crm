@@ -899,7 +899,7 @@ pub async fn warm_all_voices(state: &AppState) {
                 Ok(_) => made += 1,
                 Err(e) => {
                     failed += 1;
-                    tracing::debug!(%language, error = %e, "warm-up notice failed; will retry next start");
+                    tracing::warn!(%language, error = %e, "warm-up notice failed; will retry next start");
                 }
             }
         }
@@ -925,7 +925,7 @@ pub async fn warm_all_voices(state: &AppState) {
                 Ok(_) => made += 1,
                 Err(e) => {
                     failed += 1;
-                    tracing::debug!(%language, error = %e, "warm-up line failed; will retry next start");
+                    tracing::warn!(%language, error = %e, "warm-up line failed; will retry next start");
                     // Back off: failures are usually rate limits or timeouts.
                     tokio::time::sleep(Duration::from_secs(10)).await;
                 }

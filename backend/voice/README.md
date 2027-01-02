@@ -181,7 +181,7 @@ Everything comes from environment variables; see the root `.env.example` (shared
 | --- | --- |
 | `prompts/speaking_rules.txt` | Fixed guardrails, always placed before the per-call prompt. |
 | `prompts/lines/<lang>.toml` | Fixed spoken lines. `en-IN` is the fallback. `hi`, `ta`, `te`, `kn` and `ml` are included and should get a native-speaker review. |
-| `config/voices.toml` | Language → TTS model and persona speaker. Malayalam and Odia use `bulbul:v3`, since v4 Flash has no voices for them. |
+| `config/voices.toml` | Language → TTS model and persona speaker. Mirai speaks nine languages; Punjabi and Odia use Sarvam, since Mirai has no voices for them. |
 | `config/pricing.toml` | Sarvam ₹ rates used for cost tracking. |
 
 ## Tests

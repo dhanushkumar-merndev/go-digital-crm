@@ -1213,6 +1213,8 @@ async fn speech_is_resent_when_tts_fails_or_stalls() {
             "reply never spoken (fail {fail}, stall {stall}): {:?}",
             h.spoken()
         );
+        // Only speech the caller heard is in the transcript: let it start playing.
+        h.audio(false, 500).await;
         let (outcome, _) = h.hangup_and_wait().await;
         assert!(
             outcome

@@ -17,7 +17,10 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use common::{assets::VoiceCatalog, AppError, ErrorCode};
+use common::{
+    assets::{persona_language, VoiceCatalog},
+    AppError, ErrorCode,
+};
 use regex::Regex;
 use serde::Serialize;
 
@@ -129,7 +132,7 @@ pub fn merge(base: &VoiceCatalog, synced: &BTreeMap<String, Vec<String>>) -> Voi
                     continue;
                 };
                 if code.len() == 2 && code.chars().all(|c| c.is_ascii_lowercase()) {
-                    let lang = format!("{code}-IN");
+                    let lang = persona_language(code);
                     if !model.languages.contains(&lang) {
                         model.languages.push(lang);
                     }
@@ -142,25 +145,33 @@ pub fn merge(base: &VoiceCatalog, synced: &BTreeMap<String, Vec<String>>) -> Voi
 
 static PERSONA: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"`([a-z]+_[a-z]+(?:_[a-z]+)+)`").ok());
+/// A bold model label before its names: `**bulbul:v3:**` or, since December
+/// 2026, ``**`bulbul:v3`** (default `shubh`):``.
+static MODEL_LABEL: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"\*\*`?(bulbul:[a-z0-9-]+?)`?:?\*\*").ok());
 
 /// Reads the speaker lists from Sarvam's TTS API reference page:
 /// `bulbul:v3` from its compatibility line, `bulbul:v4-flash` personas
 /// (`name_lang_style`) from the `Allowed values` enum. `None` when either
 /// list is missing or implausibly short (the page changed).
 pub fn parse_reference(page: &str) -> Option<BTreeMap<String, Vec<String>>> {
-    const V3: &str = "**bulbul:v3:**";
     // The `speaker` parameter's description, then its enum on a later line.
     let mut lines = page
         .lines()
         .skip_while(|l| !l.trim_start().starts_with("- `speaker`"));
     let about = lines.next()?;
     let allowed = lines.find(|l| l.contains("Allowed values:"))?;
-    let start = about.find(V3)? + V3.len();
-    let rest = &about[start..];
-    let end = rest.find("**bulbul:").unwrap_or(rest.len());
+    let label = MODEL_LABEL.as_ref()?;
+    let mut labels = label
+        .captures_iter(about)
+        .skip_while(|c| &c[1] != "bulbul:v3")
+        .filter_map(|c| c.get(0));
+    let start = labels.next()?.end();
+    let end = labels.next().map_or(about.len(), |next| next.start());
     let mut v3: Vec<String> = Vec::new();
-    for word in rest[..end].split(|c: char| !c.is_ascii_lowercase()) {
-        if word.len() >= 2 && word != "default" && !v3.iter().any(|w| w == word) {
+    for word in about[start..end].split(|c: char| !c.is_ascii_lowercase()) {
+        // Only names the enum allows: the rest is prose around the list.
+        if !v3.iter().any(|w| w == word) && allowed.contains(&format!("`{word}`")) {
             v3.push(word.to_owned());
         }
     }
@@ -363,10 +374,25 @@ mod tests {
         assert!(v3.contains(&"rupali".to_owned()));
         // v2 names are on the same line but not in the v3 slice.
         assert!(!v3.contains(&"anushka".to_owned()));
-        assert_eq!(v4.len(), 222);
+        // Prose next to the names is not a voice.
+        assert!(!v3.contains(&"default".to_owned()));
+        assert_eq!(v4.len(), 261);
         assert!(v4.contains(&"shubh_enhi_ads".to_owned()));
         assert!(v4.contains(&"tarun_te_narration".to_owned()));
         assert!(v4.iter().all(|s| s.split('_').count() >= 3));
+    }
+
+    /// The page until 2026-12: `**bulbul:v3:** shubh, …`.
+    #[test]
+    fn still_parses_the_older_label_style() {
+        let old = PAGE
+            .replace("**`bulbul:v3`** (default `shubh`):", "**bulbul:v3:**")
+            .replace(
+                "**`bulbul:v4-flash`** (default `shubh_enhi_ads`):",
+                "**bulbul:v4-flash:**",
+            );
+        assert_ne!(old, PAGE);
+        assert_eq!(parse_reference(&old), parse_reference(PAGE));
     }
 
     #[test]
@@ -392,6 +418,7 @@ mod tests {
                 "simran_en_conversation".to_owned(),
                 "new_hi_sales".to_owned(),
                 "meera_ml_conversation".to_owned(),
+                "ashis_or_customer".to_owned(),
             ],
         )]);
         let m = merge(&base(), &synced);
@@ -402,12 +429,20 @@ mod tests {
                 "simran_en_conversation",
                 "old_hi_voice",
                 "new_hi_sales",
-                "meera_ml_conversation"
+                "meera_ml_conversation",
+                "ashis_or_customer"
             ]
         );
         assert_eq!(v4.retired, ["old_hi_voice"]);
         // A new language shows up with its first persona.
         assert!(v4.languages.contains(&"ml-IN".to_owned()));
+        // Odia voices say `or`, its language code is `od-IN`.
+        assert!(v4.languages.contains(&"od-IN".to_owned()));
+        assert!(!v4.languages.contains(&"or-IN".to_owned()));
+        assert_eq!(
+            v4.speaker_languages("ashis_or_customer"),
+            Some(vec!["od-IN".to_owned()])
+        );
         // A model the sync did not cover is unchanged.
         assert_eq!(m.models["bulbul:v3"].speakers, ["priya"]);
         assert!(m.models["bulbul:v3"].retired.is_empty());

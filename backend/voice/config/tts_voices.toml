@@ -1,18 +1,18 @@
 # Sarvam TTS models and voices offered in the agent voice picker, plus the
 # line each voice says when someone presses Play.
 # Source: https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert
-# (checked 2026-11-18). Add new voices here when Sarvam releases them; a
+# (checked 2027-01-02). Add new voices here when Sarvam releases them; a
 # model must also have a rate in pricing.toml to be offered.
 #
 # bulbul:v4-flash voices are named <name>_<language>_<style>: each is made
-# for one language (`enhi` = Hinglish, offered for Hindi and English).
+# for one language (`enhi` = Hinglish, offered for Hindi and English; `or` = Odia).
 # bulbul:v3 voices speak every language in `languages`.
 # bulbul:v2 (legacy) is left out: it is slower and has no rate in pricing.toml.
 
 [models."bulbul:v4-flash"]
 label = "Bulbul v4 Flash"
 about = "Newest and cheapest. Every voice is made for one language and speaking style."
-languages = ["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "mr-IN", "pa-IN", "ta-IN", "te-IN"]
+languages = ["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"]
 speakers = [
     "arnab_bn_conversation", "roopa_bn_conversational", "bimal_bn_suspense",
     "aditi_en_stories", "aparna_en_companion", "aparna_en_edtech", "ashwin_en_sports",
@@ -75,11 +75,24 @@ speakers = [
     "anand_pa_customer", "harpreet_pa_narration", "jaspal_pa_banking", "gokul_ta_narration",
     "aravind_ta_ads", "aravind_ta_suspense", "vijay_ta_narration", "kavitha_te_conversation",
     "kavitha_te_narration", "pooja_te_conversation", "tarun_te_narration",
+    # Added by Sarvam in December 2026 (`or` = Odia, language code od-IN).
+    "darshan_kn_customer", "hamsa_kn_narration", "manjunath_kn_ivr", "prajwal_kn_narration",
+    "sahana_kn_customer", "spoorthi_kn_customer", "yashas_kn_sales", "anagha_ml_companion",
+    "midhun_ml_companion", "nimisha_ml_companion", "sreejith_ml_customer",
+    "ashis_or_customer", "barsha_or_stories", "debasish_or_narration", "ipsita_or_customer",
+    "jyotirmayee_or_edtech", "manas_or_customer", "niranjan_or_companion",
+    "prasanta_or_documentary", "rashmita_or_companion", "snigdha_or_customer",
+    "soumya_or_stories", "subhashree_or_customer", "arun_ta_customer", "ilango_ta_customer",
+    "meenakshi_ta_narration", "nila_ta_customer", "senthil_ta_documentary",
+    "thenmozhi_ta_customer", "bindu_te_customer", "charan_te_companion",
+    "chiranjeevi_te_stories", "harika_te_stories_dramatic", "lavanya_te_narration",
+    "mounika_te_narration", "raviteja_te_narration", "sravani_te_companion",
+    "srinath_te_customer", "venkat_te_narration",
 ]
 
 [models."bulbul:v3"]
 label = "Bulbul v3"
-about = "Every voice speaks all 11 languages, so one voice can follow the caller. The only choice for Malayalam and Odia."
+about = "Every voice speaks all 11 languages, so one voice can follow the caller."
 multilingual = true
 languages = ["en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"]
 speakers = [

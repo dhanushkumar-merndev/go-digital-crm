@@ -587,6 +587,12 @@ pub struct CatalogVoice {
     pub languages: Vec<String>,
 }
 
+/// The language code for the language in a persona's name (`aparna_hi_kyc` →
+/// `hi-IN`). Odia voices say `or`, but its language code is `od-IN`.
+pub fn persona_language(tag: &str) -> String {
+    format!("{}-IN", if tag == "or" { "od" } else { tag })
+}
+
 impl CatalogModel {
     /// Languages `speaker` is made for: all of the model's for a
     /// multilingual model, else the one in its name (`enhi` = Hindi and
@@ -602,7 +608,7 @@ impl CatalogModel {
         Some(match code {
             "enhi" => vec!["hi-IN".to_owned(), "en-IN".to_owned()],
             "" => self.languages.clone(),
-            c => vec![format!("{c}-IN")],
+            c => vec![persona_language(c)],
         })
     }
 
@@ -815,6 +821,16 @@ mod tests {
             v4.speaker_languages("sunny_enhi_customer"),
             Some(vec!["hi-IN".to_owned(), "en-IN".to_owned()])
         );
+        assert_eq!(
+            v4.speaker_languages("ashis_or_customer"),
+            Some(vec!["od-IN".to_owned()])
+        );
+        // Every voice's language is one its model lists.
+        for v in v4.voices() {
+            for l in &v.languages {
+                assert!(v4.languages.contains(l), "{}: {l}", v.id);
+            }
+        }
         assert_eq!(v4.speaker_languages("priya"), None);
         assert_eq!(v3.speaker_languages("priya").map(|l| l.len()), Some(11));
         assert_eq!(cat.model_of("priya"), Some("bulbul:v3"));

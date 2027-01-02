@@ -164,17 +164,20 @@ impl LineCache {
                 return;
             }
         };
-        let mut loaded = 0usize;
+        let (mut loaded, mut missing) = (0usize, 0usize);
         for (hash, storage_key) in rows {
             if self.memory.contains_key(&hash) {
                 continue;
             }
-            if let Ok(data) = self.storage.get(&storage_key).await {
-                self.memory.insert(hash, Bytes::from(data));
-                loaded += 1;
+            match self.storage.get(&storage_key).await {
+                Ok(data) => {
+                    self.memory.insert(hash, Bytes::from(data));
+                    loaded += 1;
+                }
+                Err(_) => missing += 1,
             }
         }
-        tracing::info!(loaded, "cached phrase audio loaded");
+        tracing::info!(loaded, missing, "cached phrase audio loaded");
     }
 
     /// Loads or synthesizes several lines, two at a time so a call's own
